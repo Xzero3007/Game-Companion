@@ -13,9 +13,11 @@ The protocol and record kinds are in `src/lib.rs` and in the shared spec
 
 The image `ghcr.io/xzero3007/gc-tv-sync` is built by the workflow
 `.github/workflows/tv-sync-image.yml` (`beta` from the beta branch,
-`latest` and the version from main). Make the package public once on
-GitHub (Packages → gc-tv-sync → Package settings → Change visibility), or
-Unraid can't pull it. The person's step-by-step guide (German) is kept in
+`latest` and the version from main). The package stays private (MN,
+2026-11-29): Unraid logs in once with a classic token that has only
+`read:packages` (`docker login ghcr.io`), and keeps the login over reboots
+by copying `/root/.docker/config.json` from `/boot/config/ghcr/` in
+`/boot/config/go`. The person's step-by-step guide (German) is kept in
 the project folder `tv-sync/anleitung-unraid.md`.
 
 1. Template: `unraid/gc-tv-sync.xml`. In Unraid's terminal:

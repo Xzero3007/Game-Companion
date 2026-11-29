@@ -80,7 +80,9 @@ small sync service, no Invidious, no downloads.
 - `.github/workflows/tv-sync-image.yml` pushes `ghcr.io/xzero3007/gc-tv-sync`
   (`beta`, `beta-<sha>` from beta; `latest`, version from main) when
   `crates/tv-sync/**` changes; the workspace's Cargo.lock is copied in.
-  GHCR packages start private: make it public once by hand.
+  The package stays private (MN: "es wird nichts öffentlich gestellt"):
+  Unraid `docker login ghcr.io` with a classic token, `read:packages` only,
+  kept over reboots through `/boot/config/go`.
 - `start.sh` is the image's `gc-tv-sync`: as root it chowns a data folder
   not owned by PUID (99) and execs the binary (`/usr/local/lib/gc-tv-sync`)
   through `setpriv`, so console commands write files the server can read.
