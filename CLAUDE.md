@@ -104,7 +104,12 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   click (`release_page_ok`).
   The TV sync (MN, 2026-11-29): the person's own `gc-tv-sync` server,
   home network or Tailscale only (`src/tv_sync.rs` `ip_ok`/`name_ok`), off
-  until a server and key are given; the server itself connects nowhere.
+  until a server and key are given; the server itself connects nowhere,
+  except (MN, 2026-11-29, Android-Handy-APP-Hub#26) api.github.com for the
+  private phone apps' releases (repo Xzero3007/Android-Handy-APP-Hub, tags
+  tv-latest and micik-latest) and their files from
+  objects.githubusercontent.com or release-assets.githubusercontent.com,
+  only with MN's read-only token set (`crates/tv-sync/src/apps.rs`).
   Brave Origin, Legcord and Rusty Path of Building are the
   person's own programs. Before saying something is done, grep for hosts and
   links: `grep -rnoE "https?://[a-z0-9.-]+" src cpp qml`.

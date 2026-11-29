@@ -91,3 +91,19 @@ small sync service, no Invidious, no downloads.
   Dockerfile only): root-owned volume, PID 1 as uid 99, add-device in
   `docker exec`, /v1/me, a push, SIGTERM stop in 0.2 s; image 116 MB.
 - MN's German guide: project folder `tv-sync/anleitung-unraid.md`.
+
+## Phone app updates through the server (Android-Handy-APP-Hub#26)
+
+- The phone repo went private; the server fetches `tv-latest` and
+  `micik-latest` with MN's fine-grained token (`GC_TV_SYNC_GITHUB_TOKEN` or
+  `..._FILE`, Contents: Read, that repo only). `apps.rs`: curl with the
+  config on stdin (token never in argv or logs, `hide` strips it from
+  errors), `--proto =https`, asset URLs must be that repo's
+  `/releases/assets/`, the redirect only to GitHub's two download hosts and
+  fetched without the token, update.json at most 64 KB, APK at most 200 MB,
+  fetched only for a higher versionCode, kept as `apps/<app>/app.apk` +
+  `update.json` (size, sha256). Status in memory, admin page "Phone app
+  updates" with "Fetch now". `/v1/apps/<app>/update|apk` for any sync key,
+  Range on the APK. Image has curl + ca-certificates for it.
+- Test `apps::tests::fetches_a_newer_release_once` runs the whole look
+  against a local stand-in (http, `Net { https_only: false }`).
