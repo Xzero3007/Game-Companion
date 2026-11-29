@@ -7,7 +7,9 @@
 //!
 //! ```text
 //! gc-tv-sync serve                       answer requests (GC_TV_SYNC_ADDR, default 0.0.0.0:8765)
-//! gc-tv-sync add-device <profile> <name> make a key for a device (printed once)
+//! gc-tv-sync add-device <profile> <name> [--url <address>]
+//!                                        make a key for a device (printed once; with the
+//!                                        address, or GC_TV_SYNC_PUBLIC_URL, also a QR code)
 //! gc-tv-sync remove-device <profile> <name>
 //! gc-tv-sync devices                     list profiles and devices
 //! gc-tv-sync export <profile>            print a profile's records (a backup)
@@ -285,7 +287,12 @@ fn run(args: &[String]) -> Result<(), String> {
     let dir = data_dir();
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         [] | ["serve"] => serve(dir),
-        ["add-device", profile, name] => {
+        ["add-device", profile, name, rest @ ..] => {
+            let url = match rest {
+                [] => std::env::var("GC_TV_SYNC_PUBLIC_URL").ok().filter(|u| !u.is_empty()),
+                ["--url", u] => Some(u.to_string()),
+                _ => return Err("usage: gc-tv-sync add-device <profile> <name> [--url <the server's address as devices reach it>]".into()),
+            };
             if !profile_ok(profile) {
                 return Err("a profile is 1 to 40 of a-z 0-9 _ -".into());
             }
@@ -300,6 +307,10 @@ fn run(args: &[String]) -> Result<(), String> {
             d.devices.push(Device { profile: profile.to_string(), name: name.to_string(), key_sha256: key_hash(&key), added: (now_ms() / 1000) as u64 });
             save_devices(&dir, &d).map_err(|e| e.to_string())?;
             println!("Device {name:?} in profile {profile:?}. Its key (shown only now):\n\n{key}\n");
+            if let Some(url) = url {
+                let link = pairing_link(&url, &key);
+                println!("For the phone, scan this or copy the line:\n\n{}\n{link}\n", qr(&link));
+            }
             Ok(())
         }
         ["remove-device", profile, name] => {
@@ -323,7 +334,27 @@ fn run(args: &[String]) -> Result<(), String> {
             println!("{}", serde_json::to_string_pretty(&load_store(&dir, profile).pull(0)).unwrap_or_default());
             Ok(())
         }
-        _ => Err("usage: gc-tv-sync [serve | add-device <profile> <name> | remove-device <profile> <name> | devices | export <profile>]".into()),
+        _ => Err("usage: gc-tv-sync [serve | add-device <profile> <name> [--url <address>] | remove-device <profile> <name> | devices | export <profile>]".into()),
+    }
+}
+
+/// Percent-encoding for a query value.
+fn encode(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// The pairing line a phone takes (scanned or pasted):
+/// `gctvsync://add?url=<encoded address>&key=<key>`.
+fn pairing_link(url: &str, key: &str) -> String {
+    format!("gctvsync://add?url={}&key={key}", encode(url.trim().trim_end_matches('/')))
+}
+
+/// A QR code of `text` in Unicode blocks for the terminal.
+fn qr(text: &str) -> String {
+    use qrcode::render::unicode::Dense1x2;
+    match qrcode::QrCode::new(text.as_bytes()) {
+        Ok(code) => code.render::<Dense1x2>().dark_color(Dense1x2::Light).light_color(Dense1x2::Dark).quiet_zone(true).build(),
+        Err(_) => String::new(),
     }
 }
 
@@ -332,5 +363,22 @@ fn main() {
     if let Err(e) = run(&args) {
         eprintln!("gc-tv-sync: {e}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pairing_link_encodes_the_address() {
+        assert_eq!(pairing_link("https://tv-sync.tail1.ts.net/", "ab12"), "gctvsync://add?url=https%3A%2F%2Ftv-sync.tail1.ts.net&key=ab12");
+        assert!(qr("gctvsync://add?url=x&key=y").lines().count() > 10);
+    }
+
+    #[test]
+    fn query_values() {
+        assert_eq!(query_value("/v1/sync?since=42", "since"), Some("42"));
+        assert_eq!(query_value("/v1/sync", "since"), None);
     }
 }

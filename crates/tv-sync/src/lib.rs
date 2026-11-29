@@ -256,13 +256,15 @@ impl Store {
         answer
     }
 
-    /// Everything changed after `since`, oldest first; all of it (with
-    /// `reset`) when `since` lies under the floor.
+    /// Everything changed after `since`, oldest first. `since` 0 (a first
+    /// sync) gets the whole set without tombstones; so does a `since` under
+    /// the floor or past the counter, with `reset`.
     pub fn pull(&self, since: u64) -> Answer {
-        let reset = since < self.floor || since > self.rev;
+        let reset = since > 0 && (since < self.floor || since > self.rev);
         let from = if reset { 0 } else { since };
         let mut changes: Vec<Record> = self.records.values().filter(|r| r.rev > from).cloned().collect();
-        if reset {
+        // A first sync (0) or a reset gets the whole set, without tombstones.
+        if from == 0 {
             changes.retain(|r| !r.deleted);
         }
         changes.sort_by_key(|r| r.rev);
@@ -405,6 +407,20 @@ mod tests {
         );
         assert_eq!(a.rejected.len(), 4);
         assert_eq!(a.changes.len(), 1, "an unknown but well formed kind is kept");
+    }
+
+    #[test]
+    fn a_first_sync_gets_everything_without_tombstones() {
+        let mut s = Store::default();
+        s.push(&push(vec![Record::new("pref", "a", json!({"value": 1}), 1, "x"), Record::new("pref", "b", json!({"value": 1}), 1, "x")], 0), "pc", 10);
+        s.push(&push(vec![Record::gone("pref", "a", 5, "x")], 2), "pc", 10);
+        let p = s.pull(0);
+        assert!(!p.reset);
+        assert_eq!(p.changes.len(), 1);
+        assert_eq!(p.changes[0].key, "b");
+        // A first push with changes is taken, then the whole set comes back.
+        let q = s.push(&push(vec![Record::new("pref", "c", json!({"value": 1}), 6, "x")], 0), "phone", 10);
+        assert_eq!(q.changes.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["b", "c"]);
     }
 
     #[test]
