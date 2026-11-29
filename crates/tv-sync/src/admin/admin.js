@@ -68,10 +68,41 @@ async function load() {
     const data = await call("GET", "/v1/admin/profiles");
     showError("");
     $("profiles").replaceChildren(...data.profiles.map(profilePanel));
+    loadApps();
   } catch (e) {
     showError(e.message);
   }
 }
+
+// The phone apps' updates the server keeps (fetched from GitHub with the token).
+async function loadApps() {
+  try {
+    const data = await call("GET", "/v1/admin/apps");
+    $("apps-fetch").disabled = !data.configured || data.running;
+    $("apps-note").textContent = data.configured
+      ? (data.running ? "Looking on GitHub…" : "Looked for every 30 minutes.")
+      : "Off: set GC_TV_SYNC_GITHUB_TOKEN (a read-only token for the phone apps' repo) in the container's settings.";
+    $("apps").replaceChildren(...data.apps.map((a) => el("li", {},
+      el("span", { class: "name" }, a.app === "tv" ? "TV" : a.app === "micik" ? "Micik" : a.app),
+      el("span", {}, a.versionCode ? a.versionName + " (" + a.versionCode + ")" : "nothing fetched yet"),
+      el("span", { class: "small" }, a.fetched ? "fetched " + date(a.fetched) : ""),
+      el("span", { class: "small" }, a.tried ? "looked " + new Date(a.tried * 1000).toLocaleTimeString() : ""),
+      a.error ? el("span", { class: "error" }, a.error) : null,
+    )));
+    if (data.running) setTimeout(loadApps, 3000);
+  } catch (e) {
+    $("apps-note").textContent = e.message;
+  }
+}
+
+$("apps-fetch").addEventListener("click", async () => {
+  try {
+    await call("POST", "/v1/admin/apps/fetch", {});
+    setTimeout(loadApps, 1500);
+  } catch (e) {
+    showError(e.message);
+  }
+});
 
 // Runs an admin call, shows what went wrong, and reloads the list.
 async function act(method, path, body) {

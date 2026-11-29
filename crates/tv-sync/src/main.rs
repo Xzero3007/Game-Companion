@@ -2,8 +2,9 @@
 //! device (see the crate's documentation and `docs/tv-sync.md`).
 //!
 //! It answers plain HTTP: run it in the home network or reach it through
-//! Tailscale/WireGuard, or put a reverse proxy with TLS in front. It never
-//! connects anywhere itself.
+//! Tailscale/WireGuard, or put a reverse proxy with TLS in front. It connects
+//! nowhere itself, except GitHub's API for the phone apps' updates when
+//! `GC_TV_SYNC_GITHUB_TOKEN` is set (`apps.rs`).
 //!
 //! ```text
 //! gc-tv-sync serve                       answer requests (GC_TV_SYNC_ADDR, default 0.0.0.0:8765)
@@ -26,6 +27,8 @@
 //! (profiles, device names and their keys' SHA-256), `profiles/<profile>.json`
 //! and `exports/` (a removed profile's records).
 
+mod apps;
+
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
@@ -42,7 +45,7 @@ use tv_sync::{device_ok, key_hash, profile_ok, same, Push, Store, PROTOCOL};
 /// A push body at most this big.
 const MAX_BODY: u64 = 16 * 1024 * 1024;
 /// Threads answering requests.
-const WORKERS: usize = 4;
+const WORKERS: usize = 6;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -370,6 +373,23 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
             let (records, tombstones) = s.counts();
             answer(req, 200, &json!({ "profile": device.profile, "name": name, "device": device.name, "admin": device.admin, "rev": s.rev, "records": records, "tombstones": tombstones }), cors);
         }
+        (Method::Get, p) if p.starts_with("/v1/apps/") => {
+            let mut parts = p.trim_start_matches("/v1/apps/").split('/');
+            let (Some(app), Some(what), None) = (parts.next(), parts.next(), parts.next()) else {
+                return error(req, 404, "not found", cors);
+            };
+            if apps::known(app).is_none() {
+                return error(req, 404, "unknown app", cors);
+            }
+            let Some(s) = apps::stored(dir, app) else {
+                return error(req, 404, "no update fetched for this app yet", cors);
+            };
+            match what {
+                "update" => answer(req, 200, &s.answer(), cors),
+                "apk" => send_apk(req, &apps::apk_path(dir, app), cors),
+                _ => error(req, 404, "not found", cors),
+            }
+        }
         (m, p) if p.starts_with("/v1/admin/") => {
             if !device.admin {
                 return error(req, 403, "this key may not manage profiles", cors);
@@ -399,6 +419,40 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
         }
         _ => error(req, 404, "not found", cors),
     }
+}
+
+/// Sends an APK, whole or the asked range.
+fn send_apk(req: Request, path: &Path, cors: &Option<String>) {
+    let Ok(mut f) = fs::File::open(path) else { return error(req, 404, "no update fetched for this app yet", cors) };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let asked = req.headers().iter().find(|h| h.field.equiv("Range")).map(|h| h.value.as_str().to_string());
+    let mut headers = vec![
+        header("Content-Type", "application/vnd.android.package-archive"),
+        header("Accept-Ranges", "bytes"),
+        header("Cache-Control", "no-store"),
+    ];
+    if let Some(origin) = cors {
+        headers.push(header("Access-Control-Allow-Origin", origin));
+    }
+    let (status, start, count) = match asked {
+        Some(r) => match apps::range(&r, len) {
+            Some((a, b)) => {
+                headers.push(header("Content-Range", &format!("bytes {a}-{b}/{len}")));
+                (206, a, b - a + 1)
+            }
+            None => {
+                let _ = req.respond(Response::empty(416).with_header(header("Content-Range", &format!("bytes */{len}"))));
+                return;
+            }
+        },
+        None => (200, 0, len),
+    };
+    use std::io::{Seek, SeekFrom};
+    if f.seek(SeekFrom::Start(start)).is_err() {
+        return error(req, 500, "could not read the APK", cors);
+    }
+    let body = f.take(count);
+    let _ = req.respond(Response::new(tiny_http::StatusCode(status), headers, body, Some(count as usize), None));
 }
 
 /// The admin page's files.
@@ -446,6 +500,15 @@ fn admin(st: &mut State, me: &Device, method: &Method, path: &str, url: &str, bo
                 list.push(json!({ "id": p.id, "name": p.name, "created": p.created, "records": records, "devices": devices }));
             }
             Ok(json!({ "profiles": list }))
+        }
+        (Method::Get, "/v1/admin/apps") => Ok(apps::overview(&dir)),
+        (Method::Post, "/v1/admin/apps/fetch") => {
+            if apps::token().is_none() {
+                return Err(bad("no GitHub token set (GC_TV_SYNC_GITHUB_TOKEN)".into()));
+            }
+            let d = dir.clone();
+            std::thread::spawn(move || apps::fetch_all(&apps::Net::github(), &d, (now_ms() / 1000) as u64));
+            Ok(json!({ "ok": true }))
         }
         (Method::Get, "/v1/admin/export") => {
             let id = query_value(url, "profile").unwrap_or("");
@@ -537,6 +600,21 @@ fn serve(dir: PathBuf) -> Result<(), String> {
     println!("gc-tv-sync {} on {addr}, data in {}", env!("CARGO_PKG_VERSION"), dir.display());
     if read_devices(&dir).devices.is_empty() {
         println!("no devices yet: gc-tv-sync add-device <profile> <name>");
+    }
+    // App updates for the phones: only with a GitHub token (apps.rs).
+    if apps::token().is_some() {
+        println!("app updates: looking for new phone apps every 30 minutes");
+        let d = dir.clone();
+        std::thread::spawn(move || loop {
+            apps::fetch_all(&apps::Net::github(), &d, (now_ms() / 1000) as u64);
+            let until = Instant::now() + apps::EVERY;
+            while Instant::now() < until {
+                if STOP.load(Ordering::SeqCst) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        });
     }
     let workers: Vec<_> = (0..WORKERS)
         .map(|_| {

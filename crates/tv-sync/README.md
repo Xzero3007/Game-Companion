@@ -3,8 +3,21 @@
 Game Companion's TV sync server. It keeps the TV plugin's lists (YouTube
 channels and groups, playlists, watched videos and where they stopped,
 hidden channels and words, Twitch favourites and follows) for every device
-of a person: Game Companion on the PC and the phone app. It never connects
-anywhere itself, so YouTube or Twitch can't block it.
+of a person: Game Companion on the PC and the phone app. It never talks to
+YouTube or Twitch, so they can't block it.
+
+**Phone app updates** (Android-Handy-APP-Hub#26; that repo is private):
+with `GC_TV_SYNC_GITHUB_TOKEN` (or `GC_TV_SYNC_GITHUB_TOKEN_FILE`, a 0600
+file) set to a fine-grained token for that repo only, "Contents: Read", the
+server looks at the releases `tv-latest` and `micik-latest` on
+api.github.com at the start, every 30 minutes and on "Fetch now" on the
+admin page. It downloads `update.json`, and the APK only when its
+`versionCode` is higher (GitHub's redirect only to
+objects.githubusercontent.com or release-assets.githubusercontent.com,
+without the token; at most 200 MB), and keeps it in `apps/<app>/` with
+its size and SHA-256. Devices ask `GET /v1/apps/<app>/update` and
+`GET /v1/apps/<app>/apk` (Range allowed) with their sync key. Without a
+token the server connects nowhere at all.
 
 The protocol and record kinds are in `src/lib.rs` and in the shared spec
 (`docs/tv-sync-spec.md` in Xzero3007/Android-Handy-APP-Hub).
@@ -13,9 +26,11 @@ The protocol and record kinds are in `src/lib.rs` and in the shared spec
 
 The image `ghcr.io/xzero3007/gc-tv-sync` is built by the workflow
 `.github/workflows/tv-sync-image.yml` (`beta` from the beta branch,
-`latest` and the version from main). Make the package public once on
-GitHub (Packages → gc-tv-sync → Package settings → Change visibility), or
-Unraid can't pull it. The person's step-by-step guide (German) is kept in
+`latest` and the version from main). The package stays private (MN,
+2026-11-29): Unraid logs in once with a classic token that has only
+`read:packages` (`docker login ghcr.io`), and keeps the login over reboots
+by copying `/root/.docker/config.json` from `/boot/config/ghcr/` in
+`/boot/config/go`. The person's step-by-step guide (German) is kept in
 the project folder `tv-sync/anleitung-unraid.md`.
 
 1. Template: `unraid/gc-tv-sync.xml`. In Unraid's terminal:
