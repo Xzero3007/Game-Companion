@@ -611,9 +611,7 @@ pub fn fetch_releases(flavour: Flavour) -> Result<Vec<Release>, String> {
         let text = std::fs::read_to_string(PathBuf::from(dir).join(format!("{}.json", flavour.id()))).map_err(|e| e.to_string())?;
         return parse_releases(flavour, &text);
     }
-    let out = curl()
-        .args(["--max-time", "30", "--max-filesize", "4194304", "-H", "Accept: application/vnd.github+json", "--", &flavour.api_url()])
-        .output()
+    let out = crate::ending::output(curl().args(["--max-time", "30", "--max-filesize", "4194304", "-H", "Accept: application/vnd.github+json", "--", &flavour.api_url()]).stdout(Stdio::piped()).stderr(Stdio::piped()))
         .map_err(|e| format!("curl did not start: {e}"))?;
     let text = String::from_utf8_lossy(&out.stdout);
     if !out.status.success() {
@@ -629,9 +627,7 @@ fn resolve(flavour: Flavour, url: &str) -> Result<String, String> {
     if !download_ok(flavour, url) {
         return Err("The release points somewhere else".into());
     }
-    let out = curl()
-        .args(["--max-time", "30", "--output", "/dev/null", "--write-out", "%{http_code} %{redirect_url}", "--", url])
-        .output()
+    let out = crate::ending::output(curl().args(["--max-time", "30", "--output", "/dev/null", "--write-out", "%{http_code} %{redirect_url}", "--", url]).stdout(Stdio::piped()).stderr(Stdio::piped()))
         .map_err(|e| format!("curl did not start: {e}"))?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     let (code, target) = text.split_once(' ').unwrap_or((&text, ""));
@@ -671,9 +667,7 @@ pub fn install(flavour: Flavour, release: &Release, target: &Target, v3: bool, s
         let expected = match (&sum, &asset.digest) {
             (Some(sum), _) => {
                 let url = resolve(flavour, &sum.url)?;
-                let out = curl()
-                    .args(["--max-time", "30", "--max-filesize", "65536", "--", &url])
-                    .output()
+                let out = crate::ending::output(curl().args(["--max-time", "30", "--max-filesize", "65536", "--", &url]).stdout(Stdio::piped()).stderr(Stdio::piped()))
                     .map_err(|e| format!("curl did not start: {e}"))?;
                 if !out.status.success() {
                     return Err("The checksum couldn't be fetched".to_string());
@@ -785,7 +779,7 @@ fn run_child(command: &mut Command, tick: &mut dyn FnMut()) -> Result<(), String
             Ok(())
         });
     }
-    let mut child: Child = command.spawn().map_err(|e| e.to_string())?;
+    let mut child: Child = crate::ending::spawn(command).map_err(|e| e.to_string())?;
     CHILD.store(child.id() as i32, Ordering::SeqCst);
     let mut stderr = child.stderr.take();
     let status = loop {
