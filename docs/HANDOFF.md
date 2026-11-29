@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.88 beta (2026-11-29): #199 TV sync with the person's own server (off until set up).
 - TV sync (branch `claude/project-thread-oq9dhi`, 2026-11-29, not in a beta yet): the `gc-tv-sync` server (crates/tv-sync, Docker for Unraid) and Settings → Streams → Sync; spec shared with the phone app in Xzero3007/Android-Handy-APP-Hub PR #13. Details: docs/notes/tv-sync.md.
 - 0.8.87 beta (2026-11-26): #197 Trending: a Beşiktaş part and own searches.
 - 0.8.86 beta (2026-11-25): #195 video see-through again under KWin (no HDR surface below 100 %), gold dot on LOOT and SESSION.
