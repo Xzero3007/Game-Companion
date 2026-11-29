@@ -11,9 +11,19 @@ The protocol and record kinds are in `src/lib.rs` and in the shared spec
 
 ## On Unraid
 
-1. Install the "Docker Compose Manager" plugin, add a stack and paste
-   `compose.yaml` (it builds from this folder; data lands in
-   `/mnt/user/appdata/gc-tv-sync`).
+The image `ghcr.io/xzero3007/gc-tv-sync` is built by the workflow
+`.github/workflows/tv-sync-image.yml` (`beta` from the beta branch,
+`latest` and the version from main). Make the package public once on
+GitHub (Packages → gc-tv-sync → Package settings → Change visibility), or
+Unraid can't pull it. The person's step-by-step guide (German) is kept in
+the project folder `tv-sync/anleitung-unraid.md`.
+
+1. Template: `unraid/gc-tv-sync.xml`. In Unraid's terminal:
+   `wget -O /boot/config/plugins/dockerMan/templates-user/my-gc-tv-sync.xml https://raw.githubusercontent.com/Xzero3007/Game-Companion/beta/crates/tv-sync/unraid/gc-tv-sync.xml`,
+   then Docker → Add Container → Template "gc-tv-sync" → Apply. Or
+   `compose.yaml` with the Compose Manager plugin. The container runs as
+   PUID:PGID (99:100); `start.sh` hands a root-owned data folder to them
+   and drops root, for the server and console commands alike.
 2. Make the first key in the container's console, with the admin right:
 
    ```
@@ -27,10 +37,11 @@ The protocol and record kinds are in `src/lib.rs` and in the shared spec
    profiles (a removed profile's records stay in `exports/`).
 3. Game Companion: Settings → Streams → Sync, server
    `http://<unraid>:8765`, the PC's key, Connect.
-4. On the go: with Unraid's Tailscale (Settings → Tailscale) and the
-   Tailscale app on the phone, it reaches
-   `http://<unraid>.<tailnet>.ts.net:8765` or `http://100.x.y.z:8765`.
-   Don't open the port on the router: the server speaks plain HTTP.
+4. On the go and HTTPS: with Unraid's Tailscale and the Tailscale app on
+   the phone, `tailscale serve --bg --https=8443 http://127.0.0.1:8765` in
+   Unraid's terminal (MagicDNS and HTTPS certificates on in the tailnet)
+   gives `https://<unraid>.<tailnet>.ts.net:8443`. Don't open the port on
+   the router: the server speaks plain HTTP.
 
 ## Commands
 
