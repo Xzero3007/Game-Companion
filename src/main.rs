@@ -114,6 +114,8 @@ fn main() {
 fn tidy() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
+        // No new download or look starts from here on.
+        ending::close();
         // Where the last video stopped, if not yet written.
         quit_step(QuitStep::Library);
         library::save_now();
@@ -145,6 +147,7 @@ pub extern "C" fn gc_display_lost() {
         // SAFETY: the tidy quit hung: end anyway.
         unsafe { libc::_exit(1) };
     });
+    ending::close();
     quit_step(QuitStep::QtWindows);
     // What modules finish themselves when Qt takes them down (the meter's
     // battle history).
@@ -192,6 +195,8 @@ fn quit_step_text() -> &'static str {
 /// takes its windows and the QML down.
 #[no_mangle]
 pub extern "C" fn gc_loop_ended() {
+    // The app ends: no new download or look (curl, yt-dlp) starts.
+    ending::close();
     quit_step(QuitStep::QtWindows);
     log::write("app", "Qt's event loop ended");
 }

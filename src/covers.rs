@@ -260,12 +260,7 @@ pub fn fetch_with_curl(url: &str) -> Fetched {
     if allowed_host(url).is_none() {
         return Fetched::Refused("not an allowed image server".into());
     }
-    let child = Command::new("curl")
-        .args(["-q", "--config", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn();
+    let child = crate::ending::spawn(Command::new("curl").args(["-q", "--config", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()));
     let Ok(mut child) = child else { return Fetched::Offline("curl did not start".into()) };
     if let Some(mut stdin) = child.stdin.take() {
         if stdin.write_all(curl_config(url).as_bytes()).is_err() {

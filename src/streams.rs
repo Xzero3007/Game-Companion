@@ -955,7 +955,7 @@ fn wait_for(next: &'static OnceLock<Mutex<Instant>>, gap: Duration) {
 
 fn run_with_timeout(command: &mut Command, limit: Duration) -> Result<std::process::Output, String> {
     let ytdlp = command.get_program() == "yt-dlp";
-    let child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    let child = crate::ending::spawn(command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())).map_err(|e| e.to_string())?;
     let out = finish(child, limit)?;
     if ytdlp && !out.status.success() && is_bot_check(&String::from_utf8_lossy(&out.stderr)) {
         bot_check_seen();
@@ -1122,13 +1122,7 @@ fn curl(config: &str, limit: Duration) -> Result<Vec<u8>, String> {
 
 /// curl with some first arguments (`-q`: no `~/.curlrc`), its settings on stdin.
 pub(crate) fn curl_with(first: &[&str], config: &str, limit: Duration) -> Result<Vec<u8>, String> {
-    let mut child = Command::new("curl")
-        .args(first)
-        .args(["--config", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+    let mut child = crate::ending::spawn(Command::new("curl").args(first).args(["--config", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()))
         .map_err(|e| format!("curl did not start: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(config.as_bytes()).map_err(|e| e.to_string())?;
