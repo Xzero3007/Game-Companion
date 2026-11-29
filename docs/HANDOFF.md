@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.90 beta (2026-11-29): #207 Sound: clean up the others' voices in Legcord (rnnoise on CHAT).
 - Clean up the others' voices (branch `claude/project-thread-vupfww`, 2026-11-29): rnnoise on the CHAT channel with a Strength, APPS tab; for the next beta. Details: docs/notes/sound.md.
 - 0.8.89 beta (2026-11-29): #201 TV sync shares the Streams settings too; profiles and an admin page on the sync server; #202 no download or look outlives the app (helpers start through `ending::spawn`, refused once quitting began).
 - 0.8.88 beta (2026-11-29): #199 TV sync with the person's own server (off until set up).
