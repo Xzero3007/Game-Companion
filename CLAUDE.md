@@ -102,6 +102,9 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   `redirect_ok`), asked when the Proton overview opens (at most every 6 h)
   or on its ↻; "Release ↗" opens the release page in the browser only on a
   click (`release_page_ok`).
+  The TV sync (MN, 2026-11-29): the person's own `gc-tv-sync` server,
+  home network or Tailscale only (`src/tv_sync.rs` `ip_ok`/`name_ok`), off
+  until a server and key are given; the server itself connects nowhere.
   Brave Origin, Legcord and Rusty Path of Building are the
   person's own programs. Before saying something is done, grep for hosts and
   links: `grep -rnoE "https?://[a-z0-9.-]+" src cpp qml`.
@@ -164,6 +167,7 @@ that part.
 | Sound | `docs/notes/sound.md` | channels, mic chain, echo canceller, ducking, front child, panel, meters, sound log, bench without hardware |
 | AION 2 | `docs/notes/aion2.md` | parser crate and capture helper, Pet Finder, Schedule, Boss area, LOOT, Armory |
 | Games and Proton | `docs/notes/games.md` | Get Proton (GE-Proton, Proton-CachyOS: release lists, checksums, install for Steam and Heroic, Steam restart); game detection, the Games tab and the launch option checker are described in `docs/history.md` ("step 4") |
+| TV sync | `docs/notes/tv-sync.md` | sync server `gc-tv-sync` (crates/tv-sync), record format, the app's sync with it, the spec shared with the phone app |
 | Path of Exile 2 | `docs/notes/poe2.md` | price check (EE2 kit in QuickJS, trade API, poe.ninja), session tracker, Path of Building, Qt JIT off |
 
 ## Checking a change
