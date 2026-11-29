@@ -123,6 +123,15 @@ pub mod qobject {
         /// The sound log's last lines (for "Copy sound log").
         #[qinvokable]
         fn log_text(self: &Sound, lines: i32) -> QString;
+
+        /// Clean up the others' voices: on (restarts the chains) and the
+        /// strength 0 to 100 (live).
+        #[qinvokable]
+        fn set_voices(self: Pin<&mut Sound>, on: bool, strength: i32);
+
+        /// "Hear it": the others' voices unfiltered while `raw`.
+        #[qinvokable]
+        fn voices_raw(self: Pin<&mut Sound>, raw: bool);
     }
 
     impl cxx_qt::Threading for Sound {}
@@ -186,6 +195,7 @@ impl SoundRust {
             c.volume = 40;
         }
         s.routes.insert("brave".into(), "music".into());
+        s.voices.on = std::env::var("GC_DEMO").is_ok_and(|d| d.contains("voices"));
         let apps = json!([
             { "index": 41, "name": "Path of Exile 2", "binary": "PathOfExileSteam.exe", "program": "PathOfExileSteam.exe", "channel": "game", "fixed": false },
             { "index": 42, "name": "Legcord", "binary": "legcord", "program": "legcord", "channel": "chat", "fixed": false },
@@ -244,6 +254,7 @@ impl SoundRust {
             "easyEffects": self.easy,
             "mics": self.mics.iter().map(|(n, d)| json!({ "name": n, "desc": d })).collect::<Vec<_>>(),
             "rnnoise": inst.rnnoise.is_some(),
+            "rnnoiseDry": inst.rnnoise_dry,
             "compressor": inst.compressor.is_some(),
             "presets": presets,
             "micPresets": mic_presets,
@@ -576,6 +587,23 @@ impl qobject::Sound {
 
     fn hear(self: Pin<&mut Self>) {
         self.send(Cmd::Hear);
+    }
+
+    fn set_voices(mut self: Pin<&mut Self>, on: bool, strength: i32) {
+        let strength = strength.clamp(0, 100) as u32;
+        let was = settings::read(|s| s.sound.voices.clone());
+        let s = self.as_mut().change(|s| s.voices = sound::Voices { on, strength });
+        if was.on != on {
+            crate::log::sound(&format!("clean up the others' voices: {}", if on { "on" } else { "off" }));
+            self.send(Cmd::Apply(Box::new(s)));
+        } else if was.strength != strength {
+            self.send(Cmd::Voices(strength, false));
+        }
+    }
+
+    fn voices_raw(self: Pin<&mut Self>, raw: bool) {
+        let strength = settings::read(|s| s.sound.voices.strength);
+        self.send(Cmd::Voices(strength, raw));
     }
 
     fn set_channel_meters(mut self: Pin<&mut Self>, on: bool) {
