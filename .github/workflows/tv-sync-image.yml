@@ -1,0 +1,54 @@
+name: TV sync image
+
+# Builds the TV sync server's Docker image (crates/tv-sync) and publishes it
+# as ghcr.io/xzero3007/gc-tv-sync for Unraid: `beta` from the beta branch,
+# `latest` and the version from main. Only when the server changed.
+on:
+  push:
+    branches: [main, beta]
+    paths: ['crates/tv-sync/**', 'Cargo.lock', '.github/workflows/tv-sync-image.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: tv-sync-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tags
+        id: tags
+        run: |
+          image=ghcr.io/xzero3007/gc-tv-sync
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/tv-sync/Cargo.toml | head -n1)
+          if [ "${GITHUB_REF_NAME}" = main ]; then
+            echo "tags=$image:latest,$image:$version" >> "$GITHUB_OUTPUT"
+          else
+            echo "tags=$image:beta,$image:beta-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+          # The workspace's lock file, so the image has the tested versions.
+          cp Cargo.lock crates/tv-sync/Cargo.lock
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: crates/tv-sync
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

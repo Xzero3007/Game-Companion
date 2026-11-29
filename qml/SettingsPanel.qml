@@ -3,6 +3,7 @@ import GameCompanion
 import "theme.js" as Theme
 import "plugins.js" as Plugins
 import "aion2/timekit.js" as TK
+import "playerkeys.js" as PK
 import "poe2"
 
 // Settings: how solid the panels are, the shortcuts, and what this is.
@@ -15,7 +16,7 @@ Panel {
     property string tab: nativeWindow.demo.indexOf("display") >= 0 ? "display"
         : nativeWindow.demo.indexOf("timers") >= 0 || nativeWindow.demo.indexOf("poe2prefs") >= 0 ? "plugins"
         : nativeWindow.demo.indexOf("sponsor") >= 0 || nativeWindow.demo.indexOf("jellyfin") >= 0 || nativeWindow.demo.indexOf("hwdec") >= 0
-        || nativeWindow.demo.indexOf("ytsettings") >= 0 ? "streams" : "general"
+        || nativeWindow.demo.indexOf("ytsettings") >= 0 || nativeWindow.demo.indexOf("tvsync") >= 0 ? "streams" : "general"
     property var keys: JSON.parse(Companion.shortcuts)
     readonly property var layouts: JSON.parse(Companion.layouts)
     /// The layout being renamed ("" for none).
@@ -37,16 +38,28 @@ Panel {
         for (const k of keys) if (k.id === id) return k.key
         return ""
     }
-    /// Room for the pages: from the panel's place down to the screen's
-    /// bottom, less the header and the tabs.
-    readonly property real room: Math.max(200, (parent ? parent.height : 900) - y - 68 - tabRow.height - 25 - 8)
+    /// Room for the pages: 520 px plus what the corner added (it pulls
+    /// both ways now; MN, 2026-11-18: the panel reached the screen's bottom,
+    /// couldn't be pushed up and the corner only made it wider), never past
+    /// the screen's bottom. Longer pages scroll inside.
+    stretchy: true
+    minGrow: -320
+    maxGrow: 1200
+    readonly property real room: Math.max(200, Math.min(520 + grow, (parent ? parent.height : 900) - y - 68 - tabRow.height - 25 - 8))
     onTabChanged: scroller.contentY = 0
     signal saveLayoutRequested(string name)
+    signal hdrTestRequested
     signal loadLayoutRequested(string name)
     Component.onCompleted: {
         for (const t of ["display", "layouts", "streams-settings", "shortcuts", "about", "plugins"]) if (nativeWindow.demo.indexOf(t) >= 0) tab = t.replace("-settings", "")
         if (nativeWindow.demo.indexOf("startmenu") >= 0) startChoice.open = true
         if (nativeWindow.demo.indexOf("appsettings") >= 0) tab = "apps"
+    }
+    // GC_DEMO=settings,ytsettings,mysearches: scrolled to the Trending searches.
+    Timer {
+        running: nativeWindow.demo.indexOf("mysearches") >= 0
+        interval: 300
+        onTriggered: scroller.contentY = Math.max(0, scroller.contentHeight - scroller.height)
     }
 
     Column {
@@ -687,7 +700,7 @@ Panel {
                     Hint { text: "Where the bar and the panels show. Now on " + nativeWindow.screenName + "." }
 
                     Item { width: 1; height: 6 }
-                    Label { text: "Scrolling" }
+                    Label { text: "Mouse wheel" }
                     Dropdown {
                         width: parent.width
                         z: 29
@@ -697,6 +710,19 @@ Panel {
                         onChosen: (id) => Companion.saveWheelSpeed(parseInt(id))
                     }
                     Hint { text: "How far one notch of the mouse wheel moves a list." }
+                    Dropdown {
+                        width: parent.width
+                        z: 28
+                        label: "Volume step"
+                        options: [1, 2, 5, 10].map((p) => ({ id: String(p), name: p + " %" }))
+                        current: String(PK.prefs(Streams.player).volume_step)
+                        onChosen: (id) => {
+                            const p = PK.prefs(Streams.player)
+                            p.volume_step = parseInt(id)
+                            Streams.savePlayer(JSON.stringify(p))
+                        }
+                    }
+                    Hint { text: "One notch of the wheel, − / + and the player's " + PK.shown("Up") + " " + PK.shown("Down") + " keys change every volume by this much." }
 
                     Item { width: 1; height: 6 }
                     Label { text: "Panel opacity" }
@@ -986,12 +1012,13 @@ Panel {
                     property string part: nativeWindow.demo.indexOf("sponsor") >= 0 ? "sponsorblock"
                         : nativeWindow.demo.indexOf("jellyfin") >= 0 ? "jellyfin"
                         : nativeWindow.demo.indexOf("hwdec") >= 0 ? "videos"
+                        : nativeWindow.demo.indexOf("tvsync") >= 0 ? "sync"
                         : nativeWindow.demo.indexOf("ytsettings") >= 0 ? "youtube" : "twitch"
 
                     Row {
                         spacing: 16
                         Repeater {
-                            model: [["twitch", "Twitch"], ["youtube", "YouTube"], ["sponsorblock", "SponsorBlock"], ["jellyfin", "Jellyfin"], ["videos", "Videos"]]
+                            model: [["twitch", "Twitch"], ["youtube", "YouTube"], ["sponsorblock", "SponsorBlock"], ["jellyfin", "Jellyfin"], ["videos", "Videos"], ["sync", "Sync"]]
                             delegate: Item {
                                 required property var modelData
                                 readonly property bool chosen: parent.parent.part === modelData[0]
@@ -1127,6 +1154,13 @@ Panel {
                     }
 
                     Item { width: 1; height: 4 }
+                    Label { text: "yt-dlp" }
+                    Hint {
+                        text: Streams.ytdlpNote || "Looking at yt-dlp…"
+                        Component.onCompleted: Streams.checkYtdlp()
+                    }
+
+                    Item { width: 1; height: 4 }
                     Label { text: "In the lists" }
                     OnOff { width: parent.width; text: "Leave Shorts out"; on: parent.filters.shorts; onToggled: Streams.setHideShorts(!parent.filters.shorts) }
                     OnOff { width: parent.width; text: "Leave watched videos out"; on: parent.filters.watched; onToggled: Streams.setHideWatched(!parent.filters.watched) }
@@ -1183,7 +1217,7 @@ Panel {
                     Label { text: "Trending: search words" }
                     Repeater {
                         model: [["gaming", "Gaming"], ["europe", "Europe"], ["national", "National teams"], ["tr", "Süper Lig"], ["de", "Bundesliga"],
-                                ["en", "Premier League"], ["fr", "Ligue 1"], ["it", "Serie A"], ["es", "LaLiga"]]
+                                ["en", "Premier League"], ["fr", "Ligue 1"], ["it", "Serie A"], ["es", "LaLiga"], ["bjk", "Beşiktaş"]]
                         delegate: Row {
                             required property var modelData
                             width: parent.width
@@ -1206,6 +1240,73 @@ Panel {
                         }
                     }
                     Hint { text: "Each part asks YouTube's search (through yt-dlp) for this week's videos with these words and mixes the answers; Gaming takes this week's most watched. Enter saves a line." }
+
+                    // The person's own searches (MN, 2026-11-26): name, words, delete.
+                    Item { width: 1; height: 4 }
+                    Label { text: "Trending: my searches" }
+                    Repeater {
+                        model: JSON.parse(Streams.trendCustom)
+                        delegate: Row {
+                            id: mine
+                            required property var modelData
+                            property bool sure: false
+                            width: parent.width
+                            spacing: 8
+                            NameField {
+                                width: 110
+                                maxLength: 40
+                                placeholder: "Name"
+                                text: mine.modelData.name
+                                onAccepted: Streams.renameTrendSearch(mine.modelData.id, text)
+                            }
+                            NameField {
+                                width: parent.width - 110 - mineDelete.width - 16
+                                wrap: true
+                                maxLength: 400
+                                placeholder: "Search words, with commas"
+                                text: (mine.modelData.words || []).join(", ")
+                                onAccepted: Streams.changeTrendWords(mine.modelData.id, text)
+                            }
+                            TextButton {
+                                id: mineDelete
+                                y: 2
+                                danger: true
+                                text: mine.sure ? "Sure?" : "Delete"
+                                onClicked: mine.sure ? Streams.removeTrendSearch(mine.modelData.id) : (mine.sure = true)
+                            }
+                        }
+                    }
+                    Row {
+                        width: parent.width
+                        spacing: 8
+                        NameField {
+                            id: newSearchName
+                            width: 110
+                            maxLength: 40
+                            placeholder: "Name"
+                            onAccepted: newSearchWords.forceActiveFocus()
+                        }
+                        NameField {
+                            id: newSearchWords
+                            width: parent.width - 110 - newSearchAdd.width - 16
+                            wrap: true
+                            maxLength: 400
+                            placeholder: "Search words, with commas"
+                            onAccepted: newSearchAdd.clicked()
+                        }
+                        TextButton {
+                            id: newSearchAdd
+                            y: 2
+                            text: "+ New search"
+                            onClicked: {
+                                if (Streams.addTrendSearch(newSearchName.text, newSearchWords.text) !== "") {
+                                    newSearchName.text = ""
+                                    newSearchWords.text = ""
+                                }
+                            }
+                        }
+                    }
+                    Hint { text: "Your own parts in Trending, searched like the ones above (this week's videos, in your video languages). Enter saves a name or a line; without words the name is the search." }
                     }
 
                     Column {
@@ -1354,6 +1455,81 @@ Panel {
                     }
 
                     Column {
+                    visible: parent.part === "sync"
+                    width: parent.width
+                    spacing: 10
+                    readonly property var acc: TvSync.account.length > 0 ? JSON.parse(TvSync.account) : null
+                    readonly property var last: TvSync.last.length > 0 ? JSON.parse(TvSync.last) : null
+                    readonly property bool busy: TvSync.state === "busy"
+                    readonly property string problem: busy ? "" : TvSync.state
+                    function ago(t) {
+                        const s = Math.max(0, Math.round(Date.now() / 1000 - t))
+                        return s < 60 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : new Date(t * 1000).toLocaleDateString()
+                    }
+                    Label { text: "Sync server" }
+                    Column {
+                        visible: !parent.acc
+                        width: parent.width
+                        spacing: 8
+                        NameField { id: syncServer; width: parent.width; placeholder: "Server, e.g. http://unraid.local:8765 or http://100.x.y.z:8765"; maxLength: 200; onAccepted: syncKey.forceActiveFocus() }
+                        NameField { id: syncKey; width: parent.width; placeholder: "This PC's device key (gc-tv-sync add-device …)"; secret: true; maxLength: 200; onAccepted: syncGo.clicked() }
+                        TextButton {
+                            id: syncGo
+                            text: parent.parent.busy ? "Connecting…" : "Connect"
+                            onClicked: { if (!parent.parent.busy) { TvSync.connectTo(syncServer.text, syncKey.text); syncKey.text = "" } }
+                        }
+                    }
+                    Item {
+                        visible: !!parent.acc
+                        width: parent.width
+                        height: 34
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text { style: Theme.textStyle(); styleColor: Theme.shadow;
+                                text: parent.parent.parent.acc ? "Profile " + parent.parent.parent.acc.profile + " as " + parent.parent.parent.acc.device : ""
+                                color: Theme.accent
+                                font.family: Theme.body
+                                font.pixelSize: 13
+                            }
+                            Text { style: Theme.textStyle(); styleColor: Theme.shadow;
+                                text: parent.parent.parent.acc ? parent.parent.parent.acc.server : ""
+                                color: Theme.dim()
+                                font.family: Theme.body
+                                font.pixelSize: 11
+                            }
+                        }
+                        Row {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 8
+                            TextButton { text: parent.parent.parent.busy ? "Syncing…" : "Sync now"; onClicked: TvSync.syncNow() }
+                            TextButton { text: "Disconnect"; danger: true; onClicked: TvSync.disconnect() }
+                        }
+                    }
+                    Hint {
+                        visible: !!parent.acc && !!parent.last
+                        text: parent.last ? "Last sync " + parent.ago(parent.last.at) + (parent.last.sent || parent.last.received ? " · " + parent.last.sent + " sent, " + parent.last.received + " received" : "") : ""
+                    }
+                    Hint { visible: parent.problem.length > 0; text: parent.problem; color: Theme.red }
+                    OnOff {
+                        visible: !!parent.acc
+                        width: parent.width
+                        text: "Sync by itself"
+                        on: !!parent.acc && parent.acc.auto
+                        onToggled: TvSync.setAuto(!parent.acc.auto)
+                    }
+                    OnOff {
+                        visible: !!parent.acc
+                        width: parent.width
+                        text: "Share my Twitch follows"
+                        on: !!parent.acc && parent.acc.follows
+                        onToggled: TvSync.setFollows(!parent.acc.follows)
+                    }
+                    Hint { text: "Shares YouTube channels and groups, playlists, what you watched and where it stopped, hidden channels and words, and Twitch favorites with your own sync server (gc-tv-sync), so the phone app sees the same. By itself: at the start, 20 s after a change and every 5 minutes. Twitch follows are read from Twitch at most every 6 hours, only while you are signed in there." }
+                    Hint { text: "Only a server in your home network or on Tailscale is ever asked; the server itself never asks YouTube or Twitch. The key stays in a file on this PC that only you can read." }
+                    }
+
+                    Column {
                     visible: parent.part === "videos"
                     width: parent.width
                     spacing: 10
@@ -1388,6 +1564,194 @@ Panel {
                         onToggled: Streams.saveCloseAtEnd(!Streams.closeAtEnd)
                     }
                     Hint { text: "On: a video window closes by itself at the end of a video, a past broadcast, an episode or a stream, unless something follows (the next in a playlist played through, AUTOPLAY's next video, Jellyfin's next episode). Closing ends its mpv, as the close button does." }
+                    // The video player's pointer and keys (MN, 2026-11-18): how long the
+                    // pointer waits in full screen, the keys on or off, the steps, and
+                    // each key (a click on it, then the new key; Esc stops).
+                    Column {
+                        id: pk
+                        width: parent.width
+                        spacing: 10
+                        readonly property var prefs: PK.prefs(Streams.player)
+                        property string recording: nativeWindow.demo.indexOf("recordkey") >= 0 ? "mute" : ""
+                        property string note: ""
+                        function save(change) {
+                            const p = PK.prefs(Streams.player)
+                            change(p)
+                            Streams.savePlayer(JSON.stringify(p))
+                        }
+                        function nameOf(id) {
+                            const a = PK.ACTIONS.find((x) => x.id === id)
+                            return a ? a.name : ""
+                        }
+                        function take(seq) {
+                            const id = recording
+                            const other = PK.takenBy(prefs, seq, id)
+                            if (other === "fixed") { note = PK.shown(seq) + " is fixed (0 to 9 jump, Esc leaves full screen)"; return }
+                            if (other.length > 0) { note = PK.shown(seq) + " already does: " + nameOf(other); return }
+                            recording = ""
+                            note = ""
+                            save((p) => { p.key_map[id] = [seq] })
+                        }
+                        Item { width: 1; height: 4 }
+                        Label { text: "HDR" }
+                        OnOff {
+                            width: parent.width
+                            text: "HDR video"
+                            on: pk.prefs.hdr
+                            onToggled: pk.save((p) => { p.hdr = !p.hdr })
+                        }
+                        OnOff {
+                            visible: pk.prefs.hdr
+                            width: parent.width
+                            text: "    YouTube"
+                            on: pk.prefs.hdr_youtube
+                            onToggled: pk.save((p) => { p.hdr_youtube = !p.hdr_youtube })
+                        }
+                        OnOff {
+                            visible: pk.prefs.hdr
+                            width: parent.width
+                            text: "    Jellyfin"
+                            on: pk.prefs.hdr_jellyfin
+                            onToggled: pk.save((p) => { p.hdr_jellyfin = !p.hdr_jellyfin })
+                        }
+                        OnOff {
+                            visible: pk.prefs.hdr
+                            width: parent.width
+                            text: "    Twitch"
+                            on: pk.prefs.hdr_twitch
+                            onToggled: pk.save((p) => { p.hdr_twitch = !p.hdr_twitch })
+                        }
+                        Hint { text: "The picture lies on a surface of its own under the player window, so an HDR video shows in HDR when HDR is on in KDE's display settings. Where that can't work, the player draws as before by itself. Above: the sources it may come on for. The player's bar shows a gold HDR while an HDR video shows in HDR. Changes take hold in the next video window." }
+                        Item {
+                            width: parent.width
+                            height: 34
+                            Text { style: Theme.textStyle(); styleColor: Theme.shadow;
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "HDR test picture"
+                                color: Theme.textSoft()
+                                font.family: Theme.body
+                                font.pixelSize: 13
+                            }
+                            TextButton { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: "Show"; onClicked: settings.hdrTestRequested() }
+                        }
+                        Hint { text: "Grey patches from 203 to 1900 nits on an HDR surface of the overlay's own. With HDR on in KDE's display settings, the bright ones glow brighter than the white of the overlay's text; without it they all look alike above 200 nits. The findings go to the log." }
+                        Label { text: "Pointer and keys" }
+                        Dropdown {
+                            width: parent.width
+                            z: 28
+                            label: "Hide the pointer in full screen after"
+                            options: [{ id: "0", name: "Never" }, { id: "3", name: "3 s" }, { id: "5", name: "5 s" },
+                                      { id: "10", name: "10 s" }, { id: "20", name: "20 s" }]
+                            current: String(pk.prefs.hide_pointer)
+                            onChosen: (id) => pk.save((p) => { p.hide_pointer = parseInt(id) })
+                        }
+                        Hint { text: "In full screen, the pointer and the player's bars go when the mouse stands still this long; moving it brings them back." }
+                        OnOff {
+                            width: parent.width
+                            text: "Player keys"
+                            on: pk.prefs.keys
+                            onToggled: pk.save((p) => { p.keys = !p.keys })
+                        }
+                        Hint { text: "The keys work after a click into a video window, and in full screen. While a video window has them, the game gets no keys: a click into the game gives them back." }
+                        OnOff {
+                            width: parent.width
+                            text: "Mouse wheel changes the volume"
+                            on: pk.prefs.wheel_volume
+                            onToggled: pk.save((p) => { p.wheel_volume = !p.wheel_volume })
+                        }
+                        Dropdown {
+                            visible: pk.prefs.keys
+                            width: parent.width
+                            z: 27
+                            label: "Step for " + PK.shown("Left") + " and " + PK.shown("Right")
+                            options: [{ id: "5", name: "5 s" }, { id: "10", name: "10 s" }, { id: "15", name: "15 s" }, { id: "30", name: "30 s" }]
+                            current: String(pk.prefs.seek_step)
+                            onChosen: (id) => pk.save((p) => { p.seek_step = parseInt(id) })
+                        }
+                        Hint {
+                            visible: pk.prefs.keys || pk.prefs.wheel_volume
+                            text: "Volume step (" + pk.prefs.volume_step + " %): Settings → Display, one value for every volume."
+                        }
+                        // Takes the next key while one is being changed.
+                        Item {
+                            id: catcher
+                            width: 1
+                            height: 1
+                            focus: pk.recording.length > 0
+                            onFocusChanged: if (focus) forceActiveFocus()
+                            Keys.onPressed: (e) => {
+                                e.accepted = true
+                                if (e.key === Qt.Key_Escape) { pk.recording = ""; pk.note = ""; return }
+                                const seq = PK.sequenceOf(e.key, e.text, e.modifiers)
+                                if (seq.length > 0) pk.take(seq)
+                            }
+                        }
+                        Repeater {
+                            model: pk.prefs.keys ? PK.ACTIONS : []
+                            delegate: Item {
+                                id: keyRow
+                                required property var modelData
+                                readonly property bool changing: pk.recording === modelData.id
+                                readonly property bool changed: !!pk.prefs.key_map[modelData.id]
+                                width: pk.width
+                                height: 32
+                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine }
+                                Text { style: Theme.textStyle(); styleColor: Theme.shadow;
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - keyBox.width - 12
+                                    elide: Text.ElideRight
+                                    text: keyRow.modelData.name
+                                    color: Theme.textSoft()
+                                    font.family: Theme.body
+                                    font.pixelSize: 13
+                                }
+                                Rectangle {
+                                    id: keyBox
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.max(90, keyText.implicitWidth + 20)
+                                    height: 24
+                                    color: keyMouse.containsMouse ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : "transparent"
+                                    border.color: keyRow.changing ? Theme.accent : Theme.track
+                                    Text { style: Theme.textStyle(); styleColor: Theme.shadow;
+                                        id: keyText
+                                        anchors.centerIn: parent
+                                        text: keyRow.changing ? "PRESS A KEY…" : PK.keysOf(pk.prefs, keyRow.modelData.id).map(PK.shown).join(" / ").toUpperCase()
+                                        color: keyRow.changing || keyRow.changed ? Theme.accent : Theme.text()
+                                        font.family: Theme.display
+                                        font.pixelSize: 13
+                                        font.weight: Font.Bold
+                                        font.letterSpacing: 1
+                                    }
+                                    MouseArea {
+                                        id: keyMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            pk.note = ""
+                                            pk.recording = keyRow.changing ? "" : keyRow.modelData.id
+                                            if (pk.recording.length > 0) catcher.forceActiveFocus()
+                                        }
+                                    }
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: "Change the key for " + keyRow.modelData.name
+                                }
+                            }
+                        }
+                        Hint {
+                            visible: pk.prefs.keys
+                            text: pk.note.length > 0 ? pk.note
+                                : pk.recording.length > 0 ? "Press the new key for " + pk.nameOf(pk.recording) + " (Esc: keep the old one)."
+                                : "Fixed: 0 to 9 jump to 0 % to 90 %, Esc leaves full screen. A click on a key changes it."
+                            color: pk.note.length > 0 ? Theme.red : Theme.dim()
+                        }
+                        TextButton {
+                            visible: pk.prefs.keys && Object.keys(pk.prefs.key_map).length > 0
+                            text: "Reset keys"
+                            onClicked: { pk.recording = ""; pk.note = ""; pk.save((p) => { p.key_map = {} }) }
+                        }
+                    }
                     }
                 }
 
@@ -1624,6 +1988,7 @@ Panel {
                 from: 0
                 to: 100
                 value: sch.p.volume
+                wheel: true
                 onMoved: (v) => { sch.store.change({ volume: Math.round(v) }); Aion2.chime(sch.p.sound === "none" ? "chime" : sch.p.sound, Math.round(v)) }
             }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow

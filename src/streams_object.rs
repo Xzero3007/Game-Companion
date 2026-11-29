@@ -45,6 +45,9 @@ pub mod qobject {
         /// for the subscriptions, when their feeds were last asked.
         #[qproperty(f64, twitch_as_of)]
         #[qproperty(f64, youtube_as_of)]
+        /// What yt-dlp is here: its version, how old, a PO token provider
+        /// ("" until `check_ytdlp` looked).
+        #[qproperty(QString, ytdlp_note)]
         /// Twitch logins kept with the star (JSON list).
         #[qproperty(QString, favourites)]
         /// YouTube channels: added by hand and FreeTube's (JSON `[{"id","name","freetube"}]`).
@@ -70,6 +73,9 @@ pub mod qobject {
         #[qproperty(bool, autoplay)]
         /// A video window closes at the end when nothing follows.
         #[qproperty(bool, close_at_end)]
+        /// The player's pointer hiding and keys: JSON `{"hide_pointer",
+        /// "keys", "seek_step", "volume_step", "wheel_volume", "key_map": {action: [keys]}}`.
+        #[qproperty(QString, player)]
         /// YouTube lists: what is left out. JSON `{"shorts", "watched",
         /// "channels": [{id, name}], "words": [..]}`.
         #[qproperty(QString, filters)]
@@ -85,6 +91,8 @@ pub mod qobject {
         /// and each part's search words: JSON `{part: [words]}`.
         #[qproperty(QString, trend_section)]
         #[qproperty(QString, trend_words)]
+        /// The person's own Trending searches: JSON `[{"id", "name", "words"}]`.
+        #[qproperty(QString, trend_custom)]
         /// The video languages chosen: JSON `["de", …]`.
         #[qproperty(QString, video_languages)]
         /// Twitch: live notes on, and the channels left out (JSON list).
@@ -109,6 +117,8 @@ pub mod qobject {
         #[qproperty(bool, chat_open)]
         #[qproperty(bool, chat_write)]
         #[qproperty(bool, chat_docked)]
+        /// Goes up whenever a video's HDR became known (`hdr_of`).
+        #[qproperty(i32, hdr_revision)]
         type Streams = super::StreamsRust;
 
         /// Loads a Twitch list: "game", "following", "favourites", "live" or "search" (with `text`).
@@ -186,6 +196,10 @@ pub mod qobject {
         #[qinvokable]
         fn save_close_at_end(self: Pin<&mut Streams>, on: bool);
 
+        /// Settings → Streams → Videos "Pointer and keys" (the JSON of `player`).
+        #[qinvokable]
+        fn save_player(self: Pin<&mut Streams>, json: &QString);
+
         /// How much of a video window shows, in percent (50 to 100).
         #[qinvokable]
         fn opacity_of(self: &Streams, slot: &QString) -> i32;
@@ -215,6 +229,25 @@ pub mod qobject {
         /// Forgets the subscriptions kept for a while: the next load asks again.
         #[qinvokable]
         fn forget(self: Pin<&mut Streams>);
+
+        /// Reads favourites, channels, groups and filters again from the
+        /// settings (the TV sync brought changes from another device).
+        #[qinvokable]
+        fn reload_lists(self: Pin<&mut Streams>);
+
+        /// The player's yt-dlp met YouTube's bot check: the background
+        /// looks rest for a while.
+        #[qinvokable]
+        fn bot_check(self: Pin<&mut Streams>);
+
+        /// Looks at the installed yt-dlp (no network) and sets `ytdlpNote`.
+        #[qinvokable]
+        fn check_ytdlp(self: Pin<&mut Streams>);
+
+        /// A YouTube video played here: its length into the feed cache
+        /// (no request needed for it any more).
+        #[qinvokable]
+        fn learn_length(self: Pin<&mut Streams>, id: &QString, seconds: f64);
 
         /// What a player plays: JSON `{"url","format","via"}` or `{"error"}`.
         /// Twitch goes through Streamlink when it is installed.
@@ -261,6 +294,15 @@ pub mod qobject {
         /// A Trending part's search words, separated by commas ("" = the default).
         #[qinvokable]
         fn change_trend_words(self: Pin<&mut Streams>, section: &QString, text: &QString);
+        /// A new own Trending search; gives its id ("" if the name is empty).
+        #[qinvokable]
+        fn add_trend_search(self: Pin<&mut Streams>, name: &QString, text: &QString) -> QString;
+        /// Renames an own Trending search.
+        #[qinvokable]
+        fn rename_trend_search(self: Pin<&mut Streams>, id: &QString, name: &QString);
+        /// Deletes an own Trending search.
+        #[qinvokable]
+        fn remove_trend_search(self: Pin<&mut Streams>, id: &QString);
         /// Takes a video language in or out ("de", "tr", …; see
         /// `streams::VIDEO_LANGUAGES`).
         #[qinvokable]
@@ -317,6 +359,20 @@ pub mod qobject {
         #[qinvokable]
         fn video_id(self: &Streams, text: &QString) -> QString;
 
+        /// Whether a YouTube video has HDR: "hdr", "sdr" or "" (not known).
+        #[qinvokable]
+        fn hdr_of(self: &Streams, id: &QString) -> QString;
+        /// The open list's video ids (JSON array): unknown ones are looked
+        /// at in the background (`yt_hdr`); "[]" when no list shows.
+        #[qinvokable]
+        fn want_hdr(self: Pin<&mut Streams>, ids: &QString);
+        /// A game runs: no looks start.
+        #[qinvokable]
+        fn set_hdr_paused(self: &Streams, on: bool);
+        /// The player showed this video in HDR.
+        #[qinvokable]
+        fn note_hdr(self: Pin<&mut Streams>, id: &QString);
+
         /// Streamlink ended with an error while it played for `slot`.
         #[qsignal]
         fn source_failed(self: Pin<&mut Streams>, slot: QString, why: QString);
@@ -338,6 +394,7 @@ pub struct StreamsRust {
     youtube_message: QString,
     twitch_as_of: f64,
     youtube_as_of: f64,
+    ytdlp_note: QString,
     favourites: QString,
     channels: QString,
     channel_pictures: QString,
@@ -351,6 +408,7 @@ pub struct StreamsRust {
     even_loudness: bool,
     autoplay: bool,
     close_at_end: bool,
+    player: QString,
     filters: QString,
     groups: QString,
     group: QString,
@@ -358,6 +416,7 @@ pub struct StreamsRust {
     search_filter: QString,
     trend_section: QString,
     trend_words: QString,
+    trend_custom: QString,
     alerts: bool,
     alerts_off: QString,
     live_news: QString,
@@ -366,6 +425,8 @@ pub struct StreamsRust {
     chat_open: bool,
     chat_write: bool,
     chat_docked: bool,
+    hdr_revision: i32,
+    hdr_hooked: bool,
     twitch_request: u64,
     youtube_request: u64,
     video_languages: QString,
@@ -439,6 +500,37 @@ fn trend_words_json(s: &settings::StreamsSettings) -> String {
         m.insert(part.into(), json!(s.trend_words.get(part).cloned().unwrap_or_else(|| streams::trend_words(part))));
     }
     Value::Object(m).to_string()
+}
+
+fn trend_custom_json(s: &settings::StreamsSettings) -> String {
+    serde_json::to_string(&s.trend_custom).unwrap_or_else(|_| "[]".into())
+}
+
+/// A Trending part that exists: a built-in one or one of the person's own.
+fn trend_part_ok(s: &settings::StreamsSettings, part: &str) -> bool {
+    streams::TREND_SECTIONS.contains(&part) || s.trend_custom.iter().any(|c| c.id == part)
+}
+
+/// A Trending part's search words: an own search's, else changed or default.
+fn trend_words_of(s: &settings::StreamsSettings, part: &str) -> Vec<String> {
+    if let Some(c) = s.trend_custom.iter().find(|c| c.id == part) {
+        return c.words.clone();
+    }
+    s.trend_words.get(part).cloned().unwrap_or_else(|| streams::trend_words(part))
+}
+
+/// Search words as typed: split at commas, at most 6 of 100 characters.
+fn parse_trend_words(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(|w| w.trim().chars().filter(|c| !c.is_control()).take(100).collect::<String>())
+        .filter(|w| !w.is_empty())
+        .take(6)
+        .collect()
+}
+
+/// A search's name as typed: one line, at most 40 characters.
+fn clean_trend_name(name: &str) -> String {
+    name.trim().chars().filter(|c| !c.is_control()).take(40).collect::<String>().trim().to_string()
 }
 
 fn twitch_filter_json(s: &settings::StreamsSettings) -> String {
@@ -671,6 +763,8 @@ const MAX_CHANNELS: usize = 120;
 /// Feeds asked at once.
 const FEEDS_AT_ONCE: usize = 8;
 /// How long loaded subscriptions are kept (the refresh button asks again).
+/// Views for the made-up YouTube list (GC_DEMO).
+const DEMO_VIEWS: [u64; 6] = [1_240_000, 48_300, 912, 7_600, 215_000, 3_100_000];
 const KEEP_SUBSCRIPTIONS: Duration = Duration::from_secs(15 * 60);
 
 /// When, for which channels, the videos, and how many channels didn't answer.
@@ -730,7 +824,7 @@ fn fetch_feeds(ids: Vec<String>, progress: impl Fn(usize, &[Value])) -> Feeds {
     }
     // Some channels' feeds answer 404 for good: yt-dlp looks at their videos
     // tab instead (slower, no dates), a few at once, at most 12 channels.
-    let tries: Vec<String> = still.iter().take(12).cloned().collect();
+    let tries: Vec<String> = if streams::youtube_paused() { Vec::new() } else { still.iter().take(12).cloned().collect() };
     let found: Vec<(String, Vec<Value>)> = std::thread::scope(|scope| {
         tries
             .chunks(3)
@@ -860,8 +954,25 @@ fn cached_videos(ids: &[String], cache: &serde_json::Map<String, Value>) -> Vec<
 fn merge_videos(new: Vec<Value>, old: Option<&Value>) -> Vec<Value> {
     let mut all = new;
     for v in old.and_then(Value::as_array).into_iter().flatten() {
-        if !all.iter().any(|x| x["id"] == v["id"]) {
-            all.push(v.clone());
+        match all.iter_mut().find(|x| x["id"] == v["id"]) {
+            // A feed has no lengths: the one found before stays (MN,
+            // 2026-11-23: lengths on a few videos only; each feed look
+            // wiped the newest 15's), and views if the feed had none.
+            Some(x) => {
+                if x["duration"].as_f64().unwrap_or(0.0) <= 0.0 && v["duration"].as_f64().unwrap_or(0.0) > 0.0 {
+                    x["duration"] = v["duration"].clone();
+                }
+                if x["views"].as_u64().unwrap_or(0) == 0 && v["views"].as_u64().unwrap_or(0) > 0 {
+                    x["views"] = v["views"].clone();
+                }
+                // Live or to come, as the last tab look found (the feed can't tell).
+                for mark in ["live", "upcoming"] {
+                    if v[mark].as_bool() == Some(true) {
+                        x[mark] = json!(true);
+                    }
+                }
+            }
+            None => all.push(v.clone()),
         }
     }
     all.sort_by(|a, b| b["published"].as_str().cmp(&a["published"].as_str()));
@@ -898,15 +1009,34 @@ fn update_feeds(ids: &[String], ask: Vec<String>, now: u64, progress: impl Fn(us
 
 /// Whether a stored channel's videos want their lengths (YouTube's feeds
 /// have none): some of its newest 15 lack one, and its newest video changed
-/// since the last look (`lengths_for`; Shorts and past streams never get one
-/// from the videos tab, so they are not asked for again and again).
+/// since the last look (`lengths_looked`; Shorts and streams to come never get one
+/// from the tabs, so they are not asked for again and again).
 fn needs_lengths(entry: Option<&Value>) -> bool {
     let Some(videos) = entry.and_then(|e| e["videos"].as_array()) else { return false };
     let Some(newest) = videos.first() else { return false };
-    entry.is_some_and(|e| e["lengths_for"] != newest["id"])
-        && videos.iter().take(15).any(|v| {
-            v["duration"].as_f64().unwrap_or(0.0) <= 0.0 && v["live"].as_bool() != Some(true) && v["short"].as_bool() != Some(true)
-        })
+    let Some(e) = entry else { return false };
+    let shown = || videos.iter().take(15);
+    // A stream live or to come is looked at again after an hour: once it
+    // ended, the streams tab has its length.
+    let streaming = shown().any(|v| v["live"].as_bool() == Some(true) || v["upcoming"].as_bool() == Some(true));
+    let stale = unix_now().saturating_sub(e["lengths_at"].as_u64().unwrap_or(0)) >= 3600;
+    (e["lengths_looked"] != newest["id"] && shown().any(wants_length)) || (streaming && stale)
+}
+
+/// A stored video that has no length but can have one (not a Short, not
+/// live now, not a stream still to come).
+fn wants_length(v: &Value) -> bool {
+    v["duration"].as_f64().unwrap_or(0.0) <= 0.0
+        && v["live"].as_bool() != Some(true)
+        && v["upcoming"].as_bool() != Some(true)
+        && v["short"].as_bool() != Some(true)
+}
+
+/// A stored video only the streams tab can settle: no length yet, or marked
+/// live or to come (a stream's mark is cleared and its length found there
+/// once it ended; the videos tab never lists it).
+fn wants_streams_tab(v: &Value) -> bool {
+    wants_length(v) || v["live"].as_bool() == Some(true) || v["upcoming"].as_bool() == Some(true)
 }
 
 /// Puts the lengths of `from` into `videos` where they lack one (by id);
@@ -914,10 +1044,19 @@ fn needs_lengths(entry: Option<&Value>) -> bool {
 fn apply_lengths(videos: &mut [Value], from: &[Value]) -> bool {
     let mut changed = false;
     for v in videos.iter_mut() {
+        let Some(f) = from.iter().find(|f| f["id"] == v["id"]) else { continue };
+        // Live now or still to come: said so on the tile, no length asked.
+        for mark in ["live", "upcoming"] {
+            let now = f[mark].as_bool() == Some(true);
+            if v[mark].as_bool().unwrap_or(false) != now {
+                v[mark] = json!(now);
+                changed = true;
+            }
+        }
         if v["duration"].as_f64().unwrap_or(0.0) > 0.0 {
             continue;
         }
-        if let Some(d) = from.iter().find(|f| f["id"] == v["id"]).and_then(|f| f["duration"].as_f64()).filter(|d| *d > 0.0) {
+        if let Some(d) = f["duration"].as_f64().filter(|d| *d > 0.0) {
             v["duration"] = json!(d);
             changed = true;
         }
@@ -925,41 +1064,75 @@ fn apply_lengths(videos: &mut [Value], from: &[Value]) -> bool {
     changed
 }
 
+/// The wait between two channels' looks for lengths: few requests, spread
+/// out, so YouTube sees no burst (MN, 2026-11-22: its bot check).
+const LENGTH_GAP: Duration = Duration::from_secs(6);
+
+/// Channels whose stored videos want lengths, the newest upload first.
+fn wanting_lengths(ids: &[String], cache: &serde_json::Map<String, Value>) -> Vec<String> {
+    let mut wanted: Vec<(String, String)> = ids
+        .iter()
+        .filter(|id| needs_lengths(cache.get(id.as_str())))
+        .map(|id| (id.clone(), cache[id.as_str()]["videos"][0]["published"].as_str().unwrap_or("").to_string()))
+        .collect();
+    wanted.sort_by(|a, b| b.1.cmp(&a.1));
+    wanted.into_iter().map(|(id, _)| id).collect()
+}
+
 /// The lengths of the stored channels' newest videos, through yt-dlp's look
-/// at each channel's videos tab (one page each, three at once, at most
-/// `limit` channels a time), stored in the feed cache. Says whether any came.
+/// at each channel's videos tab (one page each, one channel at a time with
+/// `LENGTH_GAP` between, at most `limit` channels), each stored in the feed
+/// cache at once. Says whether any came.
 fn fill_lengths(ids: &[String], limit: usize) -> bool {
-    let cache = read_feed_cache();
-    let wanted: Vec<String> = ids.iter().filter(|id| needs_lengths(cache.get(id.as_str()))).take(limit).cloned().collect();
-    if wanted.is_empty() {
-        return false;
-    }
-    let found: Vec<(String, Vec<Value>)> = std::thread::scope(|scope| {
-        wanted
-            .chunks(3)
-            .flat_map(|three| {
-                let jobs: Vec<_> = three
-                    .iter()
-                    .map(|id| scope.spawn(move || (id.clone(), streams::youtube_channel_range(id, 1, 15))))
-                    .collect();
-                jobs.into_iter().filter_map(|j| j.join().ok()).collect::<Vec<_>>()
-            })
-            .filter_map(|(id, r)| r.ok().map(|v| (id, v)))
-            .collect()
-    });
-    // Read again: the feeds may have been stored meanwhile.
-    let mut cache = read_feed_cache();
+    let wanted: Vec<String> = wanting_lengths(ids, &read_feed_cache()).into_iter().take(limit).collect();
     let mut changed = false;
-    for (id, list) in found {
-        let Some(entry) = cache.get_mut(&id) else { continue };
-        let newest = entry["videos"][0]["id"].clone();
-        if let Some(videos) = entry["videos"].as_array_mut() {
-            changed |= apply_lengths(videos, &list);
+    for (n, id) in wanted.iter().enumerate() {
+        if streams::youtube_paused() {
+            break;
         }
-        entry["lengths_for"] = newest;
+        if n > 0 {
+            std::thread::sleep(LENGTH_GAP);
+        }
+        // The videos tab (30: a busy channel's feed reaches further back
+        // than 15), then, for what it lacked, the live streams tab (past
+        // streams and premieres are only there; MN, 2026-11-23).
+        for tab in ["videos", "streams"] {
+            if tab == "streams" {
+                let cache = read_feed_cache();
+                let missing = cache.get(id).and_then(|e| e["videos"].as_array()).is_some_and(|vs| vs.iter().take(15).any(wants_streams_tab));
+                if !missing || streams::youtube_paused() {
+                    break;
+                }
+                std::thread::sleep(LENGTH_GAP);
+            }
+            let Ok(list) = streams::youtube_channel_tab(id, tab, 1, if tab == "videos" { 30 } else { 15 }) else { continue };
+            // Read again: the feeds may have been stored meanwhile.
+            let mut cache = read_feed_cache();
+            let Some(entry) = cache.get_mut(id) else { continue };
+            let newest = entry["videos"][0]["id"].clone();
+            if let Some(videos) = entry["videos"].as_array_mut() {
+                changed |= apply_lengths(videos, &list);
+            }
+            entry["lengths_looked"] = newest;
+            entry["lengths_at"] = json!(unix_now());
+            write_feed_cache(&mut cache, unix_now());
+        }
     }
-    write_feed_cache(&mut cache, unix_now());
     changed
+}
+
+/// A played video's length into the stored feeds where it has none yet.
+fn learn_length_in(cache: &mut serde_json::Map<String, Value>, id: &str, seconds: f64) -> bool {
+    for entry in cache.values_mut() {
+        if let Some(v) = entry["videos"].as_array_mut().and_then(|vs| vs.iter_mut().find(|v| v["id"] == id)) {
+            if v["duration"].as_f64().unwrap_or(0.0) > 0.0 {
+                return false;
+            }
+            v["duration"] = json!(seconds.round());
+            return true;
+        }
+    }
+    false
 }
 
 /// Every video the feed cache holds, by id.
@@ -1138,7 +1311,7 @@ fn dates_later(list: Vec<Value>, request: u64, thread: cxx_qt::CxxQtThread<qobje
         // Videos no feed holds any more (a channel that uploads a lot): a
         // look at each, two at once, kept for good.
         let single = videos_for_dates(&list, &all);
-        if single.is_empty() {
+        if single.is_empty() || streams::youtube_paused() {
             return;
         }
         let found: Vec<(String, String)> = single
@@ -1245,6 +1418,9 @@ fn feeds_as_of(ids: &[String], cache: &serde_json::Map<String, Value>) -> f64 {
 /// videos tab brings them, put into the list when it still shows.
 fn channel_lengths_later(channel: String, request: u64, thread: cxx_qt::CxxQtThread<qobject::Streams>) {
     std::thread::spawn(move || {
+        if streams::youtube_paused() {
+            return;
+        }
         let Ok(from) = streams::youtube_channel_range(&channel, 1, 15) else { return };
         let _ = thread.queue(move |mut obj: Pin<&mut qobject::Streams>| {
             if obj.rust().youtube_request != request {
@@ -1265,20 +1441,28 @@ fn lengths_later(ids: Vec<String>, st: settings::StreamsSettings, thread: cxx_qt
         return;
     }
     std::thread::spawn(move || {
-        let changed = fill_lengths(&ids, 40);
-        LENGTHS_RUNNING.store(false, Ordering::Relaxed);
-        // Another group shows by now: its own stored videos, never these.
-        if subs_shown() != ids {
-            if changed {
-                show_shown_subscriptions(&thread, text);
+        // Five channels a time, shown after each five, at most 300 a run
+        // (each with its pauses: a slow, steady trickle).
+        for _ in 0..60 {
+            let changed = fill_lengths(&ids, 5);
+            // Another group shows by now: its own stored videos, never these.
+            if subs_shown() != ids {
+                if changed {
+                    show_shown_subscriptions(&thread, text.clone());
+                }
+                break;
             }
-            return;
+            if changed {
+                let all = newest_of(cached_videos(&ids, &read_feed_cache()), 300);
+                keep_subscriptions(&ids, &all, gone);
+                show_subscriptions_later(&thread, all, &st, gone, text.clone());
+            }
+            if streams::youtube_paused() || wanting_lengths(&ids, &read_feed_cache()).is_empty() {
+                break;
+            }
+            std::thread::sleep(LENGTH_GAP);
         }
-        if changed {
-            let all = newest_of(cached_videos(&ids, &read_feed_cache()), 300);
-            keep_subscriptions(&ids, &all, gone);
-            show_subscriptions_later(&thread, all, &st, gone, text);
-        }
+        LENGTHS_RUNNING.store(false, Ordering::Relaxed);
     });
 }
 
@@ -1328,6 +1512,7 @@ impl Default for StreamsRust {
             youtube_message: QString::default(),
             twitch_as_of: 0.0,
             youtube_as_of: 0.0,
+            ytdlp_note: QString::default(),
             favourites: q(&serde_json::to_string(&s.favourites).unwrap_or_else(|_| "[]".into())),
             channels: q(&channels_json(&s)),
             channel_pictures: q(&pictures_json(&s)),
@@ -1342,6 +1527,7 @@ impl Default for StreamsRust {
             even_loudness: s.even_loudness,
             autoplay: s.autoplay,
             close_at_end: s.close_at_end,
+            player: q(&serde_json::to_string(&s.player).unwrap_or_default()),
             filters: q(&filters_json(&s)),
             groups: q(&groups_json(&s)),
             group: q(&s.group),
@@ -1349,6 +1535,7 @@ impl Default for StreamsRust {
             search_filter: q(&serde_json::to_string(&s.search).unwrap_or_default()),
             trend_section: q(&s.trend_section),
             trend_words: q(&trend_words_json(&s)),
+            trend_custom: q(&trend_custom_json(&s)),
             video_languages: q(&serde_json::to_string(&s.video_languages).unwrap_or_else(|_| "[]".into())),
             alerts: s.alerts,
             alerts_off: q(&serde_json::to_string(&s.alerts_off).unwrap_or_else(|_| "[]".into())),
@@ -1358,6 +1545,8 @@ impl Default for StreamsRust {
             chat_open: s.chat_open || demo.contains("chat"),
             chat_write: s.chat_write,
             chat_docked: s.chat_docked,
+            hdr_revision: 0,
+            hdr_hooked: false,
             twitch_request: 0,
             twitch_more: None,
             twitch_has_more: demo.contains("more"),
@@ -1388,7 +1577,7 @@ impl StreamsRust {
             ("Raid boss walkthrough", "channel_name", 1865.0), ("First look at the new region", "third_channel", 3730.0)]
             .iter()
             .enumerate()
-            .map(|(i, (t, c, d))| json!({ "id": format!("demo000000{i}"), "title": t, "channel": c, "channelId": format!("UCdemo{:0>18}", c.len()), "duration": d, "views": 0, "live": false,
+            .map(|(i, (t, c, d))| json!({ "id": format!("demo000000{i}"), "title": t, "channel": c, "channelId": format!("UCdemo{:0>18}", c.len()), "duration": d, "views": DEMO_VIEWS[i % 6], "live": false,
                 "published": format!("2026-11-1{}T08:00:00Z", 2 - i.min(2)), "picture": "" }))
             .collect();
         self.twitch = q(&Value::Array(twitch).to_string());
@@ -1668,8 +1857,8 @@ impl qobject::Streams {
                     streams::youtube_search_range(&text, &streams::search_param(&f.sort, &f.date, &f.length), page * 30 + 1, (page + 1) * 30, lang)
                 }
                 "trending" => {
-                    let part = if streams::TREND_SECTIONS.contains(&text.as_str()) { text.clone() } else { st.trend_section.clone() };
-                    let words = st.trend_words.get(&part).cloned().unwrap_or_else(|| streams::trend_words(&part));
+                    let part = if trend_part_ok(&st, &text) { text.clone() } else { st.trend_section.clone() };
+                    let words = trend_words_of(&st, &part);
                     streams::youtube_trending_page(&part, &words, &st.video_languages, page)
                 }
                 // The feed gave the newest 15; then the videos tab, 30 at a time.
@@ -1749,7 +1938,7 @@ impl qobject::Streams {
         if matches!(view.as_str(), "game" | "subscriptions" | "channels" | "trending" | "playlists" | "history") {
             settings::change(|s| s.streams.youtube_view = view.clone());
         }
-        if view == "trending" && streams::TREND_SECTIONS.contains(&text.as_str()) {
+        if view == "trending" && settings::read(|s| trend_part_ok(&s.streams, &text)) {
             settings::change(|s| s.streams.trend_section = text.clone());
             self.as_mut().set_trend_section(q(&text));
         }
@@ -1828,8 +2017,8 @@ impl qobject::Streams {
                         Ok(list)
                     }
                     "trending" => {
-                        let part = if streams::TREND_SECTIONS.contains(&text.as_str()) { text.clone() } else { st.trend_section.clone() };
-                        let words = st.trend_words.get(&part).cloned().unwrap_or_else(|| streams::trend_words(&part));
+                        let part = if trend_part_ok(&st, &text) { text.clone() } else { st.trend_section.clone() };
+                        let words = trend_words_of(&st, &part);
                         streams::youtube_trending(&part, &words, &st.video_languages)
                     }
                     _ => {
@@ -2058,6 +2247,10 @@ impl qobject::Streams {
             for _ in 0..PICTURES_AT_ONCE {
                 let (todo, tx) = (todo.clone(), tx.clone());
                 std::thread::spawn(move || loop {
+                    // YouTube's bot check: the rest wait for another time.
+                    if streams::youtube_paused() {
+                        break;
+                    }
                     let Some(id) = todo.lock().unwrap_or_else(|p| p.into_inner()).pop() else { break };
                     pictures_asked().lock().unwrap_or_else(|p| p.into_inner()).insert(id.clone());
                     match streams::channel_picture(&id) {
@@ -2178,6 +2371,14 @@ impl qobject::Streams {
         self.set_close_at_end(on);
     }
 
+    fn save_player(self: Pin<&mut Self>, json: &QString) {
+        let Ok(prefs) = serde_json::from_str::<settings::PlayerPrefs>(&json.to_string()) else { return };
+        let prefs = prefs.clamped();
+        let text = serde_json::to_string(&prefs).unwrap_or_default();
+        settings::change(|s| s.streams.player = prefs);
+        self.set_player(q(&text));
+    }
+
     fn save_hwdec(self: Pin<&mut Self>, on: bool) {
         settings::change(|s| s.streams.hwdec = on);
         self.set_hwdec(on);
@@ -2255,6 +2456,54 @@ impl qobject::Streams {
     fn forget(self: Pin<&mut Self>) {
         *subscriptions_kept().lock().unwrap_or_else(|p| p.into_inner()) = None;
         FEEDS_FORCED.store(true, Ordering::Relaxed);
+    }
+
+    fn reload_lists(mut self: Pin<&mut Self>) {
+        let (fav, channels, groups, filters) = settings::read(|s| {
+            let st = &s.streams;
+            (serde_json::to_string(&st.favourites).unwrap_or_else(|_| "[]".into()), channels_json(st), groups_json(st), filters_json(st))
+        });
+        self.as_mut().set_favourites(q(&fav));
+        self.as_mut().set_channels(q(&channels));
+        self.as_mut().set_groups(q(&groups));
+        self.as_mut().set_filters(q(&filters));
+        // Shared settings another device may have changed (TV sync).
+        let (sponsor, trends, langs, twitch, section) = settings::read(|s| {
+            let st = &s.streams;
+            (serde_json::to_string(&st.sponsorblock).unwrap_or_default(), trend_custom_json(st), serde_json::to_string(&st.video_languages).unwrap_or_else(|_| "[]".into()), twitch_filter_json(st), st.trend_section.clone())
+        });
+        self.as_mut().set_sponsorblock(q(&sponsor));
+        self.as_mut().set_trend_custom(q(&trends));
+        self.as_mut().set_video_languages(q(&langs));
+        self.as_mut().set_twitch_filter(q(&twitch));
+        self.as_mut().set_trend_section(q(&section));
+        // Subscriptions follow the channels at the next load.
+        *subscriptions_kept().lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+
+    fn bot_check(self: Pin<&mut Self>) {
+        streams::bot_check_seen();
+    }
+
+    fn check_ytdlp(self: Pin<&mut Self>) {
+        let thread = self.qt_thread();
+        std::thread::spawn(move || {
+            let note = streams::ytdlp_note();
+            let _ = thread.queue(move |obj: Pin<&mut qobject::Streams>| obj.set_ytdlp_note(q(&note)));
+        });
+    }
+
+    fn learn_length(self: Pin<&mut Self>, id: &QString, seconds: f64) {
+        let id = id.to_string();
+        if !streams::valid_video_id(&id) || !(1.0..1e6).contains(&seconds) {
+            return;
+        }
+        std::thread::spawn(move || {
+            let mut cache = read_feed_cache();
+            if learn_length_in(&mut cache, &id, seconds) {
+                write_feed_cache(&mut cache, unix_now());
+            }
+        });
     }
 
     fn save_volume(self: Pin<&mut Self>, volume: i32) {
@@ -2471,18 +2720,23 @@ impl qobject::Streams {
         self.set_video_languages(q(&j));
     }
 
-    fn change_trend_words(self: Pin<&mut Self>, section: &QString, text: &QString) {
+    fn change_trend_words(mut self: Pin<&mut Self>, section: &QString, text: &QString) {
         let section = section.to_string();
+        let words = parse_trend_words(&text.to_string());
+        if section.starts_with("my") {
+            let j = settings::change(|s| {
+                if let Some(c) = s.streams.trend_custom.iter_mut().find(|c| c.id == section) {
+                    // Words cleared: the name is the search again, as when it was made.
+                    c.words = if words.is_empty() { vec![c.name.clone()] } else { words };
+                }
+                trend_custom_json(&s.streams)
+            });
+            self.as_mut().set_trend_custom(q(&j));
+            return;
+        }
         if !streams::TREND_SECTIONS.contains(&section.as_str()) {
             return;
         }
-        let words: Vec<String> = text
-            .to_string()
-            .split(',')
-            .map(|w| w.trim().chars().filter(|c| !c.is_control()).take(100).collect::<String>())
-            .filter(|w| !w.is_empty())
-            .take(6)
-            .collect();
         let j = settings::change(|s| {
             if words.is_empty() || words == streams::trend_words(&section) {
                 s.streams.trend_words.remove(&section);
@@ -2492,6 +2746,55 @@ impl qobject::Streams {
             trend_words_json(&s.streams)
         });
         self.set_trend_words(q(&j));
+    }
+
+    fn add_trend_search(mut self: Pin<&mut Self>, name: &QString, text: &QString) -> QString {
+        let name = clean_trend_name(&name.to_string());
+        if name.is_empty() {
+            return QString::default();
+        }
+        let words = parse_trend_words(&text.to_string());
+        let (id, j) = settings::change(|s| {
+            let list = &mut s.streams.trend_custom;
+            let n = (1..).find(|n| !list.iter().any(|c| c.id == format!("my{n}"))).unwrap_or(1);
+            let id = format!("my{n}");
+            // No words: the name is the search.
+            let words = if words.is_empty() { vec![name.clone()] } else { words };
+            list.push(settings::TrendSearch { id: id.clone(), name, words });
+            (id, trend_custom_json(&s.streams))
+        });
+        self.as_mut().set_trend_custom(q(&j));
+        q(&id)
+    }
+
+    fn rename_trend_search(mut self: Pin<&mut Self>, id: &QString, name: &QString) {
+        let (id, name) = (id.to_string(), clean_trend_name(&name.to_string()));
+        if name.is_empty() {
+            return;
+        }
+        let j = settings::change(|s| {
+            if let Some(c) = s.streams.trend_custom.iter_mut().find(|c| c.id == id) {
+                c.name = name;
+            }
+            trend_custom_json(&s.streams)
+        });
+        self.as_mut().set_trend_custom(q(&j));
+    }
+
+    fn remove_trend_search(mut self: Pin<&mut Self>, id: &QString) {
+        let id = id.to_string();
+        let (j, was_shown) = settings::change(|s| {
+            s.streams.trend_custom.retain(|c| c.id != id);
+            let was_shown = s.streams.trend_section == id;
+            if was_shown {
+                s.streams.trend_section = "gaming".into();
+            }
+            (trend_custom_json(&s.streams), was_shown)
+        });
+        self.as_mut().set_trend_custom(q(&j));
+        if was_shown {
+            self.as_mut().set_trend_section(q("gaming"));
+        }
     }
 
     fn switch_alerts(mut self: Pin<&mut Self>, on: bool) {
@@ -2693,6 +2996,43 @@ impl qobject::Streams {
         streams::streamlink_stop(&slot.to_string());
     }
 
+    fn hdr_of(&self, id: &QString) -> QString {
+        q(&crate::yt_hdr::kind_of(&id.to_string()))
+    }
+
+    fn hook_hdr(mut self: Pin<&mut Self>) {
+        if self.rust().hdr_hooked {
+            return;
+        }
+        self.as_mut().rust_mut().hdr_hooked = true;
+        let thread = self.qt_thread();
+        crate::yt_hdr::on_change(move || {
+            let _ = thread.queue(|mut obj: Pin<&mut qobject::Streams>| {
+                let n = obj.hdr_revision().wrapping_add(1);
+                obj.as_mut().set_hdr_revision(n);
+            });
+        });
+    }
+
+    fn want_hdr(mut self: Pin<&mut Self>, ids: &QString) {
+        self.as_mut().hook_hdr();
+        let ids: Vec<String> = serde_json::from_str(&ids.to_string()).unwrap_or_default();
+        if ids.is_empty() {
+            crate::yt_hdr::stop();
+        } else {
+            crate::yt_hdr::want(&ids);
+        }
+    }
+
+    fn set_hdr_paused(&self, on: bool) {
+        crate::yt_hdr::set_paused(on);
+    }
+
+    fn note_hdr(mut self: Pin<&mut Self>, id: &QString) {
+        self.as_mut().hook_hdr();
+        crate::yt_hdr::note_hdr(&id.to_string());
+    }
+
     fn video_id(&self, text: &QString) -> QString {
         q(&streams::video_id_of(&text.to_string()).unwrap_or_default())
     }
@@ -2701,6 +3041,19 @@ impl qobject::Streams {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn own_trending_searches() {
+        let mut st = settings::StreamsSettings::default();
+        st.trend_custom.push(settings::TrendSearch { id: "my1".into(), name: "Galatasaray".into(), words: vec!["Galatasaray maç özeti".into()] });
+        assert!(trend_part_ok(&st, "bjk") && trend_part_ok(&st, "my1") && !trend_part_ok(&st, "my2"));
+        assert_eq!(trend_words_of(&st, "my1"), vec!["Galatasaray maç özeti".to_string()]);
+        assert_eq!(trend_words_of(&st, "bjk"), streams::trend_words("bjk"));
+        assert_eq!(parse_trend_words(" a, ,b\u{7},c,d,e,f,g "), vec!["a", "b", "c", "d", "e", "f"]);
+        assert_eq!(clean_trend_name("  Beşiktaş\n "), "Beşiktaş");
+        assert_eq!(clean_trend_name(&"x".repeat(60)).len(), 40);
+        assert!(trend_custom_json(&st).contains("\"id\":\"my1\""));
+    }
 
     #[test]
     fn as_of_is_the_last_ask() {
@@ -2733,11 +3086,25 @@ mod tests {
     #[test]
     fn lengths_asked_once_per_newest() {
         let v = |id: &str, d: f64, short: bool| json!({ "id": id, "duration": d, "short": short, "live": false });
+        // A stream to come gets no length and says so.
+        let mut up = vec![json!({ "id": "u", "duration": 0.0 })];
+        assert!(apply_lengths(&mut up, &[json!({ "id": "u", "duration": 0.0, "upcoming": true })]));
+        assert_eq!(up[0]["upcoming"], true);
+        assert!(!wants_length(&up[0]));
+        // Its hourly look reaches the streams tab, where its mark clears.
+        assert!(wants_streams_tab(&up[0]));
+        assert!(apply_lengths(&mut up, &[json!({ "id": "u", "duration": 3600.0, "upcoming": false })]));
+        assert_eq!(up[0]["upcoming"], false);
+        assert!(!wants_streams_tab(&up[0]));
+        // Looked at an hour ago with a stream to come: again; just now: not.
+        let streaming = |at: u64| json!({ "lengths_looked": "u", "lengths_at": at, "videos": [{ "id": "u", "duration": 0.0, "upcoming": true }] });
+        assert!(needs_lengths(Some(&streaming(unix_now() - 3700))));
+        assert!(!needs_lengths(Some(&streaming(unix_now()))));
         let entry = json!({ "at": 1, "videos": [v("a", 0.0, false), v("b", 300.0, false)] });
         assert!(needs_lengths(Some(&entry)));
         // Looked at since the newest came: not again.
         let mut seen = entry.clone();
-        seen["lengths_for"] = json!("a");
+        seen["lengths_looked"] = json!("a");
         assert!(!needs_lengths(Some(&seen)));
         // Only Shorts lack a length: nothing to ask.
         let shorts = json!({ "at": 1, "videos": [v("s", 0.0, true), v("b", 300.0, false)] });
@@ -2774,6 +3141,20 @@ mod tests {
         assert!(!apply_known_from(&mut shown, &known_videos(&cache)));
         // Still undated after the feeds: looked at one by one.
         assert_eq!(videos_for_dates(&shown, &known_videos(&cache)), ["video000002", "video000004", "video000005"]);
+    }
+
+    #[test]
+    fn lengths_and_views_stay() {
+        let old = json!([{ "id": "b", "published": "2026-11-10", "duration": 300.0, "views": 9 }]);
+        let new = vec![json!({ "id": "b", "published": "2026-11-10", "duration": 0.0, "views": 12 })];
+        let merged = merge_videos(new, Some(&old));
+        assert_eq!(merged[0]["duration"], 300.0);
+        assert_eq!(merged[0]["views"], 12);
+        let mut cache = serde_json::Map::new();
+        cache.insert("UC1".into(), json!({ "videos": [{ "id": "c", "duration": 0.0 }] }));
+        assert!(learn_length_in(&mut cache, "c", 61.4));
+        assert_eq!(cache["UC1"]["videos"][0]["duration"], 61.0);
+        assert!(!learn_length_in(&mut cache, "c", 70.0));
     }
 
     #[test]

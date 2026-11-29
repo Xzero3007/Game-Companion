@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>TV sync admin</title>
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+<header class="bar"><span class="title">TV SYNC</span><span class="sub">Profiles and devices</span><button id="signout" class="ghost" hidden>Sign out</button></header>
+<main>
+  <section id="signin" class="panel">
+    <h2>SIGN IN</h2>
+    <p class="hint">With a device key that has the admin right. Give one on the server's console: <code>gc-tv-sync admin &lt;profile&gt; &lt;device&gt; on</code>.</p>
+    <form id="signin-form">
+      <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Device key" aria-label="Device key">
+      <button type="submit">Sign in</button>
+    </form>
+    <p id="signin-error" class="error" hidden></p>
+  </section>
+
+  <div id="app" hidden>
+    <p id="who" class="hint"></p>
+    <p id="error" class="error" hidden></p>
+    <section class="panel">
+      <h2>NEW PROFILE</h2>
+      <p class="hint">One profile per person: their channels, playlists, history and settings stay apart from everyone else's.</p>
+      <form id="new-profile" class="row">
+        <input name="name" placeholder="Name shown in the apps" maxlength="60" aria-label="Display name">
+        <input name="id" placeholder="id: a-z 0-9 _ -" maxlength="40" pattern="[a-z0-9_\-]{1,40}" aria-label="Profile id">
+        <button type="submit">Add profile</button>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>ADDRESS FOR NEW DEVICES</h2>
+      <p class="hint">Put into the pairing code: the server's address as phones and PCs reach it (home network or Tailscale).</p>
+      <input id="address" spellcheck="false" aria-label="Server address">
+    </section>
+    <div id="profiles"></div>
+  </div>
+</main>
+<script src="/admin.js"></script>
+</body>
+</html>

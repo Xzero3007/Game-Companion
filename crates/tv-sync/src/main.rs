@@ -1,0 +1,735 @@
+//! `gc-tv-sync`: the server that keeps Game Companion's TV lists for every
+//! device (see the crate's documentation and `docs/tv-sync.md`).
+//!
+//! It answers plain HTTP: run it in the home network or reach it through
+//! Tailscale/WireGuard, or put a reverse proxy with TLS in front. It never
+//! connects anywhere itself.
+//!
+//! ```text
+//! gc-tv-sync serve                       answer requests (GC_TV_SYNC_ADDR, default 0.0.0.0:8765)
+//! gc-tv-sync add-device <profile> <name> [--url <address>] [--admin]
+//!                                        make a key for a device (printed once; with the
+//!                                        address, or GC_TV_SYNC_PUBLIC_URL, also a QR code)
+//! gc-tv-sync remove-device <profile> <name>
+//! gc-tv-sync admin <profile> <name> on|off   a device's key may use the admin page, or not
+//! gc-tv-sync devices                     list profiles and devices
+//! gc-tv-sync add-profile <profile> [<display name>]
+//! gc-tv-sync rename-profile <profile> <display name>
+//! gc-tv-sync remove-profile <profile> --yes   (its export is kept in exports/ first)
+//! gc-tv-sync export <profile>            print a profile's records (a backup)
+//! ```
+//!
+//! The admin page (`/admin`, the same address) does the profile and device
+//! parts in a browser, signed in with a key that has the admin right.
+//!
+//! Everything lives in `GC_TV_SYNC_DATA` (default `./data`): `devices.json`
+//! (profiles, device names and their keys' SHA-256), `profiles/<profile>.json`
+//! and `exports/` (a removed profile's records).
+
+use std::collections::HashMap;
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tiny_http::{Header, Method, Request, Response, Server};
+use tv_sync::{device_ok, key_hash, profile_ok, same, Push, Store, PROTOCOL};
+
+/// A push body at most this big.
+const MAX_BODY: u64 = 16 * 1024 * 1024;
+/// Threads answering requests.
+const WORKERS: usize = 4;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Device {
+    profile: String,
+    name: String,
+    key_sha256: String,
+    /// Unix seconds.
+    added: u64,
+    /// May manage profiles and devices (the admin page).
+    admin: bool,
+}
+
+/// A person's lists: `id` names its file and never changes; `name` is
+/// what the apps show.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Profile {
+    id: String,
+    name: String,
+    /// Unix seconds.
+    created: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Devices {
+    profiles: Vec<Profile>,
+    devices: Vec<Device>,
+}
+
+/// A profile's display name: one line, at most 60 characters.
+fn display_name_ok(name: &str) -> bool {
+    let n = name.trim();
+    !n.is_empty() && n.chars().count() <= 60 && !n.chars().any(char::is_control)
+}
+
+impl Devices {
+    /// Every profile: the ones made by name, and those only devices name
+    /// (made before profiles had names), sorted by id.
+    fn all_profiles(&self) -> Vec<Profile> {
+        let mut out = self.profiles.clone();
+        for d in &self.devices {
+            if !out.iter().any(|p| p.id == d.profile) {
+                out.push(Profile { id: d.profile.clone(), name: d.profile.clone(), created: d.added });
+            }
+        }
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
+    }
+
+    fn profile(&self, id: &str) -> Option<Profile> {
+        self.all_profiles().into_iter().find(|p| p.id == id)
+    }
+
+    fn add_profile(&mut self, id: &str, name: &str, now: u64) -> Result<(), String> {
+        if !profile_ok(id) {
+            return Err("a profile id is 1 to 40 of a-z 0-9 _ -".into());
+        }
+        let name = if name.trim().is_empty() { id } else { name.trim() };
+        if !display_name_ok(name) {
+            return Err("a display name is one line of at most 60 characters".into());
+        }
+        if self.profile(id).is_some() {
+            return Err(format!("there is a profile {id:?} already"));
+        }
+        self.profiles.push(Profile { id: id.into(), name: name.into(), created: now });
+        Ok(())
+    }
+
+    fn rename_profile(&mut self, id: &str, name: &str) -> Result<(), String> {
+        if !display_name_ok(name) {
+            return Err("a display name is one line of at most 60 characters".into());
+        }
+        let Some(mut p) = self.profile(id) else { return Err("no such profile".into()) };
+        p.name = name.trim().into();
+        self.profiles.retain(|x| x.id != id);
+        self.profiles.push(p);
+        Ok(())
+    }
+
+    /// Takes the profile and its devices out (its records are the caller's).
+    fn remove_profile(&mut self, id: &str) -> Result<(), String> {
+        if self.profile(id).is_none() {
+            return Err("no such profile".into());
+        }
+        self.profiles.retain(|p| p.id != id);
+        self.devices.retain(|d| d.profile != id);
+        Ok(())
+    }
+
+    /// A new device and its key (shown once). The profile is made if it is new.
+    fn add_device(&mut self, profile: &str, name: &str, admin: bool, now: u64) -> Result<String, String> {
+        if !profile_ok(profile) {
+            return Err("a profile id is 1 to 40 of a-z 0-9 _ -".into());
+        }
+        if !device_ok(name) {
+            return Err("a device name is 1 to 64 letters, digits, . - _ or spaces".into());
+        }
+        if self.devices.iter().any(|x| x.profile == profile && x.name == name) {
+            return Err(format!("{profile} already has a device {name:?}: remove it first"));
+        }
+        if self.profile(profile).is_none() {
+            self.add_profile(profile, "", now)?;
+        }
+        let key = new_key().map_err(|e| e.to_string())?;
+        self.devices.push(Device { profile: profile.into(), name: name.into(), key_sha256: key_hash(&key), added: now, admin });
+        Ok(key)
+    }
+
+    fn remove_device(&mut self, profile: &str, name: &str) -> Result<(), String> {
+        let before = self.devices.len();
+        self.devices.retain(|x| !(x.profile == profile && x.name == name));
+        if self.devices.len() == before {
+            return Err("no such device".into());
+        }
+        Ok(())
+    }
+
+    fn set_admin(&mut self, profile: &str, name: &str, on: bool) -> Result<(), String> {
+        let d = self.devices.iter_mut().find(|x| x.profile == profile && x.name == name).ok_or("no such device")?;
+        d.admin = on;
+        Ok(())
+    }
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+fn data_dir() -> PathBuf {
+    std::env::var_os("GC_TV_SYNC_DATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("data"))
+}
+
+/// Writes a file whole or not at all (a temporary file renamed over it),
+/// readable by its owner only.
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("tmp");
+    {
+        let mut f = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+    }
+    fs::rename(&tmp, path)
+}
+
+fn read_devices(dir: &Path) -> Devices {
+    fs::read(dir.join("devices.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn save_devices(dir: &Path, d: &Devices) -> std::io::Result<()> {
+    write_atomic(&dir.join("devices.json"), serde_json::to_string_pretty(d).unwrap_or_default().as_bytes())
+}
+
+fn profile_path(dir: &Path, profile: &str) -> PathBuf {
+    dir.join("profiles").join(format!("{profile}.json"))
+}
+
+fn load_store(dir: &Path, profile: &str) -> Store {
+    fs::read(profile_path(dir, profile)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// A new device key: 32 random bytes, hex.
+fn new_key() -> std::io::Result<String> {
+    let mut b = [0u8; 32];
+    fs::File::open("/dev/urandom")?.read_exact(&mut b)?;
+    Ok(b.iter().map(|x| format!("{x:02x}")).collect())
+}
+
+/// What the server holds while it runs: each profile's records, loaded
+/// when first asked.
+struct State {
+    dir: PathBuf,
+    stores: HashMap<String, Store>,
+    purged: HashMap<String, Instant>,
+}
+
+impl State {
+    fn store(&mut self, profile: &str) -> &mut Store {
+        if !self.stores.contains_key(profile) {
+            let s = load_store(&self.dir, profile);
+            self.stores.insert(profile.to_string(), s);
+        }
+        let due = self.purged.get(profile).is_none_or(|t| t.elapsed() > Duration::from_secs(24 * 3600));
+        let store = self.stores.get_mut(profile).expect("just loaded");
+        if due {
+            if store.purge(now_ms()) > 0 {
+                let _ = write_atomic(&profile_path(&self.dir, profile), serde_json::to_string(store).unwrap_or_default().as_bytes());
+            }
+            self.purged.insert(profile.to_string(), Instant::now());
+        }
+        store
+    }
+
+    fn save(&self, profile: &str) -> std::io::Result<()> {
+        match self.stores.get(profile) {
+            Some(s) => write_atomic(&profile_path(&self.dir, profile), serde_json::to_string(s).unwrap_or_default().as_bytes()),
+            None => Ok(()),
+        }
+    }
+}
+
+fn header(name: &str, value: &str) -> Header {
+    Header::from_bytes(name.as_bytes(), value.as_bytes()).expect("a valid header")
+}
+
+fn answer(req: Request, status: u16, body: &Value, cors: &Option<String>) {
+    let mut r = Response::from_string(body.to_string())
+        .with_status_code(status)
+        .with_header(header("Content-Type", "application/json"))
+        .with_header(header("Cache-Control", "no-store"));
+    if let Some(origin) = cors {
+        r = r.with_header(header("Access-Control-Allow-Origin", origin));
+    }
+    let _ = req.respond(r);
+}
+
+fn error(req: Request, status: u16, why: &str, cors: &Option<String>) {
+    answer(req, status, &json!({ "error": why }), cors);
+}
+
+/// The device a request's key belongs to.
+fn who(req: &Request, dir: &Path) -> Option<Device> {
+    let auth = req.headers().iter().find(|h| h.field.equiv("Authorization"))?.value.as_str().to_string();
+    let key = auth.strip_prefix("Bearer ")?.trim();
+    if key.is_empty() || key.len() > 200 {
+        return None;
+    }
+    let hash = key_hash(key);
+    read_devices(dir).devices.into_iter().find(|d| same(&d.key_sha256, &hash))
+}
+
+/// Keeps a profile's records in `exports/` (before it is removed); the file's name.
+fn keep_export(dir: &Path, id: &str, store: &Store) -> Result<String, String> {
+    let name = format!("{id}-{}.json", now_ms() / 1000);
+    let body = serde_json::to_string_pretty(&store.pull(0)).map_err(|e| e.to_string())?;
+    write_atomic(&dir.join("exports").join(&name), body.as_bytes()).map_err(|e| format!("could not keep the export: {e}"))?;
+    Ok(name)
+}
+
+fn query_value<'a>(url: &'a str, name: &str) -> Option<&'a str> {
+    url.split_once('?')?.1.split('&').find_map(|p| p.strip_prefix(name)?.strip_prefix('='))
+}
+
+fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<String>) {
+    let url = req.url().to_string();
+    let path = url.split('?').next().unwrap_or("").to_string();
+    let method = req.method().clone();
+    if method == Method::Options && cors.is_some() {
+        let r = Response::empty(204)
+            .with_header(header("Access-Control-Allow-Origin", cors.as_deref().unwrap_or("")))
+            .with_header(header("Access-Control-Allow-Methods", "GET, POST, OPTIONS"))
+            .with_header(header("Access-Control-Allow-Headers", "Authorization, Content-Type"))
+            .with_header(header("Access-Control-Max-Age", "86400"));
+        let _ = req.respond(r);
+        return;
+    }
+    if path == "/v1/info" && method == Method::Get {
+        return answer(req, 200, &json!({ "service": "game-companion-tv-sync", "protocol": PROTOCOL, "version": env!("CARGO_PKG_VERSION") }), cors);
+    }
+    if method == Method::Get {
+        if let Some((body, kind)) = admin_file(&path) {
+            let r = Response::from_string(body)
+                .with_header(header("Content-Type", kind))
+                .with_header(header("Cache-Control", "no-store"))
+                .with_header(header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"))
+                .with_header(header("X-Content-Type-Options", "nosniff"))
+                .with_header(header("Referrer-Policy", "no-referrer"));
+            let _ = req.respond(r);
+            return;
+        }
+    }
+    if !path.starts_with("/v1/") {
+        return error(req, 404, "not found", cors);
+    }
+    let Some(device) = who(&req, dir) else {
+        // A wrong key waits a little: guessing keys takes for ever.
+        std::thread::sleep(Duration::from_millis(400));
+        return error(req, 401, "unknown device key", cors);
+    };
+    match (method, path.as_str()) {
+        (Method::Get, "/v1/sync") => {
+            let since = query_value(&url, "since").and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+            let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+            let a = st.store(&device.profile).pull(since);
+            answer(req, 200, &serde_json::to_value(a).unwrap_or(Value::Null), cors);
+        }
+        (Method::Post, "/v1/sync") => {
+            if req.body_length().is_some_and(|n| n as u64 > MAX_BODY) {
+                return error(req, 413, "the push is too big", cors);
+            }
+            let mut body = Vec::new();
+            if req.as_reader().take(MAX_BODY + 1).read_to_end(&mut body).is_err() || body.len() as u64 > MAX_BODY {
+                return error(req, 413, "the push is too big", cors);
+            }
+            let push: Push = match serde_json::from_slice(&body) {
+                Ok(p) => p,
+                Err(e) => return error(req, 400, &format!("not a push: {e}"), cors),
+            };
+            if push.protocol != 0 && push.protocol != PROTOCOL {
+                return error(req, 409, &format!("this server speaks protocol {PROTOCOL}"), cors);
+            }
+            let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+            let before = st.store(&device.profile).rev;
+            let a = st.store(&device.profile).push(&push, &device.name, now_ms());
+            if a.rev != before {
+                if let Err(e) = st.save(&device.profile) {
+                    eprintln!("could not save {}: {e}", device.profile);
+                    st.stores.remove(&device.profile);
+                    return error(req, 500, "the server could not save the changes", cors);
+                }
+            }
+            let accepted = push.changes.len() - a.refused.len() - a.rejected.len();
+            println!("{} / {}: {} changes in, {} kept, {} out, rev {}", device.profile, device.name, push.changes.len(), accepted, a.changes.len(), a.rev);
+            answer(req, 200, &serde_json::to_value(a).unwrap_or(Value::Null), cors);
+        }
+        (Method::Get, "/v1/me") => {
+            let name = read_devices(dir).profile(&device.profile).map(|p| p.name).unwrap_or_else(|| device.profile.clone());
+            let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+            let s = st.store(&device.profile);
+            let (records, tombstones) = s.counts();
+            answer(req, 200, &json!({ "profile": device.profile, "name": name, "device": device.name, "admin": device.admin, "rev": s.rev, "records": records, "tombstones": tombstones }), cors);
+        }
+        (m, p) if p.starts_with("/v1/admin/") => {
+            if !device.admin {
+                return error(req, 403, "this key may not manage profiles", cors);
+            }
+            let body = if m == Method::Post {
+                let mut b = Vec::new();
+                if req.as_reader().take(64 * 1024 + 1).read_to_end(&mut b).is_err() || b.len() > 64 * 1024 {
+                    return error(req, 413, "too big", cors);
+                }
+                match serde_json::from_slice::<Value>(&b) {
+                    Ok(v) if v.is_object() => v,
+                    _ => return error(req, 400, "not JSON", cors),
+                }
+            } else {
+                Value::Null
+            };
+            let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+            match admin(&mut st, &device, &m, p, &url, &body) {
+                Ok(v) => answer(req, 200, &v, cors),
+                Err((status, why)) => error(req, status, &why, cors),
+            }
+        }
+        (Method::Get, "/v1/export") => {
+            let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+            let s = st.store(&device.profile);
+            answer(req, 200, &serde_json::to_value(s.pull(0)).unwrap_or(Value::Null), cors);
+        }
+        _ => error(req, 404, "not found", cors),
+    }
+}
+
+/// The admin page's files.
+fn admin_file(path: &str) -> Option<(&'static str, &'static str)> {
+    match path {
+        "/admin" | "/admin/" => Some((include_str!("admin/index.html"), "text/html; charset=utf-8")),
+        "/admin.js" => Some((include_str!("admin/admin.js"), "text/javascript; charset=utf-8")),
+        "/admin.css" => Some((include_str!("admin/admin.css"), "text/css; charset=utf-8")),
+        _ => None,
+    }
+}
+
+fn field<'a>(body: &'a Value, name: &str) -> &'a str {
+    body.get(name).and_then(Value::as_str).unwrap_or("")
+}
+
+/// A QR code of `text` as an SVG picture.
+fn qr_svg(text: &str) -> String {
+    use qrcode::render::svg;
+    match qrcode::QrCode::new(text.as_bytes()) {
+        Ok(code) => code.render::<svg::Color>().min_dimensions(240, 240).quiet_zone(true).build(),
+        Err(_) => String::new(),
+    }
+}
+
+/// The admin page's calls (`me` has the admin right). Changes to
+/// `devices.json` happen under the state's lock.
+fn admin(st: &mut State, me: &Device, method: &Method, path: &str, url: &str, body: &Value) -> Result<Value, (u16, String)> {
+    let dir = st.dir.clone();
+    let bad = |e: String| (400u16, e);
+    let save = |d: &Devices| save_devices(&dir, d).map_err(|e| (500u16, format!("could not save: {e}")));
+    let now = (now_ms() / 1000) as u64;
+    let mut d = read_devices(&dir);
+    match (method, path) {
+        (Method::Get, "/v1/admin/profiles") => {
+            let mut list = Vec::new();
+            for p in d.all_profiles() {
+                let (records, _) = st.store(&p.id).counts();
+                let devices: Vec<Value> = d
+                    .devices
+                    .iter()
+                    .filter(|x| x.profile == p.id)
+                    .map(|x| json!({ "name": x.name, "added": x.added, "admin": x.admin, "me": x.profile == me.profile && x.name == me.name }))
+                    .collect();
+                list.push(json!({ "id": p.id, "name": p.name, "created": p.created, "records": records, "devices": devices }));
+            }
+            Ok(json!({ "profiles": list }))
+        }
+        (Method::Get, "/v1/admin/export") => {
+            let id = query_value(url, "profile").unwrap_or("");
+            if d.profile(id).is_none() {
+                return Err((404, "no such profile".into()));
+            }
+            Ok(serde_json::to_value(st.store(id).pull(0)).unwrap_or(Value::Null))
+        }
+        (Method::Post, "/v1/admin/profile/add") => {
+            d.add_profile(field(body, "id"), field(body, "name"), now).map_err(bad)?;
+            save(&d)?;
+            Ok(json!({ "ok": true }))
+        }
+        (Method::Post, "/v1/admin/profile/rename") => {
+            d.rename_profile(field(body, "id"), field(body, "name")).map_err(bad)?;
+            save(&d)?;
+            Ok(json!({ "ok": true }))
+        }
+        (Method::Post, "/v1/admin/profile/remove") => {
+            let id = field(body, "id").to_string();
+            if field(body, "confirm") != id {
+                return Err(bad("type the profile's id to confirm".into()));
+            }
+            if id == me.profile {
+                return Err(bad("the profile of the key in use cannot be removed here".into()));
+            }
+            d.remove_profile(&id).map_err(bad)?;
+            let export = keep_export(&dir, &id, st.store(&id)).map_err(|e| (500, e))?;
+            save(&d)?;
+            st.stores.remove(&id);
+            st.purged.remove(&id);
+            let _ = fs::remove_file(profile_path(&dir, &id));
+            println!("profile {id} removed (export kept as exports/{export})");
+            Ok(json!({ "ok": true, "export": export }))
+        }
+        (Method::Post, "/v1/admin/device/add") => {
+            let (profile, name) = (field(body, "profile"), field(body, "name"));
+            if d.profile(profile).is_none() {
+                return Err((404, "no such profile".into()));
+            }
+            let key = d.add_device(profile, name, body.get("admin").and_then(Value::as_bool).unwrap_or(false), now).map_err(bad)?;
+            save(&d)?;
+            let address = field(body, "url").trim();
+            let address = if address.starts_with("http://") || address.starts_with("https://") { address.to_string() } else { std::env::var("GC_TV_SYNC_PUBLIC_URL").unwrap_or_default() };
+            let link = (!address.is_empty()).then(|| pairing_link(&address, &key));
+            println!("device {profile} / {name} added on the admin page by {}", me.name);
+            Ok(json!({ "key": key, "link": link, "qr": link.as_deref().map(qr_svg) }))
+        }
+        (Method::Post, "/v1/admin/device/remove") => {
+            let (profile, name) = (field(body, "profile"), field(body, "name"));
+            if profile == me.profile && name == me.name {
+                return Err(bad("the key in use cannot remove itself".into()));
+            }
+            d.remove_device(profile, name).map_err(bad)?;
+            save(&d)?;
+            Ok(json!({ "ok": true }))
+        }
+        (Method::Post, "/v1/admin/device/admin") => {
+            let (profile, name) = (field(body, "profile"), field(body, "name"));
+            let on = body.get("on").and_then(Value::as_bool).unwrap_or(false);
+            if profile == me.profile && name == me.name && !on {
+                return Err(bad("the key in use cannot take its own admin right".into()));
+            }
+            d.set_admin(profile, name, on).map_err(bad)?;
+            save(&d)?;
+            Ok(json!({ "ok": true }))
+        }
+        _ => Err((404, "not found".into())),
+    }
+}
+
+/// Set by SIGTERM / SIGINT: the server stops taking requests and ends.
+static STOP: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_signal(_: libc::c_int) {
+    STOP.store(true, Ordering::SeqCst);
+}
+
+fn serve(dir: PathBuf) -> Result<(), String> {
+    let addr = std::env::var("GC_TV_SYNC_ADDR").unwrap_or_else(|_| "0.0.0.0:8765".into());
+    let cors = std::env::var("GC_TV_SYNC_CORS").ok().filter(|o| !o.is_empty());
+    fs::create_dir_all(dir.join("profiles")).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let server = Arc::new(Server::http(&addr).map_err(|e| format!("{addr}: {e}"))?);
+    unsafe {
+        libc::signal(libc::SIGTERM, on_signal as *const () as libc::sighandler_t);
+        libc::signal(libc::SIGINT, on_signal as *const () as libc::sighandler_t);
+    }
+    let state = Arc::new(Mutex::new(State { dir: dir.clone(), stores: HashMap::new(), purged: HashMap::new() }));
+    println!("gc-tv-sync {} on {addr}, data in {}", env!("CARGO_PKG_VERSION"), dir.display());
+    if read_devices(&dir).devices.is_empty() {
+        println!("no devices yet: gc-tv-sync add-device <profile> <name>");
+    }
+    let workers: Vec<_> = (0..WORKERS)
+        .map(|_| {
+            let (server, state, dir, cors) = (server.clone(), state.clone(), dir.clone(), cors.clone());
+            std::thread::spawn(move || {
+                while let Ok(req) = server.recv() {
+                    handle(req, &state, &dir, &cors);
+                }
+            })
+        })
+        .collect();
+    while !STOP.load(Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    for _ in 0..WORKERS {
+        server.unblock();
+    }
+    for w in workers {
+        let _ = w.join();
+    }
+    println!("stopped");
+    Ok(())
+}
+
+fn run(args: &[String]) -> Result<(), String> {
+    let dir = data_dir();
+    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        [] | ["serve"] => serve(dir),
+        ["add-device", profile, name, rest @ ..] => {
+            let mut url = std::env::var("GC_TV_SYNC_PUBLIC_URL").ok().filter(|u| !u.is_empty());
+            let mut admin = false;
+            let mut rest = rest.iter();
+            while let Some(a) = rest.next() {
+                match *a {
+                    "--url" => url = Some(rest.next().ok_or("--url needs the server's address as devices reach it")?.to_string()),
+                    "--admin" => admin = true,
+                    _ => return Err("usage: gc-tv-sync add-device <profile> <name> [--url <the server's address as devices reach it>] [--admin]".into()),
+                }
+            }
+            let mut d = read_devices(&dir);
+            let key = d.add_device(profile, name, admin, (now_ms() / 1000) as u64)?;
+            save_devices(&dir, &d).map_err(|e| e.to_string())?;
+            println!("Device {name:?} in profile {profile:?}{}. Its key (shown only now):\n\n{key}\n", if admin { ", with the admin right" } else { "" });
+            if let Some(url) = url {
+                let link = pairing_link(&url, &key);
+                println!("For the phone, scan this or copy the line:\n\n{}\n{link}\n", qr(&link));
+            }
+            Ok(())
+        }
+        ["remove-device", profile, name] => {
+            let mut d = read_devices(&dir);
+            d.remove_device(profile, name)?;
+            save_devices(&dir, &d).map_err(|e| e.to_string())?;
+            println!("removed");
+            Ok(())
+        }
+        ["admin", profile, name, on @ ("on" | "off")] => {
+            let mut d = read_devices(&dir);
+            d.set_admin(profile, name, *on == "on")?;
+            save_devices(&dir, &d).map_err(|e| e.to_string())?;
+            println!("{profile} / {name}: admin {on}");
+            Ok(())
+        }
+        ["devices"] => {
+            let d = read_devices(&dir);
+            for p in d.all_profiles() {
+                println!("{}\t{}", p.id, p.name);
+                for x in d.devices.iter().filter(|x| x.profile == p.id) {
+                    println!("\t{}{}", x.name, if x.admin { "\t(admin)" } else { "" });
+                }
+            }
+            Ok(())
+        }
+        ["add-profile", id, name @ ..] => {
+            let mut d = read_devices(&dir);
+            d.add_profile(id, &name.join(" "), (now_ms() / 1000) as u64)?;
+            save_devices(&dir, &d).map_err(|e| e.to_string())?;
+            println!("profile {id} made");
+            Ok(())
+        }
+        ["rename-profile", id, name @ ..] if !name.is_empty() => {
+            let mut d = read_devices(&dir);
+            d.rename_profile(id, &name.join(" "))?;
+            save_devices(&dir, &d).map_err(|e| e.to_string())?;
+            println!("renamed");
+            Ok(())
+        }
+        ["remove-profile", id, "--yes"] => {
+            let mut d = read_devices(&dir);
+            d.remove_profile(id)?;
+            let export = keep_export(&dir, id, &load_store(&dir, id))?;
+            save_devices(&dir, &d).map_err(|e| e.to_string())?;
+            let _ = fs::remove_file(profile_path(&dir, id));
+            println!("profile {id} and its devices removed; its records are kept in exports/{export}\n(stop and start the server if it runs: it still holds them in memory)");
+            Ok(())
+        }
+        ["export", profile] if profile_ok(profile) => {
+            println!("{}", serde_json::to_string_pretty(&load_store(&dir, profile).pull(0)).unwrap_or_default());
+            Ok(())
+        }
+        _ => Err("usage: gc-tv-sync [serve | add-device <profile> <name> [--url <address>] [--admin] | remove-device <profile> <name> | admin <profile> <name> on|off | devices | add-profile <profile> [<display name>] | rename-profile <profile> <display name> | remove-profile <profile> --yes | export <profile>]".into()),
+    }
+}
+
+/// Percent-encoding for a query value.
+fn encode(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// The pairing line a phone takes (scanned or pasted):
+/// `gctvsync://add?url=<encoded address>&key=<key>`.
+fn pairing_link(url: &str, key: &str) -> String {
+    format!("gctvsync://add?url={}&key={key}", encode(url.trim().trim_end_matches('/')))
+}
+
+/// A QR code of `text` in Unicode blocks for the terminal.
+fn qr(text: &str) -> String {
+    use qrcode::render::unicode::Dense1x2;
+    match qrcode::QrCode::new(text.as_bytes()) {
+        Ok(code) => code.render::<Dense1x2>().dark_color(Dense1x2::Light).light_color(Dense1x2::Dark).quiet_zone(true).build(),
+        Err(_) => String::new(),
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Err(e) = run(&args) {
+        eprintln!("gc-tv-sync: {e}");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pairing_link_encodes_the_address() {
+        assert_eq!(pairing_link("https://tv-sync.tail1.ts.net/", "ab12"), "gctvsync://add?url=https%3A%2F%2Ftv-sync.tail1.ts.net&key=ab12");
+        assert!(qr("gctvsync://add?url=x&key=y").lines().count() > 10);
+    }
+
+    #[test]
+    fn profiles_and_devices() {
+        let mut d = Devices::default();
+        // A profile only devices name (from before profiles had names).
+        d.devices.push(Device { profile: "mn".into(), name: "pc".into(), key_sha256: "x".into(), added: 5, admin: true });
+        assert_eq!(d.all_profiles().len(), 1);
+        assert_eq!(d.profile("mn").unwrap().name, "mn");
+        d.rename_profile("mn", " MN ").unwrap();
+        assert_eq!(d.profile("mn").unwrap().name, "MN");
+        assert_eq!(d.profiles.len(), 1);
+        d.add_profile("kids", "Kids", 9).unwrap();
+        assert!(d.add_profile("kids", "", 9).is_err(), "one id once");
+        assert!(d.add_profile("Bad Id", "", 9).is_err());
+        assert!(d.rename_profile("kids", "line\nbreak").is_err());
+        let key = d.add_device("kids", "Tablet", false, 10).unwrap();
+        assert_eq!(key.len(), 64);
+        assert!(same(&d.devices[1].key_sha256, &key_hash(&key)));
+        assert!(d.add_device("kids", "Tablet", false, 10).is_err(), "a name once per profile");
+        d.add_device("guest", "Phone", false, 10).unwrap();
+        assert_eq!(d.profile("guest").unwrap().name, "guest", "a device's new profile is made");
+        d.set_admin("kids", "Tablet", true).unwrap();
+        assert!(d.devices[1].admin);
+        d.remove_profile("kids").unwrap();
+        assert!(d.profile("kids").is_none());
+        assert!(d.devices.iter().all(|x| x.profile != "kids"), "its devices go with it");
+        assert!(d.remove_device("kids", "Tablet").is_err());
+        d.remove_device("guest", "Phone").unwrap();
+        assert_eq!(d.profile("guest").unwrap().id, "guest", "a profile made by name stays without devices");
+        assert!(display_name_ok("Mama & Papa"));
+        assert!(!display_name_ok("  "));
+    }
+
+    #[test]
+    fn devices_file_from_before_profiles_still_reads() {
+        let old = r#"{"devices":[{"profile":"mn","name":"pc","key_sha256":"ab","added":1}]}"#;
+        let d: Devices = serde_json::from_str(old).unwrap();
+        assert!(!d.devices[0].admin);
+        assert_eq!(d.all_profiles()[0].id, "mn");
+    }
+
+    #[test]
+    fn admin_page_files_and_qr() {
+        assert!(admin_file("/admin").unwrap().0.contains("/admin.js"));
+        assert!(admin_file("/admin.js").is_some() && admin_file("/admin.css").is_some());
+        assert!(admin_file("/v1/me").is_none());
+        assert!(qr_svg("gctvsync://add?url=x&key=y").starts_with("<?xml"));
+    }
+
+    #[test]
+    fn query_values() {
+        assert_eq!(query_value("/v1/sync?since=42", "since"), Some("42"));
+        assert_eq!(query_value("/v1/sync", "since"), None);
+    }
+}

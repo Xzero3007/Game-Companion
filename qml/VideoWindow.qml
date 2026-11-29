@@ -4,6 +4,7 @@ import GameCompanion
 import GameCompanion.Video
 import "theme.js" as Theme
 import "drag.js" as Drag
+import "playerkeys.js" as PK
 
 // A video over the game: Twitch's, YouTube's or the Jellyfin server's, each
 // in its own window.
@@ -101,7 +102,7 @@ Item {
 
     // ---------- YouTube: where it stopped, playlists ----------
     /// Seekable: YouTube, Jellyfin, Twitch's past broadcasts and clips.
-    readonly property bool seekable: !!item && (item.kind === "youtube" || item.kind === "twitchvod" || item.kind === "twitchclip" || jelly)
+    readonly property bool seekable: !!item && (item.kind === "file" || item.kind === "youtube" || item.kind === "twitchvod" || item.kind === "twitchclip" || jelly)
     /// The YouTube video's details as the lists have them.
     function videoJson() {
         if (!item) return ""
@@ -113,7 +114,13 @@ Item {
     // else kept in memory (every 10 s while it plays).
     function keepPosition(save) {
         if (item && item.kind === "youtube" && video.position > 0) Library.record(videoJson(), video.position, video.duration, save !== false)
+        // Its length, known now, into the stored feeds (once per video).
+        if (item && item.kind === "youtube" && video.duration > 0 && !item.live && lengthTold !== item.id) {
+            lengthTold = item.id
+            Streams.learnLength(item.id, video.duration)
+        }
     }
+    property string lengthTold: ""
     Timer {
         // Every 10 seconds while a YouTube video plays: where it is (to go on later).
         interval: 10000
@@ -164,11 +171,20 @@ Item {
     }
     Connections {
         target: !win.jelly ? video : null
+        // YouTube holds the stream back for an ad: as the visionOS player,
+        // try the players without a TV one at once; later steps just wait.
+        function onHeldUntilChanged() {
+            if (video.heldUntil <= 0 || !win.item || win.item.kind !== "youtube") return
+            Companion.log("video", "youtube held back " + Math.round((video.heldUntil - Date.now()) / 1000) + " s as " + win.playerNames[win.playerStep])
+            if (win.playerStep === 0 && win.nextPlayer()) win.load(Math.max(0, video.position))
+        }
         function onStateChanged() {
+            // YouTube's bot check: the background looks at YouTube rest.
+            if (video.state === "failed" && win.item && win.item.kind === "youtube" && (video.why || "").indexOf("not a bot") >= 0)
+                Streams.botCheck()
             // YouTube as the visionOS player failed: once more with yt-dlp's
             // own choice of players (it may have to wait for YouTube then).
-            if (video.state === "failed" && win.item && win.item.kind === "youtube" && !win.anyPlayer) {
-                win.anyPlayer = true
+            if (video.state === "failed" && win.item && win.item.kind === "youtube" && win.nextPlayer()) {
                 win.load(win.seekable ? Math.max(0, video.position) : 0)
                 return
             }
@@ -208,7 +224,7 @@ Item {
         if (what.kind === "twitch") quality = Streams.qualityFor(what.id) || Streams.quality
         else if (!jelly) quality = Streams.quality
         tries = 0
-        anyPlayer = false
+        playerStep = 0
         segments = []
         skipped = ({})
         skipNote = ""
@@ -247,7 +263,12 @@ Item {
         // an ad for its TV players and serves their stream only once the ad
         // would have run (mpv 0.41 got 403 and stalled; MN, 0.8.36); the
         // visionOS player got none.
-        video.ytdlOptions = item.kind === "youtube" && !anyPlayer ? "extractor-args=youtube:player_client=visionos" : ""
+        // yt-dlp's own choice takes tv_samsung first, which YouTube holds
+        // back for an ad (MN, 2026-11-21: the ad wait came back), so the
+        // next step leaves the TV players out; only the last lets yt-dlp
+        // choose freely (and wait).
+        video.ytdlOptions = item.kind === "youtube" ? playerOptions[playerStep] : ""
+        if (item.kind === "youtube") Companion.log("video", "youtube as " + playerNames[playerStep])
         moved = false
         noPictureFor = 0
         video.play(src.url, src.format, start || 0)
@@ -304,8 +325,22 @@ Item {
     // still be opening (mpv opens YouTube's separate streams after it says
     // "loaded", and ffmpeg knocks again while YouTube holds them back).
     property bool moved: false
-    // YouTube: yt-dlp chooses its players itself (after visionOS failed).
-    property bool anyPlayer: false
+    // YouTube: which players yt-dlp asks as (visionOS, then any but the TV
+    // players, then its own choice); a failure or a stall moves on a step.
+    property int playerStep: 0
+    // mpv's ytdl-raw-options is a list split at commas: a value with commas
+    // goes in [ ] (unquoted, mpv refused the whole option and kept visionOS).
+    readonly property var playerOptions: [
+        "extractor-args=youtube:player_client=visionos",
+        "extractor-args=[youtube:player_client=default,-tv,-tv_samsung,-tv_simply,-tv_embedded,-tv_downgraded]",
+        ""
+    ]
+    readonly property var playerNames: ["visionos", "no TV player", "yt-dlp's choice"]
+    function nextPlayer() {
+        if (playerStep >= playerOptions.length - 1) return false
+        playerStep++
+        return true
+    }
     // YouTube serves a video only once its ad would have run; mpv waits that
     // long (it says so, video.heldUntil) and the watchdog waits with it.
     property real nowMs: 0
@@ -338,9 +373,9 @@ Item {
                 // video part didn't open (MN, 0.8.40: sound, no picture;
                 // Twitch fine). Again as the player yt-dlp chooses.
                 const tube = win.item && win.item.kind === "youtube"
-                if (tube && !win.anyPlayer && win.moved && video.drawable && !video.hasPicture) {
+                if (tube && win.playerStep < win.playerOptions.length - 1 && win.moved && video.drawable && !video.hasPicture) {
                     if (++win.noPictureFor >= 3) {
-                        win.anyPlayer = true
+                        win.nextPlayer()
                         win.load(Math.max(0, video.position))
                     }
                 } else {
@@ -369,9 +404,8 @@ Item {
         }
         tries++
         reconnecting = true
-        // A YouTube video stuck as the visionOS player: the next try lets
-        // yt-dlp choose.
-        if (item && item.kind === "youtube") anyPlayer = true
+        // A YouTube video stuck: the next try asks as the next players.
+        if (item && item.kind === "youtube") nextPlayer()
         const at = seekable ? Math.max(0, video.position) : 0
         load(at)
     }
@@ -410,9 +444,17 @@ Item {
         }
         function onNextFound(slot, after, next) {
             if (slot !== win.slot || !win.item || win.item.id !== after) return
+            const now = win.nextNow
+            win.nextNow = false
+            if (now && next.length === 0) { win.say("NOTHING FOLLOWS"); return }
             // No next episode or track after the end: nothing follows.
             if (next.length === 0) { win.nothingFollows(); return }
             const it = JSON.parse(next)
+            // Asked for by its key: at once.
+            if (now) {
+                win.play({ kind: "jellyfin", id: it.id, title: it.name, name: it.sub, item: it, start: 0 })
+                return
+            }
             // The album's next (or previous) track: at once.
             if (it.type === "Audio") {
                 win.play({ kind: "jellyfin", id: it.id, title: it.name, name: it.sub, item: it, start: 0 })
@@ -597,6 +639,197 @@ Item {
         onActivated: win.toggleFullScreen()
     }
 
+    // Full screen: the pointer hides after it stood still for a while
+    // (Settings → Streams → Videos, 10 s by default; MN, 2026-11-18), the
+    // bars with it; any move brings both back. One single-shot timer, only
+    // while full screen and the pointer stands.
+    readonly property var keyPrefs: PK.prefs(Streams.player)
+    property bool pointerIdle: false
+    readonly property bool hidesPointer: fullScreen && active && keyPrefs.hide_pointer > 0 && !Companion.locked
+    onHidesPointerChanged: { pointerIdle = false; if (hidesPointer) idleTimer.restart(); else idleTimer.stop() }
+    property point pointerAt: Qt.point(-1, -1)
+    function pointerMoved(at) {
+        if (!hidesPointer) return
+        if (Math.abs(at.x - pointerAt.x) < 2 && Math.abs(at.y - pointerAt.y) < 2) return
+        pointerAt = at
+        pointerIdle = false
+        idleTimer.restart()
+    }
+    Timer {
+        id: idleTimer
+        interval: Math.max(1, win.keyPrefs.hide_pointer) * 1000
+        onTriggered: {
+            if (!win.hidesPointer) return
+            // A list open stays usable: the pointer waits for it.
+            if (win.anyPicker) restart()
+            else win.pointerIdle = true
+        }
+    }
+
+    // The player's keys (MN, 2026-11-18): after a click into the window
+    // (the surface takes keys then) and in full screen. Changed in Settings
+    // → Streams → Videos; playerkeys.js holds the list.
+    readonly property bool keysOn: keyPrefs.keys && active && !Companion.locked
+    property bool muted: false
+    /// A key asked for the next episode: it plays at once when found.
+    property bool nextNow: false
+    Repeater {
+        model: PK.ACTIONS
+        delegate: Item {
+            required property var modelData
+            Shortcut {
+                sequences: PK.keysOf(win.keyPrefs, modelData.id)
+                enabled: win.keysOn
+                onActivated: win.keyAction(modelData.id)
+            }
+        }
+    }
+    // 0 to 9: to 0 % to 90 % (fixed).
+    Repeater {
+        model: 10
+        delegate: Item {
+            required property int index
+            Shortcut {
+                sequence: String(index)
+                enabled: win.keysOn
+                onActivated: win.seekTo(win.video.duration * index / 10)
+            }
+        }
+    }
+    function keyAction(id) {
+        const p = keyPrefs
+        switch (id) {
+        case "pause": {
+            const wasPlaying = playing && !video.paused
+            togglePause()
+            say(wasPlaying ? "PAUSED" : "PLAY")
+            break
+        }
+        case "back": seekBy(-p.seek_step); break
+        case "forward": seekBy(p.seek_step); break
+        case "backLong": seekBy(-10); break
+        case "forwardLong": seekBy(10); break
+        case "volumeUp": case "volumeDown":
+            muted = false
+            setVolume(volume + (id === "volumeUp" ? p.volume_step : -p.volume_step))
+            say("VOLUME " + volume + " %")
+            break
+        case "mute": muted = !muted; say(muted ? "MUTED" : "SOUND ON"); break
+        case "fullScreen": toggleFullScreen(); break
+        case "start": seekTo(0); break
+        case "end": seekTo(video.duration - 1); break
+        case "chapterBack": case "chapterNext": chapterStep(id === "chapterNext" ? 1 : -1); break
+        case "slower": case "faster": {
+            if (!seekable) break
+            const list = PK.SPEEDS
+            let at = 0
+            for (let i = 0; i < list.length; i++) if (list[i] <= video.speed + 0.01) at = i
+            at = Math.max(0, Math.min(list.length - 1, at + (id === "faster" ? 1 : -1)))
+            video.speed = list[at]
+            say(list[at] + "×")
+            break
+        }
+        case "normalSpeed": if (seekable) { video.speed = 1; say("1×") } break
+        case "next": nextByKey(); break
+        case "previous": previousByKey(); break
+        case "skip": skipByKey(); break
+        case "subtitles": cycleTrack(subtitlePicker, (i) => chooseSubtitle(i), "SUBTITLES"); break
+        case "audio": cycleTrack(audioPicker, (i) => chooseAudio(i), "SOUND"); break
+        case "chat": if (slot === "twitch") Streams.saveChatOpen(!Streams.chatOpen); break
+        case "info": peekTimer.restart(); break
+        }
+    }
+    function seekBy(d) {
+        if (!seekable || video.duration <= 0) return
+        video.seek(d, true)
+        say((d < 0 ? "− " : "+ ") + Math.abs(d) + " s")
+    }
+    function seekTo(t) {
+        if (!seekable || video.duration <= 0) return
+        video.seek(Math.max(0, Math.min(video.duration, t)), false)
+        say(clock(Math.max(0, t)) + " / " + clock(video.duration))
+    }
+    function chapterStep(step) {
+        const c = video.chapters
+        if (!seekable || c.length < 2) return
+        let at = -1
+        c.forEach((x, i) => { if (x.time <= video.position) at = i })
+        // Back a few seconds into a chapter: its start first, as players do.
+        let to = step > 0 ? at + 1 : (at >= 0 && video.position - c[at].time > 3 ? at : at - 1)
+        to = Math.max(0, Math.min(c.length - 1, to))
+        if (step > 0 && to === at) return
+        video.seek(c[to].time, false)
+        say(c[to].title || "CHAPTER " + (to + 1))
+    }
+    function nextByKey() {
+        if (nextItem) {
+            const it = nextItem
+            nextTimer.stop(); nextNote = ""; nextItem = null
+            play(it)
+        } else if (nextInQueue) {
+            playNext()
+        } else if (music && item.item.albumId) {
+            Jellyfin.findTrack(slot, item.item.albumId, item.id, 1)
+        } else if (jelly && item && item.item && item.item.type === "Episode" && item.item.seriesId) {
+            nextNow = true
+            Jellyfin.findNext(slot, item.item.seriesId, item.id)
+        } else {
+            say("NOTHING FOLLOWS")
+        }
+    }
+    function previousByKey() {
+        if (music && item.item.albumId) Jellyfin.findTrack(slot, item.item.albumId, item.id, -1)
+        else if (item && item.kind === "youtube" && item.queue && item.index > 0) playAt(item.index - 1)
+        else if (seekable && video.duration > 0) seekTo(0)
+    }
+    function skipByKey() {
+        if (jelly && jfSegment) { jfSkip(); return }
+        // The SponsorBlock part it is in now (also one only marked).
+        const at = video.position
+        for (let i = 0; i < segments.length; i++) {
+            const seg = segments[i]
+            if (at >= seg.start && at < seg.end - 0.5) {
+                video.seek(seg.end, false)
+                say("SKIPPED: " + (segmentNames[seg.category] || seg.category).toUpperCase())
+                return
+            }
+        }
+    }
+    function cycleTrack(picker, choose, label) {
+        const o = picker.options
+        if (!jelly || o.length < 2) return
+        let at = o.findIndex((x) => x.id === picker.current)
+        at = (at + 1) % o.length
+        choose(Number(o[at].id))
+        say(label + ": " + o[at].name)
+    }
+    // "I": the bars for a moment.
+    Timer { id: peekTimer; interval: 3000 }
+    // What a key did, a moment in the window's top centre.
+    property string osd: ""
+    function say(text) { osd = text; osdTimer.restart() }
+    Timer { id: osdTimer; interval: 1200; onTriggered: win.osd = "" }
+    Rectangle {
+        visible: win.osd.length > 0 && !win.compact
+        z: 40
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: win.showBars ? 48 : 14
+        width: osdText.implicitWidth + 24
+        height: 30
+        color: Qt.rgba(12 / 255, 12 / 255, 15 / 255, 0.85)
+        Text {
+            id: osdText
+            style: Theme.textStyle(); styleColor: Theme.shadow
+            anchors.centerIn: parent
+            text: win.osd
+            color: Theme.text()
+            font.family: Theme.display
+            font.pixelSize: 14
+            font.weight: Font.Bold
+            font.letterSpacing: 1.5
+        }
+    }
+
     function setQuality(q) {
         if (jelly) Jellyfin.saveQuality(q)
         else Streams.saveQuality(q)
@@ -672,8 +905,21 @@ Item {
         else Companion.savePlace(panelId, x, y, width, height)
     }
 
+    // The picture on its own (HDR) surface under the window: the window
+    // stays see-through over it (MN, 2026-11-18, "Weg C").
+    /// An HDR video on the HDR surface (PQ described): the bar says "HDR".
+    readonly property bool hdrShown: !!video.hdrState && video.hdrState.indexOf("hdr (") === 0
+    /// An HDR video, whichever way it is drawn.
+    readonly property bool hdrSource: !!video.sourceHdr
+    // A YouTube video shown in HDR is noted for the lists' HDR badges.
+    onHdrShownChanged: if (hdrShown && item && item.kind === "youtube" && item.id) Streams.noteHdr(item.id)
+    readonly property bool hdrSurface: {
+        const v = videoLoader.item
+        return !!v && v.visible && (v.hdrState.indexOf("sdr") === 0 || v.hdrState.indexOf("hdr") === 0)
+    }
     Rectangle {
         anchors.fill: parent
+        visible: !win.hdrSurface
         color: "#0e0d11"
         opacity: win.videoOpacity
     }
@@ -696,7 +942,22 @@ Item {
                 levelling: Streams.evenLoudness
                 // Jellyfin: the home network's server, nothing else.
                 local: win.jelly
+                muted: win.muted
                 audioName: "Game Companion · " + (win.jelly ? "Jellyfin" : win.slot === "twitch" ? "Twitch" : "YouTube")
+                // Per source (Settings → Streams → Videos → HDR). Only at
+                // full opacity: the HDR surface's own opacity (the
+                // compositor's alpha modifier) wasn't honoured on MN's KWin
+                // (2026-11-25, the video stayed solid), so a see-through
+                // video is drawn by Qt, as before 0.8.75. Back at 100 %,
+                // HDR returns with the next video.
+                hdr: win.videoOpacity >= 0.995 && win.keyPrefs.hdr && (win.jelly ? win.keyPrefs.hdr_jellyfin : win.slot === "twitch" ? win.keyPrefs.hdr_twitch : win.keyPrefs.hdr_youtube)
+                onHdrStateChanged: Companion.log("video", "hdr " + hdrState + (hdrInfo ? " · " + hdrInfo : ""))
+                onHdrNote: (line) => Companion.log("video", "hdr mpv " + line)
+                onReloadNeeded: (at) => {
+                    if (!win.item) return
+                    if (win.item.kind === "file") play(win.item.id, "", at)
+                    else win.load(win.seekable ? at : 0)
+                }
             }
         }
     }
@@ -718,6 +979,8 @@ Item {
     QtObject {
         id: idleVideo
         property string state: "idle"
+        property string hdrState: ""
+        property bool sourceHdr: false
         property string error: ""
         property string title: ""
         property bool paused: false
@@ -763,10 +1026,14 @@ Item {
     HoverHandler {
         id: pointerOn
         enabled: !Companion.locked
+        // Any move over the window, its buttons too: the pointer is back.
+        // (Qt sends hover again with every frame while a video plays, at
+        // the same place: only a real move counts.)
+        onPointChanged: win.pointerMoved(point.scenePosition)
     }
     readonly property bool anyPicker: qualityPicker.open || opacityPicker.open || audioPicker.open || subtitlePicker.open
         || speedPicker.open || chapterPicker.open || playlistPicker.open || upNextPicker.open
-    readonly property bool barsWanted: pointerOn.hovered || anyPicker
+    readonly property bool barsWanted: (pointerOn.hovered && !pointerIdle) || anyPicker || peekTimer.running
     onBarsWantedChanged: if (!barsWanted) barsLinger.restart()
     Timer { id: barsLinger; interval: 700 }
 
@@ -779,9 +1046,22 @@ Item {
         hoverEnabled: true
         target: win
         moves: !win.fullScreen
-        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        cursorShape: win.pointerIdle ? Qt.BlankCursor : pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
         onReleased: if (!win.fullScreen) win.remember()
         onDoubleClicked: win.togglePause()
+        // The wheel: louder and quieter by the volume step (MN, 2026-11-18).
+        // A notch is 120; a touchpad's small steps add up to one.
+        property real wheelSum: 0
+        onWheel: (w) => {
+            if (!win.keyPrefs.wheel_volume || !win.active) { w.accepted = false; return }
+            wheelSum += w.angleDelta.y
+            const notches = Math.trunc(wheelSum / 120)
+            if (notches === 0) return
+            wheelSum -= notches * 120
+            win.muted = false
+            win.setVolume(win.volume + notches * win.keyPrefs.volume_step)
+            win.say("VOLUME " + win.volume + " %")
+        }
     }
     readonly property bool showBars: compact || (!Companion.locked && (barsWanted || barsLinger.running || nativeWindow.demo.indexOf("video") >= 0))
     onShowBarsChanged: if (!showBars) closePickers()
@@ -826,9 +1106,31 @@ Item {
                 font.weight: Font.Bold
                 font.letterSpacing: 1.5
             }
+            // HDR at a glance (MN, 2026-11-18): gold "HDR" while an HDR video
+            // shows in HDR, grey "SDR" while an HDR video shows without it.
+            Rectangle {
+                id: hdrBadge
+                visible: win.hdrShown || win.hdrSource
+                anchors.verticalCenter: parent.verticalCenter
+                width: hdrText.implicitWidth + 10
+                height: 16
+                color: "transparent"
+                border.width: 1
+                border.color: win.hdrShown ? Theme.accent : Theme.dim()
+                Text {
+                    id: hdrText
+                    anchors.centerIn: parent
+                    text: win.hdrShown ? "HDR" : "SDR"
+                    color: win.hdrShown ? Theme.accent : Theme.dim()
+                    font.family: Theme.display
+                    font.pixelSize: 10
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1
+                }
+            }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 90
+                width: parent.width - 90 - (hdrBadge.visible ? hdrBadge.width + 8 : 0)
                 elide: Text.ElideRight
                 text: win.item ? (win.item.kind === "twitch" ? win.item.name + (win.item.game ? " · " + win.item.game : "")
                     : win.item.kind === "twitchvod" || win.item.kind === "twitchclip" ? [win.item.name, win.item.title].filter((t) => t).join(" · ")
@@ -981,6 +1283,7 @@ Item {
             VolumeBar {
                 anchors.verticalCenter: parent.verticalCenter
                 compact: true
+                step: win.keyPrefs.volume_step
                 value: win.volume
                 onStepped: (d) => win.setVolume(win.volume + d)
                 onPicked: (v) => win.setVolume(v)
@@ -1499,6 +1802,26 @@ Item {
                         fillMode: Image.PreserveAspectCrop
                         sourceSize.width: 192
                         source: nextRow.v.picture || ""
+                    }
+                    // HDR, as on the lists' pictures (MN, 2026-11-19).
+                    Rectangle {
+                        visible: !nextRow.v.live && Streams.hdrRevision >= 0 && Streams.hdrOf(nextRow.v.id || "") === "hdr"
+                        anchors.left: parent.left
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 3
+                        width: nextHdr.implicitWidth + 8
+                        height: nextHdr.implicitHeight + 2
+                        color: Theme.accent
+                        Text {
+                            id: nextHdr
+                            anchors.centerIn: parent
+                            text: "HDR"
+                            color: "#0c0c0f"
+                            font.family: Theme.display
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                            font.letterSpacing: 1
+                        }
                     }
                     Rectangle {
                         visible: nextRow.v.duration > 0

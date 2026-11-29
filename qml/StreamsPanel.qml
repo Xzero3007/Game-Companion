@@ -155,6 +155,28 @@ Panel {
     readonly property string listKind: onJelly ? "jelly"
         : onTwitch ? (twView === "categories" ? "categories" : twView === "recordings" ? "recordings" : "twitch")
         : ytView === "channels" ? "channels" : ytView === "playlists" ? "playlists" : "video"
+    /// The open YouTube list's videos: which have HDR is looked at in the
+    /// background (Streams.wantHdr; "[]" when none shows), never while a
+    /// game runs (MN, 2026-11-19).
+    readonly property string hdrIds: visible && listKind === "video" && !onTwitch && !onJelly
+        ? JSON.stringify(youtubeShown.filter((v) => !v.live && !!v.id).map((v) => v.id)) : "[]"
+    onHdrIdsChanged: Streams.wantHdr(hdrIds)
+    readonly property bool gameRunning: Games.running !== ""
+    onGameRunningChanged: { Streams.setHdrPaused(gameRunning); if (!gameRunning) editingGame = false; if (visible) leaveGame() }
+    /// The game's tab and its preset show only while a game runs (MN,
+    /// 2026-11-23: the last game stood there with none running). Without one
+    /// its view gives way to Following (Twitch) or Subscriptions (YouTube).
+    function gameless(s) {
+        if (gameRunning || s.tab === "jellyfin") return s
+        const twitchGame = s.tab === "twitch" && (s.view === "game" || ((s.view === "category" || s.view === "recordings") && !s.arg))
+        if (s.view !== "game" && !twitchGame) return s
+        return Object.assign({}, s, { view: s.tab === "twitch" ? "following" : "subscriptions", arg: null })
+    }
+    function leaveGame() {
+        if (!loadedOnce) return
+        const s = stateNow()
+        if (gameless(s).view !== s.view) go(gameless(s))
+    }
     readonly property var channelsShown: Streams.group ? channels.filter((c) => c.groups.indexOf(Streams.group) >= 0) : channels
     /// The search field serves the search, and narrows the history, the
     /// playlists and Twitch's categories.
@@ -192,6 +214,7 @@ Panel {
         apply(s)
     }
     function apply(s) {
+        s = gameless(s)
         if (Streams.tab !== s.tab) Streams.chooseTab(s.tab)
         search.text = s.text || ""
         channel = s.channel || null
@@ -233,17 +256,20 @@ Panel {
     }
 
     property bool loadedOnce: false
-    onVisibleChanged: if (visible && !loadedOnce) firstLoad()
-    Component.onCompleted: { swapList(); swapChannels(); if (visible && !loadedOnce) firstLoad() }
+    onVisibleChanged: if (visible) { if (!loadedOnce) firstLoad(); else leaveGame() }
+    Component.onCompleted: { swapList(); swapChannels(); if (visible && !loadedOnce) firstLoad(); Streams.setHdrPaused(gameRunning); Streams.wantHdr(hdrIds) }
+    Component.onDestruction: Streams.wantHdr("[]")
     function firstLoad() {
         loadedOnce = true
         Streams.refreshAccount()
         if (Streams.youtubeView === "channel") Streams.loadYoutube("channels", "")
         if (Streams.youtubeView === "playlist") Streams.loadYoutube("playlists", "")
-        if (Streams.twitchView === "category" || Streams.twitchView === "recordings") Streams.loadTwitch("game", "")
-        history = [stateNow()]
+        if (Streams.twitchView === "category" || Streams.twitchView === "recordings") Streams.loadTwitch(gameRunning ? "game" : "following", "")
+        const s = gameless(stateNow())
+        history = [s]
         at = 0
-        reload()
+        if (s.view !== stateNow().view) apply(s)
+        else reload()
     }
     function reload() {
         if (onJelly) {
@@ -701,7 +727,7 @@ Panel {
 
         // The game's preset, in purple (not over one's own lists).
         Rectangle {
-            visible: !panel.onJelly && (panel.onTwitch || ["playlists", "playlist", "history"].indexOf(panel.ytView) < 0)
+            visible: panel.gameRunning && !panel.onJelly && (panel.onTwitch || ["playlists", "playlist", "history"].indexOf(panel.ytView) < 0)
             width: parent.width
             height: panel.editingGame ? gameEdit.implicitHeight + 20 : 44
             color: Qt.rgba(155 / 255, 107 / 255, 232 / 255, 0.14)
@@ -811,10 +837,10 @@ Panel {
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.07) }
             TabStrip {
                 visible: panel.onTwitch
-                ListTab { name: "game"; label: panel.game.name; purple: true; twitch: true; also: ["category"] }
+                ListTab { name: "game"; visible: panel.gameRunning; label: panel.game.name; purple: true; twitch: true; also: ["category"] }
                 ListTab { name: "following"; label: "Following"; twitch: true; count: Streams.liveNewCount }
                 ListTab { name: "favourites"; label: "Favorites"; twitch: true }
-                ListTab { name: "categories"; label: "Categories"; twitch: true }
+                ListTab { name: "categories"; label: "Categories"; twitch: true; also: panel.gameRunning ? [] : ["category"] }
                 ListTab { name: "live"; label: "All live"; twitch: true }
                 ListTab { name: "search"; label: ""; searchIcon: true; twitch: true; also: ["recordings"] }
             }
@@ -829,7 +855,7 @@ Panel {
             }
             TabStrip {
                 visible: Streams.tab === "youtube"
-                ListTab { name: "game"; label: panel.game.name; purple: true }
+                ListTab { name: "game"; visible: panel.gameRunning; label: panel.game.name; purple: true }
                 ListTab { name: "subscriptions"; label: "Subscriptions" }
                 ListTab { name: "trending"; label: "Trending" }
                 ListTab { name: "playlists"; label: "Playlists"; also: ["playlist"] }
@@ -898,12 +924,27 @@ Panel {
                 text: "FOOTBALL"; color: Theme.dim(); font.family: Theme.display; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1.2 }
             Repeater {
                 model: [["europe", "Europe"], ["national", "National teams"], ["tr", "Süper Lig"], ["de", "Bundesliga"], ["en", "Premier League"],
-                        ["fr", "Ligue 1"], ["it", "Serie A"], ["es", "LaLiga"]]
+                        ["fr", "Ligue 1"], ["it", "Serie A"], ["es", "LaLiga"], ["bjk", "Beşiktaş"]]
                 delegate: Chip {
                     required property var modelData
                     text: modelData[1]
                     on: Streams.trendSection === modelData[0]
                     onClicked: panel.go({ tab: "youtube", view: "trending", text: modelData[0], channel: null })
+                }
+            }
+            // The person's own searches (Settings → Streams → YouTube).
+            Text { style: Theme.textStyle(); styleColor: Theme.shadow
+                visible: mySearches.count > 0
+                height: 24; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 2
+                text: "MINE"; color: Theme.dim(); font.family: Theme.display; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1.2 }
+            Repeater {
+                id: mySearches
+                model: JSON.parse(Streams.trendCustom)
+                delegate: Chip {
+                    required property var modelData
+                    text: modelData.name
+                    on: Streams.trendSection === modelData.id
+                    onClicked: panel.go({ tab: "youtube", view: "trending", text: modelData.id, channel: null })
                 }
             }
         }
@@ -1534,8 +1575,9 @@ Panel {
                 anchors.verticalCenter: parent.verticalCenter
                 source: row.modelData.picture
                 YtProgress { mark: row.mark }
+                HdrBadge { label: panel.ytHdr(row.modelData) }
                 Rectangle {
-                    visible: row.modelData.duration > 0 || row.modelData.live
+                    visible: row.modelData.duration > 0 || row.modelData.live || row.modelData.upcoming
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
                     anchors.margins: 4
@@ -1545,7 +1587,7 @@ Panel {
                     Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                         id: lengthText
                         anchors.centerIn: parent
-                        text: row.modelData.live ? "LIVE" : panel.clock(row.modelData.duration)
+                        text: row.modelData.live ? "LIVE" : row.modelData.upcoming ? "UPCOMING" : panel.clock(row.modelData.duration)
                         color: Theme.text()
                         font.family: Theme.body
                         font.pixelSize: 10
@@ -1574,7 +1616,7 @@ Panel {
                 VideoByline {
                     width: parent.width
                     video: row.modelData
-                    when: panel.ago(row.modelData.published, row.modelData.rough)
+                    when: panel.seenAndWhen(row.modelData)
                     tail: row.current ? "watching" : ""
                     onOpenChannel: panel.openChannelOf(row.modelData)
                 }
@@ -1842,6 +1884,7 @@ Panel {
             picture: modelData.picture
             onClicked: panel.ytView === "playlist" ? panel.playVideo(modelData, panel.youtubeShown, index) : panel.playVideo(modelData)
             YtProgress { parent: tile.thumb; mark: tile.mark }
+            HdrBadge { parent: tile.thumb; label: panel.ytHdr(tile.modelData) }
             BookmarkButton {
                 parent: tile.thumb
                 visible: tile.hovered || (!!tile.mark && tile.mark.quick)
@@ -1853,7 +1896,7 @@ Panel {
             }
             Rectangle {
                 parent: tile.thumb
-                visible: tile.modelData.duration > 0 || tile.modelData.live
+                visible: tile.modelData.duration > 0 || tile.modelData.live || tile.modelData.upcoming
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: 4
@@ -1863,7 +1906,7 @@ Panel {
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                     id: tileLength
                     anchors.centerIn: parent
-                    text: tile.modelData.live ? "LIVE" : panel.clock(tile.modelData.duration)
+                    text: tile.modelData.live ? "LIVE" : tile.modelData.upcoming ? "UPCOMING" : panel.clock(tile.modelData.duration)
                     color: Theme.text()
                     font.family: Theme.body
                     font.pixelSize: 10
@@ -1903,7 +1946,7 @@ Panel {
                 VideoByline {
                     width: parent.width
                     video: tile.modelData
-                    when: panel.ago(tile.modelData.published, tile.modelData.rough)
+                    when: panel.seenAndWhen(tile.modelData)
                     onOpenChannel: panel.openChannelOf(tile.modelData)
                 }
             }
@@ -2028,6 +2071,7 @@ Panel {
                 anchors.verticalCenter: parent.verticalCenter
                 source: row.modelData.picture
                 Progress { item: row.modelData }
+                HdrBadge { label: row.modelData.hdr || "" }
             }
             Column {
                 anchors.left: thumb.right
@@ -2066,12 +2110,14 @@ Panel {
             picture: modelData.picture
             onClicked: panel.jfOpen(modelData)
             Progress { parent: tile.thumb; item: tile.modelData }
+            HdrBadge { id: jellyHdr; parent: tile.thumb; label: tile.modelData.hdr || "" }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                 parent: tile.thumb
                 visible: tile.current
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 anchors.margins: 6
+                anchors.leftMargin: jellyHdr.visible ? jellyHdr.width + 10 : 6
                 text: "PLAYING"
                 color: Theme.accent
                 font.family: Theme.display
@@ -2107,6 +2153,18 @@ Panel {
     }
 
     function viewers(n) { return Number(n || 0).toLocaleString(Qt.locale("en_US"), "f", 0) }
+    // A YouTube video's views as YouTube writes them ("12K views"); none
+    // known (0) says nothing. Then when it came out.
+    function shortViews(n) {
+        n = Number(n || 0)
+        if (n <= 0) return ""
+        const cut = (v) => (v < 10 ? Math.floor(v * 10) / 10 : Math.floor(v)).toString()
+        const num = n >= 1e9 ? cut(n / 1e9) + "B" : n >= 1e6 ? cut(n / 1e6) + "M" : n >= 1e3 ? cut(n / 1e3) + "K" : String(n)
+        return num + (n === 1 ? " view" : " views")
+    }
+    function seenAndWhen(v) {
+        return [shortViews(v.views), ago(v.published, v.rough)].filter((t) => t).join(" · ")
+    }
 
     // Twitch's categories: box art, name, viewers; a click shows its streams.
     Component {
@@ -2350,6 +2408,33 @@ Panel {
             color: Theme.accent
             HudIcon { anchors.centerIn: parent; name: "check"; size: 12; lineWidth: 2.6; color: "#0c0c0f" }
         }
+    }
+
+    // HDR on a video's picture (MN, 2026-11-19): bottom left, gold as the
+    // player's badge. YouTube's from Streams.hdrOf (looked at once per
+    // video), Jellyfin's from the item ("HDR", "HDR10+", "DV").
+    component HdrBadge: Rectangle {
+        property string label
+        visible: label !== ""
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        anchors.margins: 4
+        width: hdrLabel.implicitWidth + 8
+        height: hdrLabel.implicitHeight + 2
+        color: Theme.accent
+        Text {
+            id: hdrLabel
+            anchors.centerIn: parent
+            text: parent.label
+            color: "#0c0c0f"
+            font.family: Theme.display
+            font.pixelSize: 10
+            font.weight: Font.Bold
+            font.letterSpacing: 1
+        }
+    }
+    function ytHdr(video) {
+        return video && !video.live && Streams.hdrRevision >= 0 && Streams.hdrOf(video.id) === "hdr" ? "HDR" : ""
     }
 
     // The bookmark: the video into the bookmark list ("Watch later") or out.

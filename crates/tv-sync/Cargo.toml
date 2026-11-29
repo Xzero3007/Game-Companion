@@ -1,0 +1,24 @@
+[package]
+name = "tv-sync"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Game Companion's TV sync: the shared format of YouTube and Twitch lists, and a small server that keeps them for every device"
+publish = false
+
+[features]
+# The server program (`gc-tv-sync`). The app uses only the format and merge.
+server = ["dep:tiny_http", "dep:libc", "dep:qrcode"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tiny_http = { version = "0.12", optional = true }
+libc = { version = "0.2", optional = true }
+qrcode = { version = "0.14", optional = true, default-features = false, features = ["svg"] }
+
+[[bin]]
+name = "gc-tv-sync"
+path = "src/main.rs"
+required-features = ["server"]

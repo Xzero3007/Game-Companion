@@ -31,6 +31,8 @@ mod poe2_log;
 mod poe2_log_object;
 mod poe2_object;
 mod protondb;
+mod proton_get;
+mod proton_object;
 mod radio;
 mod radio_object;
 mod settings;
@@ -42,13 +44,18 @@ mod start_with;
 mod streams;
 mod streams_object;
 mod tray;
+mod tv_sync;
+mod tv_sync_object;
 mod system_info;
 mod updater;
 mod updates_object;
 mod vdf_edit;
 mod voice;
 mod voice_object;
+mod yt_hdr;
 mod voice_overlay;
+#[cfg(test)]
+mod qml_rules;
 
 fn main() {
     // The PoE 2 price check's kit in its own process (src/poe2_kit.rs).
@@ -107,6 +114,8 @@ fn main() {
 fn tidy() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
+        // No new download or look starts from here on.
+        ending::close();
         // Where the last video stopped, if not yet written.
         quit_step(QuitStep::Library);
         library::save_now();
@@ -116,6 +125,8 @@ fn tidy() {
         apps::quit();
         quit_step(QuitStep::Children);
         poe2_kit::stop();
+        // A Proton download: curl or tar ended, half-done files removed.
+        proton_get::stop();
         poe2_log::stop();
         voice_overlay::quit();
         // Anything still running that we started (mpv, the sound chains,
@@ -136,6 +147,7 @@ pub extern "C" fn gc_display_lost() {
         // SAFETY: the tidy quit hung: end anyway.
         unsafe { libc::_exit(1) };
     });
+    ending::close();
     quit_step(QuitStep::QtWindows);
     // What modules finish themselves when Qt takes them down (the meter's
     // battle history).
@@ -183,6 +195,8 @@ fn quit_step_text() -> &'static str {
 /// takes its windows and the QML down.
 #[no_mangle]
 pub extern "C" fn gc_loop_ended() {
+    // The app ends: no new download or look (curl, yt-dlp) starts.
+    ending::close();
     quit_step(QuitStep::QtWindows);
     log::write("app", "Qt's event loop ended");
 }

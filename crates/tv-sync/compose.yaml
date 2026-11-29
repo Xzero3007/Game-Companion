@@ -1,0 +1,15 @@
+# Docker Compose (e.g. Unraid's Compose Manager plugin), as an alternative
+# to the Unraid template in unraid/gc-tv-sync.xml.
+services:
+  tv-sync:
+    image: ghcr.io/xzero3007/gc-tv-sync:beta
+    container_name: gc-tv-sync
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    environment:
+      PUID: "99"
+      PGID: "100"
+      # GC_TV_SYNC_PUBLIC_URL: "https://unraid.your-tailnet.ts.net:8443"
+    volumes:
+      - /mnt/user/appdata/gc-tv-sync:/data

@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>gc-tv-sync</Name>
+  <Repository>ghcr.io/xzero3007/gc-tv-sync:beta</Repository>
+  <Registry>https://github.com/Xzero3007/Game-Companion/pkgs/container/gc-tv-sync</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Xzero3007/Game-Companion</Support>
+  <Project>https://github.com/Xzero3007/Game-Companion/tree/beta/crates/tv-sync</Project>
+  <Overview>Game Companion's TV sync server: keeps the TV lists (YouTube channels, groups, playlists, history, hidden channels and words, Twitch favourites and follows, settings) for every device, one profile per person. It never connects anywhere itself. Admin page: /admin. Home network or Tailscale only; don't open the port on the router.</Overview>
+  <Category>Tools: MediaApp:Video</Category>
+  <WebUI>http://[IP]:[PORT:8765]/admin</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Xzero3007/Game-Companion/beta/crates/tv-sync/unraid/gc-tv-sync.xml</TemplateURL>
+  <Icon/>
+  <ExtraParams>--restart=unless-stopped</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="Port" Target="8765" Default="8765" Mode="tcp" Description="The sync server's port (apps and the admin page)." Type="Port" Display="always" Required="true" Mask="false">8765</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/gc-tv-sync" Mode="rw" Description="Profiles, device keys (hashes only) and exports." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/gc-tv-sync</Config>
+  <Config Name="Address for new devices" Target="GC_TV_SYNC_PUBLIC_URL" Default="" Mode="" Description="Optional: the server's address as phones and PCs reach it, e.g. https://unraid.your-tailnet.ts.net:8443. Put into pairing QR codes made on the console." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User the server runs as (99 = nobody)." Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group the server runs as (100 = users)." Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
+</Container>

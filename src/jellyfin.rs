@@ -114,6 +114,13 @@ impl Server {
 /// `https://media.lan/jellyfin`), checked: only a home network's.
 pub fn parse_server(input: &str) -> Result<Server, String> {
     const NOT_LOCAL: &str = "Only a Jellyfin server in your home network works here (192.168.x.x, 10.x.x.x, 172.16-31.x.x, localhost, or a name like nas.local).";
+    parse_server_in(input, local_ip, local_name, NOT_LOCAL)
+}
+
+/// A server address as typed, checked with other rules for where it may
+/// be (`ip_ok`, `name_ok`; `refused` says what is taken). The TV sync also
+/// takes Tailscale's addresses.
+pub fn parse_server_in(input: &str, ip_ok: fn(IpAddr) -> bool, name_ok: fn(&str) -> bool, refused: &str) -> Result<Server, String> {
     let text = input.trim();
     if text.is_empty() || text.len() > 200 || text.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err("Type the server's address, like 192.168.1.20:8096.".into());
@@ -156,17 +163,22 @@ pub fn parse_server(input: &str) -> Result<Server, String> {
         None => None,
     };
     let host = match host.parse::<IpAddr>() {
-        Ok(ip) if local_ip(ip) => Host::Ip(ip),
-        Ok(_) => return Err(NOT_LOCAL.into()),
-        Err(_) if local_name(host) => Host::Name(host.trim_end_matches('.').to_ascii_lowercase()),
-        Err(_) => return Err(NOT_LOCAL.into()),
+        Ok(ip) if ip_ok(ip) => Host::Ip(ip),
+        Ok(_) => return Err(refused.into()),
+        Err(_) if name_ok(host) => Host::Name(host.trim_end_matches('.').to_ascii_lowercase()),
+        Err(_) => return Err(refused.into()),
     };
     Ok(Server { https, host, port, path: path.to_string() })
 }
 
 /// A local name's addresses, the home network's only (else refused).
 pub fn local_addresses(name: &str, port: u16) -> Result<Vec<IpAddr>, String> {
-    if !local_name(name) {
+    addresses_in(name, port, local_ip, local_name)
+}
+
+/// A name's addresses, all of them allowed by `ip_ok` (else refused).
+pub fn addresses_in(name: &str, port: u16, ip_ok: fn(IpAddr) -> bool, name_ok: fn(&str) -> bool) -> Result<Vec<IpAddr>, String> {
+    if !name_ok(name) {
         return Err(format!("{name} is not a name in your home network"));
     }
     let all: Vec<IpAddr> = (name, port)
@@ -174,7 +186,7 @@ pub fn local_addresses(name: &str, port: u16) -> Result<Vec<IpAddr>, String> {
         .map_err(|e| format!("{name}: {e}"))?
         .map(|a| a.ip())
         .collect();
-    if all.is_empty() || !all.iter().all(|ip| local_ip(*ip)) {
+    if all.is_empty() || !all.iter().all(|ip| ip_ok(*ip)) {
         return Err(format!("{name} is not only in your home network, so it is not used"));
     }
     Ok(all)
@@ -403,7 +415,7 @@ pub fn sign_out() {
 // ---------- the lists ----------
 
 /// What a list asks the server for.
-const FIELDS: &str = "PrimaryImageAspectRatio,ParentId,SeriesPrimaryImage,MediaSourceCount";
+const FIELDS: &str = "PrimaryImageAspectRatio,ParentId,SeriesPrimaryImage,MediaSourceCount,MediaStreams";
 
 fn list_query(account: &Account, extra: &[(&str, String)]) -> String {
     let mut pairs = vec![
@@ -868,7 +880,33 @@ pub fn item(i: &Value) -> Option<Value> {
         "picture": wide,
         "poster": poster,
         "seriesPicture": series_picture,
+        "hdr": hdr_label(i),
     }))
+}
+
+/// The video's dynamic range as the lists show it on the picture: "DV"
+/// (Dolby Vision), "HDR10+", "HDR" (HDR10, HLG), or "" (SDR, or not a
+/// video). From the first video stream's VideoRangeType (Jellyfin 10.9),
+/// else its VideoRange (MN, 2026-11-19: "geht das auch bei jelly").
+pub fn hdr_label(item: &Value) -> &'static str {
+    let Some(video) = item
+        .get("MediaStreams")
+        .and_then(Value::as_array)
+        .and_then(|a| a.iter().find(|m| m.get("Type").and_then(Value::as_str) == Some("Video")))
+    else {
+        return "";
+    };
+    let kind = video.get("VideoRangeType").and_then(Value::as_str).unwrap_or("");
+    let range = video.get("VideoRange").and_then(Value::as_str).unwrap_or("");
+    if kind.starts_with("DOVI") {
+        "DV"
+    } else if kind == "HDR10Plus" {
+        "HDR10+"
+    } else if kind == "HDR10" || kind == "HLG" || ((kind.is_empty() || kind == "Unknown") && range == "HDR") {
+        "HDR"
+    } else {
+        ""
+    }
 }
 
 /// A list answer (`{ Items: [...] }` or `[...]`) as items.
@@ -1131,6 +1169,7 @@ mod tests {
         assert_eq!(ep["sub"], "Show · S1 E2");
         assert_eq!(ep["position"], 900.0);
         assert_eq!(ep["percent"], 25.0);
+        assert_eq!(ep["hdr"], "");
         assert_eq!(ep["playable"], true);
         assert_eq!(ep["picture"], format!("image://jellyfin/{id}/Primary/400"));
         assert_eq!(list[1]["openable"], true);
@@ -1233,5 +1272,17 @@ mod tests {
         assert!(picture(&format!("{}/Primary/240", "1".repeat(32))).unwrap().starts_with(&[0xff, 0xd8]));
         sign_out();
         assert!(load_account().is_none());
+    }
+
+    #[test]
+    fn hdr_labels() {
+        let with = |kind: &str, range: &str| json!({"MediaStreams": [{"Type": "Audio"}, {"Type": "Video", "VideoRangeType": kind, "VideoRange": range}]});
+        assert_eq!(hdr_label(&with("DOVIWithHDR10", "HDR")), "DV");
+        assert_eq!(hdr_label(&with("HDR10Plus", "HDR")), "HDR10+");
+        assert_eq!(hdr_label(&with("HDR10", "HDR")), "HDR");
+        assert_eq!(hdr_label(&with("HLG", "HDR")), "HDR");
+        assert_eq!(hdr_label(&with("", "HDR")), "HDR");
+        assert_eq!(hdr_label(&with("SDR", "SDR")), "");
+        assert_eq!(hdr_label(&json!({"Type": "Series"})), "");
     }
 }

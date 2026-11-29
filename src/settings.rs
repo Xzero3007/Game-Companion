@@ -94,6 +94,9 @@ pub struct Settings {
     /// Brave and Legcord stay over a game in full screen: while one is shown,
     /// the game's window loses its full-screen mark (same size, no border).
     pub apps_over_full: bool,
+    /// After a Proton was installed from the Proton overview, Steam is
+    /// restarted so it sees it (not while a game runs; MN, 2026-11-16).
+    pub proton_restart_steam: bool,
     /// The voice overlay's choices (Settings → Apps → Legcord), as QML
     /// keeps them (`qml/VoiceOverlay.qml`); empty takes the defaults.
     pub voice: serde_json::Map<String, serde_json::Value>,
@@ -178,6 +181,55 @@ impl Default for GamePreset {
     }
 }
 
+/// The video player's pointer and keys (Settings → Streams → Videos; MN,
+/// 2026-11-18).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlayerPrefs {
+    /// Seconds without moving before the pointer hides in full screen (0 never).
+    pub hide_pointer: u32,
+    /// The player's keys work (after a click into its window, or in full screen).
+    pub keys: bool,
+    /// Seconds ← and → jump.
+    pub seek_step: u32,
+    /// Percent ↑ and ↓ change the volume by.
+    pub volume_step: u32,
+    /// The mouse wheel over a video window changes its volume (by `volume_step`;
+    /// MN, 2026-11-18).
+    pub wheel_volume: bool,
+    /// The picture on a surface of its own, so HDR videos show in HDR
+    /// (MN, 2026-11-18, "Weg C"); falls back to the old way by itself.
+    pub hdr: bool,
+    /// Where HDR may come on (MN, 2026-11-18: "bis dato jelly und yt"):
+    /// Twitch's streams off, YouTube and Jellyfin on.
+    pub hdr_twitch: bool,
+    pub hdr_youtube: bool,
+    pub hdr_jellyfin: bool,
+    /// Keys changed by hand: action → key sequences (the rest keep their defaults).
+    pub key_map: BTreeMap<String, Vec<String>>,
+}
+
+impl Default for PlayerPrefs {
+    fn default() -> Self {
+        Self { hide_pointer: 10, keys: true, seek_step: 5, volume_step: 5, wheel_volume: true, hdr: true, hdr_twitch: false, hdr_youtube: true, hdr_jellyfin: true, key_map: BTreeMap::new() }
+    }
+}
+
+impl PlayerPrefs {
+    /// Within the choices the settings offer; at most a few keys per action.
+    pub fn clamped(mut self) -> Self {
+        self.hide_pointer = self.hide_pointer.min(120);
+        self.seek_step = self.seek_step.clamp(1, 120);
+        self.volume_step = self.volume_step.clamp(1, 25);
+        self.key_map.retain(|action, keys| {
+            keys.retain(|k| !k.is_empty() && k.len() <= 40);
+            keys.truncate(3);
+            !action.is_empty() && action.len() <= 40
+        });
+        self
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StreamsSettings {
@@ -205,6 +257,8 @@ pub struct StreamsSettings {
     /// A video window closes at the end when nothing follows (Settings →
     /// Streams → Videos; MN, 2026-11-15).
     pub close_at_end: bool,
+    /// The player's pointer hiding and keys.
+    pub player: PlayerPrefs,
     /// The lists as tiles side by side (true) or as rows.
     pub grid: bool,
     /// How much of each video window shows, in percent (50 to 100), by slot.
@@ -242,6 +296,8 @@ pub struct StreamsSettings {
     /// (by part).
     pub trend_section: String,
     pub trend_words: BTreeMap<String, Vec<String>>,
+    /// The person's own Trending searches (MN, 2026-11-26), in their order.
+    pub trend_custom: Vec<TrendSearch>,
     /// YouTube channels' pictures by channel id, asked once each.
     pub channel_pictures: BTreeMap<String, String>,
     /// Twitch: a note when followed or favourite channels go live (asked
@@ -261,6 +317,16 @@ pub struct StreamsSettings {
     pub chat_write: bool,
     /// The chat follows the Twitch video (until it is moved by hand).
     pub chat_docked: bool,
+}
+
+/// One of the person's own Trending searches: `id` ("my1", "my2", …),
+/// the chip's name and its search words.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TrendSearch {
+    pub id: String,
+    pub name: String,
+    pub words: Vec<String>,
 }
 
 /// YouTube's search filter: sort ("relevance", "date", "views"), uploaded
@@ -295,6 +361,7 @@ impl Default for StreamsSettings {
             even_loudness: false,
             autoplay: false,
             close_at_end: false,
+            player: PlayerPrefs::default(),
             grid: true,
             video_opacity: BTreeMap::new(),
             sponsorblock: Default::default(),
@@ -311,6 +378,7 @@ impl Default for StreamsSettings {
             video_languages: crate::streams::system_languages(),
             trend_section: "gaming".into(),
             trend_words: BTreeMap::new(),
+            trend_custom: Vec::new(),
             channel_pictures: BTreeMap::new(),
             alerts: false,
             alerts_off: BTreeSet::new(),
@@ -461,6 +529,7 @@ impl Default for Settings {
             packages: BTreeMap::new(),
             apps: BTreeMap::new(),
             apps_over_full: true,
+            proton_restart_steam: true,
             voice: serde_json::Map::new(),
             poe2: serde_json::Map::new(),
             sound: crate::sound::SoundSettings::default(),
@@ -700,5 +769,23 @@ mod tests {
     #[test]
     fn video_boost_steps() {
         assert_eq!([-5, 0, 2, 3, 5, 6, 8, 9, 40].map(clamp_video_boost), [0, 0, 0, 3, 3, 6, 6, 9, 9]);
+    }
+
+    #[test]
+    fn player_prefs_default_and_clamped() {
+        let old: StreamsSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.player.hide_pointer, 10);
+        assert!(old.player.keys);
+        assert!(old.player.wheel_volume);
+        assert!(old.player.hdr);
+        assert!(!old.player.hdr_twitch && old.player.hdr_youtube && old.player.hdr_jellyfin);
+        let p: PlayerPrefs = serde_json::from_str(
+            r#"{"hide_pointer": 999, "seek_step": 0, "volume_step": 90, "key_map": {"pause": ["", "Space", "K", "P", "X"], "": ["Q"]}}"#,
+        )
+        .unwrap();
+        let p = p.clamped();
+        assert_eq!((p.hide_pointer, p.seek_step, p.volume_step), (120, 1, 25));
+        assert_eq!(p.key_map.get("pause").unwrap(), &vec!["Space".to_string(), "K".into(), "P".into()]);
+        assert_eq!(p.key_map.len(), 1);
     }
 }

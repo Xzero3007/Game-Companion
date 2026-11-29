@@ -141,13 +141,15 @@ Overlay {
 
     Component.onCompleted: {
         restoreOpen()
+        TvSync.begin()
         const demo = nativeWindow.demo.split(",")
         if (demo.indexOf("unlocked") >= 0 && Companion.locked) Companion.toggleLocked()
         if (demo.indexOf("settings") >= 0) settingsOpen = true
         if (demo.indexOf("radio") >= 0) radioOpen = true
         if (demo.indexOf("sound") >= 0) soundOpen = true
         if (demo.indexOf("soundrow") >= 0) soundRowOpen = true
-        if (demo.indexOf("games") >= 0) gamesOpen = true
+        // "ingames": the made-up library with a game running, panel closed.
+        if (demo.indexOf("games") >= 0 && demo.indexOf("ingames") < 0) gamesOpen = true
         if (demo.indexOf("dps") >= 0) dpsOpen = true
         if (demo.indexOf("map") >= 0) mapOpen = true
         if (demo.indexOf("market") >= 0) marketOpen = true
@@ -202,6 +204,31 @@ Overlay {
         }
     }
 
+    // TV sync with the person's own server: syncs by itself (if set up),
+    // a little after a list changed here, and puts in what another device
+    // changed.
+    Connections {
+        target: TvSync
+        function onSynced(streams, library) {
+            if (streams) Streams.reloadLists()
+            if (library) Library.refresh()
+        }
+    }
+    Connections {
+        target: Library
+        function onRevisionChanged() { TvSync.syncSoon() }
+    }
+    Connections {
+        target: Streams
+        function onChannelsChanged() { TvSync.syncSoon() }
+        function onFavouritesChanged() { TvSync.syncSoon() }
+        function onFiltersChanged() { TvSync.syncSoon() }
+        function onSponsorblockChanged() { TvSync.syncSoon() }
+        function onTrendCustomChanged() { TvSync.syncSoon() }
+        function onVideoLanguagesChanged() { TvSync.syncSoon() }
+        function onTwitchFilterChanged() { TvSync.syncSoon() }
+    }
+
     // A game started: its preset search in Streams, and what the user
     // picked for its start (show the hub, start the radio).
     // Shown because a game started: hidden again when it ends.
@@ -239,7 +266,9 @@ Overlay {
             // Built-in games no launcher lists (known:…) are not in the library.
             const g = JSON.parse(Games.library).find((x) => x.id === id)
                 || { name: Games.runningName, twitch: Games.twitchPreset, youtube: Games.youtubePreset, showOnStart: true, radioOnStart: false }
-            if (g.twitch.length > 0 || g.youtube.length > 0) Streams.changeGame(g.name, g.twitch, g.youtube)
+            // A game without its own search looks for its name (MN, 2026-11-23:
+            // a new game left the last one's search standing).
+            Streams.changeGame(g.name, g.twitch || g.name, g.youtube || g.name)
             if (Companion.showOnGame && g.showOnStart && !Companion.shown) { Companion.toggleShown(); root.shownForGame = true }
             // Built-in games no launcher lists have their layout too.
             const layout = Games.layoutOf(id)
@@ -375,6 +404,7 @@ Overlay {
             lootShown: (Aion2.active && root.lootInBar) || root.lootOpen || lootStore.demo
             lootOpen: root.lootOpen
             onLootClicked: root.lootOpen = root.fromRow("loot", root.lootOpen)
+            farmOn: lootStore.farmWanted && (root.lootOn("aion2.inventory") || lootStore.demo)
             onLootRightClicked: lootStore.toggleFarm()
             armoryShown: (Aion2.active && Plugins.inBar(root.plugins, "aion2.armory")) || root.armoryOpen || armoryStore.demo
             armoryOpen: root.armoryOpen
@@ -385,6 +415,7 @@ Overlay {
             sessionShown: (sessionStore.on && Plugins.inBar(root.plugins, "poe2.session")) || root.sessionOpen || sessionStore.demoOn
             sessionOpen: root.sessionOpen
             onSessionClicked: root.sessionOpen = root.fromRow("poe2-session", root.sessionOpen)
+            sessionWindowOn: sessionStore.windowWanted
             onSessionRightClicked: sessionStore.setPref("window", sessionStore.prefs.window === false)
         }
     }
@@ -636,6 +667,19 @@ Overlay {
         part: VoiceOverlay { id: voiceOverlay }
     }
 
+    // The HDR test (Settings → Streams → Videos): its surface only while open.
+    property bool hdrTestOpen: nativeWindow.demo.indexOf("hdrtest") >= 0
+    Surface {
+        wanted: root.hdrTestOpen
+        stack: 7
+        part: HdrTestWindow {
+            shown: root.hdrTestOpen
+            x: (root.width - width) / 2
+            y: Math.max(8, (root.height - height) / 2)
+            onCloseClicked: root.hdrTestOpen = false
+        }
+    }
+
     // An alert over the game: with the hub or without, never in the way
     // for long (20 s, or a click).
     Surface {
@@ -812,6 +856,7 @@ Overlay {
             defaultX: root.width - width - 24
             defaultY: 120
             onCloseClicked: root.settingsOpen = false
+            onHdrTestRequested: root.hdrTestOpen = true
             onSaveLayoutRequested: (name) => Companion.saveLayout(name, JSON.stringify(root.openPanels()))
             onLoadLayoutRequested: (name) => {
                 const open = Companion.loadLayout(name)
