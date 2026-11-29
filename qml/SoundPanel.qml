@@ -522,6 +522,96 @@ Panel {
                 delegate: AppRow { width: parent.width }
             }
             Small { visible: panel.apps.length === 0; text: panel.on ? "Nothing plays right now." : "Shows what plays once Sound is on." }
+            Item { width: 1; height: 10 }
+
+            // Clean up the others' voices: rnnoise on the CHAT channel.
+            Item {
+                width: parent.width
+                height: 20
+                Head { anchors.verticalCenter: parent.verticalCenter; text: "VOICES IN LEGCORD" }
+                Small { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: panel.st.rnnoise ? "rnnoise installed" : "rnnoise missing"; color: panel.st.rnnoise ? Theme.accent : Theme.red }
+            }
+            Row {
+                id: voices
+                width: parent.width
+                spacing: 14
+                readonly property var v: panel.prefs.voices || ({})
+                readonly property bool active: v.on === true && panel.st.rnnoise === true
+                readonly property int strength: v.strength === undefined ? 60 : v.strength
+                /// "Hear it": the plain voices for 5 s.
+                property bool raw: false
+                Timer { id: rawTimer; interval: 5000; onTriggered: { voices.raw = false; Sound.voicesRaw(false) } }
+                Component.onDestruction: if (raw) Sound.voicesRaw(false)
+                Column {
+                    width: (parent.width - 14) / 2
+                    spacing: 8
+                    SwitchRow {
+                        width: parent.width
+                        text: "Clean up the others' voices"
+                        checked: voices.active
+                        onToggled: (on) => { if (panel.st.rnnoise) Sound.setVoices(on, voices.strength) }
+                    }
+                    Small {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        color: panel.st.rnnoise ? Theme.muted() : Theme.red
+                        text: panel.st.rnnoise ? "Takes fans, hum and hiss out of what you hear from the people in your voice channel. Your own mic is not touched."
+                            : "Install noise-suppression-for-voice: it does the cleaning."
+                    }
+                    SliderRow {
+                        width: parent.width
+                        enabled: voices.active
+                        opacity: enabled ? 1 : 0.5
+                        label: "Strength"
+                        from: 0; to: 100; step: 5
+                        value: voices.strength
+                        unit: " %"
+                        onPicked: (v) => {
+                            rawTimer.stop()
+                            voices.raw = false
+                            Sound.setVoices(true, Math.round(v))
+                        }
+                    }
+                    Item {
+                        width: parent.width
+                        height: 12
+                        Small { x: 74; text: "light"; font.pixelSize: 10 }
+                        Small { anchors.right: parent.right; anchors.rightMargin: 54; text: "strong"; font.pixelSize: 10 }
+                    }
+                    Small { width: parent.width; wrapMode: Text.WordWrap; text: "Light: a little noise stays, voices sound fully natural. Strong: quiet even with a loud fan, but voices can sound thin or cut at word ends. Start around 60 % and turn it up only if you still hear the fan." }
+                    Small {
+                        visible: panel.st.rnnoise === true && panel.st.rnnoiseDry !== true
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Your rnnoise is an older one: here Strength only decides how firmly it shuts between words."
+                    }
+                    Chip {
+                        text: voices.raw ? "Off for 5 s…" : "Hear it: off for 5 s"
+                        on: voices.raw
+                        opacity: voices.active && panel.on ? 1 : 0.5
+                        onClicked: {
+                            if (!voices.active || !panel.on || voices.raw) return
+                            voices.raw = true
+                            Sound.voicesRaw(true)
+                            rawTimer.restart()
+                        }
+                    }
+                    Small { width: parent.width; wrapMode: Text.WordWrap; text: panel.on ? "Turns the filter off for 5 seconds, so you can compare." : "Needs Sound on." }
+                }
+                Column {
+                    width: (parent.width - 14) / 2
+                    spacing: 4
+                    Head { text: "GOOD TO KNOW"; bottomPadding: 2 }
+                    Repeater {
+                        model: [
+                            "All of Legcord is cleaned together, not each person on their own.",
+                            "Music, game sound or a video someone streams in the call gets dull or choppy: switch it off for that.",
+                            "Legcord's own noise suppression only cleans your mic, so it does not do this.",
+                            "Only the CHAT channel (Legcord, Discord, Vesktop) is filtered; game, videos and music stay as they are.",
+                            "Uses a little CPU while Legcord plays sound, none while switched off. Switching it on or off makes the sound drop out for a moment."
+                        ]
+                        delegate: Line { required property string modelData; width: parent.width; wrapMode: Text.WordWrap; color: Theme.textSoft(); text: "• " + modelData }
+                    }
+                }
+            }
             Item { width: 1; height: 8 }
             Head { text: "HOW A NEW PROGRAM IS SORTED" }
             Grid {

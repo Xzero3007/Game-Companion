@@ -94,6 +94,9 @@ pub struct SoundSettings {
     pub mic_presets: BTreeMap<String, [f64; 5]>,
     pub mic: Mic,
     pub stream: StreamMix,
+    /// Clean up the others' voices: rnnoise on the CHAT channel (MN,
+    /// 2026-11-29: fans and hum of the people in the Discord call).
+    pub voices: Voices,
     /// ~/.config/sonar was looked at once.
     pub took_sonar: bool,
 }
@@ -104,7 +107,7 @@ impl Default for SoundSettings {
             .iter()
             .map(|(k, _, _)| (k.to_string(), Channel { preset: if *k == "chat" { "Sprache" } else { "Flat" }.into(), ..Channel::default() }))
             .collect();
-        Self { on: false, channels, chatmix: 0, routes: BTreeMap::new(), presets: BTreeMap::new(), mic_presets: BTreeMap::new(), mic: Mic::default(), stream: StreamMix::default(), took_sonar: false }
+        Self { on: false, channels, chatmix: 0, routes: BTreeMap::new(), presets: BTreeMap::new(), mic_presets: BTreeMap::new(), mic: Mic::default(), stream: StreamMix::default(), voices: Voices::default(), took_sonar: false }
     }
 }
 
@@ -124,6 +127,48 @@ impl Default for Channel {
         Self { preset: "Flat".into(), eq: [0.0; 6], volume: 100 }
     }
 }
+
+/// Clean up the others' voices: what is heard from Legcord, Discord and
+/// Vesktop (the CHAT channel) goes through rnnoise. Off: not in the chain
+/// at all (no CPU); the switch restarts the chains, the strength is live.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Voices {
+    pub on: bool,
+    /// 0 (light) to 100 (strong), see `voices_values`.
+    pub strength: u32,
+}
+
+/// Where Strength starts (the text says "start around 60 %").
+pub const VOICES_STRENGTH: u32 = 60;
+
+impl Default for Voices {
+    fn default() -> Self {
+        Self { on: false, strength: VOICES_STRENGTH }
+    }
+}
+
+/// rnnoise's settings for a Strength (0 to 100): (dry mix 0..1, VAD
+/// threshold %). With the plugin's "Dry Mix" (noise-suppression-for-voice
+/// after 1.10, the dry signal lined up with the filtered one inside the
+/// plugin) the lower part blends the voice back in: 0 % keeps 70 % of the
+/// original, 70 % none. Above 70 % the voice gate closes between words,
+/// up to 60 % voice likelihood at 100 %. Without "Dry Mix" nothing can be
+/// blended (mixing outside the plugin would comb: its delay depends on the
+/// block size in 1.10), so Strength only sets the gate, from 30 % up.
+pub fn voices_values(strength: u32, dry_mix: bool) -> (f64, f64) {
+    let s = f64::from(strength.min(100));
+    if dry_mix {
+        let dry = if s < 70.0 { 0.7 * (1.0 - s / 70.0) } else { 0.0 };
+        let vad = if s > 70.0 { (s - 70.0) * 2.0 } else { 0.0 };
+        (dry, vad)
+    } else {
+        (0.0, ((s - 30.0).max(0.0) * 60.0 / 70.0).min(60.0))
+    }
+}
+
+/// How long the chat's voice gate stays open after a word (ms).
+const VOICES_GRACE_MS: u32 = 300;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -351,13 +396,42 @@ pub struct Installed {
     pub limiter: Option<PathBuf>,
     /// swh-plugins' gate (the level gate).
     pub level_gate: Option<PathBuf>,
+    /// rnnoise has the "Dry Mix" control (newer than 1.10).
+    pub rnnoise_dry: bool,
 }
 
 impl Installed {
     pub fn look() -> Self {
         let found = |p: &str| Some(PathBuf::from(p)).filter(|p| p.exists());
-        Self { rnnoise: found(RNNOISE), compressor: found(SC4M), limiter: found(LIMITER), level_gate: found(LEVEL_GATE) }
+        let rnnoise = found(RNNOISE);
+        let rnnoise_dry = rnnoise.as_deref().is_some_and(has_dry_mix);
+        Self { rnnoise, compressor: found(SC4M), limiter: found(LIMITER), level_gate: found(LEVEL_GATE), rnnoise_dry }
     }
+}
+
+/// Whether the rnnoise plugin names a "Dry Mix" port (its port names are
+/// plain strings in the library). Read once per file version: the panel
+/// asks often.
+fn has_dry_mix(path: &std::path::Path) -> bool {
+    use std::sync::Mutex;
+    /// The file, its length and time, whether it has "Dry Mix".
+    type Seen = (PathBuf, u64, Option<std::time::SystemTime>, bool);
+    static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
+    let Ok(meta) = std::fs::metadata(path) else { return false };
+    let (len, when) = (meta.len(), meta.modified().ok());
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((p, l, w, dry)) = seen.as_ref() {
+        if p == path && *l == len && *w == when {
+            return *dry;
+        }
+    }
+    let dry = std::fs::read(path).is_ok_and(|b| names_dry_mix(&b));
+    *seen = Some((path.to_path_buf(), len, when, dry));
+    dry
+}
+
+fn names_dry_mix(bytes: &[u8]) -> bool {
+    bytes.windows(8).any(|w| w == b"Dry Mix\0")
 }
 
 /// A string for PipeWire's SPA-JSON (quoted, quotes and backslashes escaped).
@@ -434,7 +508,11 @@ pub fn config(s: &SoundSettings, inst: &Installed) -> String {
         echo_cancel(&mut c, &s.mic);
     }
     for (key, node, desc) in CHANNELS {
-        channel(&mut c, key, node, desc, &s.eq_of(key));
+        let clean = match &inst.rnnoise {
+            Some(rn) if key == "chat" && s.voices.on => Some((rn.as_path(), s.voices.strength, inst.rnnoise_dry)),
+            _ => None,
+        };
+        channel(&mut c, key, node, desc, &s.eq_of(key), clean);
     }
     if s.mic.on && !s.mic.device.is_empty() {
         mic_chain(&mut c, &s.mic, &s.mic_eq(), echo, inst);
@@ -478,9 +556,26 @@ fn echo_cancel(c: &mut String, mic: &Mic) {
     );
 }
 
-fn channel(c: &mut String, key: &str, node: &str, desc: &str, eq: &[f64; 6]) {
+/// A channel's filter chain. `clean`: rnnoise in front (the CHAT
+/// channel with Clean up the others' voices): plugin, strength, whether it
+/// has "Dry Mix". The graph is mono and PipeWire runs a copy per side.
+fn channel(c: &mut String, key: &str, node: &str, desc: &str, eq: &[f64; 6], clean: Option<(&std::path::Path, u32, bool)>) {
     let eq = clamp_eq(*eq);
     let _ = writeln!(c, "  {{ name = libpipewire-module-filter-chain\n    args = {{\n      node.description = {}\n      media.name = {}\n      filter.graph = {{\n        nodes = [", sj(desc), sj(desc));
+    if let Some((rn, strength, dry_ok)) = clean {
+        // copy → rnnoise → mix "In 1"; copy → mix "In 2" is the plain
+        // voice, heard only during "Hear it" (never both at once: their
+        // delays differ). Mix "Gain 1"/"Gain 2" are set live.
+        let (dry, vad) = voices_values(strength, dry_ok);
+        let dry_ctl = if dry_ok { format!(" \"Dry Mix\" = {dry:.3}") } else { String::new() };
+        c.push_str("          { type = builtin name = cp label = copy }\n");
+        let _ = writeln!(
+            c,
+            "          {{ type = ladspa name = rn plugin = {} label = noise_suppressor_mono control = {{ \"VAD Threshold (%)\" = {vad:.1} \"VAD Grace Period (ms)\" = {VOICES_GRACE_MS}{dry_ctl} }} }}",
+            sj(&rn.display().to_string())
+        );
+        c.push_str("          { type = builtin name = mix label = mixer control = { \"Gain 1\" = 1.0 \"Gain 2\" = 0.0 } }\n");
+    }
     let _ = writeln!(c, "          {{ type = builtin name = pre label = linear control = {{ \"Mult\" = {:.6} \"Add\" = 0.0 }} }}", db_to_linear(eq[0]));
     for (i, (name, label, freq, q)) in BANDS.iter().enumerate() {
         let _ = writeln!(c, "          {{ type = builtin name = {name} label = {label} control = {{ \"Freq\" = {freq:.1} \"Q\" = {q:.2} \"Gain\" = {:.2} }} }}", eq[i + 1]);
@@ -488,11 +583,22 @@ fn channel(c: &mut String, key: &str, node: &str, desc: &str, eq: &[f64; 6]) {
     // Duck while I talk: 1 unless the mic is open (set live).
     c.push_str("          { type = builtin name = duck label = linear control = { \"Mult\" = 1.0 \"Add\" = 0.0 } }\n");
     c.push_str("        ]\n        links = [\n");
+    if clean.is_some() {
+        c.push_str("          { output = \"cp:Out\" input = \"rn:Input\" }\n");
+        c.push_str("          { output = \"cp:Out\" input = \"mix:In 2\" }\n");
+        c.push_str("          { output = \"rn:Output\" input = \"mix:In 1\" }\n");
+        c.push_str("          { output = \"mix:Out\" input = \"pre:In\" }\n");
+    }
     let names = ["pre", "b1", "b2", "b3", "b4", "b5", "duck"];
     for w in names.windows(2) {
         let _ = writeln!(c, "          {{ output = \"{}:Out\" input = \"{}:In\" }}", w[0], w[1]);
     }
-    c.push_str("        ]\n      }\n      audio.channels = 2\n      audio.position = [ FL FR ]\n");
+    c.push_str("        ]\n");
+    if clean.is_some() {
+        // Named: the mixer's free inputs must not become the graph's.
+        c.push_str("        inputs = [ \"cp:In\" ]\n        outputs = [ \"duck:Out\" ]\n");
+    }
+    c.push_str("      }\n      audio.channels = 2\n      audio.position = [ FL FR ]\n");
     let _ = writeln!(c, "      capture.props = {{ node.name = {} media.class = Audio/Sink {LOW} gc.channel = {} }}", sj(node), sj(key));
     let _ = writeln!(c, "      playback.props = {{ node.name = {} node.passive = true }}\n    }}\n  }}", sj(&format!("{node}.out")));
 }
@@ -630,6 +736,19 @@ pub fn eq_params(eq: &[f64; 6]) -> String {
     let mut p = format!("{{ params = [ \"pre:Mult\" {:.6}", db_to_linear(eq[0]));
     for (i, (name, _, _, _)) in BANDS.iter().enumerate() {
         let _ = write!(p, " \"{name}:Gain\" {:.2}", eq[i + 1]);
+    }
+    p.push_str(" ] }");
+    p
+}
+
+/// `pw-cli set-param` Props for Clean up the others' voices: the strength,
+/// or the plain voice while `raw` ("Hear it").
+pub fn voices_params(strength: u32, dry_mix: bool, raw: bool) -> String {
+    let (dry, vad) = voices_values(strength, dry_mix);
+    let (wet, plain) = if raw { (0.0, 1.0) } else { (1.0, 0.0) };
+    let mut p = format!("{{ params = [ \"rn:VAD Threshold (%)\" {vad:.1} \"mix:Gain 1\" {wet:.1} \"mix:Gain 2\" {plain:.1}");
+    if dry_mix {
+        let _ = write!(p, " \"rn:Dry Mix\" {dry:.3}");
     }
     p.push_str(" ] }");
     p
@@ -939,6 +1058,9 @@ pub enum Cmd {
     Report,
     /// Duck while I talk: on, how much (dB), live.
     DuckPrefs(bool, f64),
+    /// Clean up the others' voices: strength, and the plain voice ("Hear
+    /// it"), live.
+    Voices(u32, bool),
     /// From the ducker: the channels' duck now, dB (0 = not ducked).
     Duck(f64),
     /// From the snapshot's thread: done.
@@ -1064,6 +1186,13 @@ impl<F: Fn(Event)> Worker<F> {
                         self.settings.mic.even_out = mic.even_out;
                         self.set_props(MIC_RAW, &gate_params(mic, eq, comp));
                     }
+                    Cmd::Voices(strength, raw) => {
+                        self.settings.voices.strength = *strength;
+                        if self.settings.voices.on {
+                            let dry = Installed::look().rnnoise_dry;
+                            self.set_props("sonar_chat", &voices_params(*strength, dry, *raw));
+                        }
+                    }
                     Cmd::Send(key, send) => {
                         let channels = if key == "mic" { 1 } else { 2 };
                         self.set_props(&format!("gc_send_{key}.out"), &send_params(send, channels));
@@ -1175,6 +1304,7 @@ impl<F: Fn(Event)> Worker<F> {
             let ch = s.channels.get(key).cloned().unwrap_or_default();
             crate::log::sound(&format!("channel {key}: preset {:?} eq {:?} volume {}", ch.preset, s.eq_of(key), ch.volume));
         }
+        crate::log::sound(&format!("clean up the others' voices: {} (strength {} %, rnnoise dry mix {})", s.voices.on, s.voices.strength.min(100), inst.rnnoise_dry));
         crate::log::sound(&format!("== config\n{conf}== end of config"));
         match self.spawn(&conf) {
             Ok(()) => {
@@ -1849,7 +1979,7 @@ fn same_target(a: &Cmd, b: &Cmd) -> bool {
         (Cmd::Eq(x, _), Cmd::Eq(y, _)) | (Cmd::Send(x, _), Cmd::Send(y, _)) => x == y,
         (Cmd::Move(x, _), Cmd::Move(y, _)) => x == y,
         (Cmd::ChannelLevel(x, _), Cmd::ChannelLevel(y, _)) => x == y,
-        (Cmd::ChannelMeters(_), Cmd::ChannelMeters(_)) | (Cmd::Duck(_), Cmd::Duck(_)) | (Cmd::DuckPrefs(..), Cmd::DuckPrefs(..)) => true,
+        (Cmd::ChannelMeters(_), Cmd::ChannelMeters(_)) | (Cmd::Duck(_), Cmd::Duck(_)) | (Cmd::DuckPrefs(..), Cmd::DuckPrefs(..)) | (Cmd::Voices(..), Cmd::Voices(..)) => true,
         (Cmd::Apply(_), Cmd::Apply(_)) | (Cmd::Level(..), Cmd::Level(..)) | (Cmd::Meter(_), Cmd::Meter(_)) | (Cmd::Volumes(_), Cmd::Volumes(_)) | (Cmd::Gate(..), Cmd::Gate(..)) | (Cmd::Game(_), Cmd::Game(_)) => true,
         _ => false,
     }
@@ -1918,13 +2048,62 @@ mod tests {
     }
 
     #[test]
+    fn voices_on_the_chat_channel() {
+        let mut s = SoundSettings::default();
+        let inst = Installed { rnnoise: Some(PathBuf::from("/x/rn.so")), ..Installed::default() };
+        // Off by default: no rnnoise anywhere (no CPU).
+        assert!(!config(&s, &inst).contains("rn.so"));
+        s.voices.on = true;
+        let c = config(&s, &inst);
+        // Only the chat channel, rnnoise in front of its EQ.
+        assert_eq!(c.matches("rn.so").count(), 1);
+        let chat = &c[c.find("\"Game Companion Chat\"").unwrap()..c.find("\"Game Companion Medien\"").unwrap()];
+        assert!(chat.contains("plugin = \"/x/rn.so\" label = noise_suppressor_mono"));
+        assert!(chat.contains("{ output = \"cp:Out\" input = \"rn:Input\" }"));
+        assert!(chat.contains("{ output = \"cp:Out\" input = \"mix:In 2\" }"));
+        assert!(chat.contains("{ output = \"rn:Output\" input = \"mix:In 1\" }"));
+        assert!(chat.contains("{ output = \"mix:Out\" input = \"pre:In\" }"));
+        assert!(chat.contains("inputs = [ \"cp:In\" ]\n        outputs = [ \"duck:Out\" ]"));
+        assert!(chat.contains("\"Gain 1\" = 1.0 \"Gain 2\" = 0.0"));
+        // An older rnnoise: no "Dry Mix" (an unknown control would stop the
+        // chain), 60 % sets the gate at about 26 %.
+        assert!(!chat.contains("Dry Mix"));
+        assert!(chat.contains("\"VAD Threshold (%)\" = 25.7 \"VAD Grace Period (ms)\" = 300 }"));
+        let inst = Installed { rnnoise_dry: true, ..inst };
+        let c = config(&s, &inst);
+        assert!(c.contains("\"VAD Threshold (%)\" = 0.0 \"VAD Grace Period (ms)\" = 300 \"Dry Mix\" = 0.100 }"));
+        assert_eq!(c.matches('{').count(), c.matches('}').count());
+        assert_eq!(c.matches('[').count(), c.matches(']').count());
+        // Without rnnoise the switch changes nothing.
+        assert!(!config(&s, &Installed::default()).contains("noise_suppressor"));
+    }
+
+    #[test]
+    fn voices_strength() {
+        assert_eq!(voices_values(0, true), (0.7, 0.0));
+        assert_eq!(voices_values(70, true), (0.0, 0.0));
+        assert_eq!(voices_values(100, true), (0.0, 60.0));
+        assert_eq!(voices_values(500, true), (0.0, 60.0));
+        assert_eq!(voices_values(30, false), (0.0, 0.0));
+        assert_eq!(voices_values(100, false), (0.0, 60.0));
+        assert_eq!(voices_params(85, true, false), "{ params = [ \"rn:VAD Threshold (%)\" 30.0 \"mix:Gain 1\" 1.0 \"mix:Gain 2\" 0.0 \"rn:Dry Mix\" 0.000 ] }");
+        // "Hear it": only the plain voice.
+        assert_eq!(voices_params(60, false, true), "{ params = [ \"rn:VAD Threshold (%)\" 25.7 \"mix:Gain 1\" 0.0 \"mix:Gain 2\" 1.0 ] }");
+        assert!(names_dry_mix(b"xx\0VAD Threshold (%)\0Dry Mix\0yy"));
+        assert!(!names_dry_mix(b"VAD Threshold (%)\0Dry Mixer"));
+        // Old settings without "voices" read as off at 60 %.
+        let s: SoundSettings = serde_json::from_str("{\"on\":true}").unwrap();
+        assert_eq!(s.voices, Voices { on: false, strength: 60 });
+    }
+
+    #[test]
     fn config_with_mic_and_stream() {
         let mut s = SoundSettings::default();
         s.mic.on = true;
         s.mic.device = "alsa_input.usb-Yamaha_Corporation_Steinberg_UR22mkII-00.pro-input-0".into();
         s.mic.channel = "AUX0".into();
         s.stream.on = true;
-        let inst = Installed { rnnoise: Some(PathBuf::from("/x/rn.so")), compressor: None, limiter: Some(PathBuf::from("/x/lim.so")), level_gate: Some(PathBuf::from("/x/gate.so")) };
+        let inst = Installed { rnnoise: Some(PathBuf::from("/x/rn.so")), compressor: None, limiter: Some(PathBuf::from("/x/lim.so")), level_gate: Some(PathBuf::from("/x/gate.so")), rnnoise_dry: false };
         let c = config(&s, &inst);
         assert!(c.contains("libpipewire-module-echo-cancel"));
         assert!(c.contains("audio.position = [ AUX0 AUX1 ]"));
@@ -2140,8 +2319,18 @@ fn write_config_for_bench() {
     s.mic.on = true;
     s.mic.device = std::env::var("GC_SOUND_MIC").unwrap_or_else(|_| "fake_mic".into());
     s.stream.on = true;
+    // GC_SOUND_VOICES=<strength>: Clean up the others' voices on;
+    // GC_SOUND_RNNOISE=<path> for a plugin somewhere else.
+    let mut inst = Installed::look();
+    if let Ok(strength) = std::env::var("GC_SOUND_VOICES") {
+        s.voices = Voices { on: true, strength: strength.parse().unwrap_or(VOICES_STRENGTH) };
+        if let Ok(rn) = std::env::var("GC_SOUND_RNNOISE") {
+            inst.rnnoise_dry = has_dry_mix(std::path::Path::new(&rn));
+            inst.rnnoise = Some(PathBuf::from(rn));
+        }
+    }
     let path = std::env::var("GC_SOUND_CONF").expect("GC_SOUND_CONF");
-    std::fs::write(path, config(&s, &Installed::look())).unwrap();
+    std::fs::write(path, config(&s, &inst)).unwrap();
     if let Ok(front) = std::env::var("GC_SOUND_FRONT") {
         std::fs::write(front, front_config(&s)).unwrap();
     }

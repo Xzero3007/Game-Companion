@@ -104,3 +104,25 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   module-pipe-source source_name=pipe_mic file=/tmp/pipe_mic format=s16le
   rate=48000 channels=1` as the mic device and raw samples written to the
   fifo (our router moves every playing stream, also one aimed at a sink).
+- Clean up the others' voices (MN, 2026-11-29: fans and hum of the
+  people in the Discord call; mockup in the project folder
+  `game-companion/mockups-legcord-voice-filter.png`): APPS tab, "VOICES IN
+  LEGCORD", settings `sound.voices` {on, strength 0–100, default off/60}.
+  On: the CHAT channel's chain starts with `cp` (copy) → `rn` (rnnoise
+  mono, a copy per side) → `mix` "In 1", and `cp` → `mix` "In 2" (the
+  plain voice), then the EQ; the graph's inputs/outputs are named (the
+  mixer's free inputs). Off: none of it in the chain (no CPU); the switch
+  restarts the chains (`Cmd::Apply`), Strength is live (`Cmd::Voices`,
+  `voices_params` on `sonar_chat`). Strength (`voices_values`): with the
+  plugin's "Dry Mix" (newer than noise-suppression-for-voice 1.10: the dry
+  signal lined up inside the plugin; found by the string in the .so,
+  `has_dry_mix`) 0–70 % blends 70 %→0 % of the plain voice back, 70–100 %
+  raises the VAD gate 0→60 %; without it only the gate, 30–100 % → 0–60 %.
+  Never mixed outside the plugin at once: 1.10's delay depends on the block
+  size, so plain + filtered would comb. "Hear it: off for 5 s" =
+  `Sound.voicesRaw` (mix gains 0/1, a QML Timer puts it back). An unknown
+  LADSPA control stops the chain: "Dry Mix" is only written when found.
+  Bench (2026-11-29, PipeWire 1.0, rnnoise replaced by a 0.5 linear node):
+  the chain loads, 2479 RMS filtered, 4964 plain, live switch both ways.
+  `write_config_for_bench` takes GC_SOUND_VOICES=<strength> and
+  GC_SOUND_RNNOISE=<path>.
