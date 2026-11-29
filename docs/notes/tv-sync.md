@@ -74,3 +74,18 @@ small sync service, no Invidious, no downloads.
   `/device/add` (key, pairing link, QR as SVG), `/device/remove`,
   `/device/admin`. A key can't remove itself, its own profile or its own
   admin right. Checked with Playwright against a local server.
+
+## Docker image for Unraid (MN, 2026-11-29: "wer hat denn jetzt den unraid docker gebaut")
+
+- `.github/workflows/tv-sync-image.yml` pushes `ghcr.io/xzero3007/gc-tv-sync`
+  (`beta`, `beta-<sha>` from beta; `latest`, version from main) when
+  `crates/tv-sync/**` changes; the workspace's Cargo.lock is copied in.
+  GHCR packages start private: make it public once by hand.
+- `start.sh` is the image's `gc-tv-sync`: as root it chowns a data folder
+  not owned by PUID (99) and execs the binary (`/usr/local/lib/gc-tv-sync`)
+  through `setpriv`, so console commands write files the server can read.
+- Unraid template `crates/tv-sync/unraid/gc-tv-sync.xml` (WebUI = /admin).
+- Checked locally with Docker (proxy CA added in a scratch copy of the
+  Dockerfile only): root-owned volume, PID 1 as uid 99, add-device in
+  `docker exec`, /v1/me, a push, SIGTERM stop in 0.2 s; image 116 MB.
+- MN's German guide: project folder `tv-sync/anleitung-unraid.md`.
