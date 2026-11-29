@@ -230,6 +230,11 @@ pub mod qobject {
         #[qinvokable]
         fn forget(self: Pin<&mut Streams>);
 
+        /// Reads favourites, channels, groups and filters again from the
+        /// settings (the TV sync brought changes from another device).
+        #[qinvokable]
+        fn reload_lists(self: Pin<&mut Streams>);
+
         /// The player's yt-dlp met YouTube's bot check: the background
         /// looks rest for a while.
         #[qinvokable]
@@ -2451,6 +2456,19 @@ impl qobject::Streams {
     fn forget(self: Pin<&mut Self>) {
         *subscriptions_kept().lock().unwrap_or_else(|p| p.into_inner()) = None;
         FEEDS_FORCED.store(true, Ordering::Relaxed);
+    }
+
+    fn reload_lists(mut self: Pin<&mut Self>) {
+        let (fav, channels, groups, filters) = settings::read(|s| {
+            let st = &s.streams;
+            (serde_json::to_string(&st.favourites).unwrap_or_else(|_| "[]".into()), channels_json(st), groups_json(st), filters_json(st))
+        });
+        self.as_mut().set_favourites(q(&fav));
+        self.as_mut().set_channels(q(&channels));
+        self.as_mut().set_groups(q(&groups));
+        self.set_filters(q(&filters));
+        // Subscriptions follow the channels at the next load.
+        *subscriptions_kept().lock().unwrap_or_else(|p| p.into_inner()) = None;
     }
 
     fn bot_check(self: Pin<&mut Self>) {

@@ -108,11 +108,11 @@ impl Record {
     }
 
     /// Whether this change beats `other` (the same record): later wins,
-    /// then the device name, then a tombstone over data, then the data's
+    /// then the device name, then a tombstone over data, then the content's
     /// text, so every device and the server agree on one winner.
     pub fn beats(&self, other: &Record) -> bool {
-        (self.updated, &self.device, self.deleted, self.data.to_string())
-            > (other.updated, &other.device, other.deleted, other.data.to_string())
+        (self.updated, &self.device, self.deleted, self.fingerprint())
+            > (other.updated, &other.device, other.deleted, other.fingerprint())
     }
 
     /// A short fingerprint of what the record holds (not when or by whom):
@@ -131,8 +131,47 @@ pub fn record_id(kind: &str, key: &str) -> String {
 pub fn content_fingerprint(deleted: bool, data: &Value) -> String {
     let mut h = Sha256::new();
     h.update(if deleted { b"-" } else { b"+" });
-    h.update(data.to_string().as_bytes());
+    let mut text = String::new();
+    canonical(data, &mut text);
+    h.update(text.as_bytes());
     h.finalize().iter().take(12).map(|b| format!("{b:02x}")).collect()
+}
+
+/// JSON written one way whatever wrote it: object keys sorted, whole
+/// numbers without ".0" (3 and 3.0 are the same), so two devices'
+/// copies of the same content give the same fingerprint.
+fn canonical(v: &Value, out: &mut String) {
+    match v {
+        Value::Object(m) => {
+            let mut keys: Vec<&String> = m.keys().collect();
+            keys.sort();
+            out.push('{');
+            for (i, k) in keys.into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&Value::String(k.clone()).to_string());
+                out.push(':');
+                canonical(&m[k], out);
+            }
+            out.push('}');
+        }
+        Value::Array(a) => {
+            out.push('[');
+            for (i, x) in a.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                canonical(x, out);
+            }
+            out.push(']');
+        }
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if n.is_f64() && f.fract() == 0.0 && f.abs() < 9.0e15 => out.push_str(&(f as i64).to_string()),
+            _ => out.push_str(&n.to_string()),
+        },
+        other => out.push_str(&other.to_string()),
+    }
 }
 
 /// Whether a kind is well formed: 1 to 40 of `a-z 0-9 . _ -`.
@@ -349,6 +388,14 @@ mod tests {
         let d = s.pull(1);
         assert_eq!(d.changes.len(), 1);
         assert_eq!(d.changes[0].device, "phone");
+    }
+
+    #[test]
+    fn fingerprints_ignore_key_order_and_number_form() {
+        let a: Value = serde_json::from_str(r#"{"b": 3, "a": {"y": 1.0, "x": [2.5, 4]}}"#).unwrap();
+        let b: Value = serde_json::from_str(r#"{"a": {"x": [2.5, 4.0], "y": 1}, "b": 3.0}"#).unwrap();
+        assert_eq!(content_fingerprint(false, &a), content_fingerprint(false, &b));
+        assert_ne!(content_fingerprint(false, &a), content_fingerprint(true, &a));
     }
 
     #[test]
