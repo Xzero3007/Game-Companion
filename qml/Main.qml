@@ -223,6 +223,10 @@ Overlay {
         function onChannelsChanged() { TvSync.syncSoon() }
         function onFavouritesChanged() { TvSync.syncSoon() }
         function onFiltersChanged() { TvSync.syncSoon() }
+        function onSponsorblockChanged() { TvSync.syncSoon() }
+        function onTrendCustomChanged() { TvSync.syncSoon() }
+        function onVideoLanguagesChanged() { TvSync.syncSoon() }
+        function onTwitchFilterChanged() { TvSync.syncSoon() }
     }
 
     // A game started: its preset search in Streams, and what the user

@@ -5,8 +5,52 @@
 //! battle history) add a hook; `children` ends every child process still
 //! running in our own session.
 
-use std::sync::Mutex;
+use std::os::unix::process::CommandExt;
+use std::process::{Child, Command};
+use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant};
+
+/// Whether the app has begun to end. Short-lived helpers (curl, yt-dlp)
+/// start through `spawn` under its read lock; `close` takes the write
+/// lock, so once it returns every start in flight is done (and its child
+/// visible to `children`) and no new one begins (QA, 0.8.88: an icon's
+/// curl started right after `children` and outlived the app by 20 s).
+static CLOSING: RwLock<bool> = RwLock::new(false);
+
+/// From now on no helper starts.
+pub fn close() {
+    *CLOSING.write().unwrap_or_else(|p| p.into_inner()) = true;
+}
+
+/// Starts a short-lived helper the calling thread waits for (curl,
+/// yt-dlp): refused once the app ends, and killed with the app should it
+/// still run (PR_SET_PDEATHSIG follows the starting thread, which waits).
+pub fn spawn(command: &mut Command) -> std::io::Result<Child> {
+    spawn_gated(&CLOSING, command)
+}
+
+fn spawn_gated(gate: &RwLock<bool>, command: &mut Command) -> std::io::Result<Child> {
+    let closing = gate.read().unwrap_or_else(|p| p.into_inner());
+    if *closing {
+        return Err(std::io::Error::other("the app is ending"));
+    }
+    // SAFETY: only an async-signal-safe call between fork and exec.
+    unsafe {
+        command.pre_exec(|| {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+            Ok(())
+        });
+    }
+    let child = command.spawn();
+    drop(closing);
+    child
+}
+
+/// `spawn`, then waits for its output (set stdout and stderr to piped
+/// first: unlike `Command::output`, `spawn` inherits them).
+pub fn output(command: &mut Command) -> std::io::Result<std::process::Output> {
+    spawn(command)?.wait_with_output()
+}
 
 type Hook = Box<dyn Fn() + Send>;
 
@@ -44,6 +88,7 @@ fn own_children(proc_root: &std::path::Path, me: i32, session: i32) -> Vec<i32> 
 /// Ends the children still running (SIGTERM, SIGKILL after 1.5 s) and
 /// logs how many there were.
 pub fn children() {
+    close();
     let proc_root = std::path::Path::new("/proc");
     // SAFETY: plain queries of this process.
     let (me, session) = unsafe { (libc::getpid(), libc::getsid(0)) };
@@ -96,5 +141,16 @@ mod tests {
         found.sort_unstable();
         assert_eq!(found, vec![11, 14]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn helpers_start_until_closing_then_never() {
+        // A gate of its own: the app's is process-wide and other tests start curl.
+        let gate = RwLock::new(false);
+        let mut child = spawn_gated(&gate, Command::new("true").stdin(std::process::Stdio::null())).expect("starts while running");
+        assert!(child.wait().unwrap().success());
+        *gate.write().unwrap() = true;
+        let err = spawn_gated(&gate, &mut Command::new("true")).unwrap_err();
+        assert_eq!(err.to_string(), "the app is ending");
     }
 }

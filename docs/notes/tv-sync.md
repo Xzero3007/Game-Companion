@@ -50,3 +50,27 @@ small sync service, no Invidious, no downloads.
 - Check the server: `cargo test -p tv-sync`; by hand
   `GC_TV_SYNC_DATA=<scratch> target/debug/gc-tv-sync add-device mn pc`,
   `serve`, curl with the key.
+
+## Shared settings and profiles (MN, 2026-11-29)
+
+- MN: "ja alles soll synchronisiert werden". `pref` records the app keeps
+  (`tv_sync::PREFS`, `stream_prefs`, `apply_stream_pref`): `yt.quick`,
+  `yt.hide-shorts`, `yt.hide-watched`, `yt.hide-indian`, `yt.sponsorblock`,
+  `yt.languages`, `yt.trend-searches`, `tw.languages`, `tw.hide-reruns`.
+  Deleted = back to the default, wrong form = no change; `yt.group-order`
+  is the phone's (the app has no group order) and passes through. Not
+  shared: quality, volume, player, windows, hwdec. `Streams.reloadLists`
+  also sets sponsorblock, trendCustom, videoLanguages, twitchFilter.
+- Twitch follows: no app can follow or unfollow (Twitch closed that API in
+  2023); any device signed in to Twitch reads them and replaces the list.
+- Profiles (issue Android-Handy-APP-Hub#19; MN chose the admin web page
+  on the server, 2026-11-29): `devices.json` has `profiles` ({id, name,
+  created}; id fixed, name shown) and `Device.admin`. Profiles only named
+  by devices (older files) are listed with name = id. `/v1/me` adds `name`
+  and `admin`. Admin page `/admin` (+ `/admin.js`, `/admin.css`, files in
+  `crates/tv-sync/src/admin/`, CSP self only, key in sessionStorage),
+  calls `/v1/admin/profiles`, `/export?profile=`, `/profile/add|rename|remove`
+  (remove needs `confirm` = id, keeps `exports/<id>-<time>.json`),
+  `/device/add` (key, pairing link, QR as SVG), `/device/remove`,
+  `/device/admin`. A key can't remove itself, its own profile or its own
+  admin right. Checked with Playwright against a local server.

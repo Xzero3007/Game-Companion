@@ -95,10 +95,7 @@ fn curl() -> Command {
 /// The latest release of a channel, from GitHub.
 pub fn fetch_latest(beta: bool) -> Result<Release, String> {
     let url = if beta { BETA_MANIFEST_URL } else { MANIFEST_URL };
-    let out = curl()
-        .args(["--max-time", "30", "--max-filesize", "65536", "--", url])
-        .stdin(Stdio::null())
-        .output()
+    let out = crate::ending::output(curl().args(["--max-time", "30", "--max-filesize", "65536", "--", url]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()))
         .map_err(|e| format!("curl did not start: {e}"))?;
     if !out.status.success() {
         return Err("GitHub couldn't be reached".into());
@@ -120,13 +117,8 @@ pub fn download(release: &Release) -> Result<PathBuf, String> {
     let dir = cache_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let file = dir.join("game-companion-update.pkg.tar.zst");
-    let status = curl()
-        .args(["--max-time", "600", "--max-filesize", "268435456", "--output"])
-        .arg(&file)
-        .arg("--")
-        .arg(&release.arch_url)
-        .stdin(Stdio::null())
-        .status()
+    let status = crate::ending::spawn(curl().args(["--max-time", "600", "--max-filesize", "268435456", "--output"]).arg(&file).arg("--").arg(&release.arch_url).stdin(Stdio::null()))
+        .and_then(|mut child| child.wait())
         .map_err(|e| format!("curl did not start: {e}"))?;
     if !status.success() {
         let _ = std::fs::remove_file(&file);

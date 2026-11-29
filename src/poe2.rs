@@ -155,12 +155,7 @@ pub fn request(method: &str, url: &str, body: &str) -> Result<Answer, String> {
 
 /// Runs curl with `config` on stdin.
 fn fetch(config: &str) -> Result<Answer, String> {
-    let mut child = Command::new("curl")
-        .args(["-q", "--config", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+    let mut child = crate::ending::spawn(Command::new("curl").args(["-q", "--config", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()))
         .map_err(|e| format!("curl did not start: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(config.as_bytes()).map_err(|e| e.to_string())?;

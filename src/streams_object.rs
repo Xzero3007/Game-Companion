@@ -2466,7 +2466,17 @@ impl qobject::Streams {
         self.as_mut().set_favourites(q(&fav));
         self.as_mut().set_channels(q(&channels));
         self.as_mut().set_groups(q(&groups));
-        self.set_filters(q(&filters));
+        self.as_mut().set_filters(q(&filters));
+        // Shared settings another device may have changed (TV sync).
+        let (sponsor, trends, langs, twitch, section) = settings::read(|s| {
+            let st = &s.streams;
+            (serde_json::to_string(&st.sponsorblock).unwrap_or_default(), trend_custom_json(st), serde_json::to_string(&st.video_languages).unwrap_or_else(|_| "[]".into()), twitch_filter_json(st), st.trend_section.clone())
+        });
+        self.as_mut().set_sponsorblock(q(&sponsor));
+        self.as_mut().set_trend_custom(q(&trends));
+        self.as_mut().set_video_languages(q(&langs));
+        self.as_mut().set_twitch_filter(q(&twitch));
+        self.as_mut().set_trend_section(q(&section));
         // Subscriptions follow the channels at the next load.
         *subscriptions_kept().lock().unwrap_or_else(|p| p.into_inner()) = None;
     }

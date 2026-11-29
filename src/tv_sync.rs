@@ -230,8 +230,24 @@ fn video_data(v: &Video) -> Value {
 /// The record kinds this app keeps itself (a tombstone goes out when one
 /// is gone here); others (the phone's own, Twitch's follows) only pass.
 const OWN_KINDS: [&str; 8] = [kinds::YT_CHANNEL, kinds::YT_PLAYLIST, kinds::YT_ITEM, kinds::YT_WATCHED, kinds::YT_HIDDEN_CHANNEL, kinds::YT_HIDDEN_WORD, kinds::TW_FAVOURITE, kinds::PREF];
-/// The settings this app shares as `pref` records.
-const PREFS: [&str; 1] = ["yt.quick"];
+/// The settings this app shares as `pref` records (MN, 2026-11-29: "alles
+/// soll synchronisiert werden"). What only fits one device (quality,
+/// volume, player, windows) stays on it.
+const PREFS: [&str; 9] = ["yt.quick", "yt.hide-shorts", "yt.hide-watched", "yt.hide-indian", "yt.sponsorblock", "yt.languages", "yt.trend-searches", "tw.languages", "tw.hide-reruns"];
+
+/// The Streams settings shared as `pref` records, by name.
+fn stream_prefs(s: &StreamsSettings) -> [(&'static str, Value); 8] {
+    [
+        ("yt.hide-shorts", json!(s.hide_shorts)),
+        ("yt.hide-watched", json!(s.hide_watched)),
+        ("yt.hide-indian", json!(s.hide_indian)),
+        ("yt.sponsorblock", serde_json::to_value(&s.sponsorblock).unwrap_or(Value::Null)),
+        ("yt.languages", json!(s.video_languages)),
+        ("yt.trend-searches", serde_json::to_value(&s.trend_custom).unwrap_or(Value::Null)),
+        ("tw.languages", json!(s.languages)),
+        ("tw.hide-reruns", json!(s.hide_reruns)),
+    ]
+}
 
 /// Everything to share, as records. `updated` is the thing's own time
 /// where it has one (0 where not: the sync puts the time of the change).
@@ -269,6 +285,9 @@ pub fn local_records(s: &StreamsSettings, freetube: &[Channel], lib: &Library, f
     }
     if !lib.quick.is_empty() {
         put(kinds::PREF, "yt.quick", json!({ "value": lib.quick }), 0);
+    }
+    for (name, value) in stream_prefs(s) {
+        put(kinds::PREF, name, json!({ "value": value }), 0);
     }
     for w in &lib.history {
         put(kinds::YT_WATCHED, &w.video.id, json!({ "video": video_data(&w.video), "at": w.at, "position": w.position, "length": w.length, "done": w.done }), w.at as i64 * 1000);
@@ -432,7 +451,102 @@ pub fn apply_streams(s: &mut StreamsSettings, r: &Record) -> bool {
                 s.hidden_words.push(if w.is_empty() { r.key.clone() } else { w });
             }
         }
+        kinds::PREF => return apply_stream_pref(s, &r.key, if r.deleted { None } else { d.get("value") }),
         _ => return false,
+    }
+    true
+}
+
+/// Strings from a JSON list: each cleaned by `f` (None leaves it out), at most `max`.
+fn strings(v: &Value, max: usize, f: impl Fn(&str) -> Option<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for x in v.as_array().into_iter().flatten().filter_map(Value::as_str).filter_map(f) {
+        if !out.contains(&x) {
+            out.push(x);
+        }
+    }
+    out.truncate(max);
+    out
+}
+
+fn line(t: &str, max: usize) -> String {
+    t.trim().chars().filter(|c| !c.is_control()).take(max).collect::<String>().trim().to_string()
+}
+
+/// Puts a shared setting into the Streams settings (`None`: deleted, back
+/// to the default); true if it is one of the Streams settings. A value of
+/// the wrong form changes nothing.
+pub fn apply_stream_pref(s: &mut StreamsSettings, name: &str, value: Option<&Value>) -> bool {
+    let default = StreamsSettings::default();
+    let flag = |v: Option<&Value>, d: bool| v.map_or(Some(d), Value::as_bool);
+    match name {
+        "yt.hide-shorts" => s.hide_shorts = flag(value, default.hide_shorts).unwrap_or(s.hide_shorts),
+        "yt.hide-watched" => s.hide_watched = flag(value, default.hide_watched).unwrap_or(s.hide_watched),
+        "yt.hide-indian" => s.hide_indian = flag(value, default.hide_indian).unwrap_or(s.hide_indian),
+        "tw.hide-reruns" => s.hide_reruns = flag(value, default.hide_reruns).unwrap_or(s.hide_reruns),
+        "yt.sponsorblock" => {
+            let Some(v) = value else {
+                s.sponsorblock = default.sponsorblock;
+                return true;
+            };
+            let Some(enabled) = v.get("enabled").and_then(Value::as_bool) else { return true };
+            let mut taken = default.sponsorblock;
+            taken.enabled = enabled;
+            for (c, m) in v.get("categories").and_then(Value::as_object).into_iter().flatten() {
+                if let Some(m) = m.as_str().filter(|m| matches!(*m, "skip" | "show" | "off")) {
+                    if crate::sponsorblock::CATEGORIES.contains(&c.as_str()) {
+                        taken.categories.insert(c.clone(), m.to_string());
+                    }
+                }
+            }
+            s.sponsorblock = taken;
+        }
+        "yt.languages" => {
+            s.video_languages = match value {
+                None => default.video_languages,
+                Some(v) if v.is_array() => strings(v, 20, |l| streams::valid_language(l).then(|| l.to_string())),
+                Some(_) => return true,
+            }
+        }
+        "tw.languages" => {
+            s.languages = match value {
+                None => Vec::new(),
+                Some(v) if v.is_array() => strings(v, 20, |l| {
+                    let l = l.trim().to_ascii_lowercase();
+                    ((2..=3).contains(&l.len()) && l.chars().all(|c| c.is_ascii_alphabetic())).then_some(l)
+                }),
+                Some(_) => return true,
+            }
+        }
+        "yt.trend-searches" => {
+            let list = match value {
+                None => &Vec::new(),
+                Some(v) => match v.as_array() {
+                    Some(l) => l,
+                    None => return true,
+                },
+            };
+            let mut out: Vec<crate::settings::TrendSearch> = Vec::new();
+            for t in list {
+                let id = text(t, "id", 12);
+                let name = line(&text(t, "name", 100), 40);
+                let id_ok = id.strip_prefix("my").is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+                if !id_ok || name.is_empty() || out.iter().any(|o| o.id == id) {
+                    continue;
+                }
+                let mut words = strings(t.get("words").unwrap_or(&Value::Null), 6, |w| Some(line(w, 100)).filter(|w| !w.is_empty()));
+                if words.is_empty() {
+                    words.push(name.clone());
+                }
+                out.push(crate::settings::TrendSearch { id, name, words });
+            }
+            out.truncate(50);
+            s.trend_custom = out;
+        }
+        _ => return false,
+    }
+    if !s.trend_custom.iter().any(|c| c.id == s.trend_section) && s.trend_section.starts_with("my") {
+        s.trend_section = "gaming".into();
     }
     true
 }
@@ -583,7 +697,7 @@ pub fn sync_now(force_follows: bool) -> Result<Outcome, String> {
     let answer: Answer = serde_json::from_value(call(&account.server, &account.key, "POST", "/v1/sync", Some(&body))?).map_err(|_| "the server's answer is not the TV sync's".to_string())?;
     let apply = take_answer(&mut state, &sent, &answer);
     let mut out = Outcome { sent: sent.len(), received: apply.len(), refused: answer.refused.len(), ..Default::default() };
-    let for_streams: Vec<&Record> = apply.iter().filter(|r| matches!(r.kind.as_str(), kinds::YT_CHANNEL | kinds::TW_FAVOURITE | kinds::YT_HIDDEN_CHANNEL | kinds::YT_HIDDEN_WORD)).collect();
+    let for_streams: Vec<&Record> = apply.iter().filter(|r| matches!(r.kind.as_str(), kinds::YT_CHANNEL | kinds::TW_FAVOURITE | kinds::YT_HIDDEN_CHANNEL | kinds::YT_HIDDEN_WORD | kinds::PREF)).collect();
     if !for_streams.is_empty() {
         crate::settings::change(|s| {
             for r in &for_streams {
@@ -655,16 +769,57 @@ mod tests {
         let lib = lib_with(&["aaaaaaaaaaa", "bbbbbbbbbbb"]);
         let local = local_records(&s, &[], &lib, None, &BTreeMap::new());
         let c = changes(&local, &BTreeMap::new(), &lib, false, 5000);
-        // channel, favourite, playlist, two items, quick pref
-        assert_eq!(c.len(), 6);
+        // channel, favourite, playlist, two items, quick pref, 8 Streams prefs
+        assert_eq!(c.len(), 14);
         assert!(c.iter().all(|r| r.updated > 0));
         let mut store = tv_sync::Store::default();
         let answer = store.push(&Push { protocol: 1, since: 0, changes: c.clone() }, "pc", 10_000_000_000_000);
         let mut state = State::default();
         let apply = take_answer(&mut state, &c, &answer);
         assert!(apply.is_empty(), "our own changes are not put back");
-        assert_eq!(state.rev, 6);
+        assert_eq!(state.rev, 14);
         assert!(changes(&local, &state.shadow, &lib, false, 6000).is_empty());
+    }
+
+    #[test]
+    fn shared_settings_go_out_and_come_in() {
+        let mut s = StreamsSettings { hide_shorts: true, video_languages: vec!["de".into()], ..Default::default() };
+        let local = local_records(&s, &[], &Library::default(), None, &BTreeMap::new());
+        let get = |k: &str| local.get(&record_id(kinds::PREF, k)).map(|r| r.data["value"].clone());
+        assert_eq!(get("yt.hide-shorts"), Some(json!(true)));
+        assert_eq!(get("yt.languages"), Some(json!(["de"])));
+        assert_eq!(get("yt.sponsorblock").unwrap()["enabled"], json!(false));
+        assert!(get("yt.quick").is_none(), "no playlist, no quick pref");
+
+        // What the phone changed.
+        let phone = |k: &str, v: Value| Record::new(kinds::PREF, k, json!({ "value": v }), 1, "phone");
+        assert!(apply_streams(&mut s, &phone("yt.hide-shorts", json!(false))));
+        assert!(!s.hide_shorts);
+        apply_streams(&mut s, &phone("yt.sponsorblock", json!({ "enabled": true, "categories": { "intro": "skip", "made-up": "skip", "outro": "loud" } })));
+        assert!(s.sponsorblock.enabled);
+        assert_eq!(s.sponsorblock.mode("intro"), "skip");
+        assert_eq!(s.sponsorblock.mode("sponsor"), "skip", "missing ones keep the default");
+        assert_eq!(s.sponsorblock.mode("outro"), "off");
+        assert!(!s.sponsorblock.categories.contains_key("made-up"));
+        apply_streams(&mut s, &phone("tw.languages", json!(["DE", "en", "en", "toolong", 5])));
+        assert_eq!(s.languages, ["de", "en"]);
+        apply_streams(&mut s, &phone("yt.languages", json!(["tr", "xx"])));
+        assert_eq!(s.video_languages, ["tr"]);
+        apply_streams(&mut s, &phone("yt.trend-searches", json!([{ "id": "my1", "name": " Speedruns ", "words": [] }, { "id": "evil", "name": "x" }, { "id": "my2", "name": "Lo-fi", "words": ["lofi", " chill "] }])));
+        assert_eq!(s.trend_custom.len(), 2);
+        assert_eq!(s.trend_custom[0].name, "Speedruns");
+        assert_eq!(s.trend_custom[0].words, ["Speedruns"]);
+        assert_eq!(s.trend_custom[1].words, ["lofi", "chill"]);
+        // A wrong form changes nothing; one removed there goes back to the default.
+        apply_streams(&mut s, &phone("tw.hide-reruns", json!("yes")));
+        assert!(!s.hide_reruns);
+        s.trend_section = "my2".into();
+        apply_streams(&mut s, &Record::gone(kinds::PREF, "yt.trend-searches", 2, "phone"));
+        assert!(s.trend_custom.is_empty());
+        assert_eq!(s.trend_section, "gaming", "the shown search is gone");
+        // The phone's own settings are left alone.
+        assert!(!apply_streams(&mut s, &phone("yt.group-order", json!(["A"]))));
+        assert!(!apply_streams(&mut s, &phone("yt.quick", json!("p1"))));
     }
 
     #[test]
@@ -759,11 +914,12 @@ mod tests {
         let mut shadow = BTreeMap::new();
         let old = Record::new(kinds::TW_FOLLOW, "gone", json!({ "name": "Gone" }), 1, "pc");
         shadow.insert(old.id(), old);
+        let follows_only = |c: Vec<Record>| c.into_iter().filter(|r| r.kind == kinds::TW_FOLLOW).collect::<Vec<_>>();
         let local = local_records(&s, &[], &lib, None, &BTreeMap::new());
-        assert!(changes(&local, &shadow, &lib, false, 10).is_empty());
+        assert!(follows_only(changes(&local, &shadow, &lib, false, 10)).is_empty());
         let follows = vec![("new".to_string(), "New".to_string())];
         let local = local_records(&s, &[], &lib, Some(&follows), &shadow);
-        let c = changes(&local, &shadow, &lib, true, 10);
+        let c = follows_only(changes(&local, &shadow, &lib, true, 10));
         assert_eq!(c.len(), 2);
         assert!(c.iter().any(|r| r.key == "gone" && r.deleted));
     }

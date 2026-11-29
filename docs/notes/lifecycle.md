@@ -30,6 +30,17 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   the gone display). A KWin crash now also ends the app. Check: headless
   weston + Qt 6.12 from the PySide venv, end weston (project folder
   `arch-test/wayland-lost/`).
+- Short-lived helpers (curl, yt-dlp: market data, item icons, covers,
+  feeds, trade requests, the update check, Proton's lists) start only
+  through `ending::spawn` / `ending::output` (QA, 0.8.88: an icon's curl
+  started right after `ending::children` and outlived the app by 20 s).
+  `ending::close` (when Qt's loop ends, at `tidy`, `gc_display_lost` and in
+  `children`) takes the gate's write lock: starts in flight finish first
+  (so `children` sees them), later ones are refused ("the app is ending").
+  Each helper also has PR_SET_PDEATHSIG SIGKILL (its thread waits for it),
+  so even a killed app leaves none. New network helpers go through it too.
+  Check: a fake `curl` (`exec sleep 30`) first in PATH, the app offscreen,
+  SIGTERM or SIGKILL after 15 s: no `sleep` left.
 - The app's log (`src/log.rs`, MN 2026-11-15: "bau ein log ein", "nein zu
   persönlichen daten und mehr daten als nötig"):
   `~/.cache/game-companion/game-companion.log`, moved to `.log.1` past 2 MB,
