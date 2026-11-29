@@ -114,6 +114,13 @@ impl Server {
 /// `https://media.lan/jellyfin`), checked: only a home network's.
 pub fn parse_server(input: &str) -> Result<Server, String> {
     const NOT_LOCAL: &str = "Only a Jellyfin server in your home network works here (192.168.x.x, 10.x.x.x, 172.16-31.x.x, localhost, or a name like nas.local).";
+    parse_server_in(input, local_ip, local_name, NOT_LOCAL)
+}
+
+/// A server address as typed, checked with other rules for where it may
+/// be (`ip_ok`, `name_ok`; `refused` says what is taken). The TV sync also
+/// takes Tailscale's addresses.
+pub fn parse_server_in(input: &str, ip_ok: fn(IpAddr) -> bool, name_ok: fn(&str) -> bool, refused: &str) -> Result<Server, String> {
     let text = input.trim();
     if text.is_empty() || text.len() > 200 || text.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err("Type the server's address, like 192.168.1.20:8096.".into());
@@ -156,17 +163,22 @@ pub fn parse_server(input: &str) -> Result<Server, String> {
         None => None,
     };
     let host = match host.parse::<IpAddr>() {
-        Ok(ip) if local_ip(ip) => Host::Ip(ip),
-        Ok(_) => return Err(NOT_LOCAL.into()),
-        Err(_) if local_name(host) => Host::Name(host.trim_end_matches('.').to_ascii_lowercase()),
-        Err(_) => return Err(NOT_LOCAL.into()),
+        Ok(ip) if ip_ok(ip) => Host::Ip(ip),
+        Ok(_) => return Err(refused.into()),
+        Err(_) if name_ok(host) => Host::Name(host.trim_end_matches('.').to_ascii_lowercase()),
+        Err(_) => return Err(refused.into()),
     };
     Ok(Server { https, host, port, path: path.to_string() })
 }
 
 /// A local name's addresses, the home network's only (else refused).
 pub fn local_addresses(name: &str, port: u16) -> Result<Vec<IpAddr>, String> {
-    if !local_name(name) {
+    addresses_in(name, port, local_ip, local_name)
+}
+
+/// A name's addresses, all of them allowed by `ip_ok` (else refused).
+pub fn addresses_in(name: &str, port: u16, ip_ok: fn(IpAddr) -> bool, name_ok: fn(&str) -> bool) -> Result<Vec<IpAddr>, String> {
+    if !name_ok(name) {
         return Err(format!("{name} is not a name in your home network"));
     }
     let all: Vec<IpAddr> = (name, port)
@@ -174,7 +186,7 @@ pub fn local_addresses(name: &str, port: u16) -> Result<Vec<IpAddr>, String> {
         .map_err(|e| format!("{name}: {e}"))?
         .map(|a| a.ip())
         .collect();
-    if all.is_empty() || !all.iter().all(|ip| local_ip(*ip)) {
+    if all.is_empty() || !all.iter().all(|ip| ip_ok(*ip)) {
         return Err(format!("{name} is not only in your home network, so it is not used"));
     }
     Ok(all)

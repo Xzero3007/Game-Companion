@@ -1,0 +1,12 @@
+# Unraid: Docker Compose Manager plugin → Add new stack → paste this.
+services:
+  tv-sync:
+    build:
+      # Built from the repo's folder (no image registry needed).
+      context: https://github.com/Xzero3007/Game-Companion.git#beta:crates/tv-sync
+    container_name: gc-tv-sync
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    volumes:
+      - /mnt/user/appdata/gc-tv-sync:/data

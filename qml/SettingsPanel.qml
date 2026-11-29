@@ -16,7 +16,7 @@ Panel {
     property string tab: nativeWindow.demo.indexOf("display") >= 0 ? "display"
         : nativeWindow.demo.indexOf("timers") >= 0 || nativeWindow.demo.indexOf("poe2prefs") >= 0 ? "plugins"
         : nativeWindow.demo.indexOf("sponsor") >= 0 || nativeWindow.demo.indexOf("jellyfin") >= 0 || nativeWindow.demo.indexOf("hwdec") >= 0
-        || nativeWindow.demo.indexOf("ytsettings") >= 0 ? "streams" : "general"
+        || nativeWindow.demo.indexOf("ytsettings") >= 0 || nativeWindow.demo.indexOf("tvsync") >= 0 ? "streams" : "general"
     property var keys: JSON.parse(Companion.shortcuts)
     readonly property var layouts: JSON.parse(Companion.layouts)
     /// The layout being renamed ("" for none).
@@ -1012,12 +1012,13 @@ Panel {
                     property string part: nativeWindow.demo.indexOf("sponsor") >= 0 ? "sponsorblock"
                         : nativeWindow.demo.indexOf("jellyfin") >= 0 ? "jellyfin"
                         : nativeWindow.demo.indexOf("hwdec") >= 0 ? "videos"
+                        : nativeWindow.demo.indexOf("tvsync") >= 0 ? "sync"
                         : nativeWindow.demo.indexOf("ytsettings") >= 0 ? "youtube" : "twitch"
 
                     Row {
                         spacing: 16
                         Repeater {
-                            model: [["twitch", "Twitch"], ["youtube", "YouTube"], ["sponsorblock", "SponsorBlock"], ["jellyfin", "Jellyfin"], ["videos", "Videos"]]
+                            model: [["twitch", "Twitch"], ["youtube", "YouTube"], ["sponsorblock", "SponsorBlock"], ["jellyfin", "Jellyfin"], ["videos", "Videos"], ["sync", "Sync"]]
                             delegate: Item {
                                 required property var modelData
                                 readonly property bool chosen: parent.parent.part === modelData[0]
@@ -1451,6 +1452,81 @@ Panel {
                         onToggled: Jellyfin.saveAutoNext(!Jellyfin.autoNext)
                     }
                     Hint { text: "Only a server in your home network (192.168.x.x, 10.x.x.x, 172.16-31.x.x, localhost, nas.local) is ever asked; anything else is refused before it is tried, and nothing goes through a proxy. Your server learns what plays and how far, so Continue watching is right in every Jellyfin app." }
+                    }
+
+                    Column {
+                    visible: parent.part === "sync"
+                    width: parent.width
+                    spacing: 10
+                    readonly property var acc: TvSync.account.length > 0 ? JSON.parse(TvSync.account) : null
+                    readonly property var last: TvSync.last.length > 0 ? JSON.parse(TvSync.last) : null
+                    readonly property bool busy: TvSync.state === "busy"
+                    readonly property string problem: busy ? "" : TvSync.state
+                    function ago(t) {
+                        const s = Math.max(0, Math.round(Date.now() / 1000 - t))
+                        return s < 60 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : new Date(t * 1000).toLocaleDateString()
+                    }
+                    Label { text: "Sync server" }
+                    Column {
+                        visible: !parent.acc
+                        width: parent.width
+                        spacing: 8
+                        NameField { id: syncServer; width: parent.width; placeholder: "Server, e.g. http://unraid.local:8765 or http://100.x.y.z:8765"; maxLength: 200; onAccepted: syncKey.forceActiveFocus() }
+                        NameField { id: syncKey; width: parent.width; placeholder: "This PC's device key (gc-tv-sync add-device …)"; secret: true; maxLength: 200; onAccepted: syncGo.clicked() }
+                        TextButton {
+                            id: syncGo
+                            text: parent.parent.busy ? "Connecting…" : "Connect"
+                            onClicked: { if (!parent.parent.busy) { TvSync.connectTo(syncServer.text, syncKey.text); syncKey.text = "" } }
+                        }
+                    }
+                    Item {
+                        visible: !!parent.acc
+                        width: parent.width
+                        height: 34
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text { style: Theme.textStyle(); styleColor: Theme.shadow;
+                                text: parent.parent.parent.acc ? "Profile " + parent.parent.parent.acc.profile + " as " + parent.parent.parent.acc.device : ""
+                                color: Theme.accent
+                                font.family: Theme.body
+                                font.pixelSize: 13
+                            }
+                            Text { style: Theme.textStyle(); styleColor: Theme.shadow;
+                                text: parent.parent.parent.acc ? parent.parent.parent.acc.server : ""
+                                color: Theme.dim()
+                                font.family: Theme.body
+                                font.pixelSize: 11
+                            }
+                        }
+                        Row {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 8
+                            TextButton { text: parent.parent.parent.busy ? "Syncing…" : "Sync now"; onClicked: TvSync.syncNow() }
+                            TextButton { text: "Disconnect"; danger: true; onClicked: TvSync.disconnect() }
+                        }
+                    }
+                    Hint {
+                        visible: !!parent.acc && !!parent.last
+                        text: parent.last ? "Last sync " + parent.ago(parent.last.at) + (parent.last.sent || parent.last.received ? " · " + parent.last.sent + " sent, " + parent.last.received + " received" : "") : ""
+                    }
+                    Hint { visible: parent.problem.length > 0; text: parent.problem; color: Theme.red }
+                    OnOff {
+                        visible: !!parent.acc
+                        width: parent.width
+                        text: "Sync by itself"
+                        on: !!parent.acc && parent.acc.auto
+                        onToggled: TvSync.setAuto(!parent.acc.auto)
+                    }
+                    OnOff {
+                        visible: !!parent.acc
+                        width: parent.width
+                        text: "Share my Twitch follows"
+                        on: !!parent.acc && parent.acc.follows
+                        onToggled: TvSync.setFollows(!parent.acc.follows)
+                    }
+                    Hint { text: "Shares YouTube channels and groups, playlists, what you watched and where it stopped, hidden channels and words, and Twitch favorites with your own sync server (gc-tv-sync), so the phone app sees the same. By itself: at the start, 20 s after a change and every 5 minutes. Twitch follows are read from Twitch at most every 6 hours, only while you are signed in there." }
+                    Hint { text: "Only a server in your home network or on Tailscale is ever asked; the server itself never asks YouTube or Twitch. The key stays in a file on this PC that only you can read." }
                     }
 
                     Column {

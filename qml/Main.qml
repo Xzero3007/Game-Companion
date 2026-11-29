@@ -141,6 +141,7 @@ Overlay {
 
     Component.onCompleted: {
         restoreOpen()
+        TvSync.begin()
         const demo = nativeWindow.demo.split(",")
         if (demo.indexOf("unlocked") >= 0 && Companion.locked) Companion.toggleLocked()
         if (demo.indexOf("settings") >= 0) settingsOpen = true
@@ -201,6 +202,27 @@ Overlay {
             settings.tab = "general"
             Updates.check()
         }
+    }
+
+    // TV sync with the person's own server: syncs by itself (if set up),
+    // a little after a list changed here, and puts in what another device
+    // changed.
+    Connections {
+        target: TvSync
+        function onSynced(streams, library) {
+            if (streams) Streams.reloadLists()
+            if (library) Library.refresh()
+        }
+    }
+    Connections {
+        target: Library
+        function onRevisionChanged() { TvSync.syncSoon() }
+    }
+    Connections {
+        target: Streams
+        function onChannelsChanged() { TvSync.syncSoon() }
+        function onFavouritesChanged() { TvSync.syncSoon() }
+        function onFiltersChanged() { TvSync.syncSoon() }
     }
 
     // A game started: its preset search in Streams, and what the user
