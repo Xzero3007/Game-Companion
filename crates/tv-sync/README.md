@@ -58,6 +58,15 @@ the project folder `tv-sync/anleitung-unraid.md`.
    gives `https://<unraid>.<tailnet>.ts.net:8443`. Don't open the port on
    the router: the server speaks plain HTTP.
 
+## Home check (0.2.0)
+
+`GET /v1/hello?n=<nonce>` needs no key. The phone sends a fresh random nonce
+(32 to 128 hex characters) and nothing else; the server answers
+`{"proofs": [...]}`, one HMAC-SHA256 per device, keyed with the device key's
+SHA-256 (hex) over `gc-tv-sync hello 1|<nonce>` (`hello_proof`). The phone
+sends its key over plain http, or asks Jellyfin, only after its own proof
+is among them: on any other network the key never leaves the phone.
+
 ## Commands
 
 ```

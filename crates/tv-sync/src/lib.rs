@@ -350,6 +350,35 @@ pub fn key_hash(token: &str) -> String {
     Sha256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// HMAC-SHA256 (RFC 2104), hex.
+fn hmac_sha256(key: &[u8], msg: &[u8]) -> String {
+    let mut k = [0u8; 64];
+    if key.len() > 64 {
+        k[..32].copy_from_slice(&Sha256::digest(key));
+    } else {
+        k[..key.len()].copy_from_slice(key);
+    }
+    let pad = |x: u8| k.iter().map(|b| b ^ x).collect::<Vec<u8>>();
+    let inner = Sha256::new().chain_update(pad(0x36)).chain_update(msg).finalize();
+    let outer = Sha256::new().chain_update(pad(0x5c)).chain_update(inner).finalize();
+    outer.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A hello's nonce: 32 to 128 lowercase hex characters (fresh on the phone each time).
+pub fn nonce_ok(n: &str) -> bool {
+    (32..=128).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/**
+ * The home check's proof (`GET /v1/hello?n=<nonce>`): HMAC-SHA256 keyed with the device key's
+ * SHA-256 (hex, as the server keeps it) over "gc-tv-sync hello 1|<nonce>". Only this server and
+ * the device holding the key can make it; the nonce is new each time, so an answer can't be
+ * kept and played back. The phone sends nothing else: no key, no name.
+ */
+pub fn hello_proof(key_sha256: &str, nonce: &str) -> String {
+    hmac_sha256(key_sha256.as_bytes(), format!("gc-tv-sync hello 1|{nonce}").as_bytes())
+}
+
 /// Two strings compared in time that does not depend on where they differ.
 pub fn same(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
@@ -363,6 +392,29 @@ pub fn same(a: &str, b: &str) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn hmac_matches_rfc4231() {
+        // RFC 4231, test case 2.
+        assert_eq!(
+            hmac_sha256(b"Jefe", b"what do ya want for nothing?"),
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+    }
+
+    #[test]
+    fn hello_proof_is_fixed_for_a_key_and_nonce() {
+        let n = "00112233445566778899aabbccddeeff";
+        assert!(nonce_ok(n));
+        assert!(!nonce_ok("short"));
+        assert!(!nonce_ok(&"G".repeat(40)));
+        let p = hello_proof(&key_hash("k"), n);
+        assert_eq!(p, hello_proof(&key_hash("k"), n));
+        assert_ne!(p, hello_proof(&key_hash("other"), n));
+        assert_ne!(p, hello_proof(&key_hash("k"), &"0".repeat(32)));
+        // The phone app's HomeCheckTest expects the same value.
+        assert_eq!(p, "1647b753ed65bf5d51c681a752fac6c118bff3e71f9b6e54da5bdbd506b405c1");
+    }
 
     fn push(changes: Vec<Record>, since: u64) -> Push {
         Push { protocol: PROTOCOL, since, changes }
