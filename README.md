@@ -210,8 +210,9 @@ to the game.
   Building 2 (Rusty Path of Building) gets a bar button like Brave and Legcord.
 - **YouTube links from Brave** play in Game Companion's video player:
   turn on Settings → Streams → YouTube → "Play YouTube links from Brave
-  here", then load the folder `/usr/share/game-companion/brave-extension`
-  once in brave://extensions (Developer mode → "Load unpacked"). Links,
+  here", then load the folder it shows
+  (`~/.local/share/game-companion/brave-extension`, a copy Brave may write
+  in) once in brave://extensions (Developer mode → "Load unpacked"). Links,
   Shorts and youtu.be links go to the player (the tab goes back or
   closes); embedded videos show a "Play in Game Companion" button. The
   extension's button turns it off and on. Brave hands the video over

@@ -1172,14 +1172,16 @@ Panel {
                         color: Theme.red
                     }
                     Hint {
+                        id: braveHint
+                        // Copies the extension where Brave may write (once per opening).
                         readonly property string folder: Companion.braveExtensionDir()
-                        text: "YouTube links and Shorts opened in Brave play in the video player here; embedded videos get a \u201cPlay in Game Companion\u201d button. Once, in Brave: brave://extensions → Developer mode on → \u201cLoad unpacked\u201d → the folder " + (folder || "(not installed)") + ". The extension's button turns it off for a while; Game Companion starts if it is not running. The hand-off stays on this PC."
+                        text: "YouTube links and Shorts opened in Brave play in the video player here; embedded videos get a \u201cPlay in Game Companion\u201d button. Once, in Brave: brave://extensions → Developer mode on → \u201cLoad unpacked\u201d → the folder " + (folder || "(could not be prepared; see the log)") + ". The extension's button turns it off for a while; Game Companion starts if it is not running. The hand-off stays on this PC."
                     }
                     TextButton {
                         property bool done: false
-                        visible: Companion.braveExtensionDir() !== ""
+                        visible: braveHint.folder !== ""
                         text: done ? "Copied" : "Copy folder path"
-                        onClicked: { nativeWindow.copyText(Companion.braveExtensionDir()); done = true }
+                        onClicked: { nativeWindow.copyText(braveHint.folder); done = true }
                     }
 
                     Item { width: 1; height: 4 }

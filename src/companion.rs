@@ -146,7 +146,8 @@ pub mod qobject {
         #[qinvokable]
         fn set_brave_links(self: &Companion, on: bool) -> QString;
 
-        /// The Brave extension's folder, "" if it is missing.
+        /// The folder Brave loads the extension from (the user's copy,
+        /// brought up to date), "" if it could not be made.
         #[qinvokable]
         fn brave_extension_dir(self: &Companion) -> QString;
 
@@ -471,6 +472,14 @@ impl cxx_qt::Initialize for qobject::Companion {
                 }
             };
         });
+        // Brave's copy of the extension follows an update of the app.
+        if crate::browser_link::is_on() {
+            let _ = std::thread::Builder::new().name("brave-extension".into()).spawn(|| {
+                if let Err(e) = crate::browser_link::extension_dir() {
+                    crate::log::write("brave", &format!("extension copy: {e}"));
+                }
+            });
+        }
         // The tray's menu follows the hub and the lock.
         self.as_mut().on_shown_changed(|obj| obj.sync_tray()).release();
         self.as_mut().on_locked_changed(|obj| obj.sync_tray()).release();
@@ -664,7 +673,13 @@ impl qobject::Companion {
     }
 
     fn brave_extension_dir(&self) -> QString {
-        QString::from(&crate::browser_link::extension_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default())
+        match crate::browser_link::extension_dir() {
+            Ok(dir) => QString::from(&dir.to_string_lossy().into_owned()),
+            Err(e) => {
+                crate::log::write("brave", &format!("extension copy: {e}"));
+                QString::default()
+            }
+        }
     }
 
     fn toggle_shown(self: Pin<&mut Self>) {
