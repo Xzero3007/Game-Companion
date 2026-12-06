@@ -161,6 +161,43 @@ Panel {
     readonly property string hdrIds: visible && listKind === "video" && !onTwitch && !onJelly
         ? JSON.stringify(youtubeShown.filter((v) => !v.live && !!v.id).map((v) => v.id)) : "[]"
     onHdrIdsChanged: Streams.wantHdr(hdrIds)
+    /// YouTube lengths (plan 2026-12-06): only the tiles on screen and one
+    /// screen height below are asked for (Streams.wantLengths, one channel
+    /// page at a time); the rest once scrolled to, another list once it
+    /// opens. Sent a moment after the list stops changing (a timer only
+    /// then, nothing while idle).
+    readonly property bool lengthsWanted: visible && listKind === "video" && !onTwitch && !onJelly
+    property string lengthsSent: ""
+    function lengthsInView() {
+        const v = listArea.shown
+        const model = listModel
+        if (!lengthsWanted || (v !== list && v !== grid) || !model || model.length === 0) return "[]"
+        const rowH = v === grid ? grid.cellHeight : 79
+        const cols = v === grid ? listArea.columns : 1
+        if (rowH <= 0) return "[]"
+        const top = Math.max(0, v.contentY - v.originY)
+        const first = Math.floor(top / rowH) * cols
+        const last = Math.min(model.length, Math.ceil((top + 2 * v.height) / rowH) * cols)
+        const out = []
+        for (let i = first; i < last; i++) {
+            const x = model[i]
+            if (x && x.id && !(x.duration > 0) && !x.short)
+                out.push({ id: x.id, channelId: chanId(x), live: !!x.live, upcoming: !!x.upcoming })
+        }
+        return JSON.stringify(out)
+    }
+    function sendLengths() {
+        const want = lengthsInView()
+        if (want === lengthsSent) return
+        lengthsSent = want
+        Streams.wantLengths(want)
+    }
+    Timer { id: lengthsLater; interval: 400; onTriggered: panel.sendLengths() }
+    onListModelChanged: lengthsLater.restart()
+    onLengthsWantedChanged: lengthsLater.restart()
+    onTilesChanged: lengthsLater.restart()
+    Connections { target: list; function onContentYChanged() { lengthsLater.restart() } function onHeightChanged() { lengthsLater.restart() } }
+    Connections { target: grid; function onContentYChanged() { lengthsLater.restart() } function onHeightChanged() { lengthsLater.restart() } }
     readonly property bool gameRunning: Games.running !== ""
     onGameRunningChanged: { Streams.setHdrPaused(gameRunning); if (!gameRunning) editingGame = false; if (visible) leaveGame() }
     /// The game's tab and its preset show only while a game runs (MN,
@@ -258,7 +295,7 @@ Panel {
     property bool loadedOnce: false
     onVisibleChanged: if (visible) { if (!loadedOnce) firstLoad(); else leaveGame() }
     Component.onCompleted: { swapList(); swapChannels(); if (visible && !loadedOnce) firstLoad(); Streams.setHdrPaused(gameRunning); Streams.wantHdr(hdrIds) }
-    Component.onDestruction: Streams.wantHdr("[]")
+    Component.onDestruction: { Streams.wantHdr("[]"); Streams.wantLengths("[]") }
     function firstLoad() {
         loadedOnce = true
         Streams.refreshAccount()

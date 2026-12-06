@@ -11,9 +11,8 @@
 
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -224,21 +223,16 @@ fn work() {
 
 /// Whether one of the video's formats is HDR (None: no answer).
 fn look(id: &str) -> Option<bool> {
-    let mut cmd = Command::new("yt-dlp");
-    cmd.args(["--ignore-config", "--no-warnings", "--skip-download", "--no-playlist", "--ignore-no-formats-error"])
+    let mut cmd = crate::streams::ytdlp();
+    cmd.args(["--no-warnings", "--skip-download", "--no-playlist", "--ignore-no-formats-error"])
         .args(["--print", "%(formats.:.dynamic_range)l", "--"])
         .arg(format!("https://www.youtube.com/watch?v={id}"))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    // Ends with the app (this thread waits for it, so it outlives it).
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
-            Ok(())
-        });
-    }
-    let child = cmd.spawn().ok()?;
+    // Ends with the app (`ending::spawn`: PR_SET_PDEATHSIG from this thread,
+    // which waits for it; none starts once the app ends).
+    let child = crate::ending::spawn(&mut cmd).ok()?;
     let out = crate::streams::finish(child, Duration::from_secs(40)).ok()?;
     if !out.status.success() {
         // YouTube's bot check: every look at YouTube rests a while.
