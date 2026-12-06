@@ -96,9 +96,11 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   within the page otherwise. The button toggles the ruleset (`off` in
   storage, badge OFF).
 - Hand-over: native messaging host `io.github.xzero3007.game_companion`;
-  its file goes to `~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/`
-  (and Brave-Browser-Beta/Nightly where present) from Settings → Streams →
-  YouTube; "path" is the app itself. Brave starts it with
+  its file goes to `NativeMessagingHosts/` in every folder of
+  `~/.config/BraveSoftware/` (Brave-Browser always; Beta, Nightly and Brave
+  Origin's own profile where present: MN uses Brave Origin, and 0.8.93
+  wrote Brave-Browser only, so Brave said "host not found") from Settings →
+  Streams → YouTube, and again at every start while on; "path" is the app itself. Brave starts it with
   `chrome-extension://…/` as argument (`browser_link::is_host_call`): no
   Qt, reads one length-prefixed JSON (`{"open": id}`), sends
   `open <id>\n` on the instance socket, else starts

@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.94 beta (2026-12-06): #216 Brave Origin finds the YouTube hand-off too.
 - 0.8.93 beta (2026-12-06): #214 Brave loads the extension from the user's own copy.
 - 0.8.92 beta (2026-12-06): #212 YouTube links from Brave play in Game Companion.
 - YouTube links from Brave (branch `claude/project-thread-a6smel`, 2026-12-06, draft PR against beta): own Brave extension + native messaging host, replaces LibRedirect and FreeTube. Details: docs/notes/apps.md.
