@@ -48,6 +48,9 @@ pub mod qobject {
         /// What yt-dlp is here: its version, how old, a PO token provider
         /// ("" until `check_ytdlp` looked).
         #[qproperty(QString, ytdlp_note)]
+        /// Says that this computer has a public IPv6 address and YouTube is
+        /// asked over IPv4 only ("" when it has none; read at start, offline).
+        #[qproperty(QString, ipv6_note)]
         /// Twitch logins kept with the star (JSON list).
         #[qproperty(QString, favourites)]
         /// YouTube channels: added by hand and FreeTube's (JSON `[{"id","name","freetube"}]`).
@@ -366,6 +369,11 @@ pub mod qobject {
         /// at in the background (`yt_hdr`); "[]" when no list shows.
         #[qinvokable]
         fn want_hdr(self: Pin<&mut Streams>, ids: &QString);
+        /// The shown videos without a length (JSON `[{id, channelId, live,
+        /// upcoming}]`: the tiles on screen and one screen height below):
+        /// asked for one channel page at a time (`yt_lengths`); "[]" stops.
+        #[qinvokable]
+        fn want_lengths(self: Pin<&mut Streams>, videos: &QString);
         /// A game runs: no looks start.
         #[qinvokable]
         fn set_hdr_paused(self: &Streams, on: bool);
@@ -395,6 +403,7 @@ pub struct StreamsRust {
     twitch_as_of: f64,
     youtube_as_of: f64,
     ytdlp_note: QString,
+    ipv6_note: QString,
     favourites: QString,
     channels: QString,
     channel_pictures: QString,
@@ -427,6 +436,7 @@ pub struct StreamsRust {
     chat_docked: bool,
     hdr_revision: i32,
     hdr_hooked: bool,
+    lengths_hooked: bool,
     twitch_request: u64,
     youtube_request: u64,
     video_languages: QString,
@@ -823,8 +833,18 @@ fn fetch_feeds(ids: Vec<String>, progress: impl Fn(usize, &[Value])) -> Feeds {
         why = again;
     }
     // Some channels' feeds answer 404 for good: yt-dlp looks at their videos
-    // tab instead (slower, no dates), a few at once, at most 12 channels.
-    let tries: Vec<String> = if streams::youtube_paused() { Vec::new() } else { still.iter().take(12).cloned().collect() };
+    // tab instead (slower, no dates), a few at once, at most 12 channels,
+    // each at most every 3 hours (plan 2026-12-06; `tab_at` in the cache).
+    let tries: Vec<String> = if streams::youtube_paused() { Vec::new() } else { tab_looks_due(&still, &read_feed_cache(), unix_now()) };
+    if !tries.is_empty() {
+        let now = unix_now();
+        let mut cache = read_feed_cache();
+        for id in &tries {
+            let entry = cache.entry(id.clone()).or_insert_with(|| json!({ "at": now, "videos": [] }));
+            entry["tab_at"] = json!(now);
+        }
+        write_feed_cache(&mut cache, now);
+    }
     let found: Vec<(String, Vec<Value>)> = std::thread::scope(|scope| {
         tries
             .chunks(3)
@@ -841,6 +861,20 @@ fn fetch_feeds(ids: Vec<String>, progress: impl Fn(usize, &[Value])) -> Feeds {
     still.retain(|id| !found.iter().any(|(f, _)| f == id));
     got.extend(found);
     (got, still, why)
+}
+
+/// How often a channel whose feed fails is looked at on its videos tab.
+const TAB_LOOK_AGAIN: u64 = 3 * 3600;
+
+/// Of the channels whose feeds failed, those whose videos tab may be looked
+/// at now (not within `TAB_LOOK_AGAIN`), at most 12.
+fn tab_looks_due(failed: &[String], cache: &serde_json::Map<String, Value>, now: u64) -> Vec<String> {
+    failed
+        .iter()
+        .filter(|id| cache.get(id.as_str()).and_then(|e| e["tab_at"].as_u64()).is_none_or(|at| now.saturating_sub(at) >= TAB_LOOK_AGAIN))
+        .take(12)
+        .cloned()
+        .collect()
 }
 
 /// One round of `fetch_feeds`.
@@ -999,140 +1033,14 @@ fn update_feeds(ids: &[String], ask: Vec<String>, now: u64, progress: impl Fn(us
     if !got.is_empty() {
         for (id, videos) in got {
             let merged = merge_videos(videos, cache.get(&id).map(|e| &e["videos"]));
-            cache.insert(id, json!({ "at": now, "videos": merged }));
+            let entry = cache.entry(id).or_insert_with(|| json!({}));
+            entry["at"] = json!(now);
+            entry["videos"] = json!(merged);
         }
         write_feed_cache(&mut cache, now);
     }
     // A channel that didn't answer keeps its stored videos.
     (cached_videos(ids, &cache), failed.len(), why)
-}
-
-/// Whether a stored channel's videos want their lengths (YouTube's feeds
-/// have none): some of its newest 15 lack one, and its newest video changed
-/// since the last look (`lengths_looked`; Shorts and streams to come never get one
-/// from the tabs, so they are not asked for again and again).
-fn needs_lengths(entry: Option<&Value>) -> bool {
-    let Some(videos) = entry.and_then(|e| e["videos"].as_array()) else { return false };
-    let Some(newest) = videos.first() else { return false };
-    let Some(e) = entry else { return false };
-    let shown = || videos.iter().take(15);
-    // A stream live or to come is looked at again after an hour: once it
-    // ended, the streams tab has its length.
-    let streaming = shown().any(|v| v["live"].as_bool() == Some(true) || v["upcoming"].as_bool() == Some(true));
-    let stale = unix_now().saturating_sub(e["lengths_at"].as_u64().unwrap_or(0)) >= 3600;
-    (e["lengths_looked"] != newest["id"] && shown().any(wants_length)) || (streaming && stale)
-}
-
-/// A stored video that has no length but can have one (not a Short, not
-/// live now, not a stream still to come).
-fn wants_length(v: &Value) -> bool {
-    v["duration"].as_f64().unwrap_or(0.0) <= 0.0
-        && v["live"].as_bool() != Some(true)
-        && v["upcoming"].as_bool() != Some(true)
-        && v["short"].as_bool() != Some(true)
-}
-
-/// A stored video only the streams tab can settle: no length yet, or marked
-/// live or to come (a stream's mark is cleared and its length found there
-/// once it ended; the videos tab never lists it).
-fn wants_streams_tab(v: &Value) -> bool {
-    wants_length(v) || v["live"].as_bool() == Some(true) || v["upcoming"].as_bool() == Some(true)
-}
-
-/// Puts the lengths of `from` into `videos` where they lack one (by id);
-/// says whether any came.
-fn apply_lengths(videos: &mut [Value], from: &[Value]) -> bool {
-    let mut changed = false;
-    for v in videos.iter_mut() {
-        let Some(f) = from.iter().find(|f| f["id"] == v["id"]) else { continue };
-        // Live now or still to come: said so on the tile, no length asked.
-        for mark in ["live", "upcoming"] {
-            let now = f[mark].as_bool() == Some(true);
-            if v[mark].as_bool().unwrap_or(false) != now {
-                v[mark] = json!(now);
-                changed = true;
-            }
-        }
-        if v["duration"].as_f64().unwrap_or(0.0) > 0.0 {
-            continue;
-        }
-        if let Some(d) = f["duration"].as_f64().filter(|d| *d > 0.0) {
-            v["duration"] = json!(d);
-            changed = true;
-        }
-    }
-    changed
-}
-
-/// The wait between two channels' looks for lengths: few requests, spread
-/// out, so YouTube sees no burst (MN, 2026-11-22: its bot check).
-const LENGTH_GAP: Duration = Duration::from_secs(6);
-
-/// Channels whose stored videos want lengths, the newest upload first.
-fn wanting_lengths(ids: &[String], cache: &serde_json::Map<String, Value>) -> Vec<String> {
-    let mut wanted: Vec<(String, String)> = ids
-        .iter()
-        .filter(|id| needs_lengths(cache.get(id.as_str())))
-        .map(|id| (id.clone(), cache[id.as_str()]["videos"][0]["published"].as_str().unwrap_or("").to_string()))
-        .collect();
-    wanted.sort_by(|a, b| b.1.cmp(&a.1));
-    wanted.into_iter().map(|(id, _)| id).collect()
-}
-
-/// The lengths of the stored channels' newest videos, through yt-dlp's look
-/// at each channel's videos tab (one page each, one channel at a time with
-/// `LENGTH_GAP` between, at most `limit` channels), each stored in the feed
-/// cache at once. Says whether any came.
-fn fill_lengths(ids: &[String], limit: usize) -> bool {
-    let wanted: Vec<String> = wanting_lengths(ids, &read_feed_cache()).into_iter().take(limit).collect();
-    let mut changed = false;
-    for (n, id) in wanted.iter().enumerate() {
-        if streams::youtube_paused() {
-            break;
-        }
-        if n > 0 {
-            std::thread::sleep(LENGTH_GAP);
-        }
-        // The videos tab (30: a busy channel's feed reaches further back
-        // than 15), then, for what it lacked, the live streams tab (past
-        // streams and premieres are only there; MN, 2026-11-23).
-        for tab in ["videos", "streams"] {
-            if tab == "streams" {
-                let cache = read_feed_cache();
-                let missing = cache.get(id).and_then(|e| e["videos"].as_array()).is_some_and(|vs| vs.iter().take(15).any(wants_streams_tab));
-                if !missing || streams::youtube_paused() {
-                    break;
-                }
-                std::thread::sleep(LENGTH_GAP);
-            }
-            let Ok(list) = streams::youtube_channel_tab(id, tab, 1, if tab == "videos" { 30 } else { 15 }) else { continue };
-            // Read again: the feeds may have been stored meanwhile.
-            let mut cache = read_feed_cache();
-            let Some(entry) = cache.get_mut(id) else { continue };
-            let newest = entry["videos"][0]["id"].clone();
-            if let Some(videos) = entry["videos"].as_array_mut() {
-                changed |= apply_lengths(videos, &list);
-            }
-            entry["lengths_looked"] = newest;
-            entry["lengths_at"] = json!(unix_now());
-            write_feed_cache(&mut cache, unix_now());
-        }
-    }
-    changed
-}
-
-/// A played video's length into the stored feeds where it has none yet.
-fn learn_length_in(cache: &mut serde_json::Map<String, Value>, id: &str, seconds: f64) -> bool {
-    for entry in cache.values_mut() {
-        if let Some(v) = entry["videos"].as_array_mut().and_then(|vs| vs.iter_mut().find(|v| v["id"] == id)) {
-            if v["duration"].as_f64().unwrap_or(0.0) > 0.0 {
-                return false;
-            }
-            v["duration"] = json!(seconds.round());
-            return true;
-        }
-    }
-    false
 }
 
 /// Every video the feed cache holds, by id.
@@ -1195,8 +1103,8 @@ fn game_sp(st: &settings::StreamsSettings) -> &'static str {
     }
 }
 
-/// Dates found by looking at single videos (`streams::youtube_video_date`),
-/// by video id: asked once each.
+/// Dates found by looking at single videos before 2026-12-06, by video id
+/// (read only now: no single video is looked at any more).
 fn date_cache_path() -> std::path::PathBuf {
     crate::updater::cache_dir().join("youtube-dates.json")
 }
@@ -1212,24 +1120,6 @@ fn read_date_cache() -> serde_json::Map<String, Value> {
         .unwrap_or_default()
 }
 
-/// Writes the date cache, the newest 3000 kept.
-fn write_date_cache(cache: &mut serde_json::Map<String, Value>) {
-    if cache.len() > 3000 {
-        let mut all: Vec<(String, Value)> = std::mem::take(cache).into_iter().collect();
-        all.sort_by(|a, b| b.1.as_str().cmp(&a.1.as_str()));
-        all.truncate(3000);
-        cache.extend(all);
-    }
-    let path = date_cache_path();
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let tmp = path.with_extension("json.part");
-    if std::fs::write(&tmp, Value::Object(cache.clone()).to_string()).is_ok() {
-        let _ = std::fs::rename(&tmp, &path);
-    }
-}
-
 /// Every known video with a date: the feed cache's, then single looks'.
 fn known_with_dates() -> std::collections::HashMap<String, Value> {
     let mut known = known_videos(&read_feed_cache());
@@ -1237,22 +1127,6 @@ fn known_with_dates() -> std::collections::HashMap<String, Value> {
         known.entry(id).or_insert_with(|| json!({ "published": date }));
     }
     known
-}
-
-/// At most this many videos of one list are looked at one by one when no
-/// feed dates them.
-const DATES_SINGLE: usize = 6;
-
-/// The videos of `list` still without an exact date that are worth one look
-/// each: not live, not looked at before, at most `DATES_SINGLE`.
-fn videos_for_dates(list: &[Value], known: &std::collections::HashMap<String, Value>) -> Vec<String> {
-    list.iter()
-        .filter(|v| !has_exact_date(v) && v["live"].as_bool() != Some(true))
-        .filter_map(|v| v["id"].as_str())
-        .filter(|id| streams::valid_video_id(id) && !known.get(*id).is_some_and(has_exact_date))
-        .take(DATES_SINGLE)
-        .map(str::to_string)
-        .collect()
 }
 
 /// At most this many channels' feeds are asked for one list's dates.
@@ -1308,30 +1182,9 @@ fn dates_later(list: Vec<Value>, request: u64, thread: cxx_qt::CxxQtThread<qobje
         };
         let all = known_with_dates();
         show_known(&thread, request, wanted(&all));
-        // Videos no feed holds any more (a channel that uploads a lot): a
-        // look at each, two at once, kept for good.
-        let single = videos_for_dates(&list, &all);
-        if single.is_empty() || streams::youtube_paused() {
-            return;
-        }
-        let found: Vec<(String, String)> = single
-            .chunks(2)
-            .flat_map(|two| {
-                std::thread::scope(|scope| {
-                    let jobs: Vec<_> = two.iter().map(|id| scope.spawn(move || (id.clone(), streams::youtube_video_date(id)))).collect();
-                    jobs.into_iter().filter_map(|j| j.join().ok()).filter_map(|(id, r)| r.ok().map(|d| (id, d))).collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        if found.is_empty() {
-            return;
-        }
-        let mut dates = read_date_cache();
-        for (id, date) in found {
-            dates.insert(id, json!(date));
-        }
-        write_date_cache(&mut dates);
-        show_known(&thread, request, wanted(&known_with_dates()));
+        // Videos no feed holds any more keep yt-dlp's rough date: no look at
+        // the single video (plan 2026-12-06: that is YouTube's player
+        // request, where its bot check comes).
     });
 }
 
@@ -1345,7 +1198,7 @@ fn show_known(thread: &cxx_qt::CxxQtThread<qobject::Streams>, request: u64, know
             return;
         }
         let mut shown: Vec<Value> = serde_json::from_str(&obj.youtube().to_string()).unwrap_or_default();
-        if apply_known_from(&mut shown, &known) {
+        if apply_known_from(&mut shown, &known) | crate::yt_lengths::fill(&mut shown) {
             obj.as_mut().set_youtube(q(&Value::Array(shown).to_string()));
         }
     });
@@ -1356,6 +1209,8 @@ fn show_known(thread: &cxx_qt::CxxQtThread<qobject::Streams>, request: u64, know
 /// show: a list cut back to its first page put the view back at its top.
 fn show_subscriptions_later(thread: &cxx_qt::CxxQtThread<qobject::Streams>, all: Vec<Value>, st: &settings::StreamsSettings, gone: usize, text: String) {
     let as_of = feeds_as_of(&subs_shown(), &read_feed_cache());
+    let mut all = all;
+    crate::yt_lengths::fill(&mut all);
     let (list, hidden) = filter_videos(all, st);
     let _ = thread.queue(move |mut obj: Pin<&mut qobject::Streams>| {
         if obj.rust().youtube_request != SUBS_REQUEST.load(Ordering::Relaxed) {
@@ -1414,58 +1269,6 @@ fn feeds_as_of(ids: &[String], cache: &serde_json::Map<String, Value>) -> f64 {
     ids.iter().filter_map(|id| cache.get(id)?["at"].as_u64()).max().unwrap_or(0) as f64
 }
 
-/// A channel's videos from its feed have no lengths: yt-dlp's look at its
-/// videos tab brings them, put into the list when it still shows.
-fn channel_lengths_later(channel: String, request: u64, thread: cxx_qt::CxxQtThread<qobject::Streams>) {
-    std::thread::spawn(move || {
-        if streams::youtube_paused() {
-            return;
-        }
-        let Ok(from) = streams::youtube_channel_range(&channel, 1, 15) else { return };
-        let _ = thread.queue(move |mut obj: Pin<&mut qobject::Streams>| {
-            if obj.rust().youtube_request != request {
-                return;
-            }
-            let mut list: Vec<Value> = serde_json::from_str(&obj.youtube().to_string()).unwrap_or_default();
-            if apply_lengths(&mut list, &from) {
-                obj.as_mut().set_youtube(q(&Value::Array(list).to_string()));
-            }
-        });
-    });
-}
-
-/// Fills the subscriptions' lengths in the background (one look at a time)
-/// and shows them when some came.
-fn lengths_later(ids: Vec<String>, st: settings::StreamsSettings, thread: cxx_qt::CxxQtThread<qobject::Streams>, gone: usize, text: String) {
-    if LENGTHS_RUNNING.swap(true, Ordering::Relaxed) {
-        return;
-    }
-    std::thread::spawn(move || {
-        // Five channels a time, shown after each five, at most 300 a run
-        // (each with its pauses: a slow, steady trickle).
-        for _ in 0..60 {
-            let changed = fill_lengths(&ids, 5);
-            // Another group shows by now: its own stored videos, never these.
-            if subs_shown() != ids {
-                if changed {
-                    show_shown_subscriptions(&thread, text.clone());
-                }
-                break;
-            }
-            if changed {
-                let all = newest_of(cached_videos(&ids, &read_feed_cache()), 300);
-                keep_subscriptions(&ids, &all, gone);
-                show_subscriptions_later(&thread, all, &st, gone, text.clone());
-            }
-            if streams::youtube_paused() || wanting_lengths(&ids, &read_feed_cache()).is_empty() {
-                break;
-            }
-            std::thread::sleep(LENGTH_GAP);
-        }
-        LENGTHS_RUNNING.store(false, Ordering::Relaxed);
-    });
-}
-
 /// "60 videos · 3 hidden · 2 channels didn't answer · looking for new ones…"
 fn subscriptions_message(n: usize, hidden: usize, missing: usize, updating: bool) -> String {
     let mut m = format!("{n} videos");
@@ -1485,8 +1288,6 @@ fn subscriptions_message(n: usize, hidden: usize, missing: usize, updating: bool
 /// still fill; whether such a look runs.
 static SUBS_REQUEST: AtomicU64 = AtomicU64::new(0);
 static SUBS_UPDATING: AtomicBool = AtomicBool::new(false);
-/// Whether `lengths_later` runs.
-static LENGTHS_RUNNING: AtomicBool = AtomicBool::new(false);
 
 /// Set by ↻ (`forget`): the next subscriptions ask every channel again.
 static FEEDS_FORCED: AtomicBool = AtomicBool::new(false);
@@ -1513,6 +1314,7 @@ impl Default for StreamsRust {
             twitch_as_of: 0.0,
             youtube_as_of: 0.0,
             ytdlp_note: QString::default(),
+            ipv6_note: q(&streams::ipv6_note()),
             favourites: q(&serde_json::to_string(&s.favourites).unwrap_or_else(|_| "[]".into())),
             channels: q(&channels_json(&s)),
             channel_pictures: q(&pictures_json(&s)),
@@ -1547,6 +1349,7 @@ impl Default for StreamsRust {
             chat_docked: s.chat_docked,
             hdr_revision: 0,
             hdr_hooked: false,
+            lengths_hooked: false,
             twitch_request: 0,
             twitch_more: None,
             twitch_has_more: demo.contains("more"),
@@ -1859,7 +1662,7 @@ impl qobject::Streams {
                 "trending" => {
                     let part = if trend_part_ok(&st, &text) { text.clone() } else { st.trend_section.clone() };
                     let words = trend_words_of(&st, &part);
-                    streams::youtube_trending_page(&part, &words, &st.video_languages, page)
+                    streams::youtube_trending_page(&part, &words, &st.video_languages, page, |_| {})
                 }
                 // The feed gave the newest 15; then the videos tab, 30 at a time.
                 "channel" => streams::youtube_channel_range(&streams::full_channel_id(&text), 16 + (page - 1) * 30, 15 + page * 30),
@@ -1886,6 +1689,7 @@ impl qobject::Streams {
                     return list;
                 }
                 apply_known(&mut list);
+                crate::yt_lengths::fill(&mut list);
                 let list = filter_videos(list, &st).0;
                 dates_later(list.clone(), request, thread.clone());
                 list
@@ -1955,6 +1759,8 @@ impl qobject::Streams {
                     l.playlist(&text).map(|p| p.videos.iter().map(|v| v.to_json()).collect()).unwrap_or_default()
                 }
             });
+            let mut list = list;
+            crate::yt_lengths::fill(&mut list);
             let n = list.len();
             self.as_mut().rust_mut().youtube_request += 1;
             let request = self.rust().youtube_request;
@@ -2010,16 +1816,28 @@ impl qobject::Streams {
                     }
                     "channel" => {
                         let channel = streams::full_channel_id(&text);
-                        let list = streams::youtube_channel_newest(&channel, 15)?;
-                        if list.iter().any(|v| v["duration"].as_f64().unwrap_or(0.0) <= 0.0) {
-                            channel_lengths_later(channel, request, thread.clone());
-                        }
-                        Ok(list)
+                        // Lengths from the stored ones; missing ones are
+                        // asked for as their tiles show (`want_lengths`).
+                        streams::youtube_channel_newest(&channel, 15)
                     }
                     "trending" => {
                         let part = if trend_part_ok(&st, &text) { text.clone() } else { st.trend_section.clone() };
                         let words = trend_words_of(&st, &part);
-                        streams::youtube_trending(&part, &words, &st.video_languages)
+                        // One search after the other: what came so far shows.
+                        streams::youtube_trending_page(&part, &words, &st.video_languages, 0, |so_far| {
+                            let mut list = so_far.to_vec();
+                            apply_known(&mut list);
+                            crate::yt_lengths::fill(&mut list);
+                            let (list, _) = filter_videos(list, &st);
+                            let n = list.len();
+                            let _ = thread.queue(move |mut obj: Pin<&mut qobject::Streams>| {
+                                if obj.rust().youtube_request != request {
+                                    return;
+                                }
+                                obj.as_mut().set_youtube(q(&Value::Array(list).to_string()));
+                                obj.set_youtube_message(q(&format!("{n} videos · more coming…")));
+                            });
+                        })
                     }
                     _ => {
                         let mut ids: Vec<String> = all_channels(&st)
@@ -2042,7 +1860,6 @@ impl qobject::Streams {
                             if let Some((kept, gone)) = kept_subscriptions(&ids) {
                                 missing = gone;
                                 as_of = feeds_as_of(&ids, &read_feed_cache());
-                                lengths_later(ids.clone(), st.clone(), thread.clone(), gone, text.clone());
                                 return Ok(kept);
                             }
                         }
@@ -2053,7 +1870,6 @@ impl qobject::Streams {
                         as_of = feeds_as_of(&ids, &cache);
                         if ask.is_empty() {
                             keep_subscriptions(&ids, &stored, 0);
-                            lengths_later(ids.clone(), st.clone(), thread.clone(), 0, text.clone());
                             return Ok(stored);
                         }
                         if !stored.is_empty() {
@@ -2077,8 +1893,7 @@ impl qobject::Streams {
                                     }
                                     let all = newest_of(all, 300);
                                     keep_subscriptions(&ids, &all, gone);
-                                    show_subscriptions_later(&thread, all, &st, gone, text.clone());
-                                    lengths_later(ids, st, thread, gone, text);
+                                    show_subscriptions_later(&thread, all, &st, gone, text);
                                 });
                             }
                             return Ok(stored);
@@ -2105,7 +1920,6 @@ impl qobject::Streams {
                         as_of = feeds_as_of(&ids, &read_feed_cache());
                         let all = newest_of(all, 300);
                         keep_subscriptions(&ids, &all, missing);
-                        lengths_later(ids.clone(), st.clone(), thread.clone(), missing, text.clone());
                         Ok(all)
                     }
                 }
@@ -2114,6 +1928,7 @@ impl qobject::Streams {
                 if view != "subscriptions" {
                     apply_known(&mut list);
                 }
+                crate::yt_lengths::fill(&mut list);
                 let (mut kept, gone) = filter_videos(list, &st);
                 if view != "subscriptions" {
                     dates_later(kept.clone(), request, thread.clone());
@@ -2498,12 +2313,8 @@ impl qobject::Streams {
         if !streams::valid_video_id(&id) || !(1.0..1e6).contains(&seconds) {
             return;
         }
-        std::thread::spawn(move || {
-            let mut cache = read_feed_cache();
-            if learn_length_in(&mut cache, &id, seconds) {
-                write_feed_cache(&mut cache, unix_now());
-            }
-        });
+        // Into the kept lengths (written off this thread).
+        std::thread::spawn(move || crate::yt_lengths::learn_one(&id, seconds));
     }
 
     fn save_volume(self: Pin<&mut Self>, volume: i32) {
@@ -2822,6 +2633,11 @@ impl qobject::Streams {
     }
 
     fn begin(self: Pin<&mut Self>) {
+        crate::yt_lengths::preload();
+        let note = self.ipv6_note().to_string();
+        if !note.is_empty() {
+            crate::log::write("streams", "public IPv6 address found: YouTube is asked over IPv4 only (yt-dlp --force-ipv4, curl -4)");
+        }
         if settings::read(|s| s.streams.alerts) && !Self::demo_mode() {
             self.start_alerts();
         }
@@ -3014,6 +2830,39 @@ impl qobject::Streams {
         });
     }
 
+    fn want_lengths(mut self: Pin<&mut Self>, videos: &QString) {
+        if Self::demo_mode() {
+            return;
+        }
+        if !self.rust().lengths_hooked {
+            self.as_mut().rust_mut().lengths_hooked = true;
+            let thread = self.qt_thread();
+            // Lengths or streams' states came: into the shown list.
+            crate::yt_lengths::on_change(move || {
+                let _ = thread.queue(|mut obj: Pin<&mut qobject::Streams>| {
+                    let mut shown: Vec<Value> = serde_json::from_str(&obj.youtube().to_string()).unwrap_or_default();
+                    if crate::yt_lengths::fill(&mut shown) {
+                        obj.as_mut().set_youtube(q(&Value::Array(shown).to_string()));
+                    }
+                });
+            });
+        }
+        let list: Vec<Value> = serde_json::from_str(&videos.to_string()).unwrap_or_default();
+        let wanted: Vec<crate::yt_lengths::Wanted> = list
+            .iter()
+            .take(200)
+            .filter_map(|v| {
+                Some(crate::yt_lengths::Wanted {
+                    id: v["id"].as_str()?.to_string(),
+                    channel: streams::full_channel_id(v["channelId"].as_str()?),
+                    live: v["live"].as_bool() == Some(true),
+                    upcoming: v["upcoming"].as_bool() == Some(true),
+                })
+            })
+            .collect();
+        crate::yt_lengths::want(&wanted);
+    }
+
     fn want_hdr(mut self: Pin<&mut Self>, ids: &QString) {
         self.as_mut().hook_hdr();
         let ids: Vec<String> = serde_json::from_str(&ids.to_string()).unwrap_or_default();
@@ -3084,40 +2933,6 @@ mod tests {
     }
 
     #[test]
-    fn lengths_asked_once_per_newest() {
-        let v = |id: &str, d: f64, short: bool| json!({ "id": id, "duration": d, "short": short, "live": false });
-        // A stream to come gets no length and says so.
-        let mut up = vec![json!({ "id": "u", "duration": 0.0 })];
-        assert!(apply_lengths(&mut up, &[json!({ "id": "u", "duration": 0.0, "upcoming": true })]));
-        assert_eq!(up[0]["upcoming"], true);
-        assert!(!wants_length(&up[0]));
-        // Its hourly look reaches the streams tab, where its mark clears.
-        assert!(wants_streams_tab(&up[0]));
-        assert!(apply_lengths(&mut up, &[json!({ "id": "u", "duration": 3600.0, "upcoming": false })]));
-        assert_eq!(up[0]["upcoming"], false);
-        assert!(!wants_streams_tab(&up[0]));
-        // Looked at an hour ago with a stream to come: again; just now: not.
-        let streaming = |at: u64| json!({ "lengths_looked": "u", "lengths_at": at, "videos": [{ "id": "u", "duration": 0.0, "upcoming": true }] });
-        assert!(needs_lengths(Some(&streaming(unix_now() - 3700))));
-        assert!(!needs_lengths(Some(&streaming(unix_now()))));
-        let entry = json!({ "at": 1, "videos": [v("a", 0.0, false), v("b", 300.0, false)] });
-        assert!(needs_lengths(Some(&entry)));
-        // Looked at since the newest came: not again.
-        let mut seen = entry.clone();
-        seen["lengths_looked"] = json!("a");
-        assert!(!needs_lengths(Some(&seen)));
-        // Only Shorts lack a length: nothing to ask.
-        let shorts = json!({ "at": 1, "videos": [v("s", 0.0, true), v("b", 300.0, false)] });
-        assert!(!needs_lengths(Some(&shorts)));
-        assert!(!needs_lengths(None));
-        let mut videos = vec![v("a", 0.0, false), v("b", 300.0, false)];
-        assert!(apply_lengths(&mut videos, &[v("a", 61.0, false), v("b", 1.0, false)]));
-        assert_eq!(videos[0]["duration"], 61.0);
-        assert_eq!(videos[1]["duration"], 300.0);
-        assert!(!apply_lengths(&mut videos, &[v("c", 5.0, false)]));
-    }
-
-    #[test]
     fn dates_from_feeds() {
         let a = "UCaaaaaaaaaaaaaaaaaaaaaa";
         let b = "UCbbbbbbbbbbbbbbbbbbbbbb";
@@ -3139,8 +2954,6 @@ mod tests {
         assert_eq!(shown[0]["published"], "2026-11-13T08:00:00+00:00");
         assert_eq!(shown[0]["rough"], false);
         assert!(!apply_known_from(&mut shown, &known_videos(&cache)));
-        // Still undated after the feeds: looked at one by one.
-        assert_eq!(videos_for_dates(&shown, &known_videos(&cache)), ["video000002", "video000004", "video000005"]);
     }
 
     #[test]
@@ -3150,11 +2963,6 @@ mod tests {
         let merged = merge_videos(new, Some(&old));
         assert_eq!(merged[0]["duration"], 300.0);
         assert_eq!(merged[0]["views"], 12);
-        let mut cache = serde_json::Map::new();
-        cache.insert("UC1".into(), json!({ "videos": [{ "id": "c", "duration": 0.0 }] }));
-        assert!(learn_length_in(&mut cache, "c", 61.4));
-        assert_eq!(cache["UC1"]["videos"][0]["duration"], 61.0);
-        assert!(!learn_length_in(&mut cache, "c", 70.0));
     }
 
     #[test]
@@ -3166,6 +2974,18 @@ mod tests {
         assert_eq!(ids, ["c", "b", "a"]);
         let many: Vec<Value> = (0..80).map(|i| json!({ "id": format!("v{i:02}"), "published": format!("2026-10-{:02}", i % 28 + 1) })).collect();
         assert_eq!(merge_videos(many, None).len(), 50);
+    }
+
+    #[test]
+    fn failed_feeds_look_at_the_tab_every_three_hours() {
+        let ids: Vec<String> = (0..15).map(|i| format!("UC{i:022}")).collect();
+        let mut cache = serde_json::Map::new();
+        cache.insert(ids[0].clone(), json!({ "at": 1, "videos": [], "tab_at": 100_000 }));
+        cache.insert(ids[1].clone(), json!({ "at": 1, "videos": [], "tab_at": 100_000 - TAB_LOOK_AGAIN }));
+        let due = tab_looks_due(&ids, &cache, 100_000);
+        assert_eq!(due.len(), 12);
+        assert!(!due.contains(&ids[0]));
+        assert_eq!(due[0], ids[1]);
     }
 
     #[test]

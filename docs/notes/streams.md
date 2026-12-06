@@ -2,6 +2,52 @@
 
 Moved word for word from CLAUDE.md (2026-11-16); read it before working on this part.
 
+- YouTube without the bot check (plan "YouTube am PC leichter und ohne
+  Bot-Prüfung", MN 2026-12-06; sketch "Wie die App YouTube abfragt"). This
+  replaces what the older lines below say about players, lengths and
+  single-video dates:
+  - IPv4 only: every yt-dlp starts through `streams::ytdlp()`
+    (`--ignore-config --force-ipv4`), mpv's ytdl-raw-options always carry
+    `force-ipv4=` (`MpvVideo::loadPending`), the feeds' curl has `ipv4`.
+    `streams::ipv6_note` reads /proc/net/if_inet6 (no network): a public
+    IPv6 address (2000::/3, global scope) gives `Streams.ipv6Note`, shown
+    under Settings → Streams → YouTube beside yt-dlp, and a log line at
+    start (`begin`).
+  - Players (`VideoWindow.playerOptions`): visionos, then android_vr, then
+    web_embedded. No web players, no TV players, never yt-dlp's choice.
+  - Lengths (`src/yt_lengths.rs`): ~/.cache/game-companion/
+    youtube-lengths.json, video id → seconds, the newest 50,000, never asked
+    again. Filled from every tab look, search, Trending and channel view
+    (`learn`, called in `youtube_search_range` and `youtube_channel_tab`),
+    played videos (`learnOne`) and lengths older lists already had (`fill`).
+    `fill` puts them into every shown list. Asked only for the tiles on
+    screen plus one screen height (`StreamsPanel.lengthsInView` →
+    `Streams.wantLengths`, 400 ms after the list stops moving): one look per
+    channel page (videos tab 30; what isn't there, its streams tab 15),
+    one at a time, 5 to 8 s apart, planned again after each look from what
+    shows. Not found or failed: not asked again this session. No
+    background run over all subscriptions any more (`fill_lengths`,
+    `lengths_later`, `channel_lengths_later` are gone).
+  - Streams: live or to come get no length. Their state is kept in
+    youtube-streams.json (`live`, `starts` from yt-dlp's
+    `release_timestamp`, `at`); a look at the streams tab only while the
+    tile shows (`status_due`): to come after its start (else every 6 h),
+    live at most every 2 h. An ended stream's length goes in the lengths
+    file and its state goes.
+  - Dates: no single-video look any more (`youtube_video_date` is gone, it
+    was YouTube's player request). Lists keep yt-dlp's rough date; the
+    feed cache still dates what it knows (`dates_later`, feeds of up to 24
+    channels of the open list). Old youtube-dates.json is still read.
+  - Trending: its searches one after the other, 3 to 5 s apart
+    (`trend_gap`); what came so far shows meanwhile.
+  - Feeds answering 404: their videos tab at most every 3 h per channel
+    (`tab_at` in the feed cache, `tab_looks_due`).
+  - Feeds are asked only by the open Subscriptions tab, at most every 15
+    min per channel, as before. Lengths stay local (the TV sync is
+    unchanged).
+  - yt_hdr's looks start through `ending::spawn` now (none after the app
+    began to end).
+
 - Streams (`src/streams.rs`, `src/streams_object.rs`, `qml/StreamsPanel.qml`,
   `qml/VideoWindow.qml`): ported from meter patches 0047, 0059 to 0061, 0068
   and the plugin. Requests through curl with its settings on stdin
