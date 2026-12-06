@@ -155,12 +155,6 @@ Panel {
     readonly property string listKind: onJelly ? "jelly"
         : onTwitch ? (twView === "categories" ? "categories" : twView === "recordings" ? "recordings" : "twitch")
         : ytView === "channels" ? "channels" : ytView === "playlists" ? "playlists" : "video"
-    /// The open YouTube list's videos: which have HDR is looked at in the
-    /// background (Streams.wantHdr; "[]" when none shows), never while a
-    /// game runs (MN, 2026-11-19).
-    readonly property string hdrIds: visible && listKind === "video" && !onTwitch && !onJelly
-        ? JSON.stringify(youtubeShown.filter((v) => !v.live && !!v.id).map((v) => v.id)) : "[]"
-    onHdrIdsChanged: Streams.wantHdr(hdrIds)
     /// YouTube lengths (plan 2026-12-06): only the tiles on screen and one
     /// screen height below are asked for (Streams.wantLengths, one channel
     /// page at a time); the rest once scrolled to, another list once it
@@ -199,7 +193,7 @@ Panel {
     Connections { target: list; function onContentYChanged() { lengthsLater.restart() } function onHeightChanged() { lengthsLater.restart() } }
     Connections { target: grid; function onContentYChanged() { lengthsLater.restart() } function onHeightChanged() { lengthsLater.restart() } }
     readonly property bool gameRunning: Games.running !== ""
-    onGameRunningChanged: { Streams.setHdrPaused(gameRunning); if (!gameRunning) editingGame = false; if (visible) leaveGame() }
+    onGameRunningChanged: { if (!gameRunning) editingGame = false; if (visible) leaveGame() }
     /// The game's tab and its preset show only while a game runs (MN,
     /// 2026-11-23: the last game stood there with none running). Without one
     /// its view gives way to Following (Twitch) or Subscriptions (YouTube).
@@ -294,8 +288,8 @@ Panel {
 
     property bool loadedOnce: false
     onVisibleChanged: if (visible) { if (!loadedOnce) firstLoad(); else leaveGame() }
-    Component.onCompleted: { swapList(); swapChannels(); if (visible && !loadedOnce) firstLoad(); Streams.setHdrPaused(gameRunning); Streams.wantHdr(hdrIds) }
-    Component.onDestruction: { Streams.wantHdr("[]"); Streams.wantLengths("[]") }
+    Component.onCompleted: { swapList(); swapChannels(); if (visible && !loadedOnce) firstLoad(); }
+    Component.onDestruction: Streams.wantLengths("[]")
     function firstLoad() {
         loadedOnce = true
         Streams.refreshAccount()

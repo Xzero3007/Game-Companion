@@ -1,25 +1,18 @@
-//! Which YouTube videos have HDR (MN, 2026-11-19: "bei allen fenster wo
-//! videos angezeigt werden ... einblenden wenn das video hdr hat"). Feeds
-//! and lists don't say; only a video's own formats do. So each video of an
-//! open list is looked at once with yt-dlp in the background (two at once,
-//! never while a game runs), and the answer is kept for good in
-//! ~/.cache/game-companion/youtube-hdr.json. A video the player showed in
-//! HDR is noted without a look.
-//!
-//! The looks run on two threads of their own; each yt-dlp ends with the app
-//! (PR_SET_PDEATHSIG, set by the thread that waits for it).
+//! Which YouTube videos have HDR (MN, 2026-11-19: badges on the lists'
+//! pictures). Only a video's own formats say so, and asking YouTube for
+//! them is its player request, where its bot check comes. Since 2026-12-06
+//! (MN: "Nur beim Abspielen") no list is looked at any more: a video the
+//! player showed in HDR is noted, kept for good in
+//! ~/.cache/game-companion/youtube-hdr.json (newest 5000, earlier looks'
+//! answers included), and its badge shows from then on.
 
 use serde_json::{Map, Value};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
-use std::process::Stdio;
-use std::sync::{Condvar, Mutex, OnceLock};
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
 
-/// How many answers are kept (the newest asked).
+/// How many answers are kept (the newest).
 const KEEP: usize = 5000;
-/// Looks at once.
-const WORKERS: usize = 2;
 
 #[derive(Default)]
 struct State {
@@ -27,21 +20,14 @@ struct State {
     /// id → "hdr" or "sdr", with the order they came in (for trimming).
     known: HashMap<String, String>,
     order: VecDeque<String>,
-    /// Waiting to be looked at (the open list's unknown ones).
-    queue: VecDeque<String>,
-    /// Being looked at now, or failed this session (not asked again).
-    busy: HashSet<String>,
-    failed: HashSet<String>,
-    paused: bool,
-    started: bool,
     unsaved: usize,
-    /// Called on each new answer (from a worker thread).
+    /// Called on each new answer.
     on_change: Option<std::sync::Arc<dyn Fn() + Send + Sync>>,
 }
 
-fn state() -> &'static (Mutex<State>, Condvar) {
-    static S: OnceLock<(Mutex<State>, Condvar)> = OnceLock::new();
-    S.get_or_init(|| (Mutex::new(State::default()), Condvar::new()))
+fn state() -> &'static (Mutex<State>, ()) {
+    static S: OnceLock<(Mutex<State>, ())> = OnceLock::new();
+    S.get_or_init(|| (Mutex::new(State::default()), ()))
 }
 
 fn path() -> PathBuf {
@@ -113,47 +99,6 @@ pub fn on_change(f: impl Fn() + Send + Sync + 'static) {
     lock.lock().unwrap_or_else(|e| e.into_inner()).on_change = Some(std::sync::Arc::new(f));
 }
 
-/// The open list's videos: those not known yet are looked at, in this
-/// order; whatever an earlier list still waited for is dropped.
-pub fn want(ids: &[String]) {
-    let (lock, wake) = state();
-    let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
-    load(&mut st);
-    let mut seen = HashSet::new();
-    let queue: VecDeque<String> = ids
-        .iter()
-        .filter(|id| crate::streams::valid_video_id(id))
-        .filter(|id| !st.known.contains_key(*id) && !st.busy.contains(*id) && !st.failed.contains(*id))
-        .filter(|id| seen.insert((*id).clone()))
-        .cloned()
-        .collect();
-    st.queue = queue;
-    if !st.queue.is_empty() && !st.started {
-        st.started = true;
-        for _ in 0..WORKERS {
-            std::thread::spawn(work);
-        }
-    }
-    wake.notify_all();
-}
-
-/// No list shows: nothing more is looked at (a look under way finishes).
-pub fn stop() {
-    let (lock, _) = state();
-    let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
-    st.queue.clear();
-    if st.unsaved > 0 {
-        save(&mut st);
-    }
-}
-
-/// While a game runs, no looks start.
-pub fn set_paused(on: bool) {
-    let (lock, wake) = state();
-    lock.lock().unwrap_or_else(|e| e.into_inner()).paused = on;
-    wake.notify_all();
-}
-
 /// The player showed this video in HDR (only HDR is noted: a video can
 /// play in an SDR format of its own).
 pub fn note_hdr(id: &str) {
@@ -163,7 +108,6 @@ pub fn note_hdr(id: &str) {
     let (lock, _) = state();
     let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
     load(&mut st);
-    st.queue.retain(|q| q != id);
     if remember(&mut st, id, true) {
         save(&mut st);
         if let Some(f) = st.on_change.clone() {
@@ -173,99 +117,9 @@ pub fn note_hdr(id: &str) {
     }
 }
 
-fn work() {
-    let (lock, wake) = state();
-    loop {
-        let id = {
-            let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
-            loop {
-                // Not while a game runs, nor while YouTube's bot check rests
-                // the background looks (`streams::youtube_paused`).
-                if !st.paused && !crate::streams::youtube_paused() {
-                    if let Some(id) = st.queue.pop_front() {
-                        st.busy.insert(id.clone());
-                        break id;
-                    }
-                }
-                if st.unsaved > 0 && st.queue.is_empty() && st.busy.is_empty() {
-                    save(&mut st);
-                }
-                // Woken by a new list, or once a minute to see whether the
-                // bot check's rest is over.
-                st = wake.wait_timeout(st, Duration::from_secs(60)).unwrap_or_else(|e| e.into_inner()).0;
-            }
-        };
-        let answer = look(&id);
-        let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
-        st.busy.remove(&id);
-        let changed = match answer {
-            Some(hdr) => remember(&mut st, &id, hdr),
-            // Failed under the bot check: asked again once the rest is over.
-            None if crate::streams::youtube_paused() => {
-                st.queue.push_front(id);
-                false
-            }
-            None => {
-                st.failed.insert(id);
-                false
-            }
-        };
-        if st.unsaved >= 10 || (st.unsaved > 0 && st.queue.is_empty() && st.busy.is_empty()) {
-            save(&mut st);
-        }
-        let f = if changed { st.on_change.clone() } else { None };
-        drop(st);
-        if let Some(f) = f {
-            f();
-        }
-    }
-}
-
-/// Whether one of the video's formats is HDR (None: no answer).
-fn look(id: &str) -> Option<bool> {
-    let mut cmd = crate::streams::ytdlp();
-    cmd.args(["--no-warnings", "--skip-download", "--no-playlist", "--ignore-no-formats-error"])
-        .args(["--print", "%(formats.:.dynamic_range)l", "--"])
-        .arg(format!("https://www.youtube.com/watch?v={id}"))
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    // Ends with the app (`ending::spawn`: PR_SET_PDEATHSIG from this thread,
-    // which waits for it; none starts once the app ends).
-    let child = crate::ending::spawn(&mut cmd).ok()?;
-    let out = crate::streams::finish(child, Duration::from_secs(40)).ok()?;
-    if !out.status.success() {
-        // YouTube's bot check: every look at YouTube rests a while.
-        if crate::streams::is_bot_check(&String::from_utf8_lossy(&out.stderr)) {
-            crate::streams::bot_check_seen();
-        }
-        return None;
-    }
-    hdr_in(&String::from_utf8_lossy(&out.stdout))
-}
-
-/// yt-dlp's dynamic ranges of all formats ("SDR, SDR, HDR10, …"): HDR if
-/// any is HDR10, HDR10+, HDR12, HLG or DV; None if it named none.
-pub fn hdr_in(text: &str) -> Option<bool> {
-    let ranges: Vec<&str> = text.split([',', '\n']).map(str::trim).filter(|r| !r.is_empty() && *r != "NA").collect();
-    if ranges.is_empty() {
-        return None;
-    }
-    Some(ranges.iter().any(|r| r.starts_with("HDR") || *r == "HLG" || *r == "DV"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn ranges() {
-        assert_eq!(hdr_in("SDR, SDR, HDR10\n"), Some(true));
-        assert_eq!(hdr_in("SDR, SDR\n"), Some(false));
-        assert_eq!(hdr_in("HLG"), Some(true));
-        assert_eq!(hdr_in("NA\n"), None);
-        assert_eq!(hdr_in(""), None);
-    }
 
     #[test]
     fn trimmed() {
