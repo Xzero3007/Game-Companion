@@ -67,7 +67,17 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
 
 - Plan: project folder `youtube-redirect/plan.md` (MN: "Ja, so bauen").
 - `browser/brave-extension`: Manifest V3, installed to
-  `/usr/share/game-companion/brave-extension`, loaded unpacked once. Its
+  `/usr/share/game-companion/brave-extension`; Brave loads the user's copy
+  in `~/.local/share/game-companion/brave-extension` (unpacked, once).
+  Not the shipped folder: Chromium writes its rule index `_metadata` into an
+  unpacked extension and fails with "Internal error while parsing rules"
+  where it cannot (QA, 0.8.92), and refuses an extension that ships
+  `_metadata` ("Cannot load extension with file or directory name
+  _metadata", MN, 0.8.92: it was committed by mistake). `extension_dir`
+  syncs the copy (changed files only, gone files removed, `_metadata`
+  never copied, dropped when anything changed) when Settings opens and at
+  start while the switch is on; `_metadata` is gitignored and removed in
+  the PKGBUILD. Its
   id `dnpaojfplahphdfbdhmjbkfjdeajgmld` is fixed by the public key in
   manifest.json (the private key was thrown away: it is never packed);
   `browser_link::EXTENSION_ID` and a test keep both in step.
