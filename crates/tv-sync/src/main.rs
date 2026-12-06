@@ -40,7 +40,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tiny_http::{Header, Method, Request, Response, Server};
-use tv_sync::{device_ok, key_hash, profile_ok, same, Push, Store, PROTOCOL};
+use tv_sync::{device_ok, hello_proof, key_hash, nonce_ok, profile_ok, same, Push, Store, PROTOCOL};
 
 /// A push body at most this big.
 const MAX_BODY: u64 = 16 * 1024 * 1024;
@@ -309,6 +309,16 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
     }
     if path == "/v1/info" && method == Method::Get {
         return answer(req, 200, &json!({ "service": "game-companion-tv-sync", "protocol": PROTOCOL, "version": env!("CARGO_PKG_VERSION") }), cors);
+    }
+    // The phone's home check: a fresh nonce in, one proof per device key out (see hello_proof).
+    // Needs no key, so it says nothing to anyone who doesn't hold one.
+    if path == "/v1/hello" && method == Method::Get {
+        let Some(n) = query_value(&url, "n").filter(|n| nonce_ok(n)) else {
+            return error(req, 400, "bad nonce", cors);
+        };
+        let mut proofs: Vec<String> = read_devices(dir).devices.iter().map(|d| hello_proof(&d.key_sha256, n)).collect();
+        proofs.sort();
+        return answer(req, 200, &json!({ "service": "game-companion-tv-sync", "proofs": proofs }), cors);
     }
     if method == Method::Get {
         if let Some((body, kind)) = admin_file(&path) {
