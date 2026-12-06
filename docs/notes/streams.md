@@ -45,8 +45,11 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   - Feeds are asked only by the open Subscriptions tab, at most every 15
     min per channel, as before. Lengths stay local (the TV sync is
     unchanged).
-  - yt_hdr's looks start through `ending::spawn` now (none after the app
-    began to end).
+  - HDR badges only from playing (MN 2026-12-06, "Nur beim Abspielen"):
+    `yt_hdr` no longer looks at list videos (that was one player request
+    per shown video); a video the player showed in HDR is noted
+    (`Streams.noteHdr`) and keeps its badge. Earlier answers in
+    youtube-hdr.json still show. `wantHdr`/`setHdrPaused` are gone.
 
 - Streams (`src/streams.rs`, `src/streams_object.rs`, `qml/StreamsPanel.qml`,
   `qml/VideoWindow.qml`): ported from meter patches 0047, 0059 to 0061, 0068

@@ -365,18 +365,11 @@ pub mod qobject {
         /// Whether a YouTube video has HDR: "hdr", "sdr" or "" (not known).
         #[qinvokable]
         fn hdr_of(self: &Streams, id: &QString) -> QString;
-        /// The open list's video ids (JSON array): unknown ones are looked
-        /// at in the background (`yt_hdr`); "[]" when no list shows.
-        #[qinvokable]
-        fn want_hdr(self: Pin<&mut Streams>, ids: &QString);
         /// The shown videos without a length (JSON `[{id, channelId, live,
         /// upcoming}]`: the tiles on screen and one screen height below):
         /// asked for one channel page at a time (`yt_lengths`); "[]" stops.
         #[qinvokable]
         fn want_lengths(self: Pin<&mut Streams>, videos: &QString);
-        /// A game runs: no looks start.
-        #[qinvokable]
-        fn set_hdr_paused(self: &Streams, on: bool);
         /// The player showed this video in HDR.
         #[qinvokable]
         fn note_hdr(self: Pin<&mut Streams>, id: &QString);
@@ -2861,20 +2854,6 @@ impl qobject::Streams {
             })
             .collect();
         crate::yt_lengths::want(&wanted);
-    }
-
-    fn want_hdr(mut self: Pin<&mut Self>, ids: &QString) {
-        self.as_mut().hook_hdr();
-        let ids: Vec<String> = serde_json::from_str(&ids.to_string()).unwrap_or_default();
-        if ids.is_empty() {
-            crate::yt_hdr::stop();
-        } else {
-            crate::yt_hdr::want(&ids);
-        }
-    }
-
-    fn set_hdr_paused(&self, on: bool) {
-        crate::yt_hdr::set_paused(on);
     }
 
     fn note_hdr(mut self: Pin<&mut Self>, id: &QString) {
