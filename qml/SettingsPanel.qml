@@ -1159,6 +1159,10 @@ Panel {
                         text: Streams.ytdlpNote || "Looking at yt-dlp…"
                         Component.onCompleted: Streams.checkYtdlp()
                     }
+                    Hint {
+                        visible: Streams.ipv6Note !== ""
+                        text: Streams.ipv6Note
+                    }
 
                     Item { width: 1; height: 4 }
                     Label { text: "In the lists" }

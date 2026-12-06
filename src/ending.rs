@@ -22,6 +22,11 @@ pub fn close() {
     *CLOSING.write().unwrap_or_else(|p| p.into_inner()) = true;
 }
 
+/// Whether the app has begun to end (a background job stops waiting).
+pub fn closing() -> bool {
+    *CLOSING.read().unwrap_or_else(|p| p.into_inner())
+}
+
 /// Starts a short-lived helper the calling thread waits for (curl,
 /// yt-dlp): refused once the app ends, and killed with the app should it
 /// still run (PR_SET_PDEATHSIG follows the starting thread, which waits).
