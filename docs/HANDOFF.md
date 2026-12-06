@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.93 beta (2026-12-06): #214 Brave loads the extension from the user's own copy.
 - 0.8.92 beta (2026-12-06): #212 YouTube links from Brave play in Game Companion.
 - YouTube links from Brave (branch `claude/project-thread-a6smel`, 2026-12-06, draft PR against beta): own Brave extension + native messaging host, replaces LibRedirect and FreeTube. Details: docs/notes/apps.md.
 - 0.8.91 beta (2026-12-06): #210 YouTube over IPv4 with fixed players and a lengths file, HDR badges only from playing; #209 tv-sync home check (from main).
