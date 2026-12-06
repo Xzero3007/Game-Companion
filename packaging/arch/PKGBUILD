@@ -58,6 +58,11 @@ package() {
     find "$pkgdir/usr/share/game-companion/poe2" -type d -exec chmod 755 {} +
     find "$pkgdir/usr/share/game-companion/poe2" -type f -exec chmod 644 {} +
     install -Dm644 NOTICE-ExiledExchange2.txt "$pkgdir/usr/share/licenses/$pkgname/NOTICE-ExiledExchange2.txt"
+    # The Brave extension that hands YouTube links over (src/browser_link.rs).
+    install -d "$pkgdir/usr/share/game-companion/brave-extension"
+    cp -r browser/brave-extension/. "$pkgdir/usr/share/game-companion/brave-extension/"
+    find "$pkgdir/usr/share/game-companion/brave-extension" -type d -exec chmod 755 {} +
+    find "$pkgdir/usr/share/game-companion/brave-extension" -type f -exec chmod 644 {} +
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     # The update button installs without a password: this script, run as root
     # through pkexec, installs nothing but the latest release (see it).

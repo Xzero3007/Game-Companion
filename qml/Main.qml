@@ -139,9 +139,20 @@ Overlay {
         keepsOpen = true
     }
 
+    /// A YouTube video from Brave or the command line (src/browser_link.rs):
+    /// plays in the YouTube player, shown even while the hub is hidden.
+    function playFromBrave() {
+        const id = Companion.takeVideo()
+        if (id.length === 0) return
+        Companion.log("brave", "playing a YouTube link")
+        if (!onScreen(youtubeVideo.panelId)) rowShown = rowShown.concat([youtubeVideo.panelId])
+        youtubeVideo.play({ kind: "youtube", id: id, title: "", name: "" })
+    }
+
     Component.onCompleted: {
         restoreOpen()
         TvSync.begin()
+        Qt.callLater(playFromBrave)
         const demo = nativeWindow.demo.split(",")
         if (demo.indexOf("unlocked") >= 0 && Companion.locked) Companion.toggleLocked()
         if (demo.indexOf("settings") >= 0) settingsOpen = true
@@ -191,6 +202,7 @@ Overlay {
         function onShownChanged() { if (!Companion.shown) hubHint.flash() }
         // From the tray's menu (the hub is shown already).
         function onSettingsRequested() { root.settingsOpen = true }
+        function onVideoRequested() { root.playFromBrave() }
         // Alt+M (KDE's shortcuts): the overlay map, while the Map plugin is on.
         // Alt+B and Alt+N: Brave and Legcord over the game.
         function onShortcutPressed(id) {
