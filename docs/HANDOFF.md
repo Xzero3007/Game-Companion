@@ -31,6 +31,10 @@ so a new session carries on from here; details of each step go to
 
 - 0.8.90 beta (2026-11-29): #207 Sound: clean up the others' voices in Legcord (rnnoise on CHAT).
 - Clean up the others' voices (branch `claude/project-thread-vupfww`, 2026-11-29): rnnoise on the CHAT channel with a Strength, APPS tab; for the next beta. Details: docs/notes/sound.md.
+- YouTube without the bot check (branch `claude/project-thread-74xvgc`,
+  2026-12-06): IPv4 only, players visionos → android_vr → web_embedded,
+  a lengths file asked only for shown tiles, no single-video dates,
+  Trending one search at a time. Details: docs/notes/streams.md (top).
 - 0.8.89 beta (2026-11-29): #201 TV sync shares the Streams settings too; profiles and an admin page on the sync server; #202 no download or look outlives the app (helpers start through `ending::spawn`, refused once quitting began).
 - 0.8.88 beta (2026-11-29): #199 TV sync with the person's own server (off until set up).
 - TV sync (branch `claude/project-thread-oq9dhi`, 2026-11-29, not in a beta yet): the `gc-tv-sync` server (crates/tv-sync, Docker for Unraid) and Settings → Streams → Sync; spec shared with the phone app in Xzero3007/Android-Handy-APP-Hub PR #13. Details: docs/notes/tv-sync.md.

@@ -1,6 +1,6 @@
 [package]
 name = "tv-sync"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Game Companion's TV sync: the shared format of YouTube and Twitch lists, and a small server that keeps them for every device"

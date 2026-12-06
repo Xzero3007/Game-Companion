@@ -712,7 +712,10 @@ bool MpvVideo::loadPending()
     const QString &format = p.format;
     const double start = p.start;
     setMpv("ytdl-format", format.isEmpty() ? QStringLiteral("bestvideo[height<=?1080]+bestaudio/best") : format);
-    setMpv("ytdl-raw-options", m_ytdlOptions);
+    // IPv4 only (plan 2026-12-06): YouTube trusts IPv6 addresses less and
+    // asks for its bot check more often there.
+    setMpv("ytdl-raw-options", m_ytdlOptions.isEmpty() ? QStringLiteral("force-ipv4=")
+                                                       : QStringLiteral("force-ipv4=,") + m_ytdlOptions);
     // YouTube hands out a stream's address before it serves it (a few
     // seconds, or as long as the ad it would show first): mpv asked at once,
     // got 403 and played nothing. ffmpeg connects again, for YouTube alone
