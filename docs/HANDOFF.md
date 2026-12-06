@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.91 beta (2026-12-06): #210 YouTube over IPv4 with fixed players and a lengths file, HDR badges only from playing; #209 tv-sync home check (from main).
 - 0.8.90 beta (2026-11-29): #207 Sound: clean up the others' voices in Legcord (rnnoise on CHAT).
 - Clean up the others' voices (branch `claude/project-thread-vupfww`, 2026-11-29): rnnoise on the CHAT channel with a Strength, APPS tab; for the next beta. Details: docs/notes/sound.md.
 - YouTube without the bot check (branch `claude/project-thread-74xvgc`,
