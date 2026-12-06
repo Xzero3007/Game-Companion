@@ -1,0 +1,66 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "chrome-extension://dnpaojfplahphdfbdhmjbkfjdeajgmld/open.html?v=\\1"
+      }
+    },
+    "condition": {
+      "regexFilter": "^https?://(?:www\\.|m\\.|music\\.)?youtube\\.com/watch\\?(?:[^#]*&)?v=([-\\w]+).*",
+      "resourceTypes": [
+        "main_frame"
+      ]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "chrome-extension://dnpaojfplahphdfbdhmjbkfjdeajgmld/open.html?v=\\1"
+      }
+    },
+    "condition": {
+      "regexFilter": "^https?://(?:www\\.|m\\.)?youtube\\.com/(?:shorts|live)/([-\\w]+).*",
+      "resourceTypes": [
+        "main_frame"
+      ]
+    }
+  },
+  {
+    "id": 3,
+    "priority": 1,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "chrome-extension://dnpaojfplahphdfbdhmjbkfjdeajgmld/open.html?v=\\1"
+      }
+    },
+    "condition": {
+      "regexFilter": "^https?://youtu\\.be/([-\\w]+).*",
+      "resourceTypes": [
+        "main_frame"
+      ]
+    }
+  },
+  {
+    "id": 4,
+    "priority": 1,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "regexSubstitution": "chrome-extension://dnpaojfplahphdfbdhmjbkfjdeajgmld/embed.html?v=\\1"
+      }
+    },
+    "condition": {
+      "regexFilter": "^https?://(?:www\\.)?youtube(?:-nocookie)?\\.com/embed/([-\\w]+).*",
+      "resourceTypes": [
+        "sub_frame"
+      ]
+    }
+  }
+]

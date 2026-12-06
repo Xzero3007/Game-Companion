@@ -4,7 +4,8 @@
 //! The running copy holds an exclusive lock on `game-companion.lock` and
 //! listens on the Unix socket `game-companion.sock` beside it (both in the
 //! runtime folder, which only the user can open). A second start finds the
-//! lock taken, writes "show" to the socket and ends. The running copy's
+//! lock taken, writes "show" (or "open <video id>", a YouTube link handed
+//! over from Brave, src/browser_link.rs) to the socket and ends. The running copy's
 //! listener thread blocks in `accept` (no polling) and queues the request
 //! onto the Qt thread. Nothing here leaves the computer.
 
@@ -16,6 +17,15 @@ use std::time::{Duration, Instant};
 
 /// What a second start sends.
 const SHOW: &[u8] = b"show\n";
+
+/// What the running copy is asked for.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Request {
+    /// Show the hub.
+    Show,
+    /// Play this YouTube video (an id checked by `streams::valid_video_id`).
+    Open(String),
+}
 
 /// The listener made at the start, until Companion takes it.
 static LISTENER: Mutex<Option<UnixListener>> = Mutex::new(None);
@@ -88,21 +98,40 @@ pub fn keep(listener: UnixListener) {
 
 /// Asks the running copy to show its hub; true if it took the request.
 pub fn ask_to_show(dir: &Path) -> bool {
-    let Ok(mut stream) = UnixStream::connect(socket_path(dir)) else { return false };
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-    stream.write_all(SHOW).is_ok()
+    send(dir, SHOW)
 }
 
-/// Reads one request from a second start: true for "show".
-fn read_request(stream: UnixStream) -> bool {
+/// Asks the running copy to play a YouTube video; true if it took the
+/// request. Only a valid id is sent.
+pub fn ask_to_open(dir: &Path, id: &str) -> bool {
+    crate::streams::valid_video_id(id) && send(dir, format!("open {id}\n").as_bytes())
+}
+
+fn send(dir: &Path, what: &[u8]) -> bool {
+    let Ok(mut stream) = UnixStream::connect(socket_path(dir)) else { return false };
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+    stream.write_all(what).is_ok()
+}
+
+/// Reads one request from a second start.
+fn read_request(stream: UnixStream) -> Option<Request> {
     read_request_within(stream, Duration::from_secs(1))
+}
+
+/// What a line asks for; None for anything else.
+fn parse(line: &[u8]) -> Option<Request> {
+    if line == SHOW {
+        return Some(Request::Show);
+    }
+    let id = std::str::from_utf8(line.strip_prefix(b"open ")?.strip_suffix(b"\n")?).ok()?;
+    crate::streams::valid_video_id(id).then(|| Request::Open(id.to_string()))
 }
 
 /// Reads one request, giving the client `limit` in all (not per read): a
 /// client that writes a byte now and then cannot hold the listener either.
-fn read_request_within(mut stream: UnixStream, limit: Duration) -> bool {
+fn read_request_within(mut stream: UnixStream, limit: Duration) -> Option<Request> {
     let deadline = Instant::now() + limit;
-    let mut buf = [0u8; 16];
+    let mut buf = [0u8; 32];
     let mut len = 0;
     while len < buf.len() {
         let left = deadline.saturating_duration_since(Instant::now());
@@ -120,24 +149,24 @@ fn read_request_within(mut stream: UnixStream, limit: Duration) -> bool {
             Err(_) => break,
         }
     }
-    &buf[..len] == SHOW
+    parse(&buf[..len])
 }
 
-/// Calls `show` for every "show" a second start sends, on a thread of its
-/// own that sleeps in `accept`. Does nothing without a listener (or when
-/// called again).
-pub fn serve(show: impl Fn() + Send + 'static) {
+/// Calls `handle` for every request a second start sends, on a thread of
+/// its own that sleeps in `accept`. Does nothing without a listener (or
+/// when called again).
+pub fn serve(handle: impl Fn(Request) + Send + 'static) {
     let Some(listener) = LISTENER.lock().ok().and_then(|mut slot| slot.take()) else { return };
-    serve_on(listener, show);
+    serve_on(listener, handle);
 }
 
-fn serve_on(listener: UnixListener, show: impl Fn() + Send + 'static) {
+fn serve_on(listener: UnixListener, handle: impl Fn(Request) + Send + 'static) {
     let _ = std::thread::Builder::new().name("instance".into()).spawn(move || {
         for stream in listener.incoming() {
             match stream {
                 Ok(stream) => {
-                    if read_request(stream) {
-                        show();
+                    if let Some(request) = read_request(stream) {
+                        handle(request);
                     }
                 }
                 // The socket broke for good: stop listening.
@@ -180,16 +209,30 @@ mod tests {
         assert!(!ask_to_show(&dir), "nobody listens yet");
         let listener = bind(&dir).unwrap();
         let (tx, rx) = mpsc::channel();
-        serve_on(listener, move || tx.send(()).unwrap());
+        serve_on(listener, move |r| tx.send(r).unwrap());
         assert!(ask_to_show(&dir));
-        rx.recv_timeout(Duration::from_secs(3)).expect("show arrives");
+        assert_eq!(rx.recv_timeout(Duration::from_secs(3)).expect("show arrives"), Request::Show);
         // Anything else is ignored.
         let mut other = UnixStream::connect(socket_path(&dir)).unwrap();
         other.write_all(b"quit\n").unwrap();
         drop(other);
         assert!(ask_to_show(&dir));
-        rx.recv_timeout(Duration::from_secs(3)).expect("the second show arrives");
+        assert_eq!(rx.recv_timeout(Duration::from_secs(3)).expect("the second show arrives"), Request::Show);
         assert!(rx.try_recv().is_err(), "quit was not taken as show");
+        // A video to play.
+        assert!(ask_to_open(&dir, "dQw4w9WgXcQ"));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(3)).unwrap(), Request::Open("dQw4w9WgXcQ".into()));
+        assert!(!ask_to_open(&dir, "not an id"), "nothing else is sent");
+    }
+
+    #[test]
+    fn only_a_valid_id_is_opened() {
+        assert_eq!(parse(b"open dQw4w9WgXcQ\n"), Some(Request::Open("dQw4w9WgXcQ".into())));
+        assert_eq!(parse(b"open dQw4w9WgXc\n"), None);
+        assert_eq!(parse(b"open dQw4w9WgXcQ"), None);
+        assert_eq!(parse(b"open ../../etc/pa\n"), None);
+        assert_eq!(parse(b"open dQw4w9WgXcQ\nshow\n"), None);
+        assert_eq!(parse(b"show\n"), Some(Request::Show));
     }
 
     #[test]
@@ -206,13 +249,13 @@ mod tests {
             }
         });
         let start = Instant::now();
-        assert!(!read_request_within(server, Duration::from_millis(400)));
+        assert_eq!(read_request_within(server, Duration::from_millis(400)), None);
         assert!(start.elapsed() < Duration::from_millis(700), "{:?}", start.elapsed());
         writer.join().unwrap();
         // In time it counts.
         let (mut client, server) = UnixStream::pair().unwrap();
         client.write_all(SHOW).unwrap();
-        assert!(read_request_within(server, Duration::from_millis(400)));
+        assert_eq!(read_request_within(server, Duration::from_millis(400)), Some(Request::Show));
     }
 
     #[test]

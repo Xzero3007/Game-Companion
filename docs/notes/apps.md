@@ -62,3 +62,44 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   ("Stays after talking"). `GC_DEMO=voice`. Check end to end: Electron 44
   with Legcord's loader and a made-up Discord page (project folder
   `mockups/legcord-voice/e2e/`).
+
+## YouTube links from Brave (MN, 2026-12-06; replaces LibRedirect + FreeTube)
+
+- Plan: project folder `youtube-redirect/plan.md` (MN: "Ja, so bauen").
+- `browser/brave-extension`: Manifest V3, installed to
+  `/usr/share/game-companion/brave-extension`, loaded unpacked once. Its
+  id `dnpaojfplahphdfbdhmjbkfjdeajgmld` is fixed by the public key in
+  manifest.json (the private key was thrown away: it is never packed);
+  `browser_link::EXTENSION_ID` and a test keep both in step.
+- `rules.json` (declarativeNetRequest): main-frame watch, shorts, live and
+  youtu.be links go to `open.html?v=<id>`, embed iframes (youtube.com and
+  youtube-nocookie.com) to `embed.html?v=<id>`. Patterns use `[-\w]+`, not
+  `{11}`: case-blind `{11}` exceeds Chromium's 2 KB regex limit
+  (isRegexSupported: memoryLimitExceeded, and the rule silently does
+  nothing). Each pattern ends in `.*`, else the rest of the URL is appended
+  to the substitution. The pages check the id.
+- `open.html` acts only as a top frame (framed by a site it does nothing),
+  hands over, then `history.back()` or closes its tab; on failure it says
+  why and offers "Watch on YouTube instead" (a session allow rule for that
+  one video). `embed.html` plays only on a click. `youtube.js` (youtube.com
+  only) turns clicks on video links into full loads, as YouTube moves
+  within the page otherwise. The button toggles the ruleset (`off` in
+  storage, badge OFF).
+- Hand-over: native messaging host `io.github.xzero3007.game_companion`;
+  its file goes to `~/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/`
+  (and Brave-Browser-Beta/Nightly where present) from Settings → Streams →
+  YouTube; "path" is the app itself. Brave starts it with
+  `chrome-extension://…/` as argument (`browser_link::is_host_call`): no
+  Qt, reads one length-prefixed JSON (`{"open": id}`), sends
+  `open <id>\n` on the instance socket, else starts
+  `game-companion --open <id>` in its own process group, answers, ends.
+- App: `instance::Request::Open`; the id waits in `browser_link` PENDING
+  (latest wins) until QML's `playFromBrave` takes it (`Companion.takeVideo`,
+  signal `videoRequested`, also once at start); the YouTube player shows
+  through `rowShown` while the hub is hidden.
+- Checked end to end in the sandbox: Playwright's Chromium with the
+  extension loaded and the host file in its profile, the debug app
+  offscreen (project folder `youtube-redirect/e2e/`): link, new-tab link
+  (closed), shorts, embed click; app running and not running (started with
+  --open, ended with exit code 0); not set up (error and fallback). Brave's
+  own host folder is still to be confirmed on the Arch bench or by MN.

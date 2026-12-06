@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Game Companion: YouTube links",
+  "version": "1.0.0",
+  "description": "Plays YouTube links and embedded YouTube videos in Game Companion instead of the browser. Nothing leaves this PC.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAk8UklDEFceM6pZquYghpzgF1dLrHJ3EQGSzyoMrhtN/YRJgNg2Dw9rljI7WrJjzozaorPJpg+k5WL3bG9vhWsNkXCzXO8V4CX/UYL0NLEVHSjxayccLZbasiJycxU32fN+DV84WAQrioe/J93p7czjxx/qMWLcGCwlT3N/s4NbGG8eVAJ4i4JtJ+OvoyqJJKSmU0srooGW9FRRWMdqkasWT9IwpIUzng18KnbaTAftLKl0KBolv+2GQfqxKXK1ruAFp/x4hJ49cRxfHxqmt5MLWMpQ5oOC2ozfAiJwHOpxXV6Zzt2aFByTzOhkHL4ghRAqIqkN7oGB1FFeWEJoXC8wIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["declarativeNetRequest", "nativeMessaging", "storage"],
+  "host_permissions": ["*://*.youtube.com/*", "*://youtu.be/*", "*://*.youtube-nocookie.com/*"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "Game Companion: YouTube links play there (click to turn off)",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png" }
+  },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "declarative_net_request": {
+    "rule_resources": [{ "id": "youtube", "enabled": true, "path": "rules.json" }]
+  },
+  "content_scripts": [{
+    "matches": ["*://www.youtube.com/*", "*://m.youtube.com/*", "*://music.youtube.com/*"],
+    "js": ["youtube.js"],
+    "run_at": "document_start"
+  }],
+  "web_accessible_resources": [{ "resources": ["open.html", "embed.html"], "matches": ["<all_urls>"] }]
+}
