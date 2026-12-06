@@ -1,0 +1,45 @@
+/* Game Companion's look: dark ground, gold accent, Inter-like text. */
+html, body { margin: 0; height: 100%; }
+body {
+  background: #0c0c0f;
+  color: #f2f1f4;
+  font: 14px/1.5 Inter, "Segoe UI", system-ui, sans-serif;
+}
+.page main { max-width: 520px; margin: 18vh auto 0; padding: 0 24px; }
+h1 {
+  font: 700 15px/1 Rajdhani, "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  color: #e0a526;
+  border-bottom: 1px solid #e0a526;
+  padding-bottom: 8px;
+}
+.error { color: #d6453d; }
+button {
+  background: rgba(12, 12, 15, 0.9);
+  color: #f2f1f4;
+  border: 1px solid #e0a526;
+  padding: 8px 14px;
+  font: 700 13px/1 Rajdhani, "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: #e0a526; color: #0c0c0f; }
+button:disabled { opacity: 0.5; cursor: default; }
+.embed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-size: cover;
+  background-position: center;
+  overflow: hidden;
+}
+.embed .mark { color: #e0a526; }
+.embed button:hover:not(:disabled) .mark { color: #0c0c0f; }
+.embed #note {
+  margin: 0;
+  padding: 4px 10px;
+  background: rgba(12, 12, 15, 0.9);
+}

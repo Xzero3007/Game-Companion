@@ -6,6 +6,7 @@ mod aion2timers;
 mod appinfo;
 mod apps;
 mod apps_object;
+mod browser_link;
 mod armory;
 mod companion;
 mod covers;
@@ -63,6 +64,12 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--poe2-kit") {
         std::process::exit(poe2_kit::main());
     }
+    // Brave's native messaging host for YouTube links (src/browser_link.rs):
+    // one message, handed to the running copy, then the end. No Qt.
+    let args: Vec<String> = std::env::args().collect();
+    if browser_link::is_host_call(&args) {
+        std::process::exit(browser_link::host_main());
+    }
     // Qt's JavaScript without its JIT: Qt 6.12's JIT crashed in the PoE 2
     // price check's parser (Exiled Exchange 2's code; QA on Arch,
     // 2026-11-15: SIGSEGV in ArrayLiteral → newArrayObject, every run, none
@@ -79,7 +86,15 @@ fn main() {
     // One Game Companion at a time: a second start brings the running one
     // forward (unless it was started hidden, as with the desktop) and ends.
     let dir = instance::runtime_dir();
+    // A YouTube link to play (`--open`, from Brave or the command line).
+    let video = browser_link::video_from_args(&args);
     let Some(_lock) = instance::lock(&dir) else {
+        if let Some(id) = &video {
+            if !instance::ask_to_open(&dir, id) {
+                eprintln!("Game Companion is already running.");
+            }
+            return;
+        }
         if std::env::args().any(|a| a == "--hidden") {
             return;
         }
@@ -88,6 +103,9 @@ fn main() {
         }
         return;
     };
+    if let Some(id) = video {
+        browser_link::set_pending(id);
+    }
     log::start();
     if let Some(listener) = instance::bind(&dir) {
         instance::keep(listener);

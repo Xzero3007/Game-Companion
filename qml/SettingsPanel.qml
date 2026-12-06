@@ -1154,6 +1154,35 @@ Panel {
                     }
 
                     Item { width: 1; height: 4 }
+                    Label { text: "Links from Brave" }
+                    OnOff {
+                        id: braveLinks
+                        width: parent.width
+                        text: "Play YouTube links from Brave here"
+                        property string error: ""
+                        on: Companion.braveLinks()
+                        onToggled: {
+                            error = Companion.setBraveLinks(!on)
+                            on = Companion.braveLinks()
+                        }
+                    }
+                    Hint {
+                        visible: braveLinks.error !== ""
+                        text: braveLinks.error
+                        color: Theme.red
+                    }
+                    Hint {
+                        readonly property string folder: Companion.braveExtensionDir()
+                        text: "YouTube links and Shorts opened in Brave play in the video player here; embedded videos get a \u201cPlay in Game Companion\u201d button. Once, in Brave: brave://extensions → Developer mode on → \u201cLoad unpacked\u201d → the folder " + (folder || "(not installed)") + ". The extension's button turns it off for a while; Game Companion starts if it is not running. The hand-off stays on this PC."
+                    }
+                    TextButton {
+                        property bool done: false
+                        visible: Companion.braveExtensionDir() !== ""
+                        text: done ? "Copied" : "Copy folder path"
+                        onClicked: { nativeWindow.copyText(Companion.braveExtensionDir()); done = true }
+                    }
+
+                    Item { width: 1; height: 4 }
                     Label { text: "yt-dlp" }
                     Hint {
                         text: Streams.ytdlpNote || "Looking at yt-dlp…"

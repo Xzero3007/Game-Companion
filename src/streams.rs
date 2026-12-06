@@ -96,14 +96,16 @@ pub fn video_id_of(text: &str) -> Option<String> {
         return Some(t.to_string());
     }
     let rest = t.strip_prefix("https://").or_else(|| t.strip_prefix("http://"))?;
-    let rest = rest.strip_prefix("www.").or_else(|| rest.strip_prefix("m.")).unwrap_or(rest);
+    let rest = ["www.", "m.", "music."].iter().find_map(|p| rest.strip_prefix(p)).unwrap_or(rest);
     let id = if let Some(r) = rest.strip_prefix("youtu.be/") {
+        r.split(['?', '&', '#', '/']).next()?
+    } else if let Some(r) = rest.strip_prefix("youtube-nocookie.com/embed/") {
         r.split(['?', '&', '#', '/']).next()?
     } else {
         let r = rest.strip_prefix("youtube.com/")?;
         match r.strip_prefix("watch?") {
-            Some(q) => q.split('&').find_map(|p| p.strip_prefix("v="))?,
-            None => r.strip_prefix("shorts/").or_else(|| r.strip_prefix("live/"))?.split(['?', '&', '#', '/']).next()?,
+            Some(q) => q.split(['&', '#']).find_map(|p| p.strip_prefix("v="))?,
+            None => ["shorts/", "live/", "embed/"].iter().find_map(|p| r.strip_prefix(p))?.split(['?', '&', '#', '/']).next()?,
         }
     };
     valid_video_id(id).then(|| id.to_string())
@@ -1647,6 +1649,16 @@ mod tests {
         }
         assert_eq!(video_id_of("aion 2 guide"), None);
         assert_eq!(video_id_of("https://example.com/watch?v=dQw4w9WgXcQ"), None);
+        // Embedded and music links (from Brave, src/browser_link.rs).
+        for link in [
+            "https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1",
+            "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+            "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=x",
+            "https://www.youtube.com/watch?feature=share&v=dQw4w9WgXcQ#t=4",
+        ] {
+            assert_eq!(video_id_of(link).as_deref(), Some("dQw4w9WgXcQ"), "{link}");
+        }
+        assert_eq!(video_id_of("https://evilyoutube.com/embed/dQw4w9WgXcQ"), None);
     }
 
     #[test]

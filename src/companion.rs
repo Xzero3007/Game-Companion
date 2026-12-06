@@ -129,6 +129,27 @@ pub mod qobject {
         #[qsignal]
         fn settings_requested(self: Pin<&mut Companion>);
 
+        /// A YouTube video came from Brave or a second start: QML takes it
+        /// with `take_video` and plays it.
+        #[qsignal]
+        fn video_requested(self: Pin<&mut Companion>);
+
+        /// The video waiting to play (once), "" for none.
+        #[qinvokable]
+        fn take_video(self: &Companion) -> QString;
+
+        /// Whether Brave hands YouTube links here (its host file is there).
+        #[qinvokable]
+        fn brave_links(self: &Companion) -> bool;
+
+        /// Writes or removes Brave's host file: "" or why it failed.
+        #[qinvokable]
+        fn set_brave_links(self: &Companion, on: bool) -> QString;
+
+        /// The Brave extension's folder, "" if it is missing.
+        #[qinvokable]
+        fn brave_extension_dir(self: &Companion) -> QString;
+
         /// The tray's "Check for updates": QML asks Updates and opens
         /// Settings → General, where the answer shows.
         #[qsignal]
@@ -435,14 +456,20 @@ fn shortcuts_json(state: &[(&'static str, shortcuts::Status)]) -> String {
 
 impl cxx_qt::Initialize for qobject::Companion {
     fn initialize(mut self: Pin<&mut Self>) {
-        // A second start asks for the hub.
+        // A second start asks for the hub, Brave for a video.
         let show_thread = self.qt_thread();
-        crate::instance::serve(move || {
-            let _ = show_thread.queue(|obj: Pin<&mut qobject::Companion>| {
-                if !*obj.shown() {
-                    obj.set_shown(true);
+        crate::instance::serve(move |request| {
+            let _ = match request {
+                crate::instance::Request::Show => show_thread.queue(|obj: Pin<&mut qobject::Companion>| {
+                    if !*obj.shown() {
+                        obj.set_shown(true);
+                    }
+                }),
+                crate::instance::Request::Open(id) => {
+                    crate::browser_link::set_pending(id);
+                    show_thread.queue(|obj: Pin<&mut qobject::Companion>| obj.video_requested())
                 }
-            });
+            };
         });
         // The tray's menu follows the hub and the lock.
         self.as_mut().on_shown_changed(|obj| obj.sync_tray()).release();
@@ -620,6 +647,24 @@ impl qobject::Companion {
 
     fn log_path(&self) -> QString {
         QString::from(&crate::log::clean(&crate::log::path().to_string_lossy()))
+    }
+
+    fn take_video(&self) -> QString {
+        QString::from(&crate::browser_link::take_pending().unwrap_or_default())
+    }
+
+    fn brave_links(&self) -> bool {
+        crate::browser_link::is_on()
+    }
+
+    fn set_brave_links(&self, on: bool) -> QString {
+        let result = crate::browser_link::set_on(on);
+        crate::log::write("brave", &format!("YouTube links from Brave {}: {result:?}", if on { "on" } else { "off" }));
+        QString::from(&result.err().unwrap_or_default())
+    }
+
+    fn brave_extension_dir(&self) -> QString {
+        QString::from(&crate::browser_link::extension_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default())
     }
 
     fn toggle_shown(self: Pin<&mut Self>) {

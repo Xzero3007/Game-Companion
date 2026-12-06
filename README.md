@@ -208,6 +208,14 @@ to the game.
   for on the official trade site, with Exiled Exchange 2's filters (its
   parser, built in; nothing needs to be installed or kept running). Path of
   Building 2 (Rusty Path of Building) gets a bar button like Brave and Legcord.
+- **YouTube links from Brave** play in Game Companion's video player:
+  turn on Settings → Streams → YouTube → "Play YouTube links from Brave
+  here", then load the folder `/usr/share/game-companion/brave-extension`
+  once in brave://extensions (Developer mode → "Load unpacked"). Links,
+  Shorts and youtu.be links go to the player (the tab goes back or
+  closes); embedded videos show a "Play in Game Companion" button. The
+  extension's button turns it off and on. Brave hands the video over
+  through native messaging; Game Companion starts if it is not running.
 - **Nothing else goes online.** The fonts ship with the app, the shortcuts
   are local D-Bus; the only network use is the radio stream you pick, the
   streams you open, your Jellyfin server at home, the update check on
