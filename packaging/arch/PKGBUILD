@@ -61,6 +61,9 @@ package() {
     # The Brave extension that hands YouTube links over (src/browser_link.rs).
     install -d "$pkgdir/usr/share/game-companion/brave-extension"
     cp -r browser/brave-extension/. "$pkgdir/usr/share/game-companion/brave-extension/"
+    # Chromium's own rule index (made when the folder was loaded unpacked):
+    # Brave refuses an extension that ships it.
+    rm -rf "$pkgdir/usr/share/game-companion/brave-extension/_metadata"
     find "$pkgdir/usr/share/game-companion/brave-extension" -type d -exec chmod 755 {} +
     find "$pkgdir/usr/share/game-companion/brave-extension" -type f -exec chmod 644 {} +
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"

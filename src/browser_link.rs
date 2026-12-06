@@ -220,15 +220,99 @@ fn set_on_in(config: &Path, on: bool, program: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Where the extension's folder is: installed, else (development) the
+/// Where the shipped extension is: installed, else (development) the
 /// repository's.
-pub fn extension_dir() -> Option<PathBuf> {
+fn shipped_extension_dir() -> Option<PathBuf> {
     let installed = Path::new("/usr/share/game-companion/brave-extension");
     if installed.is_dir() {
         return Some(installed.to_path_buf());
     }
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("browser/brave-extension");
     repo.is_dir().then_some(repo)
+}
+
+/// Chromium's own files in an unpacked extension (its rule index).
+const CHROMIUM_FILES: &str = "_metadata";
+
+/// The folder Brave loads the extension from: the user's own copy of the
+/// shipped one. Brave cannot load it from /usr/share: Chromium writes its
+/// rule index (`_metadata`) into an unpacked extension's folder, and fails
+/// with "Internal error while parsing rules" where it may not (QA,
+/// 2026-12-06, 0.8.92).
+fn user_extension_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .map(|d| d.join("game-companion/brave-extension"))
+}
+
+/// Brings the user's copy in step with the shipped extension and gives its
+/// folder. Only files that differ are written; files gone from the shipped
+/// one go; Chromium's index goes when anything changed (Brave makes it
+/// again).
+pub fn extension_dir() -> Result<PathBuf, String> {
+    let from = shipped_extension_dir().ok_or("the extension is not installed")?;
+    let to = user_extension_dir().ok_or("no home folder")?;
+    sync_extension(&from, &to)?;
+    Ok(to)
+}
+
+fn sync_extension(from: &Path, to: &Path) -> Result<(), String> {
+    let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
+    let mut changed = false;
+    let mut wanted = std::collections::HashSet::new();
+    let mut stack = vec![PathBuf::new()];
+    while let Some(rel) = stack.pop() {
+        let dir = from.join(&rel);
+        std::fs::create_dir_all(to.join(&rel)).map_err(|e| err(&to.join(&rel), e))?;
+        for entry in std::fs::read_dir(&dir).map_err(|e| err(&dir, e))? {
+            let entry = entry.map_err(|e| err(&dir, e))?;
+            let name = entry.file_name();
+            if name == CHROMIUM_FILES {
+                continue;
+            }
+            let rel = rel.join(&name);
+            let kind = entry.file_type().map_err(|e| err(&entry.path(), e))?;
+            if kind.is_dir() {
+                stack.push(rel.clone());
+            } else if kind.is_file() {
+                let bytes = std::fs::read(entry.path()).map_err(|e| err(&entry.path(), e))?;
+                let target = to.join(&rel);
+                if std::fs::read(&target).ok().as_deref() != Some(bytes.as_slice()) {
+                    std::fs::write(&target, &bytes).map_err(|e| err(&target, e))?;
+                    changed = true;
+                }
+            }
+            wanted.insert(rel);
+        }
+    }
+    // What the shipped extension no longer has.
+    let mut stack = vec![PathBuf::new()];
+    while let Some(rel) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(to.join(&rel)) else { continue };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if rel.as_os_str().is_empty() && name == CHROMIUM_FILES {
+                continue;
+            }
+            let rel = rel.join(&name);
+            if wanted.contains(&rel) {
+                if entry.file_type().is_ok_and(|k| k.is_dir()) {
+                    stack.push(rel);
+                }
+                continue;
+            }
+            let path = entry.path();
+            let removed = if entry.file_type().is_ok_and(|k| k.is_dir()) { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+            removed.map_err(|e| err(&path, e))?;
+            changed = true;
+        }
+    }
+    if changed {
+        let _ = std::fs::remove_dir_all(to.join(CHROMIUM_FILES));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -344,6 +428,42 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn the_extension_is_copied_where_brave_may_write() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = scratch("copy");
+        let (from, to) = (root.join("shipped"), root.join("user/brave-extension"));
+        std::fs::create_dir_all(from.join("icons")).unwrap();
+        std::fs::write(from.join("manifest.json"), "{}").unwrap();
+        std::fs::write(from.join("icons/16.png"), "png").unwrap();
+        // Read only, as under /usr/share.
+        for p in [from.join("manifest.json"), from.join("icons/16.png")] {
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o444)).unwrap();
+        }
+        sync_extension(&from, &to).unwrap();
+        assert_eq!(std::fs::read_to_string(to.join("icons/16.png")).unwrap(), "png");
+        // Brave's index and the copy stay while nothing changed.
+        std::fs::create_dir_all(to.join("_metadata/generated_indexed_rulesets")).unwrap();
+        sync_extension(&from, &to).unwrap();
+        assert!(to.join("_metadata").is_dir());
+        assert!(std::fs::metadata(to.join("manifest.json")).unwrap().permissions().mode() & 0o200 != 0, "writable copy");
+        // A new version: changed and gone files follow, the index goes.
+        std::fs::set_permissions(from.join("manifest.json"), std::fs::Permissions::from_mode(0o644)).unwrap();
+        std::fs::write(from.join("manifest.json"), "{\"v\":2}").unwrap();
+        std::fs::remove_file(from.join("icons/16.png")).unwrap();
+        std::fs::write(to.join("old.js"), "x").unwrap();
+        sync_extension(&from, &to).unwrap();
+        assert_eq!(std::fs::read_to_string(to.join("manifest.json")).unwrap(), "{\"v\":2}");
+        assert!(!to.join("icons/16.png").exists());
+        assert!(!to.join("old.js").exists());
+        assert!(!to.join("_metadata").exists());
+        // Chromium's index in the shipped folder is never copied.
+        std::fs::create_dir_all(from.join("_metadata")).unwrap();
+        std::fs::write(from.join("_metadata/x"), "x").unwrap();
+        sync_extension(&from, &to).unwrap();
+        assert!(!to.join("_metadata").exists());
     }
 
     #[test]

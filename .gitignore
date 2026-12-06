@@ -6,3 +6,5 @@
 /packaging/arch/target
 /.qmlls.ini
 /.cargo-home
+# Chromium writes its rule index into an unpacked extension.
+/browser/brave-extension/_metadata
