@@ -150,16 +150,21 @@ fn own_program() -> PathBuf {
     }
 }
 
-/// Brave's profile folders: Brave-Browser always, its Beta and Nightly
-/// where they are installed.
+/// Brave's profile folders: every folder in `BraveSoftware` (Brave-Browser,
+/// its Beta and Nightly, Brave Origin's own: MN uses Brave Origin, whose
+/// profile is not Brave-Browser, 0.8.93), and Brave-Browser always.
 fn brave_dirs(config: &Path) -> Vec<PathBuf> {
     let root = config.join("BraveSoftware");
     let mut dirs = vec![root.join("Brave-Browser")];
-    for other in ["Brave-Browser-Beta", "Brave-Browser-Nightly"] {
-        let dir = root.join(other);
-        if dir.is_dir() {
-            dirs.push(dir);
-        }
+    if let Ok(entries) = std::fs::read_dir(&root) {
+        let mut found: Vec<PathBuf> = entries
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|k| k.is_dir()))
+            .map(|e| e.path())
+            .filter(|p| !dirs.contains(p))
+            .collect();
+        found.sort();
+        dirs.extend(found);
     }
     dirs
 }
@@ -193,7 +198,16 @@ pub fn is_on() -> bool {
 }
 
 fn is_on_in(config: &Path) -> bool {
-    host_file(&config.join("BraveSoftware/Brave-Browser")).is_file()
+    brave_dirs(config).iter().any(|profile| host_file(profile).is_file())
+}
+
+/// While on, writes the host file again: into a Brave profile made since,
+/// and with this program's path (called at start).
+pub fn refresh() -> Result<(), String> {
+    if is_on() {
+        set_on(true)?;
+    }
+    Ok(())
 }
 
 /// Writes (on) or removes (off) the host file in Brave's profile folders.
@@ -396,10 +410,11 @@ mod tests {
     fn the_switch_writes_and_removes_the_host_file() {
         let config = scratch("switch");
         std::fs::create_dir_all(config.join("BraveSoftware/Brave-Browser-Beta")).unwrap();
+        std::fs::create_dir_all(config.join("BraveSoftware/Brave-Origin")).unwrap();
         assert!(!is_on_in(&config));
         set_on_in(&config, true, Path::new("/usr/bin/game-companion")).unwrap();
         assert!(is_on_in(&config));
-        for profile in ["Brave-Browser", "Brave-Browser-Beta"] {
+        for profile in ["Brave-Browser", "Brave-Browser-Beta", "Brave-Origin"] {
             let file = host_file(&config.join("BraveSoftware").join(profile));
             let v: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
             assert_eq!(v["name"], HOST_NAME);
@@ -410,6 +425,12 @@ mod tests {
         set_on_in(&config, false, Path::new("/x")).unwrap();
         assert!(!is_on_in(&config));
         assert!(!host_file(&config.join("BraveSoftware/Brave-Browser-Beta")).exists());
+        assert!(!host_file(&config.join("BraveSoftware/Brave-Origin")).exists());
+        // On in Brave Origin's profile alone counts as on.
+        set_on_in(&config, true, Path::new("/x")).unwrap();
+        std::fs::remove_file(host_file(&config.join("BraveSoftware/Brave-Browser"))).unwrap();
+        assert!(is_on_in(&config));
+        set_on_in(&config, false, Path::new("/x")).unwrap();
         // Off twice is fine.
         set_on_in(&config, false, Path::new("/x")).unwrap();
     }

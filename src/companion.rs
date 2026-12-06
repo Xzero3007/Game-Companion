@@ -478,6 +478,9 @@ impl cxx_qt::Initialize for qobject::Companion {
                 if let Err(e) = crate::browser_link::extension_dir() {
                     crate::log::write("brave", &format!("extension copy: {e}"));
                 }
+                if let Err(e) = crate::browser_link::refresh() {
+                    crate::log::write("brave", &format!("host file: {e}"));
+                }
             });
         }
         // The tray's menu follows the hub and the lock.
