@@ -94,8 +94,8 @@ small sync service, no Invidious, no downloads.
 
 ## Phone app updates through the server (Android-Handy-APP-Hub#26)
 
-- The phone repo went private; the server fetches `tv-latest` and
-  `micik-latest` with MN's fine-grained token (`GC_TV_SYNC_GITHUB_TOKEN` or
+- The phone repo went private; the server fetches `tv-latest`,
+  `micik-latest` and `kartal-latest` (MN, 2026-12-07) with MN's fine-grained token (`GC_TV_SYNC_GITHUB_TOKEN` or
   `..._FILE`, Contents: Read, that repo only). `apps.rs`: curl with the
   config on stdin (token never in argv or logs, `hide` strips it from
   errors), `--proto =https`, asset URLs must be that repo's
