@@ -83,7 +83,7 @@ async function loadApps() {
       ? (data.running ? "Looking on GitHub…" : "Looked for every 30 minutes.")
       : "Off: set GC_TV_SYNC_GITHUB_TOKEN (a read-only token for the phone apps' repo) in the container's settings.";
     $("apps").replaceChildren(...data.apps.map((a) => el("li", {},
-      el("span", { class: "name" }, a.app === "tv" ? "TV" : a.app === "micik" ? "Micik" : a.app),
+      el("span", { class: "name" }, a.app === "tv" ? "TV" : a.app === "micik" ? "Micik" : a.app === "kartal" ? "Kartal" : a.app),
       el("span", {}, a.versionCode ? a.versionName + " (" + a.versionCode + ")" : "nothing fetched yet"),
       el("span", { class: "small" }, a.fetched ? "fetched " + date(a.fetched) : ""),
       el("span", { class: "small" }, a.tried ? "looked " + new Date(a.tried * 1000).toLocaleTimeString() : ""),
