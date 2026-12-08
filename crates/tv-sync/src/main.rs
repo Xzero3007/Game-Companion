@@ -25,9 +25,11 @@
 //!
 //! Everything lives in `GC_TV_SYNC_DATA` (default `./data`): `devices.json`
 //! (profiles, device names and their keys' SHA-256), `profiles/<profile>.json`
-//! and `exports/` (a removed profile's records).
+//! `exports/` (a removed profile's records) and `gadgetbridge/<profile>/`
+//! (the Gadgetbridge databases phones send, `gadgetbridge.rs`).
 
 mod apps;
+mod gadgetbridge;
 
 use std::collections::HashMap;
 use std::fs;
@@ -383,6 +385,25 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
             let (records, tombstones) = s.counts();
             answer(req, 200, &json!({ "profile": device.profile, "name": name, "device": device.name, "admin": device.admin, "rev": s.rev, "records": records, "tombstones": tombstones }), cors);
         }
+        // MN's Gadgetbridge sends its database (gadgetbridge.rs); any profile may.
+        (Method::Put, "/v1/gadgetbridge/db") => {
+            if req.body_length().is_some_and(|n| n as u64 > gadgetbridge::MAX_DB) {
+                return error(req, 413, "the database is over 1 GB", cors);
+            }
+            let sha = req.headers().iter().find(|h| h.field.equiv("X-Content-SHA256")).map(|h| h.value.as_str().trim().to_string()).unwrap_or_default();
+            let version = req.headers().iter().find(|h| h.field.equiv("X-App-Version")).map(|h| h.value.as_str().chars().filter(char::is_ascii_digit).take(12).collect::<String>()).unwrap_or_default();
+            let now = (now_ms() / 1000) as u64;
+            match gadgetbridge::receive(dir, &device.profile, &device.name, req.as_reader(), &sha, now) {
+                Ok(size) => {
+                    println!("{} / {}: Gadgetbridge database kept ({size} bytes, app {version})", device.profile, device.name);
+                    let _ = req.respond(Response::empty(204));
+                }
+                Err((status, why)) => {
+                    println!("{} / {}: Gadgetbridge database refused: {why}", device.profile, device.name);
+                    error(req, status, &why, cors)
+                }
+            }
+        }
         (Method::Get, p) if p.starts_with("/v1/apps/") => {
             let mut parts = p.trim_start_matches("/v1/apps/").split('/');
             let (Some(app), Some(what), None) = (parts.next(), parts.next(), parts.next()) else {
@@ -512,6 +533,7 @@ fn admin(st: &mut State, me: &Device, method: &Method, path: &str, url: &str, bo
             Ok(json!({ "profiles": list }))
         }
         (Method::Get, "/v1/admin/apps") => Ok(apps::overview(&dir)),
+        (Method::Get, "/v1/admin/gadgetbridge") => Ok(gadgetbridge::overview(&dir)),
         (Method::Post, "/v1/admin/apps/fetch") => {
             if apps::token().is_none() {
                 return Err(bad("no GitHub token set (GC_TV_SYNC_GITHUB_TOKEN)".into()));
