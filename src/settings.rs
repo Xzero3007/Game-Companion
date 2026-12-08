@@ -443,6 +443,9 @@ pub struct RadioSettings {
     pub dead: Vec<String>,
     /// Leaves those out of the list.
     pub hide_dead: bool,
+    /// Stations the person added from the search (radio-browser.info,
+    /// MN, 2026-12-08), with their stream address.
+    pub own: Vec<crate::radio::Station>,
 }
 
 impl Default for RadioSettings {
@@ -457,6 +460,7 @@ impl Default for RadioSettings {
             genre: String::new(),
             dead: Vec::new(),
             hide_dead: false,
+            own: Vec::new(),
         }
     }
 }

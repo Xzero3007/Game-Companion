@@ -19,13 +19,20 @@ Panel {
     // Stations that played on none of their addresses here last time:
     // greyed and listed last, or left out with the switch (MN, 2026-11-14).
     readonly property var deadIds: JSON.parse(Radio.dead)
+    // Stations added from the search (radio-browser.info, MN, 2026-12-08).
+    readonly property var ownList: JSON.parse(Radio.own)
+    readonly property var ownIds: ownList.map((s) => s.id)
+    readonly property var allStations: cat.stations.concat(ownList)
+    readonly property bool finding: Radio.tab === "find"
+    readonly property var found: JSON.parse(Radio.results)
+    property bool byGenre: false
     property string query: ""
-    badge: cat.stations.length + " STATIONS"
+    badge: allStations.length + " STATIONS"
 
     readonly property var countryOptions: [{ id: "", name: "All" }].concat(cat.countries)
     readonly property var genreOptions: {
         const here = []
-        for (const s of cat.stations) {
+        for (const s of allStations) {
             if (Radio.country.length > 0 && s.country !== Radio.country) continue
             for (const g of s.genres) if (here.indexOf(g) < 0) here.push(g)
         }
@@ -36,7 +43,7 @@ Panel {
         return String(s || "").toLocaleLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ı/g, "i")
     }
     function byId(id) {
-        for (const s of cat.stations) if (s.id === id) return s
+        for (const s of allStations) if (s.id === id) return s
         return null
     }
     function countryName(id) {
@@ -49,10 +56,11 @@ Panel {
     }
     // The stations the tab, filters and search show.
     readonly property var shown: {
+        if (finding) return found
         let list
         if (Radio.tab === "favourites") list = favs.map(byId).filter((s) => s)
         else if (Radio.tab === "recent") list = recents.map(byId).filter((s) => s)
-        else list = cat.stations
+        else list = allStations
         const q = fold(query).trim()
         const dead = deadIds
         const live = [], gone = []
@@ -102,9 +110,10 @@ Panel {
                 font.pixelSize: 13
                 clip: true
                 onTextChanged: panel.query = text
+                onAccepted: if (panel.finding) Radio.search(text, panel.byGenre)
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                     visible: search.text.length === 0
-                    text: "Search stations"
+                    text: panel.finding ? (panel.byGenre ? "Genre, e.g. jazz" : "Station name") : "Search stations"
                     color: Theme.dim()
                     font: search.font
                 }
@@ -112,8 +121,30 @@ Panel {
             }
         }
 
+        // Online search: by name or genre, and the button
+        Item {
+            visible: panel.finding
+            width: parent.width
+            height: 30
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 16
+                Choice { label: "By name"; on: !panel.byGenre; onPicked: panel.byGenre = false }
+                Choice { label: "By genre"; on: panel.byGenre; onPicked: panel.byGenre = true }
+            }
+            TextButton {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                label: Radio.searching ? "Searching" : "Search"
+                enabled: panel.query.trim().length > 0 && !Radio.searching
+                framed: true
+                onClicked: Radio.search(panel.query, panel.byGenre)
+            }
+        }
+
         // Country and genre
         Row {
+            visible: !panel.finding
             width: parent.width
             spacing: 8
             z: 10
@@ -143,13 +174,14 @@ Panel {
                 Tab { name: "favourites"; label: "Favorites · " + panel.favs.length }
                 Tab { name: "all"; label: "All stations" }
                 Tab { name: "recent"; label: "Recent" }
+                Tab { name: "find"; label: "Find new" }
             }
             Row {
                 id: hideDead
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
-                visible: panel.deadIds.length > 0 || Radio.hideDead
+                visible: !panel.finding && (panel.deadIds.length > 0 || Radio.hideDead)
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                     anchors.verticalCenter: parent.verticalCenter
                     // Short when the panel is narrow, so it stays clear of the tabs.
@@ -212,7 +244,10 @@ Panel {
                 width: parent.width - 40
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: Radio.tab === "favourites" && panel.favs.length === 0
+                text: panel.finding
+                    ? (Radio.searching ? "Searching …" : Radio.searchNote.length > 0 ? Radio.searchNote
+                        : "Worldwide search: radio-browser.info. Asked only when you press Search.")
+                    : Radio.tab === "favourites" && panel.favs.length === 0
                     ? "No favorites yet: the star beside a station adds it."
                     : Radio.tab === "recent" && panel.recents.length === 0 ? "Nothing played yet." : "No station here."
                 color: Theme.dim()
@@ -315,6 +350,82 @@ Panel {
         Accessible.name: label
     }
 
+    // A small square choice, like the mock's BY NAME / BY GENRE.
+    component Choice: Item {
+        property string label
+        property bool on
+        signal picked()
+        width: choiceRow.implicitWidth
+        height: 22
+        Row {
+            id: choiceRow
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 6
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 9
+                height: 9
+                color: parent.parent.on ? Theme.accent : "transparent"
+                border.color: parent.parent.on ? Theme.accent : Theme.track
+            }
+            Text { style: Theme.textStyle(); styleColor: Theme.shadow;
+                text: parent.parent.label.toUpperCase()
+                color: parent.parent.on ? Theme.accent : (choiceMouse.containsMouse ? Theme.text() : Theme.muted())
+                font.family: Theme.display
+                font.pixelSize: 11
+                font.weight: Font.Bold
+                font.letterSpacing: 1.2
+            }
+        }
+        MouseArea {
+            id: choiceMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: parent.picked()
+        }
+        Accessible.role: Accessible.RadioButton
+        Accessible.name: label
+        Accessible.checked: on
+    }
+
+    // A capitals text button in the accent (SEARCH, + ADD).
+    component TextButton: Item {
+        id: tb
+        property string label
+        property bool framed: false
+        signal clicked()
+        width: tbText.implicitWidth + (framed ? 24 : 4)
+        height: framed ? 28 : 24
+        opacity: enabled ? 1 : 0.6
+        Rectangle {
+            visible: tb.framed
+            anchors.fill: parent
+            color: tbMouse.containsMouse && tb.enabled ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : "transparent"
+            border.color: tb.enabled ? Theme.accent : Theme.track
+        }
+        Text { style: Theme.textStyle(); styleColor: Theme.shadow;
+            id: tbText
+            anchors.centerIn: parent
+            text: tb.label.toUpperCase()
+            color: tb.enabled ? Theme.accent : Theme.muted()
+            font.family: Theme.display
+            font.pixelSize: 12
+            font.weight: Font.Bold
+            font.letterSpacing: 1.2
+        }
+        MouseArea {
+            id: tbMouse
+            anchors.fill: parent
+            enabled: tb.enabled
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: tb.clicked()
+        }
+        Accessible.role: Accessible.Button
+        Accessible.name: label
+    }
+
     component StationRow: Item {
         id: row
         required property var modelData
@@ -324,6 +435,7 @@ Panel {
         readonly property bool current: modelData.id === Radio.station && Radio.status !== "idle"
         readonly property bool fav: panel.favs.indexOf(modelData.id) >= 0
         readonly property bool dead: panel.deadIds.indexOf(modelData.id) >= 0
+        readonly property bool own: panel.ownIds.indexOf(modelData.id) >= 0
 
         Rectangle {
             anchors.fill: parent
@@ -361,7 +473,7 @@ Panel {
             opacity: row.dead && !row.current ? 0.45 : 1
             anchors.left: square.right
             anchors.leftMargin: 10
-            anchors.right: star.left
+            anchors.right: remove.visible ? remove.left : add.visible ? add.left : star.left
             anchors.verticalCenter: parent.verticalCenter
             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                 width: parent.width
@@ -379,7 +491,9 @@ Panel {
                     const parts = []
                     if (row.current) parts.push(Radio.status === "playing" ? "Playing" : Radio.status === "failed" ? "Doesn't play" : Radio.status === "paused" ? "Paused" : "Connecting")
                     else if (row.dead) parts.push("Didn't play last time")
-                    if (row.modelData.genres.length > 0) parts.push(panel.genreName(row.modelData.genres[0]))
+                    if (panel.finding) {
+                        if (row.modelData.genres.length > 0) parts.push(row.modelData.genres.join(", "))
+                    } else if (row.modelData.genres.length > 0) parts.push(panel.genreName(row.modelData.genres[0]))
                     parts.push(row.modelData.country)
                     if (row.modelData.info.length > 0) parts.push(row.modelData.info)
                     return parts.join(" · ")
@@ -389,8 +503,32 @@ Panel {
                 font.pixelSize: 11
             }
         }
+        TextButton {
+            id: add
+            visible: panel.finding
+            anchors.right: parent.right
+            anchors.rightMargin: 14
+            anchors.verticalCenter: parent.verticalCenter
+            label: row.own ? "✓ Added" : "+ Add"
+            enabled: !row.own
+            onClicked: Radio.addOwn(row.modelData.id)
+        }
+        IconButton {
+            id: remove
+            visible: row.own && !panel.finding
+            anchors.right: star.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: 30
+            height: 34
+            icon: "close"
+            iconSize: 12
+            color: Theme.dim()
+            tip: "Remove this station"
+            onClicked: Radio.removeOwn(row.modelData.id)
+        }
         IconButton {
             id: star
+            visible: !panel.finding
             anchors.right: parent.right
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
