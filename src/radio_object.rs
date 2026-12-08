@@ -45,6 +45,13 @@ pub mod qobject {
         #[qproperty(QString, dead)]
         /// Leaves those out of the panel's list.
         #[qproperty(bool, hide_dead)]
+        /// The person's own stations (JSON, no stream addresses).
+        #[qproperty(QString, own)]
+        /// The last search's results (JSON, no stream addresses).
+        #[qproperty(QString, results)]
+        #[qproperty(bool, searching)]
+        /// Why the search found nothing, in plain words ("" before one).
+        #[qproperty(QString, search_note)]
         type Radio = super::RadioRust;
 
         /// The station list for the panel, as JSON (no stream addresses).
@@ -82,6 +89,18 @@ pub mod qobject {
 
         #[qinvokable]
         fn set_hide_dead_to(self: Pin<&mut Radio>, hide: bool);
+
+        /// Searches radio-browser.info by name or genre, in the background.
+        #[qinvokable]
+        fn search(self: Pin<&mut Radio>, query: &QString, by_genre: bool);
+
+        /// Keeps a found station among the own ones.
+        #[qinvokable]
+        fn add_own(self: Pin<&mut Radio>, id: &QString);
+
+        /// Takes an own station out again (and out of the favourites).
+        #[qinvokable]
+        fn remove_own(self: Pin<&mut Radio>, id: &QString);
     }
 
     impl cxx_qt::Threading for Radio {}
@@ -100,10 +119,19 @@ pub struct RadioRust {
     genre: QString,
     dead: QString,
     hide_dead: bool,
+    own: QString,
+    results: QString,
+    searching: bool,
+    search_note: QString,
     player: Option<Player>,
     stream_index: usize,
     /// Counts loads, so a watchdog only acts on its own.
     generation: u64,
+}
+
+fn stations_json(list: &[radio::Station]) -> QString {
+    let ui: Vec<serde_json::Value> = list.iter().map(radio::for_ui).collect();
+    QString::from(&serde_json::Value::from(ui).to_string())
 }
 
 fn list_json(ids: &[String]) -> QString {
@@ -113,10 +141,19 @@ fn list_json(ids: &[String]) -> QString {
 impl Default for RadioRust {
     fn default() -> Self {
         let r = settings::read(|s| s.radio.clone());
+        radio::extra().lock().unwrap_or_else(|p| p.into_inner()).own = r.own.clone();
         // Screenshots only: GC_DEMO=radio-playing shows Best FM as playing.
         let demo = std::env::var("GC_DEMO").is_ok_and(|d| d.split(',').any(|p| p == "radio-playing"));
         let station = if demo { Some("best-fm".to_string()) } else { r.station.clone() };
         let name = station.as_deref().and_then(radio::station).map(|s| s.name.clone()).unwrap_or_default();
+        // Screenshots only: GC_DEMO=radio-find shows the search with results.
+        let find = std::env::var("GC_DEMO").is_ok_and(|d| d.split(',').any(|p| p == "radio-find"));
+        let found = if find { radio::demo_found() } else { Vec::new() };
+        if find {
+            let mut extra = radio::extra().lock().unwrap_or_else(|p| p.into_inner());
+            extra.own.push(found[2].clone());
+        }
+        let own = radio::extra().lock().unwrap_or_else(|p| p.into_inner()).own.clone();
         Self {
             station: QString::from(station.as_deref().unwrap_or("")),
             name: QString::from(&name),
@@ -125,11 +162,15 @@ impl Default for RadioRust {
             volume: i32::from(r.volume),
             favourites: list_json(&r.favourites),
             recent: list_json(&r.recent),
-            tab: QString::from(&r.tab),
+            tab: QString::from(if find { "find" } else { &r.tab }),
             country: QString::from(&r.country),
             genre: QString::from(&r.genre),
             dead: list_json(&r.dead),
             hide_dead: r.hide_dead,
+            own: stations_json(&own),
+            results: stations_json(&found),
+            searching: false,
+            search_note: QString::default(),
             player: None,
             stream_index: 0,
             generation: 0,
@@ -327,6 +368,63 @@ impl qobject::Radio {
     fn set_hide_dead_to(mut self: Pin<&mut Self>, hide: bool) {
         settings::change(|s| s.radio.hide_dead = hide);
         self.as_mut().set_hide_dead(hide);
+    }
+
+    fn search(mut self: Pin<&mut Self>, query: &QString, by_genre: bool) {
+        let query = query.to_string();
+        if query.trim().is_empty() || *self.searching() {
+            return;
+        }
+        self.as_mut().set_searching(true);
+        self.as_mut().set_search_note(QString::default());
+        let thread = self.qt_thread();
+        std::thread::spawn(move || {
+            let answer = radio::search(&query, by_genre);
+            let _ = thread.queue(move |mut obj: Pin<&mut qobject::Radio>| {
+                obj.as_mut().set_searching(false);
+                let (found, note) = match answer {
+                    Ok(found) if found.is_empty() => (found, "Nothing found.".to_string()),
+                    Ok(found) => (found, String::new()),
+                    Err(why) => (Vec::new(), format!("Search failed: {why}")),
+                };
+                obj.as_mut().set_results(stations_json(&found));
+                obj.as_mut().set_search_note(QString::from(&note));
+                radio::extra().lock().unwrap_or_else(|p| p.into_inner()).found = found;
+            });
+        });
+    }
+
+    fn add_own(self: Pin<&mut Self>, id: &QString) {
+        let id = id.to_string();
+        let own = {
+            let mut extra = radio::extra().lock().unwrap_or_else(|p| p.into_inner());
+            let Some(found) = extra.found.iter().find(|s| s.id == id).cloned() else { return };
+            if extra.own.iter().any(|s| s.id == id) {
+                return;
+            }
+            extra.own.push(found);
+            extra.own.clone()
+        };
+        let saved = own.clone();
+        settings::change(|s| s.radio.own = saved);
+        self.set_own(stations_json(&own));
+    }
+
+    fn remove_own(mut self: Pin<&mut Self>, id: &QString) {
+        let id = id.to_string();
+        let own = {
+            let mut extra = radio::extra().lock().unwrap_or_else(|p| p.into_inner());
+            extra.own.retain(|s| s.id != id);
+            extra.own.clone()
+        };
+        let saved = own.clone();
+        let favourites = settings::change(|s| {
+            s.radio.own = saved;
+            s.radio.favourites.retain(|f| f != &id);
+            s.radio.favourites.clone()
+        });
+        self.as_mut().set_favourites(list_json(&favourites));
+        self.set_own(stations_json(&own));
     }
 
     fn set_view(mut self: Pin<&mut Self>, tab: &QString, country: &QString, genre: &QString) {

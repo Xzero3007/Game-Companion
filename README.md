@@ -257,7 +257,7 @@ GC_DEMO=backdrop,unlocked,settings GC_SCREENSHOT=shot.png cargo run --no-default
 ```
 
 `GC_DEMO` takes `backdrop`, `unlocked`, `settings`, `shortcuts`, `about`,
-`radio`, `radio-playing`, `hidden`, `streams` (with `yt-playlists`,
+`radio`, `radio-playing`, `radio-find` (the station search with made-up results), `hidden`, `streams` (with `yt-playlists`,
 `yt-history`, `yt-trending`, `tw-categories`, `news`, `groups`), `video`,
 `chat`, `ytsettings`, `startmenu` (the start choice open), `dps`, `boss`
 (with `bossfight`, `ludra`, `sheets`, `fights`, `voice`, `preview`).
