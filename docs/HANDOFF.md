@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.95 beta (2026-12-08): #219 radio station search (radio-browser.info).
 - 0.8.94 beta (2026-12-06): #216 Brave Origin finds the YouTube hand-off too.
 - 0.8.93 beta (2026-12-06): #214 Brave loads the extension from the user's own copy.
 - 0.8.92 beta (2026-12-06): #212 YouTube links from Brave play in Game Companion.
