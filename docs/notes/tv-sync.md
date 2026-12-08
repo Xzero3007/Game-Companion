@@ -95,7 +95,8 @@ small sync service, no Invidious, no downloads.
 ## Phone app updates through the server (Android-Handy-APP-Hub#26)
 
 - The phone repo went private; the server fetches `tv-latest`,
-  `micik-latest` and `kartal-latest` (MN, 2026-12-07) with MN's fine-grained token (`GC_TV_SYNC_GITHUB_TOKEN` or
+  `micik-latest`, `kartal-latest` (MN, 2026-12-07) and `gadgetbridge-latest`
+  (MN, 2026-12-08) with MN's fine-grained token (`GC_TV_SYNC_GITHUB_TOKEN` or
   `..._FILE`, Contents: Read, that repo only). `apps.rs`: curl with the
   config on stdin (token never in argv or logs, `hide` strips it from
   errors), `--proto =https`, asset URLs must be that repo's
@@ -107,3 +108,18 @@ small sync service, no Invidious, no downloads.
   Range on the APK. Image has curl + ca-certificates for it.
 - Test `apps::tests::fetches_a_newer_release_once` runs the whole look
   against a local stand-in (http, `Net { https_only: false }`).
+
+## Gadgetbridge data (MN, 2026-12-08)
+
+- MN's own Gadgetbridge (private fork Xzero3007/Gadgetbridge-Germin-Handyapp,
+  built and signed by the hub as `gadgetbridge-latest`; handover in the hub's
+  `docs/gadgetbridge-handover.md`) gets updates like the other apps and
+  sends its database: `PUT /v1/gadgetbridge/db`, `gadgetbridge.rs`.
+- Streamed to a `.upload-*.part` file in `gadgetbridge/<profile>/` (never
+  in memory, not under the state lock), SHA-256 from `X-Content-SHA256`
+  checked, must start with `SQLite format 3\0`, at most 1 GB. Then under
+  `ROTATE`: the old `<device>.db` is renamed to `<device>-<stamp of its
+  mtime>.db`, the part to `<device>.db`, and all but 6 older ones go (7
+  states in all). Admin page "Gadgetbridge data" (`/v1/admin/gadgetbridge`).
+- Nothing reads the data yet; the analysis on Unraid comes later.
+

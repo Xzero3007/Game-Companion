@@ -111,7 +111,8 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   until a server and key are given; the server itself connects nowhere,
   except (MN, 2026-11-29, Android-Handy-APP-Hub#26) api.github.com for the
   private phone apps' releases (repo Xzero3007/Android-Handy-APP-Hub, tags
-  tv-latest, micik-latest and kartal-latest, MN 2026-12-07) and their files from
+  tv-latest, micik-latest, kartal-latest, MN 2026-12-07, and
+  gadgetbridge-latest, MN 2026-12-08) and their files from
   objects.githubusercontent.com or release-assets.githubusercontent.com,
   only with MN's read-only token set (`crates/tv-sync/src/apps.rs`).
   Brave Origin, Legcord and Rusty Path of Building are the

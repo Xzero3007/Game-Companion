@@ -69,6 +69,7 @@ async function load() {
     showError("");
     $("profiles").replaceChildren(...data.profiles.map(profilePanel));
     loadApps();
+    loadGadgetbridge();
   } catch (e) {
     showError(e.message);
   }
@@ -83,7 +84,7 @@ async function loadApps() {
       ? (data.running ? "Looking on GitHub…" : "Looked for every 30 minutes.")
       : "Off: set GC_TV_SYNC_GITHUB_TOKEN (a read-only token for the phone apps' repo) in the container's settings.";
     $("apps").replaceChildren(...data.apps.map((a) => el("li", {},
-      el("span", { class: "name" }, a.app === "tv" ? "TV" : a.app === "micik" ? "Micik" : a.app === "kartal" ? "Kartal" : a.app),
+      el("span", { class: "name" }, a.app === "tv" ? "TV" : a.app === "micik" ? "Micik" : a.app === "kartal" ? "Kartal" : a.app === "gadgetbridge" ? "Gadgetbridge" : a.app),
       el("span", {}, a.versionCode ? a.versionName + " (" + a.versionCode + ")" : "nothing fetched yet"),
       el("span", { class: "small" }, a.fetched ? "fetched " + date(a.fetched) : ""),
       el("span", { class: "small" }, a.tried ? "looked " + new Date(a.tried * 1000).toLocaleTimeString() : ""),
@@ -92,6 +93,28 @@ async function loadApps() {
     if (data.running) setTimeout(loadApps, 3000);
   } catch (e) {
     $("apps-note").textContent = e.message;
+  }
+}
+
+function megabytes(bytes) {
+  return bytes < 1024 * 1024 ? Math.ceil(bytes / 1024) + " KB" : (bytes / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+// The newest Gadgetbridge database each phone sent (PUT /v1/gadgetbridge/db).
+async function loadGadgetbridge() {
+  try {
+    const data = await call("GET", "/v1/admin/gadgetbridge");
+    $("gb-note").textContent = data.devices.length
+      ? "The newest database per device; the 6 before it are kept too."
+      : "No phone has sent Gadgetbridge data yet.";
+    $("gb").replaceChildren(...data.devices.map((d) => el("li", {},
+      el("span", { class: "name" }, d.profile + " / " + d.device),
+      el("span", {}, megabytes(d.size)),
+      el("span", { class: "small" }, d.time ? "sent " + new Date(d.time * 1000).toLocaleString() : ""),
+      el("span", { class: "small" }, d.kept + " kept"),
+    )));
+  } catch (e) {
+    $("gb-note").textContent = e.message;
   }
 }
 

@@ -22,8 +22,13 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 /// The apps the server knows: (name, release tag, APK file).
-pub const APPS: [(&str, &str, &str); 3] =
-    [("tv", "tv-latest", "tv.apk"), ("micik", "micik-latest", "micik.apk"), ("kartal", "kartal-latest", "kartal.apk")];
+pub const APPS: [(&str, &str, &str); 4] = [
+    ("tv", "tv-latest", "tv.apk"),
+    ("micik", "micik-latest", "micik.apk"),
+    ("kartal", "kartal-latest", "kartal.apk"),
+    // MN's own Gadgetbridge, built by the hub from his fork (MN, 2026-12-08).
+    ("gadgetbridge", "gadgetbridge-latest", "gadgetbridge.apk"),
+];
 /// The repo the apps come from.
 const REPO: &str = "Xzero3007/Android-Handy-APP-Hub";
 /// An APK at most this big.
@@ -270,7 +275,7 @@ pub fn fetch_app(net: &Net, dir: &Path, token: &str, app: &str, now: u64) -> Res
     Ok(true)
 }
 
-/// Looks for both apps once (one look at a time); notes how it went.
+/// Looks for every app once (one look at a time); notes how it went.
 pub fn fetch_all(net: &Net, dir: &Path, now: u64) {
     let Some(token) = token() else { return };
     if RUNNING.swap(true, Ordering::SeqCst) {
@@ -368,6 +373,7 @@ mod tests {
         assert_eq!(a.len(), 2);
         assert!(known("tv").is_some() && known("other").is_none());
         assert_eq!(known("kartal"), Some(("kartal", "kartal-latest", "kartal.apk")));
+        assert_eq!(known("gadgetbridge"), Some(("gadgetbridge", "gadgetbridge-latest", "gadgetbridge.apk")));
     }
 
     /// The whole look against a stand-in GitHub: release, redirect, update.json, APK.

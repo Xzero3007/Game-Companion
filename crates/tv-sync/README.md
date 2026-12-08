@@ -9,7 +9,8 @@ YouTube or Twitch, so they can't block it.
 **Phone app updates** (Android-Handy-APP-Hub#26; that repo is private):
 with `GC_TV_SYNC_GITHUB_TOKEN` (or `GC_TV_SYNC_GITHUB_TOKEN_FILE`, a 0600
 file) set to a fine-grained token for that repo only, "Contents: Read", the
-server looks at the releases `tv-latest`, `micik-latest` and `kartal-latest` on
+server looks at the releases `tv-latest`, `micik-latest`, `kartal-latest` and
+`gadgetbridge-latest` on
 api.github.com at the start, every 30 minutes and on "Fetch now" on the
 admin page. It downloads `update.json`, and the APK only when its
 `versionCode` is higher (GitHub's redirect only to
@@ -18,6 +19,14 @@ without the token; at most 200 MB), and keeps it in `apps/<app>/` with
 its size and SHA-256. Devices ask `GET /v1/apps/<app>/update` and
 `GET /v1/apps/<app>/apk` (Range allowed) with their sync key. Without a
 token the server connects nowhere at all.
+
+**Gadgetbridge data** (MN's own Gadgetbridge, built by the hub): the phone
+sends its whole database with `PUT /v1/gadgetbridge/db` (any sync key;
+body the SQLite file, header `X-Content-SHA256` in hex, `X-App-Version`
+for the log; at most 1 GB, else 413; wrong hash or not SQLite: 400;
+`204` when kept). It lands in `gadgetbridge/<profile>/<device>.db`; the 6
+states before it stay as `<device>-<YYYY-MM-DD-HHMMSS>.db` (UTC), older
+ones are deleted. The admin page lists each device's newest state.
 
 The protocol and record kinds are in `src/lib.rs` and in the shared spec
 (`docs/tv-sync-spec.md` in Xzero3007/Android-Handy-APP-Hub).
