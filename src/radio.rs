@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Station {
     pub id: String,
     pub name: String,
@@ -50,8 +50,115 @@ pub fn catalog() -> &'static Catalog {
     CATALOG.get_or_init(|| serde_json::from_str(include_str!("../data/stations.json")).expect("data/stations.json"))
 }
 
-pub fn station(id: &str) -> Option<&'static Station> {
-    catalog().stations.iter().find(|s| s.id == id)
+/// A station by id: the built-in list, then the person's own (added from
+/// the search), then the last search's results (to listen in first).
+pub fn station(id: &str) -> Option<Station> {
+    if let Some(s) = catalog().stations.iter().find(|s| s.id == id) {
+        return Some(s.clone());
+    }
+    let extra = extra().lock().unwrap_or_else(|p| p.into_inner());
+    extra.own.iter().chain(extra.found.iter()).find(|s| s.id == id).cloned()
+}
+
+/// The stations outside the built-in list: the person's own and the last
+/// search's results. The guard lets through exactly their stream
+/// addresses, nothing else on their hosts.
+#[derive(Default)]
+pub struct Extra {
+    pub own: Vec<Station>,
+    pub found: Vec<Station>,
+}
+
+pub fn extra() -> &'static Mutex<Extra> {
+    static EXTRA: OnceLock<Mutex<Extra>> = OnceLock::new();
+    EXTRA.get_or_init(|| Mutex::new(Extra::default()))
+}
+
+/// A station for the panel, without its stream addresses.
+pub fn for_ui(s: &Station) -> serde_json::Value {
+    serde_json::json!({ "id": s.id, "name": s.name, "country": s.country, "info": s.info, "genres": s.genres })
+}
+
+/// The radio-browser.info servers the search asks, in turn (MN's yes,
+/// 2026-12-08: "Ja, so bauen").
+pub const SEARCH_SERVERS: [&str; 5] = ["de1", "de2", "fi1", "nl1", "at1"];
+
+pub fn search_url(server: &str, query: &str, by_genre: bool) -> String {
+    let field = if by_genre { "tag" } else { "name" };
+    let mut enc = String::new();
+    for b in query.trim().chars().take(80).collect::<String>().bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            enc.push(char::from(b));
+        } else {
+            enc.push_str(&format!("%{b:02X}"));
+        }
+    }
+    format!("https://{server}.api.radio-browser.info/json/stations/search?{field}={enc}&limit=60&hidebroken=true&order=clickcount&reverse=true")
+}
+
+/// The search's answer as stations (id "rb-" + its uuid), http(s) only.
+pub fn parse_search(json: &str) -> Result<Vec<Station>, String> {
+    let list: Vec<serde_json::Value> = serde_json::from_str(json).map_err(|_| "Unreadable answer".to_string())?;
+    let text = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+    let mut out: Vec<Station> = Vec::new();
+    for v in &list {
+        let uuid: String = text(v, "stationuuid").chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+        let url = Some(text(v, "url_resolved")).filter(|u| !u.is_empty()).unwrap_or_else(|| text(v, "url"));
+        let name: String = text(v, "name").chars().filter(|c| !c.is_control()).take(80).collect();
+        let id = format!("rb-{uuid}");
+        if uuid.is_empty() || name.is_empty() || host_of(&url).is_none() || out.iter().any(|s| s.id == id) {
+            continue;
+        }
+        let bitrate = v.get("bitrate").and_then(serde_json::Value::as_u64).unwrap_or(0);
+        let info = [text(v, "codec"), if bitrate > 0 { format!("{bitrate} kbit/s") } else { String::new() }]
+            .into_iter()
+            .filter(|x| !x.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let genres = text(v, "tags").split(',').map(|g| g.trim().to_string()).filter(|g| !g.is_empty()).take(3).collect();
+        let country = text(v, "countrycode").chars().take(2).collect();
+        out.push(Station { id, name, country, info, genres, streams: vec![url] });
+    }
+    Ok(out)
+}
+
+/// Made-up results for screenshots (GC_DEMO=radio-find); nothing plays.
+pub fn demo_found() -> Vec<Station> {
+    [("Lofi Girl Radio", "FR", "MP3 · 128 kbit/s", "lofi,chill,study"), ("Lofi Hip Hop 24/7", "US", "AAC · 96 kbit/s", "lofi,hiphop"), ("Chillhop Radio", "NL", "MP3 · 192 kbit/s", "chillhop,jazz"), ("Box Lofi", "GB", "MP3 · 320 kbit/s", "lofi")]
+        .iter()
+        .enumerate()
+        .map(|(i, (name, country, info, tags))| Station {
+            id: format!("rb-demo-{i}"),
+            name: (*name).into(),
+            country: (*country).into(),
+            info: (*info).into(),
+            genres: tags.split(',').map(String::from).collect(),
+            streams: Vec::new(),
+        })
+        .collect()
+}
+
+/// Asks the servers in turn (blocking: run it off the UI thread).
+pub fn search(query: &str, by_genre: bool) -> Result<Vec<Station>, String> {
+    let mut last = "No answer".to_string();
+    for server in SEARCH_SERVERS {
+        let out = crate::ending::spawn(
+            Command::new("curl")
+                .args(["-q", "--fail", "--silent", "--show-error", "--proto", "=https", "--max-time", "10", "--max-filesize", "4194304", "--globoff"])
+                .args(["--user-agent", &format!("GameCompanion/{}", env!("CARGO_PKG_VERSION"))])
+                .arg(search_url(server, query, by_genre))
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped()),
+        )
+        .and_then(Child::wait_with_output);
+        match out {
+            Ok(o) if o.status.success() => return parse_search(&String::from_utf8_lossy(&o.stdout)),
+            Ok(o) => last = String::from_utf8_lossy(&o.stderr).trim().trim_start_matches("curl: ").chars().take(120).collect(),
+            Err(e) => last = e.to_string(),
+        }
+    }
+    Err(last)
 }
 
 /// The list for the panel, without the stream addresses (QML never sees
@@ -90,9 +197,15 @@ pub fn host_of(url: &str) -> Option<String> {
     Some(authority.to_ascii_lowercase())
 }
 
-/// Whether the radio may play this address.
+/// Whether the radio may play this address: a built-in station's server,
+/// or exactly the address of an own or found station.
 pub fn is_allowed(url: &str) -> bool {
-    host_of(url).is_some_and(|h| allowed_hosts().contains(&h))
+    let Some(host) = host_of(url) else { return false };
+    if allowed_hosts().contains(&host) {
+        return true;
+    }
+    let extra = extra().lock().unwrap_or_else(|p| p.into_inner());
+    extra.own.iter().chain(extra.found.iter()).any(|s| s.streams.iter().any(|u| u == url))
 }
 
 /// mpv's volume for the bar's 0 to 100. mpv's volume is cubic; this makes the
@@ -395,6 +508,39 @@ mod tests {
         assert!(!is_allowed("https://user@bestfm.turkhosted.com/;stream.mp3"));
         assert_eq!(host_of("https://Bestfm.Turkhosted.com/;stream.mp3").as_deref(), Some("bestfm.turkhosted.com"));
         assert_eq!(host_of("http://46.20.7.126/bestfmmp3").as_deref(), Some("46.20.7.126"));
+    }
+
+    #[test]
+    fn search_addresses_and_answers() {
+        assert_eq!(
+            search_url("de1", " lo fi&x ", false),
+            "https://de1.api.radio-browser.info/json/stations/search?name=lo%20fi%26x&limit=60&hidebroken=true&order=clickcount&reverse=true"
+        );
+        assert!(search_url("fi1", "jazz", true).contains("?tag=jazz&"));
+        let json = r#"[
+            {"stationuuid":"ab-12","name":" Lofi ","url":"http://a.example/x","url_resolved":"https://b.example/live","countrycode":"FR","codec":"MP3","bitrate":128,"tags":"lofi,chill, study,x"},
+            {"stationuuid":"ab-12","name":"Twice","url":"https://c.example/"},
+            {"stationuuid":"cd","name":"Bad","url":"ftp://d.example/"},
+            {"stationuuid":"ef","name":"Plain","url":"http://e.example:8000/s","bitrate":0}
+        ]"#;
+        let found = parse_search(json).unwrap();
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].id, "rb-ab-12");
+        assert_eq!(found[0].name, "Lofi");
+        assert_eq!(found[0].streams, vec!["https://b.example/live".to_string()]);
+        assert_eq!(found[0].info, "MP3 · 128 kbit/s");
+        assert_eq!(found[0].genres, vec!["lofi", "chill", "study"]);
+        assert_eq!(found[1].info, "");
+        assert!(parse_search("<html>").is_err());
+
+        // Only the exact address of a found station plays, nothing else on its host.
+        assert!(!is_allowed("http://e.example:8000/s"));
+        extra().lock().unwrap().found = found;
+        assert!(is_allowed("http://e.example:8000/s"));
+        assert!(!is_allowed("http://e.example:8000/other"));
+        assert_eq!(station("rb-ef").map(|s| s.name), Some("Plain".into()));
+        extra().lock().unwrap().found.clear();
+        assert!(!is_allowed("http://e.example:8000/s"));
     }
 
     #[test]
