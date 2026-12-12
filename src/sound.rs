@@ -1061,6 +1061,11 @@ pub enum Cmd {
     Move(u64, String),
     /// Look at the streams again (and move them).
     Refresh,
+    /// After a click moved streams: put back any the session manager
+    /// moved back (WirePlumber does that now and then when several streams
+    /// of one program move at once; QA, 2026-12-12). The number counts the
+    /// looks after one click.
+    Recheck(u8),
     /// The mic's level meter on or off (only while something shows it).
     Meter(bool),
     /// From the meter's reader: level 0 to 100, voice passes the gate.
@@ -1188,6 +1193,7 @@ impl<F: Fn(Event)> Worker<F> {
                 cmds.push(more);
             }
             let mut refresh = false;
+            let mut moved = false;
             for (i, cmd) in cmds.iter().enumerate() {
                 let later_same = cmds[i + 1..].iter().any(|c| std::mem::discriminant(c) == std::mem::discriminant(cmd) && same_target(c, cmd));
                 if later_same {
@@ -1228,8 +1234,16 @@ impl<F: Fn(Event)> Worker<F> {
                             self.pinned.insert(*index, key.clone());
                         }
                         refresh = true;
+                        moved = true;
                     }
                     Cmd::Refresh => refresh = true,
+                    Cmd::Recheck(n) => {
+                        self.recheck();
+                        if *n < RECHECKS {
+                            self.later(*n + 1);
+                        }
+                        refresh = true;
+                    }
                     Cmd::Meter(on) => {
                         self.meter_wanted = *on;
                         self.meter();
@@ -1268,8 +1282,36 @@ impl<F: Fn(Event)> Worker<F> {
             if refresh {
                 self.streams(true);
             }
+            if moved {
+                self.later(1);
+            }
         }
         self.stop();
+    }
+
+    /// Asks for `Recheck(n)` a little later, on a short-lived thread (no
+    /// timer runs while nothing was moved).
+    fn later(&self, n: u8) {
+        let me = self.me.clone();
+        let wait = std::time::Duration::from_millis(RECHECK_MS[usize::from(n.saturating_sub(1)).min(RECHECK_MS.len() - 1)]);
+        std::thread::Builder::new()
+            .name("sound-recheck".into())
+            .spawn(move || {
+                std::thread::sleep(wait);
+                let _ = me.send(Cmd::Recheck(n));
+            })
+            .ok();
+    }
+
+    /// Moves streams a click put on a channel back there if something moved
+    /// them away again.
+    fn recheck(&mut self) {
+        let (Some(inputs), Some(sinks)) = (output("pactl", &["-f", "json", "list", "sink-inputs"]), output("pactl", &["-f", "json", "list", "sinks"])) else { return };
+        let apps = parse_apps(&inputs, &sinks);
+        for (index, node) in strays(&apps, &self.pinned) {
+            let ok = quiet("pactl", &["move-sink-input", &index.to_string(), node]);
+            crate::log::sound(&format!("stream {index} was moved back → {node} again{}", if ok { "" } else { " FAILED" }));
+        }
     }
 
     fn apply(&mut self, s: &SoundSettings) {
@@ -1994,11 +2036,29 @@ pub fn level_of(pcm: &[u8]) -> (u8, bool) {
     (level, db > -50.0)
 }
 
+/// How many times a click's streams are looked at again, and when (ms
+/// after the click, then after the look before).
+const RECHECKS: u8 = 3;
+const RECHECK_MS: [u64; 3] = [250, 750, 2000];
+
+/// Streams a click pinned to a channel that now play somewhere else:
+/// (index, the channel's sink).
+pub fn strays(apps: &[App], pinned: &BTreeMap<u64, String>) -> Vec<(u64, &'static str)> {
+    apps.iter()
+        .filter_map(|a| {
+            let key = pinned.get(&a.index)?;
+            let (_, node, _) = CHANNELS.iter().find(|(k, _, _)| k == key)?;
+            (a.sink != *node).then_some((a.index, *node))
+        })
+        .collect()
+}
+
 /// Whether two asks change the same thing (then only the newer counts).
 fn same_target(a: &Cmd, b: &Cmd) -> bool {
     match (a, b) {
         (Cmd::Eq(x, _), Cmd::Eq(y, _)) | (Cmd::Send(x, _), Cmd::Send(y, _)) => x == y,
         (Cmd::Move(x, _), Cmd::Move(y, _)) => x == y,
+        (Cmd::Recheck(_), Cmd::Recheck(_)) => true,
         (Cmd::ChannelLevel(x, _), Cmd::ChannelLevel(y, _)) => x == y,
         (Cmd::ChannelMeters(_), Cmd::ChannelMeters(_)) | (Cmd::Duck(_), Cmd::Duck(_)) | (Cmd::DuckPrefs(..), Cmd::DuckPrefs(..)) | (Cmd::Voices(..), Cmd::Voices(..)) => true,
         (Cmd::Apply(_), Cmd::Apply(_)) | (Cmd::Level(..), Cmd::Level(..)) | (Cmd::Meter(_), Cmd::Meter(_)) | (Cmd::Volumes(_), Cmd::Volumes(_)) | (Cmd::Gate(..), Cmd::Gate(..)) | (Cmd::Game(_), Cmd::Game(_)) => true,
@@ -2279,6 +2339,18 @@ mod tests {
         let m = moves(&apps, &s, &game, &tmp);
         assert_eq!(m, vec![(1, "sonar_game"), (2, "sonar_chat"), (4, "sonar_music"), (5, "sonar_media")]);
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn streams_moved_back_are_found() {
+        let apps = vec![
+            app(1, "legcord", "legcord", 700, "sonar_chat"),
+            app(2, "legcord", "legcord", 700, "sonar_media"),
+            app(3, "legcord", "legcord", 700, "sonar_chat"),
+            app(4, "Brave", "brave", 800, "alsa_output.x"),
+        ];
+        let pinned: BTreeMap<u64, String> = [(1, "chat"), (2, "chat"), (3, "chat"), (9, "chat")].into_iter().map(|(i, k)| (i, k.to_string())).collect();
+        assert_eq!(strays(&apps, &pinned), vec![(2, "sonar_chat")]);
     }
 
     #[test]
