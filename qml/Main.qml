@@ -621,7 +621,8 @@ Overlay {
         id: priceStore
         demo: nativeWindow.demo
         on: root.priceUsable && Games.runningKnown === "poe2"
-        alsoWatch: craftStore.on
+        // The planner compares a copied item with the worn one while it shows.
+        alsoWatch: craftStore.on || (plannerStore.shown && Games.runningKnown === "poe2")
     }
     Surface {
         wanted: priceStore.shown

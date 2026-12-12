@@ -210,14 +210,18 @@ to the game.
   for on the official trade site, with Exiled Exchange 2's filters (its
   parser, built in; nothing needs to be installed or kept running). Path of
   Building 2 (Rusty Path of Building) gets a bar button like Brave and Legcord.
-- **PoE 2 build planner** (plugin "Planner", PLAN in the game row): paste a
-  Path of Building code and see the build's numbers, its passive tree and a
-  heatmap of what each point would bring, with the best next points and
-  what a hovered point changes. Path of Building Community's own engine
-  computes every number, on this computer, in a child process that runs
-  only while the planner (or the crafting helper with a kept build) is
-  open. The kept build tells the crafting helper which mods fit it
-  ("FITS BUILD"). No network.
+- **PoE 2 build planner** (plugin "Planner", PLAN in the game row): shows
+  your character as Path of Building saved it on this computer. BUILDS
+  lists Rusty Path of Building's saved builds (only read; a pasted code
+  works too). CHARACTER has the gear with what the build loses without
+  each piece, the skills with their supports and damage (a click makes one
+  the main skill), and an item copied in the game (Ctrl+C) against the worn
+  one. TREE has the passive tree and a heatmap of what each point would
+  bring, with the best next points and what a hovered point changes. Path
+  of Building Community's own engine computes every number, on this
+  computer, in a child process that runs only while the planner (or the
+  crafting helper with a kept build) is open. The kept build tells the
+  crafting helper which mods fit it ("FITS BUILD"). No network.
 - **YouTube links from Brave** play in Game Companion's video player:
   turn on Settings → Streams → YouTube → "Play YouTube links from Brave
   here", then load the folder it shows
@@ -281,8 +285,10 @@ GC_DEMO=backdrop,unlocked,settings GC_SCREENSHOT=shot.png cargo run --no-default
 `chat`, `ytsettings`, `startmenu` (the start choice open), `dps`, `boss`
 (with `bossfight`, `ludra`, `sheets`, `fights`, `voice`, `preview`).
 `craft` (the PoE 2 crafting helper; `craft,step`: the item copied again after a hit),
-`planner` (the PoE 2 build planner with the test build; needs
-`tools/pob2/fetch.sh` first) and `craft,plannerfit`.
+`planner` (the PoE 2 build planner with the test character of
+tests/pob2-builds; needs `tools/pob2/fetch.sh` first; `planner-tree` and
+`planner-builds` open those tabs, `planner-copy` adds a copied ring) and
+`craft,plannerfit`.
 `GC_NO_TRAY=1` starts without the tray icon.
 
 ## How it is built

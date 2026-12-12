@@ -35,6 +35,136 @@ pub fn data_dir() -> Option<PathBuf> {
     repo.join("src/Launch.lua").is_file().then_some(repo)
 }
 
+/// Where Path of Building (Rusty Path of Building, PoE 2) keeps the builds
+/// it saves on this computer: `$GC_POB_BUILDS` (for checks), else the
+/// folder its Settings.xml names (`buildPath`), else its own `Builds`.
+/// Only read, never written.
+pub fn builds_dir() -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(dir) = tests::BUILDS.lock().unwrap().clone() {
+        return Some(dir);
+    }
+    if let Some(dir) = std::env::var_os("GC_POB_BUILDS") {
+        return Some(PathBuf::from(dir));
+    }
+    let data = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?;
+    let user = data.join("RustyPathOfBuilding2/userdata/Path of Building (PoE2)");
+    if let Ok(text) = std::fs::read_to_string(user.join("Settings.xml")) {
+        if let Some(path) = xml_attr(&text, "buildPath").filter(|p| p.starts_with('/')) {
+            return Some(PathBuf::from(path));
+        }
+    }
+    Some(user.join("Builds"))
+}
+
+/// An attribute's value in a piece of XML (the first of that name).
+fn xml_attr(text: &str, name: &str) -> Option<String> {
+    let key = format!("{name}=\"");
+    let mut from = 0;
+    while let Some(at) = text[from..].find(&key) {
+        let start = from + at;
+        let value = start + key.len();
+        // The whole name, not the end of a longer one.
+        if text[..start].chars().next_back().is_none_or(char::is_whitespace) {
+            let end = text[value..].find('"')?;
+            let raw = &text[value..value + end];
+            return Some(raw.replace("&quot;", "\"").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"));
+        }
+        from = value;
+    }
+    None
+}
+
+/// A build file is read up to this size, and a folder up to this many builds.
+const BUILD_BYTES: u64 = 8 * 1024 * 1024;
+const BUILDS_MOST: usize = 300;
+
+/// The builds saved in `dir` (and its folders), newest first: each with
+/// its name, folder, class, level and when it was changed.
+pub fn list_builds(dir: &Path) -> serde_json::Value {
+    let mut found: Vec<(u64, serde_json::Value)> = Vec::new();
+    walk_builds(dir, dir, 0, &mut found);
+    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1["file"].as_str().cmp(&b.1["file"].as_str())));
+    let shown = match std::env::var_os("HOME").map(PathBuf::from) {
+        Some(home) => dir.strip_prefix(&home).map(|rest| format!("~/{}", rest.display())).unwrap_or_else(|_| dir.display().to_string()),
+        None => dir.display().to_string(),
+    };
+    serde_json::json!({
+        "dir": shown,
+        "found": dir.is_dir(),
+        "builds": found.into_iter().map(|f| f.1).collect::<Vec<_>>(),
+    })
+}
+
+fn walk_builds(root: &Path, dir: &Path, depth: usize, found: &mut Vec<(u64, serde_json::Value)>) {
+    use std::io::Read;
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        if found.len() >= BUILDS_MOST {
+            return;
+        }
+        let path = entry.path();
+        let Ok(meta) = std::fs::metadata(&path) else { continue };
+        if meta.is_dir() {
+            if depth < 4 {
+                walk_builds(root, &path, depth + 1, found);
+            }
+            continue;
+        }
+        if !meta.is_file() || meta.len() > BUILD_BYTES || path.extension().and_then(|e| e.to_str()) != Some("xml") {
+            continue;
+        }
+        let Ok(rel) = path.with_extension("").strip_prefix(root).map(|r| r.to_string_lossy().into_owned()) else { continue };
+        // The file's start says what the build is.
+        let mut head = vec![0u8; 4096];
+        let Ok(n) = std::fs::File::open(&path).and_then(|mut f| f.read(&mut head)) else { continue };
+        let head = String::from_utf8_lossy(&head[..n]).into_owned();
+        if !head.contains("<PathOfBuilding") {
+            continue;
+        }
+        let tag = head.find("<Build ").map(|at| &head[at..]).map(|t| &t[..t.find('>').unwrap_or(t.len())]).unwrap_or("");
+        let changed = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+        let (folder, name) = match rel.rsplit_once('/') {
+            Some((folder, name)) => (folder.to_string(), name.to_string()),
+            None => (String::new(), rel.clone()),
+        };
+        let ascendancy = xml_attr(tag, "ascendClassName").filter(|a| a != "None").unwrap_or_default();
+        found.push((
+            changed,
+            serde_json::json!({
+                "file": rel,
+                "name": name,
+                "folder": folder,
+                "class": xml_attr(tag, "className").unwrap_or_default(),
+                "ascendancy": ascendancy,
+                "level": xml_attr(tag, "level").and_then(|l| l.parse::<u32>().ok()).unwrap_or(0),
+                "changed": changed,
+            }),
+        ));
+    }
+}
+
+/// A saved build's XML by its name in the list (`folder/name`); nothing
+/// outside the builds folder is read.
+pub fn read_build(dir: &Path, rel: &str) -> Option<String> {
+    if rel.is_empty() || rel.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
+        return None;
+    }
+    let root = dir.canonicalize().ok()?;
+    let path = dir.join(format!("{rel}.xml")).canonicalize().ok()?;
+    if !path.starts_with(&root) {
+        return None;
+    }
+    let meta = std::fs::metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > BUILD_BYTES {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&std::fs::read(&path).ok()?).into_owned())
+}
+
 /// `game-companion --pob-engine`: runs until stdin closes.
 pub fn main() -> i32 {
     let stdout = std::io::stdout();
@@ -87,6 +217,18 @@ fn start_lua(send: impl Fn(&str) + Clone + Send + 'static) -> Result<mlua::Lua, 
     }).map_err(e)?).map_err(e)?;
     g.set("gc_deflate", lua.create_function(|lua, data: mlua::LuaString| {
         lua.create_string(deflate(&data.as_bytes()))
+    }).map_err(e)?).map_err(e)?;
+    g.set("gc_builds", lua.create_function(|_, ()| {
+        Ok(match builds_dir() {
+            Some(dir) => list_builds(&dir).to_string(),
+            None => serde_json::json!({ "dir": "", "found": false, "builds": [] }).to_string(),
+        })
+    }).map_err(e)?).map_err(e)?;
+    g.set("gc_read_build", lua.create_function(|lua, rel: String| {
+        match builds_dir().and_then(|dir| read_build(&dir, &rel)) {
+            Some(text) => Ok(Some(lua.create_string(text)?)),
+            None => Ok(None),
+        }
     }).map_err(e)?).map_err(e)?;
     lua.load(GLUE).set_name("pob_engine.lua").exec().map_err(e)?;
     Ok(lua)
@@ -170,6 +312,10 @@ fn start(said: impl Fn(String) + Send + 'static, gone: impl FnOnce(String) + Sen
     use std::os::unix::process::CommandExt;
     let mut cmd = Command::new("/proc/self/exe");
     cmd.arg("--pob-engine").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit());
+    // GC_DEMO=planner: the test character's folder in place of Path of Building's.
+    if std::env::var_os("GC_POB_BUILDS").is_none() && std::env::var("GC_DEMO").is_ok_and(|d| d.split(',').any(|p| p.starts_with("planner"))) {
+        cmd.env("GC_POB_BUILDS", concat!(env!("CARGO_MANIFEST_DIR"), "/tests/pob2-builds"));
+    }
     unsafe {
         cmd.pre_exec(|| {
             libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
@@ -223,6 +369,14 @@ pub(crate) mod tests {
             .find(|v| v["id"] == id && v["kind"] != "progress")
             .cloned()
             .unwrap_or_else(|| panic!("no answer {id} in {out:?}"))
+    }
+
+    /// The builds folder of the checks (tests/pob2-builds), in place of
+    /// Path of Building's own.
+    pub(crate) static BUILDS: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+    fn test_builds() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pob2-builds")
     }
 
     /// The test build (tests/pob2-build.txt): a Ranger made by
@@ -283,5 +437,138 @@ pub(crate) mod tests {
         let c = reply(&out, 7);
         assert!(c["value"]["code"].as_str().unwrap().len() > 100, "{c}");
         assert_eq!(reply(&out, 8)["kind"], "error");
+    }
+
+    #[test]
+    fn xml_attributes() {
+        let tag = r#"<Build level="72" className="Sorceress" ascendClassName="Stormweaver" x="a &amp; b""#;
+        assert_eq!(xml_attr(tag, "className").as_deref(), Some("Sorceress"));
+        assert_eq!(xml_attr(tag, "ascendClassName").as_deref(), Some("Stormweaver"));
+        assert_eq!(xml_attr(tag, "level").as_deref(), Some("72"));
+        assert_eq!(xml_attr(tag, "x").as_deref(), Some("a & b"));
+        assert_eq!(xml_attr(tag, "Name"), None);
+    }
+
+    /// Path of Building's saved builds are listed (folders too, newest
+    /// first, other files left out) and read only from inside the folder.
+    #[test]
+    fn saved_builds_listed_and_read() {
+        let dir = std::env::temp_dir().join(format!("gc-pob-builds-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Leveling")).unwrap();
+        let xml = std::fs::read_to_string(test_builds().join("Stormweaver test.xml")).unwrap();
+        std::fs::write(dir.join("Storm.xml"), &xml).unwrap();
+        std::fs::write(dir.join("Leveling/Old one.xml"), xml.replace("level=\"72\"", "level=\"12\"")).unwrap();
+        std::fs::write(dir.join("notes.txt"), "not a build").unwrap();
+        std::fs::write(dir.join("other.xml"), "<Something/>").unwrap();
+        std::fs::write(dir.join("../gc-pob-outside.xml"), &xml).unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        std::fs::File::options().write(true).open(dir.join("Leveling/Old one.xml")).unwrap().set_modified(old).unwrap();
+
+        let list = list_builds(&dir);
+        assert_eq!(list["found"], true);
+        let builds = list["builds"].as_array().unwrap();
+        assert_eq!(builds.len(), 2, "{list}");
+        assert_eq!(builds[0]["file"], "Storm");
+        assert_eq!(builds[0]["class"], "Sorceress");
+        assert_eq!(builds[0]["ascendancy"], "Stormweaver");
+        assert_eq!(builds[0]["level"], 72);
+        assert_eq!(builds[1]["file"], "Leveling/Old one");
+        assert_eq!(builds[1]["folder"], "Leveling");
+        assert_eq!(builds[1]["name"], "Old one");
+        assert_eq!(builds[1]["level"], 12);
+        assert!(builds[0]["changed"].as_u64().unwrap() > builds[1]["changed"].as_u64().unwrap());
+
+        assert!(read_build(&dir, "Storm").unwrap().contains("<PathOfBuilding"));
+        assert!(read_build(&dir, "Leveling/Old one").is_some());
+        assert!(read_build(&dir, "../gc-pob-outside").is_none());
+        assert!(read_build(&dir, "Leveling/../../gc-pob-outside").is_none());
+        assert!(read_build(&dir, "/etc/passwd").is_none());
+        assert!(read_build(&dir, "missing").is_none());
+        assert_eq!(list_builds(&dir.join("nowhere"))["found"], false);
+        let _ = std::fs::remove_file(dir.join("../gc-pob-outside.xml"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The character as Path of Building saved it: its gear with what
+    /// each piece is worth, its skills, another main skill, a copied item
+    /// against the worn one.
+    #[test]
+    fn pob_engine_shows_the_character() {
+        *BUILDS.lock().unwrap() = Some(test_builds());
+        let ring = "Item Class: Rings\nRarity: Rare\nSkull Turn\nTopaz Ring\n--------\nItem Level: 75\n--------\n+30% to Lightning Resistance (implicit)\n--------\n+88 to maximum Life\n+31% to Fire Resistance\n30% increased Lightning Damage\n";
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "builds" }),
+            serde_json::json!({ "id": 2, "fn": "load", "args": { "file": "No such build" } }),
+            serde_json::json!({ "id": 3, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 4, "fn": "items" }),
+            serde_json::json!({ "id": 5, "fn": "skills" }),
+            serde_json::json!({ "id": 6, "fn": "compare", "args": { "item": ring } }),
+            serde_json::json!({ "id": 7, "fn": "compare", "args": { "item": "not an item" } }),
+            serde_json::json!({ "id": 8, "fn": "main", "args": { "group": 3 } }),
+            serde_json::json!({ "id": 9, "fn": "main", "args": { "group": 99 } }),
+        ]);
+        *BUILDS.lock().unwrap() = None;
+
+        let list = reply(&out, 1);
+        assert!(list["value"]["builds"].as_array().unwrap().iter().any(|b| b["file"] == "Stormweaver test" && b["ascendancy"] == "Stormweaver"), "{list}");
+        assert_eq!(reply(&out, 2)["kind"], "error");
+
+        let b = reply(&out, 3);
+        assert_eq!(b["kind"], "reply", "{b}");
+        assert_eq!(b["value"]["class"], "Sorceress", "{b}");
+        assert_eq!(b["value"]["ascendancy"], "Stormweaver", "{b}");
+        assert_eq!(b["value"]["skill"], "Arc", "{b}");
+        let arc = b["value"]["dps"].as_f64().unwrap();
+        assert!(arc > 100.0, "{b}");
+
+        let items = reply(&out, 4);
+        assert_eq!(items["kind"], "reply", "{items}");
+        let slots = items["value"]["slots"].as_array().unwrap();
+        let slot = |name: &str| slots.iter().find(|s| s["slot"] == name).unwrap_or_else(|| panic!("no slot {name} in {items}"));
+        let wand = slot("Weapon 1");
+        assert_eq!(wand["label"], "Main hand");
+        assert_eq!(wand["item"]["name"], "Storm Call");
+        assert_eq!(wand["item"]["base"], "Attuned Wand");
+        assert_eq!(wand["item"]["rarity"], "rare");
+        assert!(wand["item"]["lines"].as_array().unwrap().iter().any(|l| l["text"] == "98% increased Spell Damage" && l["kind"] == "explicit"), "{wand}");
+        assert!(wand["without"]["dps"].as_f64().unwrap() < -100.0, "{wand}");
+        assert!(slot("Body Armour")["without"]["EnergyShield"].as_f64().unwrap() < -100.0);
+        assert!(slot("Body Armour")["item"]["stats"].as_array().unwrap().iter().any(|s| s[0] == "Energy Shield"));
+        assert_eq!(slot("Flask 1")["active"], false);
+        assert!(slot("Flask 1").get("without").is_none());
+        assert!(slots.iter().any(|s| s["label"].as_str().unwrap().starts_with("Jewel") && s["item"]["name"] == "Storm Shard"), "{items}");
+
+        let skills = reply(&out, 5);
+        assert_eq!(skills["kind"], "reply", "{skills}");
+        let groups = skills["value"]["groups"].as_array().unwrap();
+        assert_eq!(groups.len(), 5, "{skills}");
+        assert_eq!(groups[0]["label"], "Arc");
+        assert_eq!(groups[0]["main"], true);
+        assert!((groups[0]["dps"].as_f64().unwrap() - arc).abs() < 1.0);
+        assert_eq!(groups[0]["gems"][0]["support"], false);
+        assert_eq!(groups[0]["gems"][1]["name"], "Controlled Destruction");
+        assert_eq!(groups[0]["gems"][1]["support"], true);
+        let spark = groups[2]["dps"].as_f64().unwrap();
+        assert!(spark > 100.0 && (spark - arc).abs() > 1.0, "{skills}");
+        // A gem Path of Building does not know is said so, and counts nothing.
+        assert_eq!(groups[4]["gems"][0]["known"], false);
+        assert_eq!(groups[4]["dps"], 0.0);
+
+        let cmp = reply(&out, 6);
+        assert_eq!(cmp["kind"], "reply", "{cmp}");
+        assert_eq!(cmp["value"]["item"]["name"], "Skull Turn");
+        let places = cmp["value"]["slots"].as_array().unwrap();
+        assert_eq!(places.len(), 2, "{cmp}");
+        assert_eq!(places[0]["slot"], "Ring 1");
+        assert_eq!(places[0]["worn"], "Gale Loop");
+        assert!(places[0]["delta"]["FireResist"].as_f64().unwrap() > 30.0, "{cmp}");
+        assert_eq!(places[1]["worn"], "Doom Coil");
+        assert_eq!(reply(&out, 7)["kind"], "error");
+
+        let main = reply(&out, 8);
+        assert_eq!(main["value"]["skill"], "Spark", "{main}");
+        assert!((main["value"]["dps"].as_f64().unwrap() - spark).abs() < 1.0, "{main}");
+        assert_eq!(reply(&out, 9)["kind"], "error");
     }
 }

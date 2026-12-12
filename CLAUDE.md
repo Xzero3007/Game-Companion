@@ -117,6 +117,10 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   gadgetbridge-latest, MN 2026-12-08) and their files from
   objects.githubusercontent.com or release-assets.githubusercontent.com,
   only with MN's read-only token set (`crates/tv-sync/src/apps.rs`).
+  Rusty Path of Building's saved builds (its `Builds` folder under
+  `~/.local/share/RustyPathOfBuilding2/userdata/Path of Building (PoE2)/`,
+  or the folder its Settings.xml names), read only, for the PoE 2 planner
+  (MN, 2026-12-12; `pob_engine::builds_dir`, `read_build`).
   Brave Origin, Legcord and Rusty Path of Building are the
   person's own programs. Before saying something is done, grep for hosts and
   links: `grep -rnoE "https?://[a-z0-9.-]+" src cpp qml`.
