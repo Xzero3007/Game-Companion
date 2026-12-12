@@ -29,7 +29,9 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.102 beta (2026-12-12): #236 PoE 2 build planner stage 2 (own build library, wear a copied item), with PR 235 keeping Legcord on our mic over updates.
 - 0.8.101 beta (2026-12-12): #229 PoE 2 build planner stage 1 (Path of Building's own engine), with #232 keeping the crafting helper's "Since your last copy".
+- PoE 2 build planner stage 2 "my character" (branch `claude/project-thread-cdv7u6`, 2026-12-12): the planner stands alone (MN: PoB gets uninstalled, no reading of other programs' folders): own build library in `~/.local/share/game-companion/poe2/builds` (a pasted code is kept there, changes are saved at once), CHARACTER tab (gear with "without it", skills, main skill by click, copied item against the worn one with "Wear"), TREE, BUILDS. Next: editing in the planner (tree points, skills and supports, take off items, new character), so nothing needs PoB any more. Stages 3 (optimiser) and 4 (build adviser) follow: project folder `poe2-planner/plan.md` "Part 2". Notes: docs/notes/poe2.md "Build planner, stage 2".
 - PoE 2 build planner stage 1 (branch `claude/project-thread-cdv7u6`, 2026-12-12, draft PR): PoB's own engine in a child process, paste a code, numbers, tree, heatmap, best next points, "fits build" in the crafting helper. Notes: docs/notes/poe2.md "Build planner".
 - 0.8.100 beta (2026-12-12): #230 PoE 2 crafting helper stage 2: guided route, essences, omens, desecration, own key Alt+C.
 - 0.8.99 beta (2026-12-12): #225 one APPS row per program and channel, with #227 putting back streams WirePlumber moved back.

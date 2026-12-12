@@ -517,6 +517,11 @@ fn desktop_program(text: &str) -> Option<(String, String, String)> {
 mod tests {
     use super::*;
 
+    /// The tests that start a game share the one `STATE` (its `current`
+    /// game): they run one after another, else one test's game start makes
+    /// the other's programs close (seen in CI when they began 1.7 s apart).
+    static ONE_GAME: Mutex<()> = Mutex::new(());
+
     #[test]
     fn desktop_files_give_their_program() {
         let text = "[Desktop Entry]\nType=Application\nName=OBS Studio\nExec=obs %U\nIcon=obs\n[Desktop Action x]\nName=Other\nExec=obs --other\n";
@@ -562,6 +567,7 @@ mod tests {
 
     #[test]
     fn started_programs_start_once_and_close_after_the_game() {
+        let _one = ONE_GAME.lock().unwrap_or_else(|e| e.into_inner());
         // A program this test starts itself: a copy of `sleep` under a name
         // nothing else runs.
         let dir = std::env::temp_dir().join(format!("gc-sw-{}", std::process::id()));
@@ -596,6 +602,7 @@ mod tests {
 
     #[test]
     fn a_program_closes_after_its_wait_and_a_quick_restart_keeps_it() {
+        let _one = ONE_GAME.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("gc-sw2-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let program = dir.join(format!("gcsw{}", std::process::id() % 100_000));

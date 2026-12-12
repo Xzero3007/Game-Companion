@@ -813,6 +813,46 @@ pub struct App {
 
 /// Streams from pactl's JSON (`sinks` maps the sink index to its name).
 pub fn parse_apps(inputs: &str, sinks: &str) -> Vec<App> {
+    parse_streams(inputs, sinks, "sink")
+}
+
+/// Recording streams (`pactl -f json list source-outputs`, `sources`);
+/// `App::sink` holds the source they record from.
+pub fn parse_recorders(outputs: &str, sources: &str) -> Vec<App> {
+    parse_streams(outputs, sources, "source").into_iter().filter(|a| a.binary != "parec" && a.binary != "pw-record").collect()
+}
+
+/// Whether pactl's JSON list of sources holds `name`.
+pub fn has_source(sources: &str, name: &str) -> bool {
+    serde_json::from_str::<Vec<Value>>(sources).unwrap_or_default().iter().any(|s| s.get("name").and_then(Value::as_str) == Some(name))
+}
+
+/// Programs that record from our mic (`gc_mic`), once each.
+pub fn mic_users(recorders: &[App]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for a in recorders.iter().filter(|a| a.sink == MIC) {
+        let p = recorder_id(a);
+        if !p.trim().is_empty() && !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// Recording streams of `users` that record from somewhere else than our
+/// mic: they fell back to another source while the front was down.
+pub fn mic_strays(recorders: &[App], users: &[String]) -> Vec<u64> {
+    recorders.iter().filter(|a| a.sink != MIC && users.iter().any(|u| *u == recorder_id(a))).map(|a| a.index).collect()
+}
+
+/// Who records, for the note: binary and client name together, as Arch's
+/// Legcord runs on the system's `electron` (QA, 2026-12-12): the binary
+/// alone would also pull back other Electron programs.
+fn recorder_id(a: &App) -> String {
+    format!("{}\t{}", a.binary, a.name)
+}
+
+fn parse_streams(inputs: &str, sinks: &str, key: &str) -> Vec<App> {
     let sinks: Vec<Value> = serde_json::from_str(sinks).unwrap_or_default();
     let names: BTreeMap<u64, String> = sinks
         .iter()
@@ -824,7 +864,7 @@ pub fn parse_apps(inputs: &str, sinks: &str) -> Vec<App> {
         .filter_map(|i| {
             let p = i.get("properties")?;
             let s = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-            let sink = i.get("sink").and_then(Value::as_u64).and_then(|n| names.get(&n).cloned()).unwrap_or_default();
+            let sink = i.get(key).and_then(Value::as_u64).and_then(|n| names.get(&n).cloned()).unwrap_or_default();
             Some(App {
                 index: i.get("index")?.as_u64()?,
                 sink,
@@ -1066,6 +1106,12 @@ pub enum Cmd {
     /// of one program move at once; QA, 2026-12-12). The number counts the
     /// looks after one click.
     Recheck(u8),
+    /// After the front (re)started: put the programs that recorded our mic
+    /// before back on it (Legcord stayed on the fallback mic after every
+    /// update; MN, 2026-12-12). The number counts the looks.
+    MicBack(u8),
+    /// A recording stream came, went or moved: note who records our mic.
+    MicNote,
     /// The mic's level meter on or off (only while something shows it).
     Meter(bool),
     /// From the meter's reader: level 0 to 100, voice passes the gate.
@@ -1151,6 +1197,8 @@ struct Worker<F: Fn(Event)> {
     /// The front's child (gc_mic, gc_stream) and its config.
     front: Option<std::process::Child>,
     front_conf: String,
+    /// `mic_back` still puts programs back after a front started.
+    mic_back_busy: bool,
 }
 
 fn tool(name: &str) -> std::process::Command {
@@ -1182,7 +1230,7 @@ fn ours(node: &str) -> bool {
 
 impl<F: Fn(Event)> Worker<F> {
     fn new(tell: F, me: std::sync::mpsc::Sender<Cmd>) -> Self {
-        Self { tell, me, settings: SoundSettings::default(), game: GameAudio::default(), child: None, watcher: None, running_conf: String::new(), ids: BTreeMap::new(), proc_root: PathBuf::from("/proc"), pinned: BTreeMap::new(), meter: None, meter_wanted: false, hearing: false, channel_meters: Vec::new(), channel_meters_wanted: false, ducker: None, ducked: 0.0, front: None, front_conf: String::new() }
+        Self { tell, me, settings: SoundSettings::default(), game: GameAudio::default(), child: None, watcher: None, running_conf: String::new(), ids: BTreeMap::new(), proc_root: PathBuf::from("/proc"), pinned: BTreeMap::new(), meter: None, meter_wanted: false, hearing: false, channel_meters: Vec::new(), channel_meters_wanted: false, ducker: None, ducked: 0.0, front: None, front_conf: String::new(), mic_back_busy: false }
     }
 
     fn run(mut self, rx: std::sync::mpsc::Receiver<Cmd>) {
@@ -1237,6 +1285,8 @@ impl<F: Fn(Event)> Worker<F> {
                         moved = true;
                     }
                     Cmd::Refresh => refresh = true,
+                    Cmd::MicBack(n) => self.mic_back(*n),
+                    Cmd::MicNote => self.note_mic_users(),
                     Cmd::Recheck(n) => {
                         self.recheck();
                         if *n < RECHECKS {
@@ -1292,15 +1342,82 @@ impl<F: Fn(Event)> Worker<F> {
     /// Asks for `Recheck(n)` a little later, on a short-lived thread (no
     /// timer runs while nothing was moved).
     fn later(&self, n: u8) {
+        let wait = RECHECK_MS[usize::from(n.saturating_sub(1)).min(RECHECK_MS.len() - 1)];
+        self.send_later(wait, Cmd::Recheck(n));
+    }
+
+    /// Sends `cmd` to the worker after `ms`, from a short-lived thread.
+    fn send_later(&self, ms: u64, cmd: Cmd) {
         let me = self.me.clone();
-        let wait = std::time::Duration::from_millis(RECHECK_MS[usize::from(n.saturating_sub(1)).min(RECHECK_MS.len() - 1)]);
         std::thread::Builder::new()
-            .name("sound-recheck".into())
+            .name("sound-later".into())
             .spawn(move || {
-                std::thread::sleep(wait);
-                let _ = me.send(Cmd::Recheck(n));
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                let _ = me.send(cmd);
             })
             .ok();
+    }
+
+    /// The recording streams now, and whether our mic exists.
+    fn recorders() -> Option<(Vec<App>, bool)> {
+        let outputs = output("pactl", &["-f", "json", "list", "source-outputs"])?;
+        let sources = output("pactl", &["-f", "json", "list", "sources"])?;
+        Some((parse_recorders(&outputs, &sources), has_source(&sources, MIC)))
+    }
+
+    /// Keeps the note of programs recording our mic current (runtime dir),
+    /// so the next front can put them back: after an update, a restart or
+    /// a crash of the app, whose children end without `stop` (QA on 0.8.101).
+    /// Written whenever a recording stream changes while our mic exists;
+    /// never while it is gone (the streams fall back then) nor while
+    /// `mic_back` still works on the old note. A program moved to another
+    /// mic on purpose drops out of the note.
+    fn note_mic_users(&mut self) {
+        let Some(path) = conf_path(MIC_USERS) else { return };
+        if self.front.is_none() || self.mic_back_busy {
+            return;
+        }
+        let Some((rec, present)) = Self::recorders() else { return };
+        if !present {
+            return;
+        }
+        let users = mic_users(&rec);
+        let old = std::fs::read_to_string(&path).unwrap_or_default();
+        let text = users.join("\n");
+        if old == text {
+            return;
+        }
+        crate::log::sound(&format!("recording our mic: {}", if users.is_empty() { "nobody" } else { &text }.replace('\n', ", ").replace('\t', " / ")));
+        if users.is_empty() {
+            let _ = std::fs::remove_file(path);
+        } else {
+            let _ = std::fs::write(path, text);
+        }
+    }
+
+    /// Moves the recording streams of the programs in the note back onto
+    /// our mic. Looks a few times (a program may open its stream again a
+    /// moment later), then keeps the note current again.
+    fn mic_back(&mut self, n: u8) {
+        let last = usize::from(n) >= MIC_BACK_MS.len();
+        let users: Vec<String> = conf_path(MIC_USERS)
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .map(|t| t.lines().filter(|l| !l.trim().is_empty()).map(str::to_string).collect())
+            .unwrap_or_default();
+        if users.is_empty() || self.front.is_none() || !self.settings.mic.on {
+            self.mic_back_busy = false;
+            return;
+        }
+        for index in Self::recorders().map(|(r, _)| mic_strays(&r, &users)).unwrap_or_default() {
+            let ok = quiet("pactl", &["move-source-output", &index.to_string(), MIC]);
+            crate::log::sound(&format!("recording {index} back on {MIC}{}", if ok { "" } else { " FAILED" }));
+        }
+        if last {
+            self.mic_back_busy = false;
+            self.note_mic_users();
+        } else {
+            self.send_later(MIC_BACK_MS[usize::from(n)], Cmd::MicBack(n + 1));
+        }
     }
 
     /// Moves streams a click put on a channel back there if something moved
@@ -1421,6 +1538,8 @@ impl<F: Fn(Event)> Worker<F> {
             Ok(child) => {
                 self.front = Some(child);
                 self.front_conf = conf.to_string();
+                self.mic_back_busy = true;
+                self.send_later(300, Cmd::MicBack(0));
                 true
             }
             Err(why) => {
@@ -1431,6 +1550,9 @@ impl<F: Fn(Event)> Worker<F> {
     }
 
     fn stop_front(&mut self) {
+        if self.front.is_some() {
+            self.note_mic_users();
+        }
         if let Some(mut c) = self.front.take() {
             let _ = c.kill();
             let _ = c.wait();
@@ -1559,7 +1681,14 @@ impl<F: Fn(Event)> Worker<F> {
             .name("sound-watch".into())
             .spawn(move || {
                 for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                    if line.contains("'new' on sink-input") && me.send(Cmd::Refresh).is_err() {
+                    let cmd = if line.contains("'new' on sink-input") {
+                        Cmd::Refresh
+                    } else if line.contains("on source-output") {
+                        Cmd::MicNote
+                    } else {
+                        continue;
+                    };
+                    if me.send(cmd).is_err() {
                         break;
                     }
                 }
@@ -2040,6 +2169,10 @@ pub fn level_of(pcm: &[u8]) -> (u8, bool) {
 /// after the click, then after the look before).
 const RECHECKS: u8 = 3;
 const RECHECK_MS: [u64; 3] = [250, 750, 2000];
+/// The waits between `mic_back`'s looks after the front started.
+const MIC_BACK_MS: [u64; 3] = [1000, 3000, 8000];
+/// The note of programs that recorded our mic (runtime dir).
+const MIC_USERS: &str = "game-companion-mic-users";
 
 /// Streams a click pinned to a channel that now play somewhere else:
 /// (index, the channel's sink).
@@ -2058,7 +2191,7 @@ fn same_target(a: &Cmd, b: &Cmd) -> bool {
     match (a, b) {
         (Cmd::Eq(x, _), Cmd::Eq(y, _)) | (Cmd::Send(x, _), Cmd::Send(y, _)) => x == y,
         (Cmd::Move(x, _), Cmd::Move(y, _)) => x == y,
-        (Cmd::Recheck(_), Cmd::Recheck(_)) => true,
+        (Cmd::Recheck(_), Cmd::Recheck(_)) | (Cmd::MicBack(_), Cmd::MicBack(_)) | (Cmd::MicNote, Cmd::MicNote) => true,
         (Cmd::ChannelLevel(x, _), Cmd::ChannelLevel(y, _)) => x == y,
         (Cmd::ChannelMeters(_), Cmd::ChannelMeters(_)) | (Cmd::Duck(_), Cmd::Duck(_)) | (Cmd::DuckPrefs(..), Cmd::DuckPrefs(..)) | (Cmd::Voices(..), Cmd::Voices(..)) => true,
         (Cmd::Apply(_), Cmd::Apply(_)) | (Cmd::Level(..), Cmd::Level(..)) | (Cmd::Meter(_), Cmd::Meter(_)) | (Cmd::Volumes(_), Cmd::Volumes(_)) | (Cmd::Gate(..), Cmd::Gate(..)) | (Cmd::Game(_), Cmd::Game(_)) => true,
@@ -2339,6 +2472,25 @@ mod tests {
         let m = moves(&apps, &s, &game, &tmp);
         assert_eq!(m, vec![(1, "sonar_game"), (2, "sonar_chat"), (4, "sonar_music"), (5, "sonar_media")]);
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn programs_on_our_mic_are_noted_and_put_back() {
+        let sources = r#"[{"index":50,"name":"gc_mic"},{"index":51,"name":"alsa_input.usb"}]"#;
+        let rec = |i: u64, src: u64, name: &str, bin: &str| format!(r#"{{"index":{i},"source":{src},"properties":{{"application.name":"{name}","application.process.binary":"{bin}","node.name":"{name}"}}}}"#);
+        let before = format!("[{},{},{},{}]", rec(1, 50, "legcord", "legcord"), rec(2, 50, "parec", "parec"), rec(3, 51, "OBS", "obs"), rec(4, 50, "legcord", "legcord"));
+        let r = parse_recorders(&before, sources);
+        assert_eq!(r.len(), 3, "our own parec is left out");
+        assert_eq!(mic_users(&r), vec!["legcord\tlegcord".to_string()]);
+        let after = format!("[{},{},{}]", rec(7, 51, "legcord", "legcord"), rec(8, 50, "legcord", "legcord"), rec(9, 51, "OBS", "obs"));
+        assert_eq!(mic_strays(&parse_recorders(&after, sources), &mic_users(&r)), vec![7]);
+        // Two Electron programs: only the one that recorded our mic comes back.
+        let electron = format!("[{},{}]", rec(20, 50, "legcord", "electron"), rec(21, 51, "Obsidian", "electron"));
+        let users = mic_users(&parse_recorders(&electron, sources));
+        let fell = format!("[{},{}]", rec(22, 51, "legcord", "electron"), rec(23, 51, "Obsidian", "electron"));
+        assert_eq!(mic_strays(&parse_recorders(&fell, sources), &users), vec![22]);
+        assert!(has_source(sources, MIC));
+        assert!(!has_source(r#"[{"index":51,"name":"alsa_input.usb"}]"#, MIC));
     }
 
     #[test]

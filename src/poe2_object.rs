@@ -179,7 +179,7 @@ impl qobject::Poe2 {
     }
 
     fn engine_demo_code(&self) -> QString {
-        if std::env::var("GC_DEMO").is_ok_and(|d| d.split(',').any(|p| p == "planner" || p == "plannerfit")) {
+        if std::env::var("GC_DEMO").is_ok_and(|d| d.split(',').any(|p| p.starts_with("planner"))) {
             let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/pob2-build.txt")).unwrap_or_default();
             return QString::from(text.trim());
         }

@@ -117,6 +117,12 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   gadgetbridge-latest, MN 2026-12-08) and their files from
   objects.githubusercontent.com or release-assets.githubusercontent.com,
   only with MN's read-only token set (`crates/tv-sync/src/apps.rs`).
+  The PoE 2 planner stands alone and replaces Path of Building (MN,
+  2026-12-12: "ich will pob deinstallieren ... die app soll aber nicht auf
+  andere ordner zugreifen"): PoB's engine and data come packaged with Game
+  Companion, builds are kept in its own folder
+  (`~/.local/share/game-companion/poe2/builds`, `pob_engine::builds_dir`),
+  and it reads no other program's folders, PoB's least of all.
   Brave Origin, Legcord and Rusty Path of Building are the
   person's own programs. Before saying something is done, grep for hosts and
   links: `grep -rnoE "https?://[a-z0-9.-]+" src cpp qml`.

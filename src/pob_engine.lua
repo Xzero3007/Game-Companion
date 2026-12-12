@@ -198,9 +198,18 @@ function commands.hello()
 end
 
 function commands.load(a)
-	local xml = decode(a.code)
-	if not xml then
-		error("That is not a Path of Building code.")
+	local xml
+	if a.file then
+		-- A build from the planner's own folder.
+		xml = gc_read_build(tostring(a.file))
+		if not xml or not xml:find("<PathOfBuilding") then
+			error("That build is not in the planner's folder any more.")
+		end
+	else
+		xml = decode(a.code)
+		if not xml then
+			error("That is not a Path of Building code.")
+		end
 	end
 	if GlobalCache and GlobalCache.cachedData then wipeGlobalCache() end
 	main:SetMode("BUILD", false, a.name or "", xml)
@@ -388,6 +397,247 @@ function commands.fit(a)
 		end
 	end
 	return { build = true, slot = slot, mods = answers }
+end
+
+-- The builds in the planner's own folder: { dir, found, builds:
+-- [{ file, name, folder, class, ascendancy, level, changed }] }, newest first.
+function commands.builds()
+	return json.decode(gc_builds())
+end
+
+-- Keeps the loaded build in the planner's folder: under a new name
+-- (`name`; a free one is taken) or over itself (`replace`).
+function commands.save(a)
+	if not loaded then error("no build") end
+	local xml = build:SaveDB("code")
+	if not xml then error("The build could not be saved.") end
+	local file, why = gc_save_build(tostring(a.name or ""), xml, a.replace and true or false)
+	if not file then error(why or "The build could not be saved.") end
+	return { file = file }
+end
+
+function commands.delete(a)
+	return { gone = gc_delete_build(tostring(a.file or "")) and true or false }
+end
+
+-- PoB's colour codes out of a text.
+local function plain(text)
+	return (tostring(text or ""):gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""))
+end
+
+local RARITY = { NORMAL = "normal", MAGIC = "magic", RARE = "rare", UNIQUE = "unique", RELIC = "unique" }
+
+-- An item for showing: its names, its lines as PoB reads them (ranges
+-- applied) and whether PoB counts each line.
+local function itemView(item)
+	local lines = { }
+	local function add(list, kind)
+		for _, m in ipairs(list or { }) do
+			local line = m.line or ""
+			if m.range then
+				local ok, v = pcall(itemLib.applyRange, line, m.range, m.valueScalar)
+				if ok and v then line = v end
+			end
+			line = plain(line)
+			if line ~= "" and not itemLib.isZeroValueLine(line) then
+				lines[#lines + 1] = {
+					text = line, kind = kind,
+					crafted = m.crafted and true or nil, fractured = m.fractured and true or nil,
+					desecrated = m.desecrated and true or nil,
+					-- PoB could not read (all of) this line: it is not (fully) in the numbers.
+					uncounted = m.extra and true or nil,
+				}
+			end
+		end
+	end
+	add(item.enchantModLines, "enchant")
+	add(item.runeModLines, "rune")
+	add(item.implicitModLines, "implicit")
+	add(item.explicitModLines, "explicit")
+	local base = { }
+	local a, w = item.armourData, item.weaponData and item.weaponData[1]
+	if a then
+		if num(a.Armour) > 0 then base[#base + 1] = { "Armour", num(a.Armour) } end
+		if num(a.Evasion) > 0 then base[#base + 1] = { "Evasion", num(a.Evasion) } end
+		if num(a.EnergyShield) > 0 then base[#base + 1] = { "Energy Shield", num(a.EnergyShield) } end
+		if num(a.BlockChance) > 0 then base[#base + 1] = { "Block", num(a.BlockChance) } end
+	end
+	if w and num(w.TotalDPS) > 0 then
+		base[#base + 1] = { "Weapon DPS", num(w.TotalDPS) }
+	end
+	local title = item.title or ""
+	local baseName = item.baseName or ""
+	if title == "" then title = item.name or baseName end
+	return {
+		name = plain(title), base = plain(baseName), rarity = RARITY[item.rarity or ""] or "normal",
+		type = item.type or "", quality = num(item.quality), level = num(item.itemLevel),
+		stats = base, lines = lines,
+	}
+end
+
+local WORN = { ["Weapon 1"] = true, ["Weapon 2"] = true, ["Helmet"] = true, ["Body Armour"] = true, ["Gloves"] = true,
+	["Boots"] = true, ["Amulet"] = true, ["Ring 1"] = true, ["Ring 2"] = true, ["Belt"] = true }
+
+-- Whether PoB shows the slot now (the other weapon sets and the third ring
+-- slot are there only at times).
+local function slotShown(slot)
+	if type(slot.shown) == "function" then
+		local ok, v = pcall(slot.shown)
+		return ok and v and true or false
+	end
+	return true
+end
+
+local function slotLabel(slot)
+	if slot.nodeId then
+		local node = build.spec.nodes[slot.nodeId]
+		return "Jewel" .. ((node and node.dn and node.dn ~= "" and node.dn ~= "Jewel Socket") and (" · " .. node.dn) or "")
+	end
+	local name = slot.slotName
+	if name == "Weapon 1" then return "Main hand" end
+	if name == "Weapon 2" then return "Off hand" end
+	return (name:gsub("^Weapon 1", "Main hand"):gsub("^Weapon 2", "Off hand"):gsub(" Swap$", " · set 2"):gsub(" Set 3$", " · set 3"))
+end
+
+-- The character's gear: every slot that holds something (and the main
+-- slots when empty), with what the build loses without each piece.
+function commands.items()
+	if not loaded then error("no build") end
+	local tab = build.itemsTab
+	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	local slots = { }
+	for _, slot in ipairs(tab.orderedSlots) do
+		local name = slot.slotName
+		local item = slot.selItemId and slot.selItemId ~= 0 and tab.items[slot.selItemId] or nil
+		local taken = not slot.nodeId or build.spec.allocNodes[slot.nodeId]
+		local shown = slotShown(slot)
+		if taken and (item or (WORN[name] and shown)) then
+			local entry = { slot = name, label = slotLabel(slot) }
+			if item then
+				entry.item = itemView(item)
+				local flask = name:match("^Flask") or name:match("^Charm")
+				-- A flask or charm counts only while PoB has it switched on;
+				-- another weapon set is not in the main skill's numbers.
+				if flask then
+					entry.active = tab.activeItemSet[name] and tab.activeItemSet[name].active and true or false
+				elseif not shown then
+					entry.other = true
+				else
+					local ok, out = pcall(calcFunc, { repSlotName = name, repItem = nil })
+					if ok and out then entry.without = deltas(base, out) end
+				end
+			end
+			slots[#slots + 1] = entry
+		end
+	end
+	return { slots = slots }
+end
+
+-- The skill groups with their gems, and each group's damage as the main skill.
+function commands.skills()
+	if not loaded then error("no build") end
+	local list = build.skillsTab.socketGroupList or { }
+	local main = build.mainSocketGroup or 1
+	local groups = { }
+	for i, g in ipairs(list) do
+		local gems = { }
+		local active = false
+		for _, gem in ipairs(g.gemList or { }) do
+			local d = gem.gemData
+			local effect = d and d.grantedEffect
+			local support = effect and effect.support and true or false
+			local on = gem.enabled ~= false
+			if d and not support and on then active = true end
+			local tint = ""
+			if d and d.tags then
+				tint = d.tags.strength and "str" or d.tags.dexterity and "dex" or d.tags.intelligence and "int" or ""
+			end
+			gems[#gems + 1] = {
+				name = (d and d.name) or gem.nameSpec or "?", level = num(gem.level), quality = num(gem.quality),
+				support = support, on = on, known = d ~= nil, attr = tint,
+			}
+		end
+		local label = g.displayLabel or g.label or ""
+		if label == "" and gems[1] then label = gems[1].name end
+		groups[#groups + 1] = {
+			index = i, label = plain(label), on = g.enabled ~= false, main = i == main,
+			slot = g.slot or "", granted = (g.source or g.sourceItem or g.sourceNode) and true or false,
+			inFull = g.includeInFullDPS and true or false, active = active, gems = gems, dps = 0,
+		}
+	end
+	-- Each group's damage: PoB computes one main skill, so each takes a turn.
+	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	for _, entry in ipairs(groups) do
+		if entry.active and entry.on then
+			if entry.main then
+				entry.dps = num(base.CombinedDPS)
+			else
+				local ok, out = pcall(calcFunc, { mainSocketGroup = entry.index })
+				if ok and out then entry.dps = num(out.CombinedDPS) end
+			end
+		end
+	end
+	return { main = main, groups = groups }
+end
+
+-- Another group as the main skill (the planner's choice; PoB's file is not changed).
+function commands.main(a)
+	if not loaded then error("no build") end
+	local list = build.skillsTab.socketGroupList or { }
+	local n = tonumber(a.group) or 0
+	if not list[n] then error("no such skill group") end
+	build.mainSocketGroup = n
+	build.modFlag = true
+	build.buildFlag = true
+	frame()
+	return summary()
+end
+
+-- An item copied in the game against what is worn: every slot it could go
+-- in, with what changes if it replaces the piece there.
+function commands.compare(a)
+	if not loaded then return { build = false } end
+	local text = tostring(a.item or "")
+	local ok, item = pcall(function() return new("Item"):Item(text) end)
+	if not ok or not item or not item.base then error("The item could not be read.") end
+	local tab = build.itemsTab
+	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	local slots = { }
+	for _, slot in ipairs(tab.orderedSlots) do
+		local name = slot.slotName
+		local taken = not slot.nodeId or build.spec.allocNodes[slot.nodeId]
+		if taken and slotShown(slot) and not name:match("^Flask") and not name:match("^Charm") and tab:IsItemValidForSlot(item, name) then
+			local worn = slot.selItemId and slot.selItemId ~= 0 and tab.items[slot.selItemId] or nil
+			local okCalc, out = pcall(calcFunc, { repSlotName = name, repItem = item })
+			if okCalc and out then
+				slots[#slots + 1] = {
+					slot = name, label = slotLabel(slot), worn = worn and plain(worn.title or worn.name or "") or "",
+					delta = deltas(base, out),
+				}
+			end
+		end
+	end
+	return { build = true, item = itemView(item), slots = slots }
+end
+
+-- Puts a copied item on, in the slot named (one of `compare`'s): the
+-- piece that was there stays in the build's list of items, unworn.
+function commands.wear(a)
+	if not loaded then error("no build") end
+	local tab = build.itemsTab
+	local slot = tab.slots[tostring(a.slot or "")]
+	local ok, item = pcall(function() return new("Item"):Item(tostring(a.item or "")) end)
+	if not ok or not item or not item.base then error("The item could not be read.") end
+	local taken = slot and (not slot.nodeId or build.spec.allocNodes[slot.nodeId])
+	if not taken or not slotShown(slot) or not tab:IsItemValidForSlot(item, slot.slotName) then
+		error("The item does not go there.")
+	end
+	tab:AddItem(item, true)
+	slot:SetSelItemId(item.id)
+	tab:PopulateSlots()
+	build.buildFlag = true
+	frame()
+	return summary()
 end
 
 -- One command line from the app: {"id": n, "fn": "...", "args": {...}}.
