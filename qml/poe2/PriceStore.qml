@@ -13,6 +13,11 @@ QtObject {
     id: store
     /// Whether it may look at copied items (PoE 2 runs, the plugin is on).
     property bool on: false
+    /// The crafting helper reads copies too (the watcher runs for it).
+    property bool alsoWatch: false
+    /// The crafting helper's window takes the copies: this window stays shut.
+    property bool held: false
+    readonly property bool watching: on || alsoWatch
     property string demo: ""
 
     /// The window shows.
@@ -30,7 +35,7 @@ QtObject {
     readonly property bool autoOpen: prefs.autoOpen !== false
 
     readonly property bool showTiers: prefs.tiers !== false
-    onOnChanged: Poe2.watch(on)
+    onWatchingChanged: Poe2.watch(watching)
     onPrefsChanged: kit("setPrefs", [kitPrefs()]).then(function () { }, function () { })
     /// The settings as the kit names them (see PriceSettings.qml).
     function kitPrefs() {
@@ -49,7 +54,7 @@ QtObject {
     }
     function setPref(key, value) { Poe2.setPref(key, JSON.stringify(value)) }
     Component.onCompleted: {
-        if (on) Poe2.watch(true)
+        if (watching) Poe2.watch(true)
         if (demo.indexOf("price") >= 0) Qt.callLater(showDemo)
     }
 
@@ -90,7 +95,7 @@ QtObject {
                 store.error = "The price check stopped (" + why + ") and starts again with the next copy."
             }
         }
-        function onCopied(text) { store.check(text) }
+        function onCopied(text) { if (store.on && !(store.held && !store.shown)) store.check(text) }
     }
 
     /// Reads a copied item and opens the window.

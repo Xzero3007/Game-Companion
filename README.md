@@ -294,6 +294,11 @@ stat data (`data/poe2/`) come from Exiled Exchange 2
 Drozdov); see `NOTICE-ExiledExchange2.txt`. Prices are asked from the
 official trade site (www.pathofexile.com) only.
 
+PoE 2 crafting helper: the mod pool (`data/poe2/craft.json`, built by
+`tools/poe2-craft/build.py`) comes from Path of Building Community (PoE 2)
+(`PathOfBuildingCommunity/PathOfBuilding-PoE2`, MIT; item data (c) Grinding
+Gear Games); see `NOTICE-PathOfBuilding.txt`.
+
 GPL-3.0-or-later (see `LICENSE`). Parts are adapted from the Clicktrough
 meter (`Xzero3007/A2Tools-DPS-Meter_Clicktrough`, GPL-3.0).
 
