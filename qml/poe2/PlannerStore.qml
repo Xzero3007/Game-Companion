@@ -5,12 +5,14 @@ import GameCompanion
 // poe2-planner/plan.md in the project folder): Path of Building
 // Community's own engine runs in a child process (src/pob_engine.rs,
 // src/pob_engine.lua) and computes every number; `engine(fn, args)` asks it
-// and gives a promise. A build comes from Path of Building's own folder of
-// saved builds on this computer (read only; stage 2: "my character") or as
-// a PoB code pasted by hand; which one is kept in the PoE 2 choices, so the
-// planner and the crafting helper's "fits build" find it again. The engine
-// runs only while the planner shows or the crafting helper shows with a
-// kept build; nothing opens a connection.
+// and gives a promise. The planner stands alone (MN, 2026-12-12: Path of
+// Building is to go, and no other program's folder is read): a build comes
+// in once as a PoB code pasted by hand and is kept from then on in the
+// planner's own folder (~/.local/share/game-companion/poe2/builds), where
+// every change made here is saved. Which build is open is kept in the PoE 2
+// choices, so the planner and the crafting helper's "fits build" find it
+// again. The engine runs only while the planner shows or the crafting
+// helper shows with a kept build; nothing opens a connection.
 QtObject {
     id: store
     property string demo: ""
@@ -28,11 +30,9 @@ QtObject {
     property string tab: "character"
     /// The loaded build (the engine's summary), or null.
     property var build: null
-    /// The loaded build's file in Path of Building's folder ("": from a code)
-    /// and when that file was last changed.
+    /// The loaded build's name in the planner's folder ("": not kept).
     property string source: ""
-    property real sourceChanged: 0
-    /// Path of Building's saved builds: { dir, found, builds: [...] } or null.
+    /// The planner's own builds: { dir, found, builds: [...] } or null.
     property var builds: null
     /// The gear ({ slots: [{ slot, label, item, without }] }) and the skill
     /// groups ({ main, groups }) of the build, or null.
@@ -57,11 +57,13 @@ QtObject {
     property int nextCall: 1
 
     readonly property var prefs: { try { return JSON.parse(Poe2.prefs) } catch (e) { return {} } }
-    /// The kept build: { file } (in Path of Building's folder) or { code }.
+    /// The open build: { file } (its name in the planner's folder); { code }
+    /// is what 0.8.101 kept, taken into the folder when it is next loaded.
     readonly property var kept: demoOn ? demoKept : (prefs.planner || {})
     property var demoKept: ({})
     property bool demoBuilds: false
     property bool demoMain: false
+    property bool demoWear: false
     readonly property bool hasKept: !!(kept.file || kept.code)
     /// Whether something needs the engine now.
     readonly property bool wanted: shown || (craft !== null && craft.shown && hasKept)
@@ -121,10 +123,9 @@ QtObject {
         engine("hello").then(function (v) {
             store.engineState = "ready"
             Companion.log("poe2", "planner: engine ready")
-            // The list first: it says when the kept build's file last changed.
             store.listBuilds(function () {
                 if (store.kept.file) store.loadFile(String(store.kept.file), false)
-                else if (store.kept.code) store.load(String(store.kept.code), false)
+                else if (store.kept.code) store.load(String(store.kept.code), "")
                 else store.tab = "builds"
             })
         }, function (e) { store.engineState = ""; store.fail(e) })
@@ -141,25 +142,12 @@ QtObject {
         Poe2.engineStop()
     }
     onWantedChanged: if (wanted) start(); else stop()
-    // Shown again while the engine ran on (the crafting helper kept it):
-    // the list anew, and the build again if Path of Building saved it since.
-    onShownChanged: if (shown && engineState === "ready") listBuilds(null)
 
-    function changedOf(file) {
-        const list = builds ? builds.builds : []
-        for (let i = 0; i < list.length; i++) if (list[i].file === file) return list[i].changed
-        return 0
-    }
-    /// Path of Building's saved builds, read anew; then `done()`, or the
-    /// loaded build again if its file changed.
+    /// The planner's builds, read anew; then `done()`.
     function listBuilds(done) {
         engine("builds").then(function (list) {
             store.builds = list
-            if (done) { done(); return }
-            if (store.source && !store.busy) {
-                const now = store.changedOf(store.source)
-                if (now && now !== store.sourceChanged) store.loadFile(store.source, false)
-            }
+            if (done) done()
         }, function (e) { store.fail(e); if (done) done() })
     }
 
@@ -169,28 +157,38 @@ QtObject {
         busy = false
         build = b
         source = file
-        sourceChanged = file ? changedOf(file) : 0
         power = null
         nodeInfo = null
-        Companion.log("poe2", "planner: build loaded, " + b.points + " points" + (file ? ", from Path of Building's folder" : ", from a code"))
+        Companion.log("poe2", "planner: build loaded, " + b.points + " points" + (file ? ", from the planner's folder" : ", from a code"))
         if (tab === "builds" && !demoBuilds) tab = "character"
         details()
         showTree()
         fitCraft()
         compareCopy()
     }
-    /// Loads a PoB code (`keep`: kept in the choices).
-    function load(code, keep) {
+    /// Takes a PoB code in: loaded, then kept in the planner's folder under
+    /// `name` (or its class and level) and opened from there.
+    function load(code, name) {
         code = String(code || "").trim()
         if (!code) return
         busy = true
         error = ""
         engine("load", { code: code }).then(function (b) {
-            if (keep && !store.demoOn) Poe2.setPref("planner", JSON.stringify({ code: code }))
-            store.loaded(b, "")
+            if (store.demoOn) { store.loaded(b, ""); return }
+            const as = String(name || "").trim() || ((b.ascendancy || b.class || "Build") + " level " + b.level)
+            store.engine("save", { name: as, replace: false }).then(function (kept) {
+                Poe2.setPref("planner", JSON.stringify({ file: kept.file }))
+                store.loaded(b, kept.file)
+                store.listBuilds(null)
+            }, function (e) { store.loaded(b, ""); store.fail(e) })
         }, fail)
     }
-    /// Loads a build Path of Building saved (its name in `builds`).
+    /// Saves the open build over itself (after a change made here).
+    function saveNow() {
+        if (!build || !source || demoOn) return
+        engine("save", { name: source, replace: true }).then(function () { }, fail)
+    }
+    /// Loads a build from the planner's folder (its name in `builds`).
     function loadFile(file, keep) {
         if (!file) return
         busy = true
@@ -203,17 +201,23 @@ QtObject {
             if (!store.build) store.tab = "builds"
         })
     }
-    function forget() {
-        if (!demoOn) Poe2.setPref("planner", JSON.stringify({}))
-        build = null
-        source = ""
-        power = null
-        nodeInfo = null
-        gear = null
-        skills = null
-        copy = null
-        tab = "builds"
-        if (craft) craft.fits = null
+    /// Removes a build from the planner's folder; the open one closes.
+    function remove(file) {
+        if (!file || demoOn) return
+        engine("delete", { file: file }).then(function () {
+            if (file === store.source) {
+                Poe2.setPref("planner", JSON.stringify({}))
+                store.build = null
+                store.source = ""
+                store.power = null
+                store.nodeInfo = null
+                store.gear = null
+                store.skills = null
+                store.copy = null
+                if (store.craft) store.craft.fits = null
+            }
+            store.listBuilds(null)
+        }, fail)
     }
     function loadTree() {
         engine("tree").then(function (t) { store.tree = t }, fail)
@@ -238,20 +242,33 @@ QtObject {
         if (tab === "tree") showTree()
         else if (tab === "builds" && engineState === "ready") listBuilds(null)
     }
-    /// Another skill group as the main skill (in the planner only; Path of
-    /// Building's file stays as it is).
+    /// The build changed here: its numbers anew, and kept.
+    function changed(b) {
+        busy = false
+        build = b
+        power = null
+        nodeInfo = null
+        saveNow()
+        details()
+        showTree()
+        fitCraft()
+    }
+    /// Another skill group as the main skill.
     function setMain(group) {
         if (!build || busy) return
         busy = true
         engine("main", { group: group }).then(function (b) {
-            store.busy = false
-            store.build = b
-            store.power = null
-            store.nodeInfo = null
-            store.details()
-            store.showTree()
-            store.fitCraft()
+            store.changed(b)
             store.compareCopy()
+        }, fail)
+    }
+    /// Puts the copied item on, in one of the slots it was compared in.
+    function wear(slot) {
+        if (!build || !lastCopy || busy) return
+        busy = true
+        engine("wear", { slot: slot, item: lastCopy }).then(function (b) {
+            store.dropCopy()
+            store.changed(b)
         }, fail)
     }
 
@@ -304,6 +321,8 @@ QtObject {
         engine("compare", { item: asked }).then(function (r) {
             if (store.lastCopy !== asked) return
             store.copy = r.build && r.slots.length > 0 ? r : null
+            // GC_DEMO=planner-wear: the copied ring put on as Ring 2, once.
+            if (store.demoWear && store.copy) { store.demoWear = false; store.wear("Ring 2") }
         }, function (e) {
             // Not gear (a currency, a gem): nothing to compare.
             if (store.lastCopy === asked) store.copy = null
@@ -422,18 +441,21 @@ QtObject {
         return out
     }
 
-    // GC_DEMO=planner: the test character (tests/pob2-builds, as Path of
-    // Building saved it) in the planner; planner-tree and planner-builds
-    // open those tabs, planner-copy adds a copied ring, planner-main makes
-    // the third skill the main one; plannerfit: the test code kept, the
-    // planner shut (with craft: the crafting helper's fits).
+    // GC_DEMO=planner: the test character (tests/pob2-builds, the folder
+    // the demo's engine uses as the planner's own; nothing is saved in a
+    // demo) in the planner; planner-tree and planner-builds open those
+    // tabs, planner-copy adds a copied ring, planner-wear puts it on as
+    // Ring 2, planner-main makes the third skill the main one; plannerfit:
+    // the test code kept as 0.8.101 did, the planner shut (with craft: the
+    // crafting helper's fits).
     readonly property string demoRing: "Item Class: Rings\nRarity: Rare\nSkull Turn\nTopaz Ring\n--------\nRequires: Level 40\n--------\nItem Level: 75\n--------\n+30% to Lightning Resistance (implicit)\n--------\n+88 to maximum Life\n+31% to Fire Resistance\n30% increased Lightning Damage\n"
     Component.onCompleted: if (demoOn) {
         const parts = demo.split(",")
         const open = parts.some(function (p) { return p === "planner" || p.indexOf("planner-") === 0 })
         demoKept = open ? { file: "Stormweaver test" } : { code: Poe2.engineDemoCode() }
         if (parts.indexOf("planner-tree") >= 0) tab = "tree"
-        if (parts.indexOf("planner-copy") >= 0) lastCopy = demoRing
+        demoWear = parts.indexOf("planner-wear") >= 0
+        if (parts.indexOf("planner-copy") >= 0 || demoWear) lastCopy = demoRing
         demoMain = parts.indexOf("planner-main") >= 0
         if (parts.indexOf("planner-builds") >= 0) { demoBuilds = true; tab = "builds" }
         shown = open

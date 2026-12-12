@@ -211,12 +211,14 @@ to the game.
   parser, built in; nothing needs to be installed or kept running). Path of
   Building 2 (Rusty Path of Building) gets a bar button like Brave and Legcord.
 - **PoE 2 build planner** (plugin "Planner", PLAN in the game row): shows
-  your character as Path of Building saved it on this computer. BUILDS
-  lists Rusty Path of Building's saved builds (only read; a pasted code
-  works too). CHARACTER has the gear with what the build loses without
-  each piece, the skills with their supports and damage (a click makes one
-  the main skill), and an item copied in the game (Ctrl+C) against the worn
-  one. TREE has the passive tree and a heatmap of what each point would
+  your character and stands alone, Path of Building need not be installed.
+  BUILDS keeps your builds in Game Companion's own folder
+  (`~/.local/share/game-companion/poe2/builds`); a build comes in once as
+  a pasted code (from Path of Building or a build site) and what you change
+  in the planner is saved at once. CHARACTER has the gear with what the
+  build loses without each piece, the skills with their supports and damage
+  (a click makes one the main skill), and an item copied in the game
+  (Ctrl+C) against the worn one, with "Wear" to put it on. TREE has the passive tree and a heatmap of what each point would
   bring, with the best next points and what a hovered point changes. Path
   of Building Community's own engine computes every number, on this
   computer, in a child process that runs only while the planner (or the
@@ -287,8 +289,8 @@ GC_DEMO=backdrop,unlocked,settings GC_SCREENSHOT=shot.png cargo run --no-default
 `craft` (the PoE 2 crafting helper; `craft,step`: the item copied again after a hit),
 `planner` (the PoE 2 build planner with the test character of
 tests/pob2-builds; needs `tools/pob2/fetch.sh` first; `planner-tree` and
-`planner-builds` open those tabs, `planner-copy` adds a copied ring) and
-`craft,plannerfit`.
+`planner-builds` open those tabs, `planner-copy` adds a copied ring,
+`planner-wear` puts it on; a demo saves nothing) and `craft,plannerfit`.
 `GC_NO_TRAY=1` starts without the tray icon.
 
 ## How it is built

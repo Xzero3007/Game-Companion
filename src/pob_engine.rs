@@ -4,9 +4,11 @@
 //! `game-companion --pob-engine` loads PoB from its data folder
 //! (`data_dir`: $GC_POB_DATA, the installed /usr/share/game-companion/pob2,
 //! else the repository's target/pob2 from tools/pob2/fetch.sh) and the glue
-//! in src/pob_engine.lua, then answers JSON lines. It opens no connection
-//! and writes no file (the glue takes PoB's io writes, os.execute and curl
-//! away).
+//! in src/pob_engine.lua, then answers JSON lines. It opens no connection;
+//! PoB itself writes no file (the glue takes its io writes, os.execute and
+//! curl away). The planner's own builds are kept in Game Companion's own
+//! folder (`builds_dir`), read and written here; no other program's
+//! folder is touched.
 //!
 //! The child ends with the app: PR_SET_PDEATHSIG (set from the Qt thread)
 //! and its stdin closing. It is started when the planner (or the crafting
@@ -35,10 +37,9 @@ pub fn data_dir() -> Option<PathBuf> {
     repo.join("src/Launch.lua").is_file().then_some(repo)
 }
 
-/// Where Path of Building (Rusty Path of Building, PoE 2) keeps the builds
-/// it saves on this computer: `$GC_POB_BUILDS` (for checks), else the
-/// folder its Settings.xml names (`buildPath`), else its own `Builds`.
-/// Only read, never written.
+/// Where the planner keeps its builds: Game Companion's own folder
+/// (`~/.local/share/game-companion/poe2/builds`; `$GC_POB_BUILDS` for
+/// checks). No other program's folder is read (MN, 2026-12-12).
 pub fn builds_dir() -> Option<PathBuf> {
     #[cfg(test)]
     if let Some(dir) = tests::BUILDS.lock().unwrap().clone() {
@@ -51,13 +52,7 @@ pub fn builds_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?;
-    let user = data.join("RustyPathOfBuilding2/userdata/Path of Building (PoE2)");
-    if let Ok(text) = std::fs::read_to_string(user.join("Settings.xml")) {
-        if let Some(path) = xml_attr(&text, "buildPath").filter(|p| p.starts_with('/')) {
-            return Some(PathBuf::from(path));
-        }
-    }
-    Some(user.join("Builds"))
+    Some(data.join("game-companion/poe2/builds"))
 }
 
 /// An attribute's value in a piece of XML (the first of that name).
@@ -147,6 +142,72 @@ fn walk_builds(root: &Path, dir: &Path, depth: usize, found: &mut Vec<(u64, serd
     }
 }
 
+/// A build's name as a file name: no folders, no dots in front, nothing
+/// a file system minds, 80 characters at most ("" if nothing is left).
+fn build_name(name: &str) -> String {
+    let clean: String = name
+        .chars()
+        .map(|c| if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { ' ' } else { c })
+        .collect();
+    let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    clean.trim_start_matches(['.', ' ']).chars().take(80).collect::<String>().trim().to_string()
+}
+
+/// Keeps a build's XML in the planner's folder under `name` and gives the
+/// name it got. `replace`: over the build of that name; else a free name
+/// ("Name (2)") is taken. Written beside and moved in place, so a build is
+/// never half written.
+pub fn save_build(dir: &Path, name: &str, xml: &str, replace: bool) -> Result<String, String> {
+    // A build the person moved into a folder of its own is saved back there.
+    let (folder, name) = match name.rsplit_once('/') {
+        Some((folder, name)) if replace && folder_inside(dir, folder) => (Some(folder), name),
+        _ => (None, name),
+    };
+    let dir = &folder.map_or_else(|| dir.to_path_buf(), |f| dir.join(f));
+    let name = build_name(name);
+    if name.is_empty() {
+        return Err("The build needs a name.".into());
+    }
+    if xml.len() as u64 > BUILD_BYTES || !xml.contains("<PathOfBuilding") {
+        return Err("That is not a build.".into());
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("The planner's folder cannot be made: {e}"))?;
+    let mut free = name.clone();
+    if !replace {
+        let mut n = 2;
+        while dir.join(format!("{free}.xml")).exists() {
+            free = format!("{name} ({n})");
+            n += 1;
+            if n > 500 {
+                return Err("Too many builds of that name.".into());
+            }
+        }
+    }
+    let part = dir.join(format!(".{free}.part"));
+    std::fs::write(&part, xml).and_then(|_| std::fs::rename(&part, dir.join(format!("{free}.xml")))).map_err(|e| {
+        let _ = std::fs::remove_file(&part);
+        format!("The build could not be saved: {e}")
+    })?;
+    Ok(folder.map_or(free.clone(), |f| format!("{f}/{free}")))
+}
+
+/// Whether `folder` (as in a build's listed name) is a folder inside `dir`.
+fn folder_inside(dir: &Path, folder: &str) -> bool {
+    if folder.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
+        return false;
+    }
+    matches!((dir.canonicalize(), dir.join(folder).canonicalize()), (Ok(root), Ok(path)) if path.starts_with(&root) && path.is_dir())
+}
+
+/// Removes a build from the planner's folder (its name in the list).
+pub fn delete_build(dir: &Path, rel: &str) -> bool {
+    if rel.is_empty() || rel.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
+        return false;
+    }
+    let (Ok(root), Ok(path)) = (dir.canonicalize(), dir.join(format!("{rel}.xml")).canonicalize()) else { return false };
+    path.starts_with(&root) && path.is_file() && std::fs::remove_file(&path).is_ok()
+}
+
 /// A saved build's XML by its name in the list (`folder/name`); nothing
 /// outside the builds folder is read.
 pub fn read_build(dir: &Path, rel: &str) -> Option<String> {
@@ -229,6 +290,16 @@ fn start_lua(send: impl Fn(&str) + Clone + Send + 'static) -> Result<mlua::Lua, 
             Some(text) => Ok(Some(lua.create_string(text)?)),
             None => Ok(None),
         }
+    }).map_err(e)?).map_err(e)?;
+    g.set("gc_save_build", lua.create_function(|_, (name, xml, replace): (String, mlua::LuaString, bool)| {
+        let Some(dir) = builds_dir() else { return Ok((None, Some("The planner's folder is not known.".to_string()))) };
+        Ok(match save_build(&dir, &name, &xml.to_string_lossy(), replace) {
+            Ok(file) => (Some(file), None),
+            Err(why) => (None, Some(why)),
+        })
+    }).map_err(e)?).map_err(e)?;
+    g.set("gc_delete_build", lua.create_function(|_, rel: String| {
+        Ok(builds_dir().is_some_and(|dir| delete_build(&dir, &rel)))
     }).map_err(e)?).map_err(e)?;
     lua.load(GLUE).set_name("pob_engine.lua").exec().map_err(e)?;
     Ok(lua)
@@ -371,8 +442,7 @@ pub(crate) mod tests {
             .unwrap_or_else(|| panic!("no answer {id} in {out:?}"))
     }
 
-    /// The builds folder of the checks (tests/pob2-builds), in place of
-    /// Path of Building's own.
+    /// The builds folder of the checks, in place of the planner's own.
     pub(crate) static BUILDS: Mutex<Option<PathBuf>> = Mutex::new(None);
 
     fn test_builds() -> PathBuf {
@@ -449,8 +519,8 @@ pub(crate) mod tests {
         assert_eq!(xml_attr(tag, "Name"), None);
     }
 
-    /// Path of Building's saved builds are listed (folders too, newest
-    /// first, other files left out) and read only from inside the folder.
+    /// The planner's builds are listed (folders too, newest first, other
+    /// files left out), read, saved and removed only inside its folder.
     #[test]
     fn saved_builds_listed_and_read() {
         let dir = std::env::temp_dir().join(format!("gc-pob-builds-{}", std::process::id()));
@@ -486,16 +556,46 @@ pub(crate) mod tests {
         assert!(read_build(&dir, "/etc/passwd").is_none());
         assert!(read_build(&dir, "missing").is_none());
         assert_eq!(list_builds(&dir.join("nowhere"))["found"], false);
+
+        // Saved under a free name, or over itself; names stay file names.
+        assert_eq!(save_build(&dir, "Storm", &xml, false).unwrap(), "Storm (2)");
+        assert_eq!(save_build(&dir, "Storm", &xml, true).unwrap(), "Storm");
+        assert_eq!(save_build(&dir, " ../../etc/pass:wd\n ", &xml, false).unwrap(), "etc pass wd");
+        assert!(dir.join("etc pass wd.xml").is_file());
+        assert_eq!(build_name("  .hidden  name  "), "hidden name");
+        assert!(save_build(&dir, " / ", &xml, false).is_err());
+        assert!(save_build(&dir, "Not a build", "hello", false).is_err());
+        let fresh = dir.join("made/when/needed");
+        assert_eq!(save_build(&fresh, "First", &xml, false).unwrap(), "First");
+        assert_eq!(list_builds(&dir)["builds"].as_array().unwrap().len(), 5);
+        // A build in a folder is saved back there; no way out of the folder.
+        assert_eq!(save_build(&dir, "made/when/needed/First", &xml, true).unwrap(), "made/when/needed/First");
+        assert_eq!(save_build(&dir, "../gc-pob-outside", &xml, true).unwrap(), "gc-pob-outside");
+        assert!(dir.join("gc-pob-outside.xml").is_file());
+        assert_eq!(list_builds(&dir)["builds"].as_array().unwrap().len(), 6);
+        assert!(delete_build(&dir, "gc-pob-outside"));
+        // No half-written file is left behind.
+        assert!(std::fs::read_dir(&dir).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".part")));
+
+        assert!(delete_build(&dir, "Storm (2)"));
+        assert!(!delete_build(&dir, "Storm (2)"));
+        assert!(!delete_build(&dir, "../gc-pob-outside"));
+        assert!(dir.join("../gc-pob-outside.xml").is_file());
+        assert!(read_build(&dir, "Storm (2)").is_none());
         let _ = std::fs::remove_file(dir.join("../gc-pob-outside.xml"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The character as Path of Building saved it: its gear with what
-    /// each piece is worth, its skills, another main skill, a copied item
-    /// against the worn one.
+    /// The character from the planner's folder: its gear with what each
+    /// piece is worth, its skills, another main skill, a copied item
+    /// against the worn one, then worn, saved and read again.
     #[test]
     fn pob_engine_shows_the_character() {
-        *BUILDS.lock().unwrap() = Some(test_builds());
+        let dir = std::env::temp_dir().join(format!("gc-pob-character-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(test_builds().join("Stormweaver test.xml"), dir.join("Stormweaver test.xml")).unwrap();
+        *BUILDS.lock().unwrap() = Some(dir.clone());
         let ring = "Item Class: Rings\nRarity: Rare\nSkull Turn\nTopaz Ring\n--------\nItem Level: 75\n--------\n+30% to Lightning Resistance (implicit)\n--------\n+88 to maximum Life\n+31% to Fire Resistance\n30% increased Lightning Damage\n";
         let out = ask(&[
             serde_json::json!({ "id": 1, "fn": "builds" }),
@@ -507,8 +607,17 @@ pub(crate) mod tests {
             serde_json::json!({ "id": 7, "fn": "compare", "args": { "item": "not an item" } }),
             serde_json::json!({ "id": 8, "fn": "main", "args": { "group": 3 } }),
             serde_json::json!({ "id": 9, "fn": "main", "args": { "group": 99 } }),
+            serde_json::json!({ "id": 10, "fn": "wear", "args": { "slot": "Helmet", "item": ring } }),
+            serde_json::json!({ "id": 11, "fn": "wear", "args": { "slot": "Ring 2", "item": ring } }),
+            serde_json::json!({ "id": 12, "fn": "save", "args": { "name": "Stormweaver test", "replace": true } }),
+            serde_json::json!({ "id": 13, "fn": "save", "args": { "name": "Stormweaver test" } }),
+            serde_json::json!({ "id": 14, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 15, "fn": "items" }),
+            serde_json::json!({ "id": 16, "fn": "delete", "args": { "file": "Stormweaver test (2)" } }),
+            serde_json::json!({ "id": 17, "fn": "builds" }),
         ]);
         *BUILDS.lock().unwrap() = None;
+        let _ = std::fs::remove_dir_all(&dir);
 
         let list = reply(&out, 1);
         assert!(list["value"]["builds"].as_array().unwrap().iter().any(|b| b["file"] == "Stormweaver test" && b["ascendancy"] == "Stormweaver"), "{list}");
@@ -570,5 +679,23 @@ pub(crate) mod tests {
         assert_eq!(main["value"]["skill"], "Spark", "{main}");
         assert!((main["value"]["dps"].as_f64().unwrap() - spark).abs() < 1.0, "{main}");
         assert_eq!(reply(&out, 9)["kind"], "error");
+
+        // A ring is no helmet; in the second ring slot it is worn, kept
+        // through a save and there again when the build is read anew.
+        assert_eq!(reply(&out, 10)["kind"], "error");
+        let worn = reply(&out, 11);
+        assert_eq!(worn["kind"], "reply", "{worn}");
+        let fire = |v: &serde_json::Value| v["value"]["stats"].as_array().unwrap().iter().find(|s| s["key"] == "FireResist").unwrap()["value"].as_f64().unwrap();
+        assert!(fire(&worn) > fire(&b) + 30.0, "{worn}");
+        assert_eq!(reply(&out, 12)["value"]["file"], "Stormweaver test");
+        assert_eq!(reply(&out, 13)["value"]["file"], "Stormweaver test (2)");
+        assert_eq!(reply(&out, 14)["kind"], "reply");
+        let again = reply(&out, 15);
+        let rings: Vec<&serde_json::Value> = again["value"]["slots"].as_array().unwrap().iter().filter(|s| s["slot"] == "Ring 2").collect();
+        assert_eq!(rings[0]["item"]["name"], "Skull Turn", "{again}");
+        assert_eq!(reply(&out, 16)["value"]["gone"], true);
+        let left = reply(&out, 17);
+        let names: Vec<&str> = left["value"]["builds"].as_array().unwrap().iter().filter_map(|x| x["file"].as_str()).collect();
+        assert_eq!(names, vec!["Stormweaver test"], "{left}");
     }
 }

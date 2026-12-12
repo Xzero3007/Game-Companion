@@ -200,10 +200,10 @@ end
 function commands.load(a)
 	local xml
 	if a.file then
-		-- A build Path of Building saved on this computer (read only).
+		-- A build from the planner's own folder.
 		xml = gc_read_build(tostring(a.file))
 		if not xml or not xml:find("<PathOfBuilding") then
-			error("That build is not in Path of Building's folder any more.")
+			error("That build is not in the planner's folder any more.")
 		end
 	else
 		xml = decode(a.code)
@@ -399,10 +399,25 @@ function commands.fit(a)
 	return { build = true, slot = slot, mods = answers }
 end
 
--- The builds Path of Building saved on this computer: { dir, found, builds:
+-- The builds in the planner's own folder: { dir, found, builds:
 -- [{ file, name, folder, class, ascendancy, level, changed }] }, newest first.
 function commands.builds()
 	return json.decode(gc_builds())
+end
+
+-- Keeps the loaded build in the planner's folder: under a new name
+-- (`name`; a free one is taken) or over itself (`replace`).
+function commands.save(a)
+	if not loaded then error("no build") end
+	local xml = build:SaveDB("code")
+	if not xml then error("The build could not be saved.") end
+	local file, why = gc_save_build(tostring(a.name or ""), xml, a.replace and true or false)
+	if not file then error(why or "The build could not be saved.") end
+	return { file = file }
+end
+
+function commands.delete(a)
+	return { gone = gc_delete_build(tostring(a.file or "")) and true or false }
 end
 
 -- PoB's colour codes out of a text.
@@ -603,6 +618,26 @@ function commands.compare(a)
 		end
 	end
 	return { build = true, item = itemView(item), slots = slots }
+end
+
+-- Puts a copied item on, in the slot named (one of `compare`'s): the
+-- piece that was there stays in the build's list of items, unworn.
+function commands.wear(a)
+	if not loaded then error("no build") end
+	local tab = build.itemsTab
+	local slot = tab.slots[tostring(a.slot or "")]
+	local ok, item = pcall(function() return new("Item"):Item(tostring(a.item or "")) end)
+	if not ok or not item or not item.base then error("The item could not be read.") end
+	local taken = slot and (not slot.nodeId or build.spec.allocNodes[slot.nodeId])
+	if not taken or not slotShown(slot) or not tab:IsItemValidForSlot(item, slot.slotName) then
+		error("The item does not go there.")
+	end
+	tab:AddItem(item, true)
+	slot:SetSelItemId(item.id)
+	tab:PopulateSlots()
+	build.buildFlag = true
+	frame()
+	return summary()
 end
 
 -- One command line from the app: {"id": n, "fn": "...", "args": {...}}.

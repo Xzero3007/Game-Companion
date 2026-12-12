@@ -4,14 +4,15 @@ import ".."
 import "../theme.js" as Theme
 
 // The PoE 2 build planner (MN, 2026-12-12; poe2-planner/plan.md in the
-// project folder). CHARACTER: the build as Path of Building saved it on
-// this computer, its gear (with what the build loses without each piece),
-// its skills with their supports (a click makes one the main skill) and an
-// item copied in the game against the worn one. TREE: the passive tree and
-// the heatmap of what each point would bring (Path of Building's own node
-// power), with the best next points. BUILDS: Path of Building's saved
-// builds, or a pasted code. Every number comes from Path of Building
-// Community's engine.
+// project folder). It stands alone: Path of Building is not needed, and no
+// other program's folder is read. CHARACTER: the open build's gear (with
+// what the build loses without each piece), its skills with their supports
+// (a click makes one the main skill) and an item copied in the game against
+// the worn one, with "Wear" to put it on. TREE: the passive tree and the
+// heatmap of what each point would bring (Path of Building's own node
+// power), with the best next points. BUILDS: the planner's own builds, kept
+// in Game Companion's folder; a pasted Path of Building code adds one.
+// Every number comes from Path of Building Community's engine.
 Panel {
     id: win
     panelId: "poe2-planner"
@@ -28,6 +29,8 @@ Panel {
     property var store: null
     readonly property var build: store ? store.build : null
     property bool copied: false
+    /// The build whose "Delete" was pressed once (asked again before it goes).
+    property string deleting: ""
     readonly property string tab: store ? store.tab : "character"
 
     // The game's own colours for an item's rarity and its lines.
@@ -342,8 +345,8 @@ Panel {
                     width: parent.width
                     elide: Text.ElideRight
                     text: win.store && win.store.error ? win.store.error
-                        : win.build ? (win.store.source ? "Path of Building: " + win.store.source : "From a pasted code") + " · " + win.build.points + " passive points · tree " + win.build.treeVersion.replace("_", ".")
-                        : "Pick one of your builds, or paste a Path of Building code."
+                        : win.build ? (win.store.source ? win.store.source + " · " : "") + win.build.points + " passive points · tree " + win.build.treeVersion.replace("_", ".")
+                        : "Pick one of your builds, or add one from a Path of Building code."
                     color: win.store && win.store.error ? Theme.red : Theme.muted()
                     font.family: Theme.body
                     font.pixelSize: 12
@@ -467,12 +470,31 @@ Panel {
                                 ItemLines { width: parent.width; item: win.store && win.store.copy ? win.store.copy.item : null }
                                 Repeater {
                                     model: win.store && win.store.copy ? win.store.copy.slots : []
-                                    delegate: ChangeFlow {
+                                    delegate: Item {
+                                        id: place
                                         required property var modelData
                                         width: copyColumn.width
-                                        topPadding: 3
-                                        lead: modelData.worn ? "Instead of " + modelData.worn + " (" + modelData.label + "):" : "In the empty " + modelData.label + ":"
-                                        list: win.store.changes(modelData.delta, 0)
+                                        height: Math.max(placeFlow.implicitHeight, wearButton.height) + 3
+                                        ChangeFlow {
+                                            id: placeFlow
+                                            anchors.left: parent.left
+                                            anchors.right: wearButton.left
+                                            anchors.rightMargin: 10
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            lead: place.modelData.worn ? "Instead of " + place.modelData.worn + " (" + place.modelData.label + "):" : "In the empty " + place.modelData.label + ":"
+                                            list: win.store.changes(place.modelData.delta, 0)
+                                        }
+                                        TextButton {
+                                            id: wearButton
+                                            anchors.right: parent.right
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "Wear"
+                                            height: 24
+                                            pixelSize: 11
+                                            pad: 10
+                                            onClicked: win.store.wear(place.modelData.slot)
+                                            Accessible.name: "Wear it in " + place.modelData.label
+                                        }
                                     }
                                 }
                             }
@@ -486,7 +508,7 @@ Panel {
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom
                                 visible: !!win.build
-                                text: "Copy an item in the game (Ctrl+C) to compare it."
+                                text: "Copy an item in the game (Ctrl+C) to compare it and put it on."
                                 color: Theme.dim()
                                 font.family: Theme.body
                                 font.pixelSize: 11
@@ -863,15 +885,7 @@ Panel {
                         Item {
                             width: parent.width
                             height: 34
-                            Header { anchors.bottom: parent.bottom; anchors.bottomMargin: 4; text: "YOUR BUILDS IN PATH OF BUILDING" }
-                            TextButton {
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                text: "Refresh"
-                                height: 26
-                                pixelSize: 11
-                                onClicked: if (win.store) win.store.listBuilds(null)
-                            }
+                            Header { anchors.bottom: parent.bottom; anchors.bottomMargin: 4; text: "YOUR BUILDS" }
                         }
                         Text {
                             width: parent.width
@@ -886,8 +900,7 @@ Panel {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             visible: !!win.store && !!win.store.builds && win.store.builds.builds.length === 0
-                            text: (win.store && win.store.builds && win.store.builds.found ? "Path of Building has no saved build here yet." : "Path of Building's folder is not there.")
-                                + " In Path of Building, import your character (Import/Export Build, then your account and character) and save the build: it shows up here."
+                            text: "No build yet. Add one below from a Path of Building code: it is kept here, in Game Companion's own folder, and Path of Building is not needed after that."
                             color: Theme.textSoft()
                             font.family: Theme.body
                             font.pixelSize: 12
@@ -930,8 +943,8 @@ Panel {
                                 }
                                 Text {
                                     id: changed
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 12
+                                    anchors.right: removeButton.left
+                                    anchors.rightMargin: 14
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: win.when(row.modelData.changed)
                                     color: Theme.dim()
@@ -943,27 +956,74 @@ Panel {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: win.store.loadFile(row.modelData.file, true)
+                                    onClicked: { win.deleting = ""; win.store.loadFile(row.modelData.file, true) }
+                                }
+                                // Asked twice: a build that is gone is gone.
+                                TextButton {
+                                    id: removeButton
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    readonly property bool sure: win.deleting === row.modelData.file
+                                    text: sure ? "Really delete" : "Delete"
+                                    danger: true
+                                    height: 24
+                                    pixelSize: 11
+                                    pad: 10
+                                    onClicked: {
+                                        if (sure) { win.deleting = ""; win.store.remove(row.modelData.file) }
+                                        else win.deleting = row.modelData.file
+                                    }
+                                    Accessible.name: (sure ? "Really delete " : "Delete ") + row.modelData.name
                                 }
                                 Accessible.role: Accessible.Button
-                                Accessible.name: "Load " + modelData.name
+                                Accessible.name: "Open " + modelData.name
                             }
                         }
                         Text {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             visible: !!win.store && !!win.store.builds && win.store.builds.builds.length > 0
-                            text: "The builds Path of Building saved on this computer. They are only read: save in Path of Building, and the planner shows the new state when it opens."
+                            text: "Kept in Game Companion's own folder. What you change in the planner is saved at once."
                             color: Theme.dim()
                             font.family: Theme.body
                             font.pixelSize: 11
                         }
 
-                        Header { topPadding: 14; bottomPadding: 2; text: "OR PASTE A CODE" }
+                        Header { topPadding: 14; bottomPadding: 2; text: "ADD A BUILD FROM A CODE" }
                         Row {
                             spacing: 8
                             Rectangle {
-                                width: 320
+                                width: 180
+                                height: 30
+                                color: "transparent"
+                                border.color: nameIn.activeFocus ? Theme.accent : "#3a3842"
+                                TextInput {
+                                    id: nameIn
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 9
+                                    anchors.rightMargin: 9
+                                    verticalAlignment: TextInput.AlignVCenter
+                                    color: Theme.text()
+                                    selectionColor: Theme.accent
+                                    selectedTextColor: "#0c0c0f"
+                                    font.family: Theme.body
+                                    font.pixelSize: 12
+                                    maximumLength: 80
+                                    clip: true
+                                    onAccepted: loadButton.clicked()
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: nameIn.text.length === 0
+                                        text: "Name (optional)"
+                                        color: Theme.dim()
+                                        font: nameIn.font
+                                    }
+                                    Accessible.name: "Name of the build"
+                                }
+                            }
+                            Rectangle {
+                                width: 280
                                 height: 30
                                 color: "transparent"
                                 border.color: codeIn.activeFocus ? Theme.accent : "#3a3842"
@@ -1000,8 +1060,9 @@ Panel {
                                     if (!win.store) return
                                     if (codeIn.text.trim() === "") codeIn.paste()
                                     if (codeIn.text.trim() === "") return
-                                    win.store.load(codeIn.text, true)
+                                    win.store.load(codeIn.text, nameIn.text)
                                     codeIn.text = ""
+                                    nameIn.text = ""
                                 }
                             }
                             TextButton {
@@ -1013,20 +1074,19 @@ Panel {
                                 Timer { id: copiedTimer; interval: 2000; onTriggered: win.copied = false }
                             }
                         }
-                        Item { width: 1; height: 8 }
-                        TextButton {
-                            visible: !!win.build
-                            text: "Forget this build"
-                            danger: true
-                            height: 28
-                            pixelSize: 11
-                            onClicked: win.store.forget()
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.WordWrap
+                            text: "A code comes from Path of Building (Import/Export Build, Generate, Copy) or from a build site. Paste it into the field (Ctrl+V) and press Load."
+                            color: Theme.dim()
+                            font.family: Theme.body
+                            font.pixelSize: 11
                         }
                         Text {
                             width: parent.width
                             topPadding: 6
                             wrapMode: Text.WordWrap
-                            text: "Every number is computed by Path of Building Community's engine (MIT), on this computer. The kept build also tells the crafting helper which mods fit it."
+                            text: "Every number is computed by Path of Building Community's engine (MIT), which Game Companion brings along, on this computer. The open build also tells the crafting helper which mods fit it."
                             color: Theme.dim()
                             font.family: Theme.body
                             font.pixelSize: 11
