@@ -45,6 +45,13 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   autoconnect off) is linked to it with `pw-link -P` after either starts
   (`link_mic`), so OBS keeps its mic over a restart (MN 2026-11-16: had to
   pick it again after every change; bench: a running recording went on).
+  The link alone did not hold Legcord (MN 2026-12-12: pick the mic again
+  after every update): while the front is down its capture stream falls
+  back to another source and stays there. `stop_front` notes the programs
+  recording `gc_mic` in `$XDG_RUNTIME_DIR/game-companion-mic-users`
+  (`mic_users`); after a front starts, `mic_back` moves their source
+  outputs back (`mic_strays`, `pactl move-source-output`) at 0.3, 1.3,
+  4.3 and 12.3 s, then removes the note.
   Duck while I talk (`Mic.duck`, `duck_db` −3 to −30, default off / −12):
   every channel ends in a `duck` linear node; a `parec` of `gc_mic` (8 kHz,
   40 ms) on its own thread (`Ducking`: down at once, held 500 ms, up 4 dB
