@@ -53,6 +53,7 @@ mod vdf_edit;
 mod voice;
 mod voice_object;
 mod yt_hdr;
+mod yt_lengths;
 mod voice_overlay;
 #[cfg(test)]
 mod qml_rules;

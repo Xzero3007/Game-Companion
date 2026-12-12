@@ -584,6 +584,8 @@ pub fn search_entries(all: &Value) -> Vec<Value> {
                 "live": e.get("live_status").and_then(Value::as_str) == Some("is_live"),
                 // A stream or premiere still to come: no length yet.
                 "upcoming": e.get("live_status").and_then(Value::as_str) == Some("is_upcoming"),
+                // When a stream to come starts (seconds since 1970, 0 unknown).
+                "starts": e.get("release_timestamp").and_then(Value::as_u64).unwrap_or(0),
                 "short": e.get("url").and_then(Value::as_str).is_some_and(|u| u.contains("/shorts/")),
                 // yt-dlp's rough date from YouTube's "3 days ago" (English
                 // only; `approximate_date`).
@@ -705,8 +707,8 @@ pub fn youtube_search_range(text: &str, sp: &str, first: usize, last: usize, lan
     } else {
         format!("https://www.youtube.com/results?search_query={}&sp={sp}", query_encode(&text))
     };
-    let mut cmd = Command::new("yt-dlp");
-    cmd.args(["--ignore-config", "--no-warnings", "--flat-playlist", "--playlist-items", &format!("{first}-{last}"), "--dump-single-json"]);
+    let mut cmd = ytdlp();
+    cmd.args(["--no-warnings", "--flat-playlist", "--playlist-items", &format!("{first}-{last}"), "--dump-single-json"]);
     cmd.args(["--extractor-args", "youtubetab:approximate_date"]);
     if valid_language(lang) && lang != "en" {
         cmd.args(["--extractor-args", &format!("youtube:lang={lang}")]);
@@ -721,7 +723,10 @@ pub fn youtube_search_range(text: &str, sp: &str, first: usize, last: usize, lan
         return Err(err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("yt-dlp failed").chars().take(300).collect());
     }
     let all: Value = serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
-    Ok(search_entries(&all))
+    let list = search_entries(&all);
+    // Their lengths (and streams' states) are kept for good.
+    crate::yt_lengths::learn(&list);
+    Ok(list)
 }
 
 /// The Trending tab's parts: Gaming, and Football by competition.
@@ -771,34 +776,42 @@ pub fn trend_searches(section: &str, words: &[String], langs: &[String]) -> Vec<
     out
 }
 
-/// A Trending part: Gaming is this week's most watched gaming videos;
-/// Football this week's videos for each search, merged in turns (the most
-/// relevant of each first), each video once.
-pub fn youtube_trending(section: &str, words: &[String], langs: &[String]) -> Result<Vec<Value>, String> {
-    youtube_trending_page(section, words, langs, 0)
+/// The pause between a Trending part's searches: 3 to 5 s (plan
+/// 2026-12-06: one after the other, no burst).
+pub fn trend_gap() -> Duration {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    Duration::from_millis(3000 + u64::from(nanos % 2001))
 }
 
-/// A Trending part's page (0 the first; each search's next results).
-pub fn youtube_trending_page(section: &str, words: &[String], langs: &[String], page: usize) -> Result<Vec<Value>, String> {
+/// A Trending part's page (0 the first; each search's next results): Gaming
+/// is this week's most watched gaming videos; Football this week's videos
+/// for each search, merged in turns (the most relevant of each first), each
+/// video once. The
+/// searches run one after the other, `trend_gap` apart; `progress` hears
+/// the merged list after each but the last.
+pub fn youtube_trending_page(section: &str, words: &[String], langs: &[String], page: usize, progress: impl Fn(&[Value])) -> Result<Vec<Value>, String> {
     let sp = if section == "gaming" { search_param("views", "week", "any") } else { search_param("relevance", "week", "any") };
     let searches: Vec<(String, String)> = trend_searches(section, words, langs).into_iter().take(8).collect();
     if searches.is_empty() {
         return Err("No search words for this part (Settings → Streams).".into());
     }
     let per = if searches.len() == 1 { 40 } else { 20 };
-    let handles: Vec<_> = searches
-        .into_iter()
-        .map(|(w, lang)| {
-            let sp = sp.clone();
-            std::thread::spawn(move || youtube_search_range(&w, &sp, page * per + 1, (page + 1) * per, &lang))
-        })
-        .collect();
+    let n = searches.len();
     let mut lists = Vec::new();
     let mut failed = None;
-    for h in handles {
-        match h.join().unwrap_or_else(|_| Err("search failed".into())) {
+    for (i, (w, lang)) in searches.into_iter().enumerate() {
+        if i > 0 {
+            if crate::ending::closing() {
+                break;
+            }
+            std::thread::sleep(trend_gap());
+        }
+        match youtube_search_range(&w, &sp, page * per + 1, (page + 1) * per, &lang) {
             Ok(l) => lists.push(l),
             Err(e) => failed = Some(e),
+        }
+        if i + 1 < n && !lists.is_empty() {
+            progress(&merge_turns(lists.clone()));
         }
     }
     let merged = merge_turns(lists);
@@ -930,6 +943,41 @@ pub struct Channel {
     pub name: String,
     /// The groups it is in (as FreeTube's profiles), by name.
     pub groups: Vec<String>,
+}
+
+/// yt-dlp as the app runs it: without the user's own settings, and over
+/// IPv4 only (plan 2026-12-06: YouTube trusts IPv6 addresses less and asks
+/// for its bot check more often there).
+pub fn ytdlp() -> Command {
+    let mut c = Command::new("yt-dlp");
+    c.args(["--ignore-config", "--force-ipv4"]);
+    c
+}
+
+/// Whether /proc/net/if_inet6 lists a public IPv6 address (2000::/3, global
+/// scope), not the documentation range. Nothing goes online.
+pub fn public_ipv6_in(text: &str) -> bool {
+    text.lines().any(|line| {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        f.len() >= 6
+            && f[0].len() == 32
+            && f[0].bytes().all(|b| b.is_ascii_hexdigit())
+            && matches!(f[0].as_bytes()[0], b'2' | b'3')
+            && !f[0].to_ascii_lowercase().starts_with("20010db8")
+            && f[3] == "00"
+            && f[5] != "lo"
+    })
+}
+
+/// A note for Settings and the log when this computer has a public IPv6
+/// address ("" when not).
+pub fn ipv6_note() -> String {
+    let text = std::fs::read_to_string("/proc/net/if_inet6").unwrap_or_default();
+    if public_ipv6_in(&text) {
+        "This computer has a public IPv6 address. YouTube asks for its bot check more often over IPv6, so Game Companion asks YouTube over IPv4 only (yt-dlp, the player and the feeds).".into()
+    } else {
+        String::new()
+    }
 }
 
 /// Twitch: one request at a time, a quarter second apart (as the meter asks).
@@ -1208,8 +1256,8 @@ pub fn youtube_channel_tab(channel: &str, tab: &str, first: usize, last: usize) 
         return Err("not a channel tab".into());
     }
     let out = run_with_timeout(
-        Command::new("yt-dlp")
-            .args(["--ignore-config", "--no-warnings", "--flat-playlist", "--playlist-items", &format!("{}-{}", first.max(1), last.clamp(1, 600)), "--dump-single-json"])
+        ytdlp()
+            .args(["--no-warnings", "--flat-playlist", "--playlist-items", &format!("{}-{}", first.max(1), last.clamp(1, 600)), "--dump-single-json"])
             .args(["--extractor-args", "youtubetab:approximate_date", "--"])
             .arg(format!("https://www.youtube.com/channel/{channel}/{tab}")),
         Duration::from_secs(40),
@@ -1230,41 +1278,8 @@ pub fn youtube_channel_tab(channel: &str, tab: &str, first: usize, last: usize) 
             v["channelId"] = json!(channel);
         }
     }
+    crate::yt_lengths::learn(&list);
     Ok(list)
-}
-
-/// When one video came out, as an ISO date (exact time where YouTube gives
-/// it): yt-dlp's look at the video itself, for a video its channel's feed no
-/// longer holds (a channel that uploads a lot; MN, tagesschau). Asked as the
-/// player that plays videos here; missing formats don't matter.
-pub fn youtube_video_date(id: &str) -> Result<String, String> {
-    if !valid_video_id(id) {
-        return Err("not a YouTube video".into());
-    }
-    let out = run_with_timeout(
-        Command::new("yt-dlp")
-            .args(["--ignore-config", "--no-warnings", "--skip-download", "--no-playlist", "--ignore-no-formats-error"])
-            .args(["--extractor-args", "youtube:player_client=visionos"])
-            .args(["--print", "%(timestamp)s %(upload_date)s", "--"])
-            .arg(format!("https://www.youtube.com/watch?v={id}")),
-        Duration::from_secs(40),
-    )?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("yt-dlp failed").chars().take(300).collect());
-    }
-    video_date_of(&String::from_utf8_lossy(&out.stdout)).ok_or_else(|| "no date".into())
-}
-
-/// yt-dlp's "<timestamp> <upload_date>" (either may be "NA") as ISO.
-pub fn video_date_of(line: &str) -> Option<String> {
-    let mut parts = line.split_whitespace();
-    let stamp = parts.next().unwrap_or("NA");
-    let day = parts.next().unwrap_or("NA");
-    if let Some(iso) = stamp.parse::<u64>().ok().and_then(|t| crate::library::iso_of_ms(t.saturating_mul(1000))) {
-        return Some(iso);
-    }
-    (day.len() == 8 && day.bytes().all(|b| b.is_ascii_digit())).then(|| format!("{}-{}-{}", &day[..4], &day[4..6], &day[6..]))
 }
 
 /// A channel's newest videos: its feed, or yt-dlp's look at its videos tab
@@ -1312,8 +1327,8 @@ pub fn channel_picture(channel: &str) -> Result<String, String> {
         return Err("not a YouTube channel".into());
     }
     let out = run_with_timeout(
-        Command::new("yt-dlp")
-            .args(["--ignore-config", "--no-warnings", "--flat-playlist", "--playlist-items", "0", "--dump-single-json", "--"])
+        ytdlp()
+            .args(["--no-warnings", "--flat-playlist", "--playlist-items", "0", "--dump-single-json", "--"])
             .arg(format!("https://www.youtube.com/channel/{channel}")),
         Duration::from_secs(40),
     )?;
@@ -1354,6 +1369,8 @@ pub fn youtube_feed(channel: &str) -> Result<Vec<Value>, String> {
     }
     wait_feed_turn();
     let mut config = curl_base();
+    // IPv4 only, as yt-dlp (`ytdlp`).
+    config.push_str("ipv4\n");
     config.push_str(&format!("url = \"https://www.youtube.com/feeds/videos.xml?channel_id={channel}\"\n"));
     let bytes = curl(&config, Duration::from_secs(25)).map_err(|e| format!("YouTube: {e}"))?;
     let mut list = parse_feed(&String::from_utf8_lossy(&bytes));
@@ -1507,11 +1524,15 @@ pub fn indian_script(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn video_dates_from_ytdlp() {
-        assert_eq!(video_date_of("NA 20261110\n").as_deref(), Some("2026-11-10"));
-        assert!(video_date_of("1762770000 20251110").is_some_and(|d| d.starts_with("2025-11-10")));
-        assert_eq!(video_date_of("NA NA"), None);
-        assert_eq!(video_date_of(""), None);
+    fn public_ipv6_found_offline() {
+        let line = |addr: &str, scope: &str, dev: &str| format!("{addr} 02 40 {scope} 00 {dev}\n");
+        assert!(public_ipv6_in(&line("2a0204b8000000000000000000000001", "00", "enp5s0")));
+        // Link local, unique local, loopback, documentation: not public.
+        assert!(!public_ipv6_in(&line("fe800000000000000000000000000001", "20", "enp5s0")));
+        assert!(!public_ipv6_in(&line("fd000000000000000000000000000001", "00", "enp5s0")));
+        assert!(!public_ipv6_in(&line("00000000000000000000000000000001", "10", "lo")));
+        assert!(!public_ipv6_in(&line("20010db8000000000000000000000001", "00", "enp5s0")));
+        assert!(!public_ipv6_in(""));
     }
 
     #[test]

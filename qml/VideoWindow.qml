@@ -325,17 +325,17 @@ Item {
     // still be opening (mpv opens YouTube's separate streams after it says
     // "loaded", and ffmpeg knocks again while YouTube holds them back).
     property bool moved: false
-    // YouTube: which players yt-dlp asks as (visionOS, then any but the TV
-    // players, then its own choice); a failure or a stall moves on a step.
+    // YouTube: which player yt-dlp asks as (plan 2026-12-06: visionOS, then
+    // android_vr, then web_embedded; no web players, no TV players, never
+    // yt-dlp's own choice); a failure or a stall moves on a step. MpvVideo
+    // adds force-ipv4.
     property int playerStep: 0
-    // mpv's ytdl-raw-options is a list split at commas: a value with commas
-    // goes in [ ] (unquoted, mpv refused the whole option and kept visionOS).
     readonly property var playerOptions: [
         "extractor-args=youtube:player_client=visionos",
-        "extractor-args=[youtube:player_client=default,-tv,-tv_samsung,-tv_simply,-tv_embedded,-tv_downgraded]",
-        ""
+        "extractor-args=youtube:player_client=android_vr",
+        "extractor-args=youtube:player_client=web_embedded"
     ]
-    readonly property var playerNames: ["visionos", "no TV player", "yt-dlp's choice"]
+    readonly property var playerNames: ["visionos", "android_vr", "web_embedded"]
     function nextPlayer() {
         if (playerStep >= playerOptions.length - 1) return false
         playerStep++
@@ -371,7 +371,7 @@ Item {
                 if (++win.goodFor >= 30) win.tries = 0
                 // YouTube plays on but only its sound: the visionOS player's
                 // video part didn't open (MN, 0.8.40: sound, no picture;
-                // Twitch fine). Again as the player yt-dlp chooses.
+                // Twitch fine). Again as the next player.
                 const tube = win.item && win.item.kind === "youtube"
                 if (tube && win.playerStep < win.playerOptions.length - 1 && win.moved && video.drawable && !video.hasPicture) {
                     if (++win.noPictureFor >= 3) {
