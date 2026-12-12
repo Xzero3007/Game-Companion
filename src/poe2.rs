@@ -501,4 +501,19 @@ mod tests {
         let _ = item_copy.wait();
         assert!(rx.try_recv().is_err(), "the chat line was taken for an item");
     }
+
+    /// The crafting helper's data (tools/poe2-craft/build.py): readable,
+    /// credited, with bases and their mods (the rules are tested by
+    /// `node tools/poe2-craft-test.js`).
+    #[test]
+    fn the_crafting_data_is_there() {
+        let text = data_file("craft.json");
+        let data: serde_json::Value = serde_json::from_str(&text).expect("craft.json");
+        assert!(data["source"].as_str().unwrap_or("").contains("Path of Building"));
+        assert_eq!(data["bases"]["Spiked Bracers"][0], "Gloves");
+        let mods = data["mods"].as_array().expect("mods");
+        assert!(mods.len() > 1000);
+        assert!(mods.iter().all(|m| m["t"] == "p" || m["t"] == "s"));
+        assert!(mods.iter().any(|m| m["g"] == "IncreasedLife"));
+    }
 }

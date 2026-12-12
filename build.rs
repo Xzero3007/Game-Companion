@@ -87,6 +87,9 @@ fn main() {
         QmlFile::from("qml/poe2/SessionStore.qml"),
         QmlFile::from("qml/poe2/SessionPanel.qml"),
         QmlFile::from("qml/poe2/SessionWindow.qml"),
+        QmlFile::from("qml/poe2/CraftStore.qml"),
+        QmlFile::from("qml/poe2/CraftWindow.qml"),
+        QmlFile::from("qml/poe2/CraftRow.qml"),
     ]);
 
     let layer_shell = std::env::var_os("CARGO_FEATURE_LAYER_SHELL").is_some();
@@ -158,6 +161,7 @@ fn main() {
             "qml/aion2/armorykit.js",
             "qml/aion2/buildkit.js",
             "qml/poe2/sessionkit.js",
+            "qml/poe2/craftkit.js",
         ]);
     // SAFETY: only adds include paths and a define to the C++ build.
     let builder = unsafe {
