@@ -17,8 +17,8 @@ Panel {
     panelId: "poe2-craft"
     title: "Craft"
     tag: "PoE 2"
-    width: 1120
-    minWidth: 760
+    width: 1240
+    minWidth: 900
     maxWidth: 1400
     stretchy: true
     minGrow: -200
@@ -58,11 +58,42 @@ Panel {
     }
     function joinLines(lines) { return (lines || []).join(", ").replace(/-/g, "–").replace(/–(?=\d+ to)/g, "-") }
     function amount(n) { return n === null ? "—" : n < 10 ? String(Math.round(n * 100) / 100) + " ex" : String(Math.round(n)) + " ex" }
-    function slotText(t) {
-        if (!st) return ""
-        const tg = st.target[t]
-        const free = st.free[t]
-        return tg.done + " of " + tg.want + " · " + (st.max === 0 ? "no slots" : free > 0 ? free + (free === 1 ? " slot free" : " slots free") : "full")
+    readonly property var route: store ? store.route : null
+    /// The Craft key as KDE bound it ("Alt+C").
+    readonly property string craftKey: {
+        let list = []
+        try { list = JSON.parse(Companion.shortcuts) } catch (e) { }
+        for (let i = 0; i < list.length; i++) if (list[i].id === "poe2-craft" && list[i].key) return list[i].key
+        return "the Craft key"
+    }
+    readonly property string headline: {
+        if (!st || !route) return ""
+        const want = st.target.p.want + st.target.s.want
+        if (want === 0) return ""
+        const have = st.target.p.done + st.target.s.done
+        let t = have + " of " + want + " wanted mods"
+        if (route.done) return t
+        if (route.total !== null && route.total > 0) t += " · about <font color=\"#f2f1f4\"><b>" + win.amount(win.rough(route.total)) + "</b></font> to finish"
+        else if (store.priced) t += " · a price is missing"
+        return t
+    }
+    // Two leading digits: an estimate does not know more.
+    function rough(n) {
+        if (n < 10) return Math.round(n)
+        const p = Math.pow(10, Math.floor(Math.log(n) / Math.LN10) - 1)
+        return Math.round(n / p) * p
+    }
+    function changeText(c) {
+        if (!c) return ""
+        const parts = []
+        for (let i = 0; i < c.lines.length; i++) {
+            const l = c.lines[i]
+            const name = l.text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+            if (l.kind === "gone") parts.push("<font color=\"" + (l.wanted ? "#e88a84" : "#f2f1f4") + "\">\u2212 " + name + "</font> is gone" + (l.wanted ? " (you wanted it)" : ""))
+            else parts.push("<font color=\"" + (l.wanted ? "#e0a526" : "#f2f1f4") + "\">+ " + name + "</font>" + (l.kind === "change" ? " changed" : "") + (l.wanted ? " · wanted \u2713" : " · not wanted"))
+        }
+        if (c.rarity) parts.push("The item is " + c.rarity + " now")
+        return "<b>Since your last copy:</b> " + parts.join(". ") + "."
     }
 
     Column {
@@ -168,7 +199,7 @@ Panel {
                 if (!win.store) return ""
                 if (Poe2.watchError.length > 0) return "Copies can't be read: " + Poe2.watchError
                 if (!win.store.on) return "Copies are read only while Path of Exile 2 runs and Game Companion sees it."
-                return "Hover an item in Path of Exile 2 and press Ctrl+Alt+C (the advanced copy): its mod pool shows here. Nothing is sent to the game."
+                return "Hover an item in Path of Exile 2, press Ctrl+Alt+C (the advanced copy), then " + win.craftKey + ": its mod pool and your route show here. Nothing is sent to the game."
             }
             color: Poe2.watchError.length > 0 ? Theme.red : Theme.textSoft()
             font.family: Theme.body
@@ -242,7 +273,7 @@ Panel {
         Row {
             width: parent.width
             visible: win.item !== null
-            height: Math.max(220, 470 + win.grow)
+            height: Math.max(220, 560 + win.grow)
             Repeater {
                 model: [["p", "PREFIXES"], ["s", "SUFFIXES"]]
                 delegate: Item {
@@ -251,7 +282,7 @@ Panel {
                     required property int index
                     readonly property string side: modelData[0]
                     readonly property var rows: win.rowsOf(side)
-                    width: (parent.width - 290) / 2
+                    width: (parent.width - 400) / 2
                     height: parent.height
                     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.divider }
                     Item {
@@ -320,9 +351,10 @@ Panel {
                 }
             }
 
-            // The target and the next step.
+            // Your route: the verdict on the start, what the last copy
+            // changed, and the steps (one is NOW).
             Item {
-                width: 290
+                width: 400
                 height: parent.height
                 Flickable {
                     id: side
@@ -336,62 +368,14 @@ Panel {
                     Column {
                         id: sideColumn
                         width: side.width
-                        spacing: 8
-                        Text {
-                            topPadding: 12
-                            text: "TARGET"
-                            color: Theme.text()
-                            font.family: Theme.display
-                            font.pixelSize: 11
-                            font.weight: Font.Bold
-                            font.letterSpacing: 2
-                        }
-                        Rectangle {
-                            width: parent.width
-                            height: targetColumn.implicitHeight + 14
-                            color: "transparent"
-                            border.color: Theme.divider
-                            Column {
-                                id: targetColumn
-                                x: 10; y: 7
-                                width: parent.width - 20
-                                spacing: 4
-                                Repeater {
-                                    model: [["Wanted prefixes", win.slotText("p")], ["Wanted suffixes", win.slotText("s")], ["Mods on item", win.item ? win.item.mods.length + " · locked" : ""]]
-                                    delegate: Item {
-                                        required property var modelData
-                                        width: targetColumn.width
-                                        height: 18
-                                        Text { text: modelData[0]; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 12 }
-                                        Text { anchors.right: parent.right; text: modelData[1]; color: Theme.text(); font.family: Theme.body; font.pixelSize: 12; font.weight: Font.Medium }
-                                    }
-                                }
-                                Text {
-                                    width: parent.width
-                                    visible: !!win.st && win.st.unknown.length > 0
-                                    wrapMode: Text.WordWrap
-                                    text: win.st ? "Not in the pool: " + win.st.unknown.map(function (m) { return m.lines.join(", ") }).join("; ") : ""
-                                    color: Theme.dim()
-                                    font.family: Theme.body
-                                    font.pixelSize: 11
-                                }
-                                Text {
-                                    visible: !!win.st && (win.st.target.p.want + win.st.target.s.want) > 0
-                                    text: "Clear wanted mods"
-                                    color: clearMouse.containsMouse ? Theme.accent : Theme.muted()
-                                    font.family: Theme.body
-                                    font.pixelSize: 11
-                                    font.underline: clearMouse.containsMouse
-                                    MouseArea { id: clearMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.store.clearWants() }
-                                }
-                            }
-                        }
+                        spacing: 7
                         Item {
                             width: parent.width
-                            height: 22
+                            height: 30
                             Text {
                                 anchors.bottom: parent.bottom
-                                text: "NEXT STEP"
+                                anchors.bottomMargin: 2
+                                text: "YOUR ROUTE"
                                 color: Theme.text()
                                 font.family: Theme.display
                                 font.pixelSize: 11
@@ -401,82 +385,190 @@ Panel {
                             Text {
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom
-                                text: win.store && win.store.priced ? "POE.NINJA" : "NO PRICES"
-                                color: Theme.dim()
-                                font.family: Theme.display
-                                font.pixelSize: 10
-                                font.weight: Font.Bold
-                                font.letterSpacing: 1.5
+                                anchors.bottomMargin: 2
+                                text: win.headline
+                                textFormat: Text.StyledText
+                                color: Theme.textSoft()
+                                font.family: Theme.body
+                                font.pixelSize: 12
+                            }
+                        }
+                        // The verdict on the start.
+                        Rectangle {
+                            readonly property var v: win.route ? win.route.verdict : null
+                            readonly property bool red: !!v && (v.level === "bad" || v.level === "poor")
+                            visible: !!v && v.level !== "good"
+                            width: parent.width
+                            height: verdictText.implicitHeight + 14
+                            color: red ? Qt.rgba(214 / 255, 69 / 255, 61 / 255, 0.12) : Qt.rgba(1, 1, 1, 0.03)
+                            Rectangle { width: 2; height: parent.height; color: parent.red ? Theme.red : Theme.muted() }
+                            Text {
+                                id: verdictText
+                                x: 12; y: 7
+                                width: parent.width - 22
+                                wrapMode: Text.WordWrap
+                                text: parent.v ? parent.v.text : ""
+                                color: parent.red ? Theme.text() : Theme.textSoft()
+                                font.family: Theme.body
+                                font.pixelSize: 12
+                            }
+                        }
+                        // What the last copy changed.
+                        Rectangle {
+                            visible: !!win.store && !!win.store.lastChange
+                            width: parent.width
+                            height: changeText.implicitHeight + 14
+                            color: "transparent"
+                            border.color: Theme.divider
+                            Text {
+                                id: changeText
+                                x: 10; y: 7
+                                width: parent.width - 20
+                                wrapMode: Text.WordWrap
+                                textFormat: Text.StyledText
+                                text: win.changeText(win.store ? win.store.lastChange : null)
+                                color: Theme.textSoft()
+                                font.family: Theme.body
+                                font.pixelSize: 12
                             }
                         }
                         Repeater {
-                            model: win.store ? win.store.steps : []
+                            model: win.route ? win.route.steps : []
                             delegate: Rectangle {
                                 id: step
                                 required property var modelData
+                                required property int index
+                                readonly property bool now: modelData.state === "now"
+                                readonly property bool done: modelData.state === "done"
                                 width: sideColumn.width
-                                height: stepColumn.implicitHeight + 14
-                                color: modelData.best ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.07) : Qt.rgba(1, 1, 1, 0.025)
-                                Rectangle { width: 2; height: parent.height; color: step.modelData.best ? Theme.accent : Qt.rgba(1, 1, 1, 0.15) }
+                                height: stepColumn.implicitHeight + (done ? 10 : 16)
+                                opacity: done ? 0.6 : 1
+                                color: now ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.09) : Qt.rgba(1, 1, 1, 0.025)
+                                Rectangle { width: 2; height: parent.height; color: step.now ? Theme.accent : Qt.rgba(1, 1, 1, 0.15) }
+                                Text {
+                                    x: 8
+                                    y: step.done ? 5 : 8
+                                    width: 22
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: step.done ? "✓" : String(step.index + 1)
+                                    color: step.now || step.done ? Theme.accent : Theme.muted()
+                                    font.family: Theme.display
+                                    font.pixelSize: 15
+                                    font.weight: Font.Bold
+                                }
                                 Column {
                                     id: stepColumn
-                                    x: 12; y: 7
-                                    width: parent.width - 22
-                                    spacing: 3
-                                    Item {
+                                    x: 38
+                                    y: step.done ? 5 : 8
+                                    width: parent.width - 48
+                                    spacing: 4
+                                    Row {
                                         width: parent.width
-                                        height: 18
-                                        visible: step.modelData.name !== ""
+                                        spacing: 8
+                                        Rectangle {
+                                            visible: step.now
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: nowLabel.implicitWidth + 10
+                                            height: 15
+                                            color: Theme.accent
+                                            Text {
+                                                id: nowLabel
+                                                anchors.centerIn: parent
+                                                text: "NOW"
+                                                color: "#0c0c0f"
+                                                font.family: Theme.display
+                                                font.pixelSize: 10
+                                                font.weight: Font.Bold
+                                                font.letterSpacing: 2
+                                            }
+                                        }
                                         Text {
-                                            anchors.left: parent.left
-                                            anchors.right: price.left
-                                            anchors.rightMargin: 8
-                                            elide: Text.ElideRight
-                                            text: step.modelData.name
-                                            color: Theme.text()
+                                            width: parent.width - (step.now ? nowLabel.implicitWidth + 18 : 0) - (laterCost.visible ? laterCost.implicitWidth + 8 : 0)
+                                            wrapMode: Text.WordWrap
+                                            text: step.modelData.title
+                                            color: step.now ? Theme.text() : Theme.textSoft()
                                             font.family: Theme.body
-                                            font.pixelSize: 13
+                                            font.pixelSize: step.now ? 14 : 13
                                             font.weight: Font.DemiBold
                                         }
                                         Text {
-                                            id: price
-                                            anchors.right: parent.right
-                                            text: win.amount(step.modelData.price)
-                                            color: Theme.textSoft()
+                                            id: laterCost
+                                            visible: !step.now && !step.done && step.modelData.cost !== null && step.modelData.cost > 0
+                                            text: "~" + win.amount(step.modelData.cost)
+                                            color: Theme.muted()
                                             font.family: Theme.body
                                             font.pixelSize: 12
                                         }
                                     }
                                     Text {
                                         width: parent.width
+                                        visible: text.length > 0
                                         wrapMode: Text.WordWrap
-                                        text: step.modelData.note
-                                        color: step.modelData.name === "" ? (step.modelData.done ? Theme.accent : Theme.textSoft()) : Theme.muted()
+                                        text: step.now ? step.modelData.why : step.modelData.brief
+                                        color: step.now ? Theme.textSoft() : Theme.muted()
                                         font.family: Theme.body
                                         font.pixelSize: 12
                                     }
-                                    Item {
+                                    // What to use, in this order.
+                                    Repeater {
+                                        model: step.now ? step.modelData.use : []
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            required property int index
+                                            width: stepColumn.width
+                                            height: 28
+                                            color: Qt.rgba(0, 0, 0, 0.35)
+                                            Rectangle {
+                                                id: dot
+                                                x: 8
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: 8; height: 8
+                                                color: modelData.kind === "omen" ? Theme.purple : modelData.kind === "essence" ? Theme.red : modelData.kind === "bone" ? Theme.textSoft() : Theme.accent
+                                            }
+                                            Text {
+                                                anchors.left: dot.right
+                                                anchors.leftMargin: 8
+                                                anchors.right: usePrice.left
+                                                anchors.rightMargin: 8
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                elide: Text.ElideRight
+                                                text: (index > 0 ? "then " : "") + modelData.name
+                                                color: Theme.text()
+                                                font.family: Theme.body
+                                                font.pixelSize: 13
+                                                font.weight: Font.DemiBold
+                                            }
+                                            Text {
+                                                id: usePrice
+                                                anchors.right: parent.right
+                                                anchors.rightMargin: 8
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: win.amount(modelData.price)
+                                                color: Theme.textSoft()
+                                                font.family: Theme.body
+                                                font.pixelSize: 12
+                                            }
+                                        }
+                                    }
+                                    Text {
                                         width: parent.width
-                                        height: 12
-                                        visible: step.modelData.share !== null
-                                        Rectangle {
-                                            anchors.left: parent.left
-                                            anchors.right: pct.left
-                                            anchors.rightMargin: 8
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            height: 4
-                                            color: Qt.rgba(1, 1, 1, 0.1)
-                                            Rectangle { height: 4; width: parent.width * Math.min(1, step.modelData.share || 0); color: Theme.accent }
-                                        }
-                                        Text {
-                                            id: pct
-                                            anchors.right: parent.right
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: CK.percent(step.modelData.share) + (step.modelData.annul ? " free" : " hit")
-                                            color: Theme.muted()
-                                            font.family: Theme.body
-                                            font.pixelSize: 11
-                                        }
+                                        visible: step.now && text.length > 0
+                                        wrapMode: Text.WordWrap
+                                        text: step.modelData.alt
+                                        color: Theme.muted()
+                                        font.family: Theme.body
+                                        font.pixelSize: 12
+                                    }
+                                    Text {
+                                        width: parent.width
+                                        visible: step.now && step.modelData.use.length > 0
+                                        wrapMode: Text.WordWrap
+                                        textFormat: Text.StyledText
+                                        text: (step.modelData.chance !== null ? step.modelData.chanceOf + ": <font color=\"#f2f1f4\"><b>" + CK.oneIn(step.modelData.chance) + "</b></font>" + (step.modelData.chance < 0.9 ? " (estimate)" : "") + ".<br>" : "")
+                                            + "Then copy the item again and press <font color=\"#f2f1f4\"><b>" + win.craftKey + "</b></font>: I tell you what it did and what comes next."
+                                        color: Theme.textSoft()
+                                        font.family: Theme.body
+                                        font.pixelSize: 12
                                     }
                                 }
                             }
@@ -484,7 +576,7 @@ Panel {
                         Text {
                             width: parent.width
                             wrapMode: Text.WordWrap
-                            text: "Every mod tier that can roll counts the same: PoE 2's real roll weights are not public, so the shares are estimates. Mod data: Path of Building Community (MIT)."
+                            text: "Chances and costs are estimates with average luck: the game's real roll weights are not public. Mod data: Path of Building Community (MIT)."
                             color: Theme.dim()
                             font.family: Theme.body
                             font.pixelSize: 11

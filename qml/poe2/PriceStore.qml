@@ -13,10 +13,8 @@ QtObject {
     id: store
     /// Whether it may look at copied items (PoE 2 runs, the plugin is on).
     property bool on: false
-    /// The crafting helper reads copies too (the watcher runs for it).
+    /// The crafting helper keeps the last copy too (the watcher runs for it).
     property bool alsoWatch: false
-    /// The crafting helper's window takes the copies: this window stays shut.
-    property bool held: false
     readonly property bool watching: on || alsoWatch
     property string demo: ""
 
@@ -95,7 +93,7 @@ QtObject {
                 store.error = "The price check stopped (" + why + ") and starts again with the next copy."
             }
         }
-        function onCopied(text) { if (store.on && !(store.held && !store.shown)) store.check(text) }
+        function onCopied(text) { if (store.on) store.check(text) }
     }
 
     /// Reads a copied item and opens the window.

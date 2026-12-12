@@ -47,13 +47,15 @@ Item {
         if (want) return row.min > 0 && row.minTier ? "min T" + row.min + ": " + values(row.minTier.lines) : "any tier"
         if (out) return "Item level too low (needs " + row.best.level + ")"
         if (row.fit && row.fit.why) return String(row.fit.why)
+        if (row.ess) return (row.only ? "only from " : "also from ") + row.ess[row.ess.length - 1].name
         return row.tags.slice(0, 3).join(" · ").replace(/_/g, " ")
     }
     readonly property string tierLabel: {
         if (!row) return ""
         if (has) return row.hasTier !== null ? "T" + row.hasTier : "ON"
-        if (want) return row.min > 0 ? (row.top === row.min ? "T" + row.min : "T" + row.top + "–" + row.min) : "ANY"
+        if (want) return row.only ? "ESS" : row.min > 0 ? (row.top === row.min ? "T" + row.min : "T" + row.top + "–" + row.min) : "ANY"
         if (out) return "ILVL"
+        if (row.only) return "ESS"
         return row.top === row.tiers ? "T" + row.top : "T" + row.top + "–" + row.tiers
     }
 
@@ -125,6 +127,24 @@ Item {
                     anchors.centerIn: parent
                     text: "FITS BUILD"
                     color: Theme.purpleText
+                    font.family: Theme.display
+                    font.pixelSize: 10
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1.3
+                }
+            }
+            // An essence gives this mod for sure.
+            Rectangle {
+                visible: !!r.row && !!r.row.ess && !r.has
+                width: essText.implicitWidth + 10
+                height: 15
+                color: "transparent"
+                border.color: Qt.rgba(1, 1, 1, 0.3)
+                Text {
+                    id: essText
+                    anchors.centerIn: parent
+                    text: "ESSENCE"
+                    color: Theme.textSoft()
                     font.family: Theme.display
                     font.pixelSize: 10
                     font.weight: Font.Bold
