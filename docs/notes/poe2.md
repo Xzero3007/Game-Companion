@@ -289,6 +289,10 @@ own windows do it.
   `editing` (take off, gem buttons, "Add a support", "Add a skill"), the
   picker takes the gear's place while open, Undo and Redo in the header,
   `ClassPick`, `Field`, `MiniButton`.
+- Memory: `power` and `load` end with a full `collectgarbage()`; without
+  it Lua's heap swung between 230 and 600 MB over a few tree changes,
+  with it it stays near 130 MB (engine RSS with the tree open 650 to
+  420 MB). `mem { collect }` tells the heap for checks.
 - Demos: `planner-take` (Eldritch Battery, four points), `planner-pick`,
   `planner-new`. Test: `pob_engine_edits_the_build`; it and
   `pob_engine_shows_the_character` take `ONE_FOLDER`, the tests' builds

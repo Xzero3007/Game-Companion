@@ -236,6 +236,12 @@ function commands.hello()
 	return { ready = true, version = launch and launch.versionNumber or "" }
 end
 
+-- The engine's Lua memory in MB (for checks).
+function commands.mem(a)
+	if a.collect then collectgarbage() end
+	return { mb = collectgarbage("count") / 1024 }
+end
+
 function commands.load(a)
 	local xml
 	if a.file then
@@ -265,6 +271,8 @@ function commands.load(a)
 	build.skillsTab:ResetUndo()
 	build.itemsTab:ResetUndo()
 	history, future = { }, { }
+	-- Reading a build leaves about a hundred MB of garbage: given back now.
+	collectgarbage()
 	return summary()
 end
 
@@ -348,6 +356,9 @@ function commands.power(a, progress)
 		if not ok then error(err) end
 	end
 	build.powerBuilderProgressCallback = nil
+	-- Pricing every point leaves some hundred MB of garbage behind: given
+	-- back now, not whenever Lua gets round to it.
+	collectgarbage()
 	local values = { }
 	local max = 0
 	for id, node in pairs(build.spec.nodes) do
