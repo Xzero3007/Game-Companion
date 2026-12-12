@@ -78,7 +78,9 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   volume (`sound::chatmix`, `volumes`), heard only while both play, and
   the channel meters sit before the volume, so VolumeBar's `heard` draws
   the part ChatMix takes away faint (panel and quick row); MIC: input, Input 1/2 = FL/FR, mapped to AUX0/AUX1 on Pro Audio,
-  gate, echo, voice, "Record 10 s and play back" = `Sound.hear`; APPS;
+  gate, echo, voice, "Record 10 s and play back" = `Sound.hear`; APPS: one
+  row per program, name and channel (`sound::rows`; Legcord opens several
+  streams, MN 2026-12-12), its `indexes` all move on a click;
   STREAM: sends and the OBS tracks), SOUND always in the bar, a right click
   opens `qml/SoundRow.qml` (quick row under the player row, pinnable,
   id `sound-row`). The mic's meter (`Sound.level`, `Sound.talking`) is a

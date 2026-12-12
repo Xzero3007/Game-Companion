@@ -76,27 +76,46 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   30 min; the price check's "poe.ninja prices" switch). PoE 2 has no stash
   API (GGG: PoE 1 only); never read the game's memory.
   PoE 2 crafting helper (MN 2026-12-12, plugin `poe2.craft`; plan and
-  design in the project folder: poe2-craft-plan.md, mockups/poe2-craft/):
-  bar button CRAFT; while its window is open a copy (Ctrl+Alt+C) goes to
-  it and the price check stays shut (`PriceStore.held`; the watcher runs
-  for it too, `alsoWatch`). Data: `tools/poe2-craft/build.py <PoB-PoE2
-  checkout> "<label>"` makes `data/poe2/craft.json` from PoB's
-  `src/Data/ModItem.lua` and `src/Data/Bases/*.lua` (rerun for a new
-  league). PoB's PoE 2 weights are only 0/1 (GGG does not publish them):
-  every tier that can roll counts the same, the window says odds are
-  estimates. Rules in `qml/poe2/craftkit.js` (`node
-  tools/poe2-craft-test.js`): parse the advanced copy (English), pool per
-  base (first weight key the base has decides), match the item's mods by
-  line shape, then bracket range, tier, affix; T1 = highest level. Group
-  key "p:"/"s:" + PoB's `group`. Mods on the item are red and locked (MN);
-  wants per base in settings.poe2 `craft`. Steps: Transmutation/
-  Augmentation (Greater 44, Perfect 70), Regal/Exalted/Chaos (35, 50),
-  Alchemy, Annulment; prices from the session store's poe.ninja rates,
-  ranked by price per hit. `CraftStore.fits` (null until the build
-  planner): { group key: { score 0..1, why } } shows "FITS BUILD"; the
-  planner thread agreed: craft asks fit { slot, item text, mods: [ModItem
-  ids] }, the planner answers per id { dps, life, es, ehp } or "no build".
-  `GC_DEMO=craft`.
+  designs in the project folder: poe2-craft-plan.md, mockups/poe2-craft/
+  craft.png and guide.png). MN after the first beta: a list of currencies
+  is no helper, "it must help and make crafting easier", with essences,
+  desecration, omens, and its own key. So: a copy (Ctrl+Alt+C, the
+  person's own key) opens only the price check; the Craft key (shortcut
+  `poe2-craft`, Alt+C, KDE's shortcuts) or the bar button CRAFT brings the
+  last copy (`CraftStore.lastCopy`, memory only; the watcher runs for the
+  plugin too, `PriceStore.alsoWatch`) into the window and closes the price
+  check. Data: `tools/poe2-craft/build.py <PoB-PoE2 checkout> "<label>"`
+  makes `data/poe2/craft.json` from PoB's `src/Data/ModItem.lua`,
+  `Bases/*.lua` and `Essence.lua` (`essences`: name, `r` 1 = works on a
+  Rare (Perfect and the corrupted ones: removes a random mod, then adds
+  its own), `m` class → mod id; `essenceMods`: essence mods no pool
+  holds); rerun for a new league. PoB's PoE 2 weights are only 0/1 (GGG
+  does not publish them): every tier that can roll counts the same, the
+  window says chances and costs are estimates. Rules in
+  `qml/poe2/craftkit.js` (`node tools/poe2-craft-test.js`): parse the
+  advanced copy (English), pool per base (first weight key the base has
+  decides; essence-only groups `only`, never rolled), match the item's
+  mods by line shape, then bracket range, tier, affix; T1 = highest
+  level. Group key "p:"/"s:" + PoB's `group`. Mods on the item are red and
+  locked (MN); wants per base in settings.poe2 `craft`. `route()` gives
+  the verdict on the start (good, ok, poor, bad: item level too low for a
+  wanted tier, mods in the way, capped tiers; a better base named) and the
+  steps, one NOW: Magic (transmutation), second mod (augmentation), Rare
+  (an essence with a wanted mod, else regal), remove what is in the way
+  (annulment with the side's omen; a Perfect essence as the other way),
+  fill (exalted with Sinistral = prefix / Dextral = suffix omen; Greater
+  35, Perfect 50 picked by price per hit), the last missing mod by a bone
+  (Gnawed up to item level 64, Preserved, Ancient = mod level 40+; rib
+  armour, jawbone weapons, collarbone jewellery; Necromancy omens; 1 of 3:
+  1-(1-p)^3; the Abyssal Lords' own mods are not in PoB's data), finish.
+  Costs with average rolls (a miss is annulled again). `changes()` says
+  what the last copy did. Prices: the session store's currency rates plus
+  `CraftStore.needExtra` (poe.ninja exchange overview types Essences,
+  Ritual = omens, Abyss = bones; the type names were not checked against
+  the live API from the sandbox: a failing one only leaves its prices
+  out and is logged). `CraftStore.fits` (the build planner):
+  { group key: { score 0..1, why } } shows "FITS BUILD".
+  `GC_DEMO=craft` (`craft,step`: copied again after a hit).
   Path of Building is the third app (`pob`, `AppDef.args` "poe2",
   `AppDef.game` "poe2"; bar button while PoE 2 or PoB runs).
   Qt's JavaScript runs without its JIT (`main.rs` sets

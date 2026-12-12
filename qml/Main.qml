@@ -208,6 +208,12 @@ Overlay {
         function onShortcutPressed(id) {
             if (id === "map-overlay" && root.mapUsable) mapPanel.toggleOverlay()
             else if (id === "brave" || id === "legcord") Apps.toggle(id, nativeWindow.screenName)
+            // Alt+C: the last item copied in PoE 2 goes to the crafting
+            // helper (the copy itself opened the price check: it closes).
+            else if (id === "poe2-craft" && craftStore.on) {
+                if (priceStore.shown) priceStore.close()
+                craftStore.take()
+            }
         }
         function onUpdatesRequested() {
             root.settingsOpen = true
@@ -615,8 +621,7 @@ Overlay {
         id: priceStore
         demo: nativeWindow.demo
         on: root.priceUsable && Games.runningKnown === "poe2"
-        alsoWatch: craftStore.on && craftStore.shown
-        held: craftStore.shown
+        alsoWatch: craftStore.on
     }
     Surface {
         wanted: priceStore.shown
@@ -632,8 +637,9 @@ Overlay {
         }
     }
 
-    // PoE 2's crafting helper: while its window is open, items copied in
-    // the game (Ctrl+Alt+C) go to it and the price check stays shut.
+    // PoE 2's crafting helper: the Craft key (Alt+C) or its bar button
+    // brings the last item copied in the game into its window; a copy
+    // alone opens only the price check (MN, 2026-12-12).
     CraftStore {
         id: craftStore
         demo: nativeWindow.demo

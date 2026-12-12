@@ -19,6 +19,8 @@ to the game.
   - `Alt+Q`: lock or unlock the overlay
   - `Alt+Y`: hide or show the hub (pinned things stay)
   - `Alt+M`: show or hide the AION 2 overlay map
+  - `Alt+C`: PoE 2, bring the item you last copied (Ctrl+Alt+C in the game)
+    into the crafting helper
 
   Plasma asks once to confirm them. Change them in System Settings →
   Keyboard → Shortcuts → Game Companion.
@@ -277,7 +279,8 @@ GC_DEMO=backdrop,unlocked,settings GC_SCREENSHOT=shot.png cargo run --no-default
 `radio`, `radio-playing`, `radio-find` (the station search with made-up results), `hidden`, `streams` (with `yt-playlists`,
 `yt-history`, `yt-trending`, `tw-categories`, `news`, `groups`), `video`,
 `chat`, `ytsettings`, `startmenu` (the start choice open), `dps`, `boss`
-(with `bossfight`, `ludra`, `sheets`, `fights`, `voice`, `preview`),
+(with `bossfight`, `ludra`, `sheets`, `fights`, `voice`, `preview`).
+`craft` (the PoE 2 crafting helper; `craft,step`: the item copied again after a hit),
 `planner` (the PoE 2 build planner with the test build; needs
 `tools/pob2/fetch.sh` first) and `craft,plannerfit`.
 `GC_NO_TRAY=1` starts without the tray icon.

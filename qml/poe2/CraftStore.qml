@@ -3,13 +3,15 @@ import GameCompanion
 import "craftkit.js" as CK
 
 // The PoE 2 crafting helper's brain (MN, 2026-12-12; plan
-// poe2-craft-plan.md in the project folder): while its window is open, an
-// item copied in the game with Ctrl+Alt+C is read (nothing is sent to the
-// game), its base's mod pool comes from Path of Building's data
-// (data/poe2/craft.json, read when first needed), the mods the person
-// clicks are kept per base, and the steps are priced from poe.ninja's
-// exchange overview (the session tracker's rates; the price check's
-// "poe.ninja prices" switch). The rules are in craftkit.js.
+// poe2-craft-plan.md in the project folder). An item copied in the game
+// (Ctrl+Alt+C, the person's own key; nothing is sent to the game) opens
+// the price check as ever; the Craft key (Alt+C, KDE's shortcuts) or the
+// bar button brings the last copy here. Its base's mod pool comes from
+// Path of Building's data (data/poe2/craft.json, read when first needed),
+// the mods the person clicks are kept per base, and the route's steps are
+// priced from poe.ninja's exchange overviews (the session tracker's
+// currency rates, and essences, omens and bones asked here; the price
+// check's "poe.ninja prices" switch). The rules are in craftkit.js.
 QtObject {
     id: store
     /// Whether copies are read (PoE 2 runs, the plugin is on).
@@ -39,22 +41,107 @@ QtObject {
     /// What fits the build (the build planner, later): { group key: { score 0..1, why } } or null.
     property var fits: null
     readonly property var st: item && pool ? CK.state(pool, item, wants, fits) : null
-    readonly property var steps: {
-        if (!item || !pool || !st) return []
+    /// The way to the target (craftkit's `route`): verdict, steps, cost.
+    readonly property var route: {
+        if (!item || !pool || !st) return null
         const r = rates ? rates.rates : null
-        return CK.steps(pool, item, st, function (name) { return store.priceOf(name, r) })
+        const more = extra
+        return CK.route(pool, item, st, function (name) { return store.priceOf(name, r, more) })
     }
+    /// What the last copy changed on the same item (craftkit's `changes`), or null.
+    property var lastChange: null
+    /// The last item copied in the game (memory only), for the Craft key.
+    property string lastCopy: ""
     /// Whether prices are known.
     readonly property bool priced: demoOn || !!(rates && rates.rates)
 
-    /// A currency's price in exalted orbs from poe.ninja's overview, or null.
-    function priceOf(name, r) {
+    /// A price in exalted orbs by name: poe.ninja's currency overview, then
+    /// its essences, omens and abyssal bones; null if not listed.
+    function priceOf(name, r, more) {
         if (demoOn) return demoPrices[name] !== undefined ? demoPrices[name] : null
-        if (!r || !r.list || !r.exalted) return null
-        for (let i = 0; i < r.list.length; i++) if (r.list[i].name === name) return r.list[i].div * r.exalted
+        if (r && r.list && r.exalted) for (let i = 0; i < r.list.length; i++) if (r.list[i].name === name) return r.list[i].div * r.exalted
+        if (more && more.byName[name] !== undefined) return more.byName[name]
         return null
     }
-    readonly property var demoPrices: ({ "Exalted Orb": 1, "Greater Exalted Orb": 6, "Perfect Exalted Orb": 48, "Orb of Annulment": 14, "Chaos Orb": 2.5, "Greater Chaos Orb": 9, "Regal Orb": 0.5, "Orb of Augmentation": 0.1, "Orb of Transmutation": 0.05, "Orb of Alchemy": 0.6 })
+    readonly property var demoPrices: ({ "Exalted Orb": 1, "Greater Exalted Orb": 6, "Perfect Exalted Orb": 48, "Orb of Annulment": 14, "Chaos Orb": 2.5, "Regal Orb": 0.3, "Greater Regal Orb": 1.3, "Orb of Augmentation": 0.1, "Orb of Transmutation": 0.05, "Divine Orb": 420,
+        "Omen of Sinistral Exaltation": 3, "Omen of Dextral Exaltation": 3, "Omen of Sinistral Annulment": 9, "Omen of Dextral Annulment": 9, "Omen of Sinistral Necromancy": 2, "Omen of Dextral Necromancy": 2,
+        "Preserved Rib": 4, "Ancient Rib": 11, "Gnawed Rib": 1, "Greater Essence of the Body": 2, "Greater Essence of Haste": 5 })
+
+    // poe.ninja's other exchange overviews (MN, 2026-12-12: prices for
+    // essences, omens and bones): asked only while the window shows an item
+    // and the currency rates are known (their league), kept 30 minutes.
+    // Poe2.request lets only poe.ninja's PoE 2 economy through.
+    readonly property var extraTypes: ["Essences", "Ritual", "Abyss"]
+    /// { league, at, byName: { name: ex } } or null.
+    property var extra: null
+    property bool extraAsking: false
+    property real extraFailedAt: 0
+    readonly property int requestBase: 78000
+    property var waiting: ({})
+    function needExtra() {
+        const r = rates ? rates.rates : null
+        if (demoOn || !shown || !item || !r || extraAsking || rates.ninjaOn === false) return
+        const now = Date.now()
+        if (extra && extra.league === r.league && now - extra.at < 30 * 60000) return
+        if (now - extraFailedAt < 4 * 60000) return
+        extraAsking = true
+        const got = { league: r.league, at: now, byName: {} }
+        let left = extraTypes.length
+        let failed = 0
+        const done = function () {
+            if (--left > 0) return
+            extraAsking = false
+            if (failed === extraTypes.length) { extraFailedAt = Date.now(); return }
+            extra = got
+        }
+        for (let i = 0; i < extraTypes.length; i++) {
+            const id = requestBase + i
+            const type = extraTypes[i]
+            waiting[id] = function (status, body) {
+                try {
+                    if (status !== 200) throw new Error(status ? "answered " + status : body)
+                    const n = store.readPrices(body, r.exalted, got.byName)
+                    if (n === 0) throw new Error("no prices")
+                } catch (e) {
+                    failed++
+                    Companion.log("poe2", "craft: poe.ninja " + type + ": " + (e && e.message || e))
+                }
+                done()
+            }
+            Poe2.request(id, "GET", "https://poe.ninja/poe2/api/economy/exchange/current/overview?league=" + encodeURIComponent(r.league) + "&type=" + type, "")
+        }
+    }
+    /// Reads an exchange overview into `into` (name → ex); how many it held.
+    function readPrices(text, exalted, into) {
+        const d = JSON.parse(text)
+        const perDiv = Number(((d && d.core) || {}).rates ? d.core.rates.exalted : 0) || exalted
+        const names = {}
+        const items = (d && d.items) || []
+        for (let i = 0; i < items.length; i++) if (items[i] && items[i].id) names[items[i].id] = String(items[i].name || "")
+        const lines = (d && d.lines) || []
+        let n = 0
+        for (let i = 0; i < lines.length; i++) {
+            const l = lines[i]
+            if (!l || !names[l.id] || typeof l.primaryValue !== "number") continue
+            into[names[l.id]] = l.primaryValue * perDiv
+            n++
+        }
+        return n
+    }
+    property Connections answers: Connections {
+        target: Poe2
+        function onAnswered(id, status, headers, body) {
+            const w = store.waiting[id]
+            if (!w) return
+            delete store.waiting[id]
+            w(status, body)
+        }
+    }
+    property Connections ratesCame: Connections {
+        target: store.rates
+        ignoreUnknownSignals: true
+        function onRatesChanged() { store.needExtra() }
+    }
 
     function load() {
         if (data) return true
@@ -73,12 +160,20 @@ QtObject {
         const p = CK.pool(data, it.base, it.ilvl || 1)
         if (!p) { error = it.base + ": this base is not in the crafting data."; item = null; pool = null; return }
         error = ""
+        // The same item copied again: what the last step did to it.
+        lastChange = item && pool ? CK.changes(p, item, it, allWants[it.base] || {}) : null
         pool = p
         item = it
         itemText = String(text).slice(0, 8000)
         copiedAt = Date.now()
         Companion.log("poe2", "craft: item read, " + p.groups.length + " groups")
-        if (rates && !demoOn) rates.needRates()
+        if (rates && !demoOn) { rates.needRates(); needExtra() }
+    }
+    /// The Craft key (or the bar button with nothing read yet): the last
+    /// item copied in the game goes into the window.
+    function take() {
+        shown = true
+        if (lastCopy) read(lastCopy)
     }
 
     /// Wants a group (worst tier still good enough, 0: any) or not (-1).
@@ -110,11 +205,21 @@ QtObject {
 
     property Connections copies: Connections {
         target: Poe2
-        function onCopied(text) { if (store.on && store.shown) store.read(text) }
+        // A copy only opens the price check (MN, 2026-12-12: the same key
+        // for both was wrong); it is kept for the Craft key.
+        function onCopied(text) { if (store.on) store.lastCopy = String(text).slice(0, 8000) }
     }
-    onShownChanged: if (shown && rates && item && !demoOn) rates.needRates()
+    onShownChanged: {
+        if (shown && !item && lastCopy) read(lastCopy)
+        if (shown && rates && item && !demoOn) { rates.needRates(); needExtra() }
+    }
 
-    // GC_DEMO=craft: the price check's demo gloves, with wanted mods.
+    // GC_DEMO=craft: the price check's demo gloves, with wanted mods
+    // (craft,step: copied again after an exalted orb added life).
     readonly property string demoItem: "Item Class: Gloves\nRarity: Rare\nGrim Grip\nSpiked Bracers\n--------\nEvasion Rating: 631 (augmented)\n--------\nRequires: Level 78, 111 Dex\n--------\nItem Level: 82\n--------\n{ Prefix Modifier \"Agile\" (Tier: 2) — Defences }\n+120(111-130) to Evasion Rating\n{ Prefix Modifier \"Smouldering\" (Tier: 4) — Damage, Elemental, Fire, Attack }\nAdds 12(10-14) to 17(15-22) Fire damage to Attacks\n{ Suffix Modifier \"of the Ice\" (Tier: 3) — Elemental, Cold, Resistance }\n+33(31-35)% to Cold Resistance\n{ Suffix Modifier \"of Order\" (Tier: 4) — Chaos, Resistance }\n+11(9-12)% to Chaos Resistance\n{ Suffix Modifier \"of Plunder\" (Tier: 2) }\n17(15-18)% increased Rarity of Items found\n"
-    Component.onCompleted: if (demoOn) Qt.callLater(function () { store.shown = true; store.read(store.demoItem); store.copiedAt = Date.now() - 12000 })
+    Component.onCompleted: if (demoOn) Qt.callLater(function () { 
+        store.shown = true
+        store.read(store.demoItem)
+        if (demo.indexOf("step") >= 0) store.read(store.demoItem.replace("{ Suffix Modifier \"of the Ice\"", "{ Prefix Modifier \"Robust\" (Tier: 3) \u2014 Life }\n+112(100-119) to maximum Life\n{ Suffix Modifier \"of the Ice\""))
+    })
 }

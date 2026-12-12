@@ -199,7 +199,7 @@ Item {
             icon: "craft"
             label: "Craft"
             active: strip.craftOpen
-            tip: strip.gameName + ": the crafting helper (hover an item in the game and press Ctrl+Alt+C)"
+            tip: strip.gameName + ": the crafting helper (copy an item in the game with Ctrl+Alt+C, then Alt+C)"
             onClicked: strip.craftClicked()
         }
         GameButton {

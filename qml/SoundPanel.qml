@@ -1086,7 +1086,12 @@ Panel {
             x: 48; width: parent.width - 48 - choices.width - 70
             anchors.verticalCenter: parent.verticalCenter
             Line { width: parent.width; text: app.modelData.name; font.weight: Font.DemiBold }
-            Small { width: parent.width; text: app.modelData.fixed ? "your choice" : app.modelData.binary || "" ; color: app.modelData.fixed ? Theme.accent : Theme.muted() }
+            Small { width: parent.width; text: {
+                const n = (app.modelData.indexes || []).length
+                const what = app.modelData.fixed ? "your choice" : app.modelData.binary || ""
+                return n > 1 ? (what ? what + " · " : "") + n + " streams" : what
+            }
+            color: app.modelData.fixed ? Theme.accent : Theme.muted() }
         }
         Row {
             id: choices
