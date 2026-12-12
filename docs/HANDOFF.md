@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.103 beta (2026-12-12): #238 PoE 2 planner stage 2b: edit the build in the planner (tree points, level, class, skills and supports, undo); text cursors no longer blink.
 - 0.8.102 beta (2026-12-12): #236 PoE 2 build planner stage 2 (own build library, wear a copied item), with PR 235 keeping Legcord on our mic over updates.
 - 0.8.101 beta (2026-12-12): #229 PoE 2 build planner stage 1 (Path of Building's own engine), with #232 keeping the crafting helper's "Since your last copy".
 - PoE 2 build planner stage 2b "edit in the planner" (branch `claude/project-thread-cdv7u6`, 2026-12-12): tree points by click (attribute points, undo), level, class and ascendancy, new character, duplicate, skills and supports (picker with the fitting supports priced), gem level, take off items, one undo for all. Next: stage 3 (optimiser), put before MN first. Notes: docs/notes/poe2.md "Build planner, stage 2b".
