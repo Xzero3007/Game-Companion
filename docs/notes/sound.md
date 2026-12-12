@@ -47,11 +47,16 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   pick it again after every change; bench: a running recording went on).
   The link alone did not hold Legcord (MN 2026-12-12: pick the mic again
   after every update): while the front is down its capture stream falls
-  back to another source and stays there. `stop_front` notes the programs
-  recording `gc_mic` in `$XDG_RUNTIME_DIR/game-companion-mic-users`
-  (`mic_users`); after a front starts, `mic_back` moves their source
-  outputs back (`mic_strays`, `pactl move-source-output`) at 0.3, 1.3,
-  4.3 and 12.3 s, then removes the note.
+  back to another source and stays there. The programs recording `gc_mic`
+  are noted in `$XDG_RUNTIME_DIR/game-companion-mic-users` (`mic_users`,
+  `note_mic_users`) on every source-output event of `pactl subscribe`
+  while `gc_mic` exists: at quit, an update or a crash the children end
+  through `ending::children` / PR_SET_PDEATHSIG and the worker's `stop`
+  never runs (QA, 0.8.101), so a note written at stop came too late.
+  After a front starts, `mic_back` moves their source outputs back
+  (`mic_strays`, `pactl move-source-output`) at 0.3, 1.3, 4.3 and 12.3 s
+  (the note is not touched meanwhile), then notes again. A stream that
+  names `gc_mic` as its own target is restored by WirePlumber itself.
   Duck while I talk (`Mic.duck`, `duck_db` −3 to −30, default off / −12):
   every channel ends in a `duck` linear node; a `parec` of `gc_mic` (8 kHz,
   40 ms) on its own thread (`Ducking`: down at once, held 500 ms, up 4 dB
