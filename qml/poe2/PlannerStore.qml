@@ -64,6 +64,10 @@ QtObject {
     property bool demoBuilds: false
     property bool demoMain: false
     property bool demoWear: false
+    property bool demoTake: false
+    property bool demoNew: false
+    property bool demoPick: false
+    property bool demoPicked: false
     readonly property bool hasKept: !!(kept.file || kept.code)
     /// Whether something needs the engine now.
     readonly property bool wanted: shown || (craft !== null && craft.shown && hasKept)
@@ -124,7 +128,11 @@ QtObject {
             store.engineState = "ready"
             Companion.log("poe2", "planner: engine ready")
             store.listBuilds(function () {
-                if (store.kept.file) store.loadFile(String(store.kept.file), false)
+                // A kept build that is gone from the folder (removed by
+                // hand) is no error: the builds show, as on a first start.
+                const file = store.kept.file ? String(store.kept.file) : ""
+                const there = file && store.builds && store.builds.builds.some(function (b) { return b.file === file })
+                if (there) store.loadFile(file, false)
                 else if (store.kept.code) store.load(String(store.kept.code), "")
                 else store.tab = "builds"
             })
@@ -159,8 +167,23 @@ QtObject {
         source = file
         power = null
         nodeInfo = null
+        gear = null
+        skills = null
+        // Attribute points give what most of the build's already give.
+        const count = {}
+        let most = ""
+        for (const id in (b.attrs || {})) {
+            const a = b.attrs[id]
+            count[a] = (count[a] || 0) + 1
+            if (!most || count[a] > count[most]) most = a
+        }
+        if (most) attribute = most
+        picking = null
+        gemList = null
         Companion.log("poe2", "planner: build loaded, " + b.points + " points" + (file ? ", from the planner's folder" : ", from a code"))
         if (tab === "builds" && !demoBuilds) tab = "character"
+        // GC_DEMO=planner-take: Eldritch Battery taken with its way, once.
+        if (demoTake) { demoTake = false; take(57513) }
         details()
         showTree()
         fitCraft()
@@ -222,14 +245,20 @@ QtObject {
     function loadTree() {
         engine("tree").then(function (t) { store.tree = t }, fail)
     }
-    /// The gear (with what each piece is worth) and the skill groups.
+    /// The gear (with what each piece is worth) and the skill groups: asked
+    /// when the character tab shows them (`detailsStale` until then).
+    property bool detailsStale: false
     function details() {
         if (!build) return
+        if (tab !== "character" && gear && skills) { detailsStale = true; return }
+        detailsStale = false
         engine("items").then(function (g) { store.gear = g }, fail)
         engine("skills").then(function (k) {
             store.skills = k
             // GC_DEMO=planner-main: the third group as the main skill, once.
             if (store.demoMain) { store.demoMain = false; store.setMain(3) }
+            // GC_DEMO=planner-pick: the supports for the first skill, once.
+            if (store.demoPick && !store.demoPicked && k.groups.length > 0) { store.demoPicked = true; store.pick(true, 1, k.groups[0].label) }
         }, fail)
     }
     /// The tree's shape and the heatmap, once their tab shows.
@@ -241,26 +270,184 @@ QtObject {
     onTabChanged: {
         if (tab === "tree") showTree()
         else if (tab === "builds" && engineState === "ready") listBuilds(null)
+        else if (tab === "character" && detailsStale) { details(); compareCopy() }
     }
-    /// The build changed here: its numbers anew, and kept.
-    function changed(b) {
+    /// The build changed here (points, class, level, skills, items, an
+    /// undo): kept at once, and every number that shows is asked anew.
+    function edited(b) {
         busy = false
         build = b
-        power = null
         nodeInfo = null
         saveNow()
         details()
-        showTree()
         fitCraft()
+        compareCopy()
+        heatLater.restart()
+        if (hoverId >= 0) hoverTimer.restart()
+        if (picking) askGems()
     }
+    // ------------------------------------------------- changing the tree
+
+    /// What the attribute points on the way to a point give.
+    property string attribute: "Strength"
+    readonly property var attributeNames: ["Strength", "Dexterity", "Intelligence"]
+    /// The heatmap follows a change a moment later, so several clicks in a
+    /// row are not held up by it.
+    property Timer heatLater: Timer {
+        interval: 700
+        onTriggered: {
+            if (!store.build) return
+            if (store.shown && store.tab === "tree") store.heat(store.heatStat)
+            else store.power = null
+        }
+    }
+    /// A click on a point: taken with the way to it, or given back with
+    /// what hangs on it.
+    function take(id) {
+        if (!build || id < 0) return
+        error = ""
+        engine("take", { id: id, attribute: attribute }).then(edited, fail)
+    }
+    /// A taken attribute point gives the next attribute.
+    function switchAttribute(id) {
+        const now = build && build.attrs ? build.attrs[id] : ""
+        if (!now) return
+        attribute = attributeNames[(attributeNames.indexOf(now) + 1) % attributeNames.length]
+        error = ""
+        engine("attribute", { id: id, attribute: attribute }).then(edited, fail)
+    }
+    /// One step back in what was changed here, or forward again.
+    function undo(again) {
+        if (!build) return
+        // Skill groups may move: the picker would point at another one.
+        closePick()
+        error = ""
+        engine("undo", { redo: !!again }).then(edited, fail)
+    }
+    function setLevel(level) {
+        level = Math.max(1, Math.min(100, Math.round(Number(level) || 1)))
+        if (!build || level === build.level) return
+        error = ""
+        engine("level", { level: level }).then(edited, fail)
+    }
+    /// The classes of the tree with their ascendancies (asked once shown).
+    property var classes: null
+    function askClasses() {
+        engine("classes").then(function (c) { store.classes = c.classes }, fail)
+    }
+    /// Another class or ascendancy; points the class cannot reach go back.
+    function setClass(name, ascendancy) {
+        if (!build) return
+        error = ""
+        engine("class", { class: name, ascendancy: ascendancy || "" }).then(function (b) {
+            store.edited(b)
+            store.askClasses()
+        }, fail)
+    }
+    /// A new character without points, gear or skills, kept under `name`.
+    function create(name, cls, ascendancy, level) {
+        busy = true
+        error = ""
+        engine("new", { class: cls, ascendancy: ascendancy || "", level: level || 1 }).then(function (b) {
+            if (store.demoOn) { store.loaded(b, ""); return }
+            const as = String(name || "").trim() || ((b.ascendancy || b.class) + " level " + b.level)
+            store.engine("save", { name: as, replace: false }).then(function (kept) {
+                Poe2.setPref("planner", JSON.stringify({ file: kept.file }))
+                store.loaded(b, kept.file)
+                store.listBuilds(null)
+            }, function (e) { store.loaded(b, ""); store.fail(e) })
+        }, fail)
+    }
+    /// The open build once more under another name, opened: to try
+    /// something without losing the build.
+    function duplicate() {
+        if (!build || !source || demoOn) return
+        engine("save", { name: source.split("/").pop() + " copy", replace: false }).then(function (kept) {
+            Poe2.setPref("planner", JSON.stringify({ file: kept.file }))
+            store.source = kept.file
+            store.listBuilds(null)
+        }, fail)
+    }
+
     /// Another skill group as the main skill.
     function setMain(group) {
         if (!build || busy) return
         busy = true
-        engine("main", { group: group }).then(function (b) {
-            store.changed(b)
-            store.compareCopy()
+        engine("main", { group: group }).then(edited, fail)
+    }
+    // ----------------------------------------------- changing the skills
+
+    /// The gem picker: { support, group, label } while it is open; `group`
+    /// is the skill group a support goes into (0: a new skill).
+    property var picking: null
+    /// What the picker lists: { gems, total, priced } (the engine's `gems`).
+    property var gemList: null
+    property bool gemBusy: false
+    property string gemText: ""
+    /// Typing asks a moment later, not with every letter.
+    property Timer gemTimer: Timer { interval: 250; onTriggered: store.askGems() }
+    function pick(support, group, label) {
+        picking = { support: support, group: group, label: label }
+        gemText = ""
+        gemList = null
+        askGems()
+    }
+    function closePick() {
+        picking = null
+        gemList = null
+        gemTimer.stop()
+    }
+    function searchGems(text) {
+        gemText = text
+        gemTimer.restart()
+    }
+    function askGems() {
+        if (!build || !picking) return
+        const asked = picking, text = gemText
+        gemBusy = true
+        // Supports for a skill come with what each adds, the best first.
+        engine("gems", { text: text, support: asked.support, group: asked.group, price: asked.support && asked.group > 0, most: 60 }).then(function (r) {
+            if (store.picking !== asked || store.gemText !== text) return
+            store.gemBusy = false
+            store.gemList = r
+        }, function (e) { store.gemBusy = false; store.fail(e) })
+    }
+    /// The picked gem into the picker's group, or as a new skill.
+    function addGem(id) {
+        if (!build || !picking) return
+        const asked = picking
+        error = ""
+        engine("addgem", { group: asked.group, gem: id }).then(function (b) {
+            // A skill is picked once; supports can follow one another.
+            if (!asked.support) store.closePick()
+            store.edited(b)
         }, fail)
+    }
+    function dropGem(group, index) {
+        if (!build) return
+        // Groups may move up: the picker would point at another one.
+        closePick()
+        error = ""
+        engine("dropgem", { group: group, index: index }).then(edited, fail)
+    }
+    function setGemLevel(group, index, level) {
+        if (!build || level < 1 || level > 40) return
+        error = ""
+        engine("setgem", { group: group, index: index, level: level }).then(edited, fail)
+    }
+    function dropGroup(group) {
+        if (!build) return
+        closePick()
+        error = ""
+        engine("dropgroup", { group: group }).then(edited, fail)
+    }
+
+    /// Takes off what a slot holds (the item stays in no list: copy it in
+    /// the game again to put it back).
+    function takeOff(slot) {
+        if (!build) return
+        error = ""
+        engine("unwear", { slot: slot }).then(edited, fail)
     }
     /// Puts the copied item on, in one of the slots it was compared in.
     function wear(slot) {
@@ -268,7 +455,7 @@ QtObject {
         busy = true
         engine("wear", { slot: slot, item: lastCopy }).then(function (b) {
             store.dropCopy()
-            store.changed(b)
+            store.edited(b)
         }, fail)
     }
 
@@ -445,7 +632,9 @@ QtObject {
     // the demo's engine uses as the planner's own; nothing is saved in a
     // demo) in the planner; planner-tree and planner-builds open those
     // tabs, planner-copy adds a copied ring, planner-wear puts it on as
-    // Ring 2, planner-main makes the third skill the main one; plannerfit:
+    // Ring 2, planner-main makes the third skill the main one, planner-take
+    // takes a keystone in the tree, planner-new opens "New character",
+    // planner-pick the supports for the first skill; plannerfit:
     // the test code kept as 0.8.101 did, the planner shut (with craft: the
     // crafting helper's fits).
     readonly property string demoRing: "Item Class: Rings\nRarity: Rare\nSkull Turn\nTopaz Ring\n--------\nRequires: Level 40\n--------\nItem Level: 75\n--------\n+30% to Lightning Resistance (implicit)\n--------\n+88 to maximum Life\n+31% to Fire Resistance\n30% increased Lightning Damage\n"
@@ -457,6 +646,11 @@ QtObject {
         demoWear = parts.indexOf("planner-wear") >= 0
         if (parts.indexOf("planner-copy") >= 0 || demoWear) lastCopy = demoRing
         demoMain = parts.indexOf("planner-main") >= 0
+        demoTake = parts.indexOf("planner-take") >= 0
+        if (demoTake) tab = "tree"
+        demoPick = parts.indexOf("planner-pick") >= 0
+        demoNew = parts.indexOf("planner-new") >= 0
+        if (demoNew) { demoBuilds = true; tab = "builds" }
         if (parts.indexOf("planner-builds") >= 0) { demoBuilds = true; tab = "builds" }
         shown = open
     }

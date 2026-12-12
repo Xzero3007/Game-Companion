@@ -238,5 +238,62 @@ be put before MN first). Plan: project folder `poe2-planner/plan.md`
   PoB uninstalled, newer game data reaches the person only with a Game
   Companion release; fetching it in the app would be a new connection
   (MN's yes first).
-- Still to come so nothing needs PoB: tree points (class, ascendancy,
-  level), skills and supports, taking items off, a new character.
+- Editing (tree points, class, level, skills and supports, taking items
+  off, a new character): stage 2b below.
+
+## Build planner, stage 2b: edit in the planner (MN, 2026-12-12)
+
+So that nothing needs Path of Building any more ("ich will pob
+deinstallieren"). Everything goes through PoB's own functions, the way its
+own windows do it.
+
+- Tree: `take { id, attribute }` (PoB's `spec:AllocNode` with the node's
+  path, `DeallocNode` with what depends on it; always `allocMode` 0, the
+  planner takes no weapon-set points but keeps a build's; `attribute` sets
+  `spec.attributeIndex` for the attribute points on the way; a click that
+  changes nothing is an error), `attribute { id, attribute }`
+  (`SwitchAttributeNode` + `BuildAllDependsAndPaths`), `level`, `classes`
+  (with `connected` = `IsClassConnected`), `class { class, ascendancy }`
+  (`SelectClass` gives back what the new class cannot reach),
+  `new { class, ascendancy, level }` (`main:SetMode("BUILD", false, "")`).
+  `node` also tells `path` (the points a click would take or give back)
+  and `reach`. The summary has `points` (main tree), `ascPoints`,
+  `setPoints` (weapon sets: the fullest set), `allowed` (level - 1 + the
+  quest points of PoB's act table up to that level + ExtraPoints), `attrs`
+  (id: attribute of each taken attribute point), `undo`, `redo`.
+- Skills: `gems { text, support, group, price, most }` (not from items or
+  the tree; for a group only the supports
+  `calcLib.canGrantedEffectSupportActiveSkill` allows for one of
+  `group.displaySkillList`; `price`: each put into the group's gem list
+  for one calculation with `{ mainSocketGroup = group }`, sorted by the
+  gain in CombinedDPS: 221 supports for Arc in 0.6 s; `used` tells where a
+  support sits already, a support goes once on a character in PoE 2, said
+  but not forbidden), `addgem { group?, gem }` (the gem's id in
+  `data.gems`; level through `ProcessGemLevel`: what the character's level
+  allows), `dropgem` (the group goes with its last gem), `setgem { level,
+  quality, on }`, `dropgroup`; groups an item or the tree grants cannot be
+  changed. Items: `unwear { slot }`.
+- Undo: PoB keeps an undo list for each of the tree, the skills and the
+  items; the glue notes the order (`history`, `future`, `did(part)`), so
+  `undo { redo }` goes back through all of them. At `load` all three lists
+  are reset: PoB notes the items' first state before the tree is read, and
+  an undo to it would take the jewels out of their sockets.
+- QML: `edited(b)` is the one place after any change (saved at once,
+  `details()` only while CHARACTER shows, else `detailsStale`; the heatmap
+  700 ms later through `heatLater`, so clicks in a row are not held up by
+  it; the copied item compared again; the picker's list asked again).
+  `PassiveTree.qml`: `picked`, `switched` (right click), `preview` (rings:
+  white = would be taken, red = given back), `attrs` (attribute points in
+  red, green, blue), `fitKey` (the view is fitted once per build and
+  class, a click leaves the picture where it is). `PlannerWindow.qml`:
+  `editing` (take off, gem buttons, "Add a support", "Add a skill"), the
+  picker takes the gear's place while open, Undo and Redo in the header,
+  `ClassPick`, `Field`, `MiniButton`.
+- Demos: `planner-take` (Eldritch Battery, four points), `planner-pick`,
+  `planner-new`. Test: `pob_engine_edits_the_build`; it and
+  `pob_engine_shows_the_character` take `ONE_FOLDER`, the tests' builds
+  folder is one for the whole process.
+- Not yet: weapon-set points, the choice of a multiple-choice passive
+  (PoB's first option is taken), gem quality in the view, pasting an
+  item's text into a slot without the game, editing an item's mods,
+  config (enemy, charges, conditions).
