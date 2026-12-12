@@ -156,22 +156,61 @@ local function mainSkill()
 	return g.label or ""
 end
 
+-- The passive points a level allows: one for each level after the first
+-- and the campaign's quest points up to there (PoB's own act table), with
+-- what the build itself grants.
+local function pointsAllowed(out)
+	local level = build.characterLevel or 1
+	local quest = 0
+	for _, act in ipairs(build.acts or { }) do
+		if act.level <= level then quest = math.max(quest, act.questPoints or 0) end
+	end
+	return level - 1 + quest + num(out.ExtraPoints)
+end
+
+-- The planner's undo: which part each change touched, in order (PoB keeps
+-- an undo list for each of the tree, the skills and the items).
+local history, future = { }, { }
+
+local function partOf(name)
+	return name == "tree" and build.spec or name == "skills" and build.skillsTab or build.itemsTab
+end
+
+-- A change is done: kept for undo, the numbers anew.
+local function did(name)
+	partOf(name):AddUndoState()
+	history[#history + 1] = name
+	if #history > 100 then table.remove(history, 1) end
+	future = { }
+	build.modFlag = true
+	build.buildFlag = true
+end
+
 local function summary()
 	local spec = build.spec
 	local out = build.calcsTab.mainOutput
 	local alloc = { }
-	local used = 0
+	-- An attribute point's choice (its id as text: JSON keys).
+	local attrs = { }
 	for id, node in pairs(spec.allocNodes) do
 		alloc[#alloc + 1] = id
-		if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then used = used + 1 end
+		if node.isAttribute and spec.hashOverrides[id] then attrs[tostring(id)] = spec.hashOverrides[id].dn or "" end
 	end
+	-- Weapon set points are a pool of their own: the fullest set counts.
+	local used, asc, _, _, w1, w2, w3 = spec:CountAllocNodes()
 	return {
 		class = spec.curClassName or "",
 		ascendancy = (spec.curAscendClassName ~= "None" and spec.curAscendClassName) or "",
 		level = build.characterLevel or 1,
 		skill = mainSkill(),
 		treeVersion = spec.treeVersion or "",
-		points = used,
+		points = used - w1 - w2 - w3,
+		ascPoints = asc,
+		setPoints = math.max(w1, w2, w3),
+		allowed = pointsAllowed(out),
+		attrs = attrs,
+		undo = #history > 0,
+		redo = #future > 0,
 		alloc = alloc,
 		dps = dps(out),
 		stats = stats(out),
@@ -197,6 +236,12 @@ function commands.hello()
 	return { ready = true, version = launch and launch.versionNumber or "" }
 end
 
+-- The engine's Lua memory in MB (for checks).
+function commands.mem(a)
+	if a.collect then collectgarbage() end
+	return { mb = collectgarbage("count") / 1024 }
+end
+
 function commands.load(a)
 	local xml
 	if a.file then
@@ -220,6 +265,14 @@ function commands.load(a)
 		error(tostring(m))
 	end
 	loaded = true
+	-- Undo starts from the build as it stands now: PoB notes the items'
+	-- first state before the tree is read, without the jewels in it.
+	build.spec:ResetUndo()
+	build.skillsTab:ResetUndo()
+	build.itemsTab:ResetUndo()
+	history, future = { }, { }
+	-- Reading a build leaves about a hundred MB of garbage: given back now.
+	collectgarbage()
 	return summary()
 end
 
@@ -303,6 +356,9 @@ function commands.power(a, progress)
 		if not ok then error(err) end
 	end
 	build.powerBuilderProgressCallback = nil
+	-- Pricing every point leaves some hundred MB of garbage behind: given
+	-- back now, not whenever Lua gets round to it.
+	collectgarbage()
 	local values = { }
 	local max = 0
 	for id, node in pairs(build.spec.nodes) do
@@ -344,7 +400,153 @@ function commands.node(a)
 		for _, n in pairs(node.path or { node }) do over.addNodes[n] = true end
 	end
 	local out = calcFunc(over)
-	return { id = node.id, alloc = node.alloc and true or false, points = node.alloc and #(node.depends or { 1 }) or #(node.path or { 1 }), delta = deltas(base, out) }
+	-- The points a click would take or give back, for the picture.
+	local path = { }
+	for _, n in ipairs(node.alloc and node.depends or node.path or { }) do path[#path + 1] = n.id end
+	return { id = node.id, alloc = node.alloc and true or false, points = node.alloc and #(node.depends or { 1 }) or #(node.path or { 1 }),
+		reach = node.alloc or node.path ~= nil, path = path, delta = deltas(base, out) }
+end
+
+-- ------------------------------------------------------ changing the tree
+
+local function treeChanged()
+	did("tree")
+	frame()
+	return summary()
+end
+
+-- A click on a point: taken with the way to it, or given back with what
+-- hangs on it. `attribute` (Strength, Dexterity, Intelligence) is what the
+-- attribute points on the way give.
+function commands.take(a)
+	if not loaded then error("no build") end
+	local spec = build.spec
+	local node = spec.nodes[tonumber(a.id)]
+	if not node or node.type == "ClassStart" or node.type == "AscendClassStart" then error("no such node") end
+	-- Points are taken for the whole character, not for one weapon set.
+	local mode = spec.allocMode
+	local was = node.alloc and true or false
+	spec.allocMode = 0
+	local ok, err = pcall(function()
+		if node.alloc then
+			if node.isAttribute then spec.hashOverrides[node.id] = nil end
+			spec:DeallocNode(node)
+		elseif node.path then
+			local first = node
+			for _, n in ipairs(node.path) do
+				if n.isAttribute then first = n break end
+			end
+			local index = first.isAttribute and spec:GetAttributeIndexForNodeId(first.id, tostring(a.attribute or "")) or 0
+			if index > 0 then spec.attributeIndex = index end
+			spec:AllocNode(node)
+		end
+	end)
+	spec.allocMode = mode
+	if not ok then error(err) end
+	if (node.alloc and true or false) == was then
+		error("That point cannot be reached from your tree.")
+	end
+	return treeChanged()
+end
+
+-- Another attribute for an attribute point that is taken.
+function commands.attribute(a)
+	if not loaded then error("no build") end
+	local spec = build.spec
+	local node = spec.nodes[tonumber(a.id)]
+	if not node or not node.alloc or not spec.tree.nodes[node.id] or not spec.tree.nodes[node.id].isAttribute then error("no such node") end
+	local index = spec:GetAttributeIndexForNodeId(node.id, tostring(a.attribute or ""))
+	if index < 1 then error("no such attribute") end
+	spec.attributeIndex = index
+	spec:SwitchAttributeNode(node.id, index)
+	spec:BuildAllDependsAndPaths()
+	return treeChanged()
+end
+
+-- One step back or forward in what was changed here (points and class,
+-- skills, items).
+function commands.undo(a)
+	if not loaded then error("no build") end
+	local from, to = history, future
+	if a.redo then from, to = future, history end
+	local name = table.remove(from)
+	if not name then error(a.redo and "Nothing to do again." or "Nothing to undo.") end
+	local part = partOf(name)
+	if a.redo then part:Redo() else part:Undo() end
+	to[#to + 1] = name
+	build.modFlag = true
+	build.buildFlag = true
+	frame()
+	return summary()
+end
+
+function commands.level(a)
+	if not loaded then error("no build") end
+	build.characterLevel = math.min(math.max(math.floor(tonumber(a.level) or 1), 1), 100)
+	build.characterLevelAutoMode = false
+	build.configTab:BuildModList()
+	build.modFlag = true
+	build.buildFlag = true
+	frame()
+	return summary()
+end
+
+-- The classes of the build's tree with their ascendancies.
+function commands.classes()
+	local list = { }
+	local tree = loaded and build.spec.tree or main:LoadTree(latestTreeVersion)
+	for id, class in pairs(tree.classes) do
+		local asc = { }
+		for i = 1, #class.classes do asc[#asc + 1] = class.classes[i].name end
+		list[#list + 1] = { name = class.name, ascendancies = asc, connected = loaded and build.spec:IsClassConnected(id) or false }
+	end
+	table.sort(list, function(x, y) return x.name < y.name end)
+	return { classes = list }
+end
+
+local function classIds(a)
+	local tree = build.spec.tree
+	local classId = tree.classNameMap[tostring(a.class or "")]
+	if not classId then error("no such class") end
+	local ascendId = 0
+	local class = tree.classes[classId]
+	for i = 1, #class.classes do
+		if class.classes[i].name == a.ascendancy then ascendId = i end
+	end
+	return classId, ascendId
+end
+
+-- Another class or ascendancy. Points the new class cannot reach are
+-- given back (as in the game); the ascendancy's points always are.
+function commands.class(a)
+	if not loaded then error("no build") end
+	local spec = build.spec
+	local classId, ascendId = classIds(a)
+	if classId ~= spec.curClassId then spec:SelectClass(classId) end
+	if ascendId ~= (spec.curAscendClassId or 0) then spec:SelectAscendClass(ascendId) end
+	return treeChanged()
+end
+
+-- A new character: no points, no gear, no skills.
+function commands.new(a)
+	if GlobalCache and GlobalCache.cachedData then wipeGlobalCache() end
+	main:SetMode("BUILD", false, "")
+	frame()
+	loaded = true
+	local spec = build.spec
+	local classId, ascendId = classIds(a)
+	spec:SelectClass(classId)
+	if ascendId > 0 then spec:SelectAscendClass(ascendId) end
+	spec:ResetUndo()
+	build.skillsTab:ResetUndo()
+	build.itemsTab:ResetUndo()
+	history, future = { }, { }
+	build.characterLevel = math.min(math.max(math.floor(tonumber(a.level) or 1), 1), 100)
+	build.characterLevelAutoMode = false
+	build.configTab:BuildModList()
+	build.buildFlag = true
+	frame()
+	return summary()
 end
 
 -- The item class's slot in PoB (the crafting helper's item.cls).
@@ -593,6 +795,168 @@ function commands.main(a)
 	return summary()
 end
 
+-- --------------------------------------------------- changing the skills
+
+local function groupAt(n, own)
+	local g = (build.skillsTab.socketGroupList or { })[tonumber(n) or 0]
+	if not g then error("no such skill group") end
+	if own and (g.source or g.sourceItem or g.sourceNode) then
+		error("That skill comes from an item or the tree: it changes with them.")
+	end
+	return g
+end
+
+local function skillsChanged(group)
+	if group then build.skillsTab:ProcessSocketGroup(group) end
+	did("skills")
+	frame()
+	return summary()
+end
+
+-- A gem as PoB's own picker puts it in: at the level the character allows.
+local function newGem(id, d)
+	return {
+		gemId = id, nameSpec = d.name, skillId = d.grantedEffectId, level = build.skillsTab:ProcessGemLevel(d),
+		quality = 0, count = 1, enabled = true, enableGlobal1 = true, enableGlobal2 = true, corrupted = false, corruptLevel = 0,
+	}
+end
+
+local function gemTint(d)
+	local t = d.tags or { }
+	return t.strength and "str" or t.dexterity and "dex" or t.intelligence and "int" or ""
+end
+
+-- The gems to pick from: skills, or supports (`support`). With `group`,
+-- only the supports that work with that group's skill, each with what it
+-- adds to the skill's damage, the best first (`price`). `text` is looked
+-- for in names and tags.
+function commands.gems(a, progress)
+	if not loaded then error("no build") end
+	local text = tostring(a.text or ""):lower()
+	local support = a.support and true or false
+	local index = tonumber(a.group) or 0
+	local group = support and index > 0 and groupAt(index) or nil
+	local skillsOf = group and group.displaySkillList or { }
+	-- In PoE 2 a support can be socketed once on a character.
+	local usedIn = { }
+	for _, g in ipairs(build.skillsTab.socketGroupList or { }) do
+		for _, gem in ipairs(g.gemList or { }) do
+			local d = gem.gemData
+			if d and d.grantedEffect and d.grantedEffect.support then
+				usedIn[d.name] = g == group and "this skill" or plain(g.displayLabel or g.label or "another skill")
+			end
+		end
+	end
+	local list = { }
+	for id, d in pairs(build.data.gems) do
+		local e = d.grantedEffect
+		if e and not e.fromItem and not e.fromTree and not d.uniqueTriggered and (e.support and true or false) == support
+			and (text == "" or d.name:lower():find(text, 1, true) or (d.tagString or ""):lower():find(text, 1, true)) then
+			local ok = true
+			if group and skillsOf[1] then
+				ok = false
+				for _, skill in ipairs(skillsOf) do
+					if calcLib.canGrantedEffectSupportActiveSkill(e, skill) then ok = true break end
+				end
+			end
+			if ok then
+				local need = e.levels and e.levels[1] and e.levels[1].levelRequirement or 1
+				list[#list + 1] = {
+					id = id, name = d.name, type = d.gemType or "", tags = d.tagString or "", attr = gemTint(d),
+					need = need, used = usedIn[d.name] or "", lineage = e.isLineage and true or false,
+				}
+			end
+		end
+	end
+	local priced = false
+	if group and a.price and skillsOf[1] then
+		local calcFunc, base = build.calcsTab:GetMiscCalculator()
+		local over = { mainSocketGroup = index }
+		local before = num((index == build.mainSocketGroup and base or calcFunc(over)).CombinedDPS)
+		for i, entry in ipairs(list) do
+			local inst = newGem(entry.id, build.data.gems[entry.id])
+			inst.gemData = build.data.gems[entry.id]
+			table.insert(group.gemList, inst)
+			local ok, out = pcall(calcFunc, over)
+			table.remove(group.gemList)
+			entry.gain = ok and out and (num(out.CombinedDPS) - before) or 0
+			if i % 8 == 0 then progress({ done = math.floor(i / #list * 100) }) end
+		end
+		table.sort(list, function(x, y)
+			if x.gain ~= y.gain then return x.gain > y.gain end
+			return x.name < y.name
+		end)
+		priced = true
+	else
+		table.sort(list, function(x, y) return x.name < y.name end)
+	end
+	local most = tonumber(a.most) or 80
+	local total = #list
+	for i = #list, most + 1, -1 do list[i] = nil end
+	return { gems = list, total = total, priced = priced, support = support, group = index }
+end
+
+-- A gem into a skill group (`group`), or as a new skill (no group).
+function commands.addgem(a)
+	if not loaded then error("no build") end
+	local id = tostring(a.gem or "")
+	local d = build.data.gems[id]
+	if not d then error("no such gem") end
+	local tab = build.skillsTab
+	local group
+	if (tonumber(a.group) or 0) > 0 then
+		group = groupAt(a.group, true)
+	else
+		group = { label = "", enabled = true, gemList = { } }
+		table.insert(tab.socketGroupList, group)
+	end
+	table.insert(group.gemList, newGem(id, d))
+	return skillsChanged(group)
+end
+
+local function dropGroup(n)
+	local tab = build.skillsTab
+	local g = table.remove(tab.socketGroupList, n)
+	if tab.displayGroup == g then tab.displayGroup = nil end
+	local main = build.mainSocketGroup or 1
+	if main > n then main = main - 1 end
+	build.mainSocketGroup = math.max(1, math.min(main, #tab.socketGroupList))
+end
+
+-- A gem out of its group; the group goes with its last gem.
+function commands.dropgem(a)
+	if not loaded then error("no build") end
+	local n = tonumber(a.group) or 0
+	local group = groupAt(n, true)
+	local i = tonumber(a.index) or 0
+	if not group.gemList[i] then error("no such gem") end
+	table.remove(group.gemList, i)
+	if #group.gemList == 0 then
+		dropGroup(n)
+		return skillsChanged(nil)
+	end
+	return skillsChanged(group)
+end
+
+-- A gem's level, quality, or whether it counts.
+function commands.setgem(a)
+	if not loaded then error("no build") end
+	local group = groupAt(a.group, true)
+	local gem = group.gemList[tonumber(a.index) or 0]
+	if not gem then error("no such gem") end
+	if a.level ~= nil then gem.level = math.min(math.max(math.floor(tonumber(a.level) or 1), 1), 40) end
+	if a.quality ~= nil then gem.quality = math.min(math.max(math.floor(tonumber(a.quality) or 0), 0), 23) end
+	if a.on ~= nil then gem.enabled = a.on and true or false end
+	return skillsChanged(group)
+end
+
+function commands.dropgroup(a)
+	if not loaded then error("no build") end
+	groupAt(a.group, true)
+	dropGroup(tonumber(a.group))
+	return skillsChanged(nil)
+end
+
 -- An item copied in the game against what is worn: every slot it could go
 -- in, with what changes if it replaces the piece there.
 function commands.compare(a)
@@ -622,6 +986,19 @@ end
 
 -- Puts a copied item on, in the slot named (one of `compare`'s): the
 -- piece that was there stays in the build's list of items, unworn.
+-- What a slot holds is taken off.
+function commands.unwear(a)
+	if not loaded then error("no build") end
+	local tab = build.itemsTab
+	local slot = tab.slots[tostring(a.slot or "")]
+	if not slot or (slot.selItemId or 0) == 0 then error("Nothing is worn there.") end
+	slot:SetSelItemId(0)
+	tab:PopulateSlots()
+	did("items")
+	frame()
+	return summary()
+end
+
 function commands.wear(a)
 	if not loaded then error("no build") end
 	local tab = build.itemsTab
@@ -635,7 +1012,7 @@ function commands.wear(a)
 	tab:AddItem(item, true)
 	slot:SetSelItemId(item.id)
 	tab:PopulateSlots()
-	build.buildFlag = true
+	did("items")
 	frame()
 	return summary()
 end

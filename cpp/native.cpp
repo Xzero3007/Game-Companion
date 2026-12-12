@@ -24,6 +24,7 @@
 #include <QtGui/QSurfaceFormat>
 #include <QtGui/QRegion>
 #include <QtGui/QScreen>
+#include <QtGui/QStyleHints>
 #include <cstdio>
 #include <QtQml/QQmlApplicationEngine>
 
@@ -527,6 +528,10 @@ int32_t gc_run()
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("Game Companion"));
     QGuiApplication::setDesktopFileName(QStringLiteral("io.github.xzero3007.GameCompanion"));
+    // A blinking text cursor redraws its window twice a second for as long
+    // as a field has the focus (found on the bench: 40 commits in 20 s with
+    // a search field focused). It stands still: nothing redraws while idle.
+    QGuiApplication::styleHints()->setCursorFlashTime(0);
 
     // The fonts ship with the app: nothing is fetched.
     for (const char *font : {":/qt/qml/GameCompanion/assets/fonts/Rajdhani-Bold.ttf", ":/qt/qml/GameCompanion/assets/fonts/Rajdhani-SemiBold.ttf",
