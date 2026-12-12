@@ -847,6 +847,27 @@ pub fn label(app: &App) -> String {
     }
 }
 
+/// The program a stream belongs to: its binary, else its name.
+pub fn program(app: &App) -> &str {
+    if app.binary.is_empty() { &app.name } else { &app.binary }
+}
+
+/// One row of the APPS list: the streams of one program with the same
+/// name on the same channel (Legcord opens several at once: MN, 0.9.x).
+/// Order follows each row's first stream.
+pub fn rows(list: &[(App, String)]) -> Vec<(App, String, Vec<u64>)> {
+    let mut out: Vec<(App, String, Vec<u64>)> = Vec::new();
+    for (a, key) in list {
+        let same = |r: &&mut (App, String, Vec<u64>)| r.1 == *key && program(&r.0) == program(a) && label(&r.0) == label(a);
+        if let Some(r) = out.iter_mut().find(|r| same(r)) {
+            r.2.push(a.index);
+        } else {
+            out.push((a.clone(), key.clone(), vec![a.index]));
+        }
+    }
+    out
+}
+
 /// Our own chains' streams and EasyEffects' are never moved.
 fn is_own(a: &App) -> bool {
     a.node.starts_with("sonar_") || a.node.starts_with("gc_") || a.name == CLIENT || a.node.starts_with("ee_") || a.binary == "easyeffects"
@@ -2258,6 +2279,32 @@ mod tests {
         let m = moves(&apps, &s, &game, &tmp);
         assert_eq!(m, vec![(1, "sonar_game"), (2, "sonar_chat"), (4, "sonar_music"), (5, "sonar_media")]);
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn streams_of_one_program_on_one_channel_are_one_row() {
+        let chat = || "chat".to_string();
+        let list = vec![
+            (app(1, "legcord", "legcord", 700, "sonar_chat"), chat()),
+            (app(2, "Brave", "brave", 800, "sonar_media"), "media".to_string()),
+            (app(3, "legcord", "legcord", 700, "sonar_chat"), chat()),
+            (app(4, "legcord", "legcord", 700, "sonar_media"), "media".to_string()),
+            (app(5, "Game Companion", "game-companion", 1, "sonar_media"), "media".to_string()),
+            (app(6, "game-companion-radio", "game-companion", 1, "sonar_music"), "music".to_string()),
+            (app(7, "legcord", "legcord", 701, "sonar_chat"), chat()),
+        ];
+        let r = rows(&list);
+        let got: Vec<(String, &str, Vec<u64>)> = r.iter().map(|(a, k, i)| (label(a), k.as_str(), i.clone())).collect();
+        assert_eq!(
+            got,
+            vec![
+                ("legcord".to_string(), "chat", vec![1, 3, 7]),
+                ("Brave".to_string(), "media", vec![2]),
+                ("legcord".to_string(), "media", vec![4]),
+                ("Game Companion · Video".to_string(), "media", vec![5]),
+                ("Game Companion · Radio".to_string(), "music", vec![6]),
+            ]
+        );
     }
 
     #[test]
