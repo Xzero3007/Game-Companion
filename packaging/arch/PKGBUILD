@@ -58,6 +58,7 @@ package() {
     find "$pkgdir/usr/share/game-companion/poe2" -type d -exec chmod 755 {} +
     find "$pkgdir/usr/share/game-companion/poe2" -type f -exec chmod 644 {} +
     install -Dm644 NOTICE-ExiledExchange2.txt "$pkgdir/usr/share/licenses/$pkgname/NOTICE-ExiledExchange2.txt"
+    install -Dm644 NOTICE-PathOfBuilding.txt "$pkgdir/usr/share/licenses/$pkgname/NOTICE-PathOfBuilding.txt"
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     # The update button installs without a password: this script, run as root
     # through pkexec, installs nothing but the latest release (see it).

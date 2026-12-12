@@ -380,7 +380,7 @@ Overlay {
             readonly property bool onScreen: active && root.onScreen("game-row")
             x: Math.max(0, Math.min(root.width - width * scale, bar.x + (bar.shownWidth - width * scale) / 2))
             y: Companion.shown ? bar.height * bar.scale : 0
-            gameName: Games.runningName.length > 0 ? Games.runningName : (priceStore.shown || sessionStore.demoOn ? "Path of Exile 2" : "AION 2")
+            gameName: Games.runningName.length > 0 ? Games.runningName : (priceStore.shown || craftStore.shown || sessionStore.demoOn ? "Path of Exile 2" : "AION 2")
             dpsShown: (Aion2.active && Plugins.inBar(root.plugins, "aion2.dps")) || root.dpsOpen
             dpsOpen: root.dpsOpen
             onDpsClicked: { root.dpsOpen = root.fromRow("dps", root.dpsOpen); root.dpsClosed = !root.dpsOpen }
@@ -412,6 +412,9 @@ Overlay {
             priceShown: (Games.runningKnown === "poe2" && Plugins.inBar(root.plugins, "poe2.price")) || priceStore.shown
             priceOpen: priceStore.shown
             onPriceClicked: if (priceStore.shown) priceStore.close(); else priceStore.shown = true
+            craftShown: (Games.runningKnown === "poe2" && Plugins.inBar(root.plugins, "poe2.craft")) || craftStore.shown
+            craftOpen: craftStore.shown
+            onCraftClicked: craftStore.shown = !craftStore.shown
             sessionShown: (sessionStore.on && Plugins.inBar(root.plugins, "poe2.session")) || root.sessionOpen || sessionStore.demoOn
             sessionOpen: root.sessionOpen
             onSessionClicked: root.sessionOpen = root.fromRow("poe2-session", root.sessionOpen)
@@ -597,6 +600,8 @@ Overlay {
         id: priceStore
         demo: nativeWindow.demo
         on: root.priceUsable && Games.runningKnown === "poe2"
+        alsoWatch: craftStore.on && craftStore.shown
+        held: craftStore.shown
     }
     Surface {
         wanted: priceStore.shown
@@ -609,6 +614,27 @@ Overlay {
             defaultX: Math.max(24, root.width - width - 80)
             defaultY: 160
             onCloseClicked: priceStore.close()
+        }
+    }
+
+    // PoE 2's crafting helper: while its window is open, items copied in
+    // the game (Ctrl+Alt+C) go to it and the price check stays shut.
+    CraftStore {
+        id: craftStore
+        demo: nativeWindow.demo
+        rates: sessionStore
+        on: Plugins.loads(root.plugins, "poe2") && Plugins.choice(root.plugins, "poe2.craft").on && Games.runningKnown === "poe2"
+    }
+    Surface {
+        wanted: craftStore.shown
+        stack: 5
+        lockItem: craftWindow
+        part: CraftWindow {
+            id: craftWindow
+            store: craftStore
+            defaultX: Math.max(24, (root.width - width) / 2)
+            defaultY: 140
+            onCloseClicked: craftStore.shown = false
         }
     }
 
