@@ -157,7 +157,7 @@ Game Companion only draws.
   /usr/share/game-companion/pob2 (`GC_POB_DATA` overrides). A new PoB
   release: change TAG/COMMIT, `cargo test pob_engine`.
 - Test build: tests/pob2-build.txt (made by tests/pob2-build.lua and .py).
-- QML: `PlannerStore.qml` (engine calls, kept code in settings.poe2.planner,
+- QML: `PlannerStore.qml` (engine calls, the kept build in settings.poe2.planner,
   "fits build" for the crafting helper: open groups' best reachable tier,
   score = DPS gain + EHP gain relative to the build, against the best
   group, shown from 5 %), `PlannerWindow.qml`, `PassiveTree.qml` (Canvas,
@@ -165,3 +165,78 @@ Game Companion only draws.
   release). Plugin `poe2.planner`, bar button PLAN while PoE 2 runs.
   `GC_DEMO=planner` (the test build), `craft,plannerfit` (the crafting
   helper with FITS BUILD).
+
+## Build planner, stage 2: my character (MN, 2026-12-12)
+
+MN: "ich muss in erster linie meinen charakter sehen". Then (2026-12-12,
+21:47 UTC, firm): "du baust doch eine version von pob nach. ich will pob
+deinstallieren ... die app soll aber nicht auf andere ordner zugreifen".
+So the planner stands alone: PoB's engine and data come packaged
+(`/usr/share/game-companion/pob2`), builds live in Game Companion's own
+folder, and nothing of Path of Building's (its data, its saved builds) is
+read from the person's disk. A first version of this stage listed Rusty
+Path of Building's `Builds` folder; that was taken out before it shipped.
+Loading straight from the account needs an own GGG registration (GGG
+decides; mail to oauth@grindinggear.com, sent by MN; a new connection, to
+be put before MN first). Plan: project folder `poe2-planner/plan.md`
+"Part 2" (editing, stage 3 optimiser, stage 4 build adviser).
+
+- The planner's builds: `pob_engine::builds_dir` =
+  `$XDG_DATA_HOME/game-companion/poe2/builds` (`~/.local/share/...`;
+  `$GC_POB_BUILDS` for checks and demos), one PoB XML per build, so a
+  build stays readable by any Path of Building. `list_builds` (walks 4
+  folders deep, 300 builds at most, reads each file's first 4 KB for
+  class, ascendancy and level; newest first), `read_build` (the name from
+  the list; canonical path must stay inside the folder; 8 MB at most),
+  `save_build` (name through `build_name`: no path signs, no leading dots,
+  80 characters; a free name "Name (2)" unless it replaces; a build in a
+  folder made by hand is saved back there; written as `.<name>.part` and
+  renamed), `delete_build` (inside the folder only).
+  All run in the engine's child (`gc_builds`, `gc_read_build`,
+  `gc_save_build`, `gc_delete_build`), so no file is touched on the UI
+  thread.
+- A build comes in once as a pasted code (BUILDS, "Add a build from a
+  code", with an optional name): `load { code }`, then `save { name }`
+  (PoB's `build:SaveDB("code")` gives the XML) and settings.poe2.planner
+  becomes `{ file }`. A `{ code }` kept by 0.8.101 is taken into the
+  folder the same way at the first start. Every change made in the
+  planner (`changed`: main skill, a worn item) is saved over the open
+  build at once (`save { name, replace }`); demos save nothing.
+- `wear { slot, item }`: the copied item's text through PoB's
+  `new("Item")`, allowed only where `compare` showed it (a shown slot
+  `IsItemValidForSlot` allows, a jewel socket only when taken), then
+  `AddItem`, `SetSelItemId`, `PopulateSlots`.
+- Engine calls: `builds`; `load { file }`; `items` (PoB's `orderedSlots`:
+  slots that hold something, the ten main ones also when empty, jewel
+  sockets only when taken; `slot.shown` tells the other weapon sets and
+  the third ring slot; lines through `itemLib.applyRange`, colour codes
+  out; a line with `modLine.extra` is one PoB could not read:
+  `uncounted`; "without it" = misc calculator with `repSlotName` and no
+  `repItem`; flasks and charms only say whether PoB has them switched
+  on); `skills` (each group's gems, `gemData == nil` = PoB does not know
+  the gem; each group's damage through the calculator's
+  `{ mainSocketGroup = i }`, `CalcsTab:GetMiscCalculator` is cached per
+  output so changing `build.mainSocketGroup` and asking again gives the
+  old numbers); `main { group }` (sets `build.mainSocketGroup`, in the
+  planner only); `compare { item }` (every shown slot
+  `IsItemValidForSlot` allows, each with the worn piece's name and the
+  change; PoB reads the game's copy text, the advanced one too).
+- `PlannerStore.qml`: `tab` (character, tree, builds), `kept` is
+  `{ file }` in settings.poe2.planner (`source` = the open build's name);
+  `load(code, name)`, `loadFile`, `saveNow`, `remove` (the open build
+  closes), `wear(slot)`; the tree's shape and the heatmap are asked only
+  when TREE shows; `changes(delta)` makes the short gain and loss texts
+  (DPS and EHP in percent of the build). The clipboard watcher also runs
+  while the planner shows and PoE 2 runs (`alsoWatch`).
+- Test character: tests/pob2-builds/Stormweaver test.xml, made by
+  tests/pob2-character.lua (a gem PoB does not know is in it on purpose).
+  `GC_DEMO=planner` loads it (the child gets `GC_POB_BUILDS`),
+  `planner-tree`, `planner-builds`, `planner-copy`, `planner-wear`.
+- PoB v0.25.0 does not have the 1.0 trap, Shade and Darkness gems (its dev
+  branch does): a build with them shows those gems red and counts nothing
+  for them until PoB's next release is pinned (tools/pob2/fetch.sh). With
+  PoB uninstalled, newer game data reaches the person only with a Game
+  Companion release; fetching it in the app would be a new connection
+  (MN's yes first).
+- Still to come so nothing needs PoB: tree points (class, ascendancy,
+  level), skills and supports, taking items off, a new character.
