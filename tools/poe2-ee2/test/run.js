@@ -4,8 +4,10 @@
 //   node tools/poe2-ee2/test/run.js
 // and the same code under Qt's JavaScript (see test/v4.qml).
 "use strict";
-// Known to fail outside EE2's own test data (a Tablet base newer than the shipped data).
-var EXPECTED = ["TwoLineOneImplicitItem"]
+// Known to fail with the shipped data: a Tablet base newer than the data, and
+// Mirage Archer, which left the game with PoE 2 1.0
+// (EE2 0.16.5 data; EE2 tests only its sections).
+var EXPECTED = ["TwoLineOneImplicitItem", "MetaSkillGem"]
 function run(EE2, host, items, log, done) {
     var answers = []
     // The trade site's real limit headers (several windows per rule).
