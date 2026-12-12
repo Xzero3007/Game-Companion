@@ -159,6 +159,8 @@ Panel {
         height: 30
         color: "transparent"
         border.color: fieldIn.activeFocus ? Theme.accent : "#3a3842"
+        // A field that is out of sight keeps no focus (and takes no keys).
+        onVisibleChanged: if (!visible) fieldIn.focus = false
         TextInput {
             id: fieldIn
             anchors.fill: parent
@@ -695,7 +697,10 @@ Panel {
                     width: gearList.width
                     height: parent.height
                     color: "transparent"
-                    onVisibleChanged: if (visible) { pickIn.text = ""; pickIn.input.forceActiveFocus() }
+                    onVisibleChanged: {
+                        if (visible) { pickIn.text = ""; pickIn.input.forceActiveFocus() }
+                        else pickIn.input.focus = false
+                    }
                     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (w) => w.accepted = true }
                     Item {
                         id: pickHead
@@ -1479,6 +1484,7 @@ Panel {
                                 border.color: nameIn.activeFocus ? Theme.accent : "#3a3842"
                                 TextInput {
                                     id: nameIn
+                                    onVisibleChanged: if (!visible) focus = false
                                     anchors.fill: parent
                                     anchors.leftMargin: 9
                                     anchors.rightMargin: 9
@@ -1508,6 +1514,7 @@ Panel {
                                 border.color: codeIn.activeFocus ? Theme.accent : "#3a3842"
                                 TextInput {
                                     id: codeIn
+                                    onVisibleChanged: if (!visible) focus = false
                                     anchors.fill: parent
                                     anchors.leftMargin: 9
                                     anchors.rightMargin: 9
