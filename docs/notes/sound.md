@@ -48,7 +48,8 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   The link alone did not hold Legcord (MN 2026-12-12: pick the mic again
   after every update): while the front is down its capture stream falls
   back to another source and stays there. The programs recording `gc_mic`
-  are noted in `$XDG_RUNTIME_DIR/game-companion-mic-users` (`mic_users`,
+  are noted (binary and client name, `recorder_id`: Arch's Legcord runs
+  on the system electron) in `$XDG_RUNTIME_DIR/game-companion-mic-users` (`mic_users`,
   `note_mic_users`) on every source-output event of `pactl subscribe`
   while `gc_mic` exists: at quit, an update or a crash the children end
   through `ending::children` / PR_SET_PDEATHSIG and the worker's `stop`
