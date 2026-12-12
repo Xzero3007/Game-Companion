@@ -6,7 +6,9 @@
 // pool of mods that can roll on its base at its item level (Path of
 // Building's data, data/poe2/craft.json, tools/poe2-craft/build.py), the
 // mods the person wants (a group and the worst tier still good enough),
-// and which currency fits next. No Qt here: tested by
+// and the way there in plain steps (MN, 2026-12-12: "it must help and make
+// crafting easier"): a verdict on the start, what to use now and why,
+// essences, omens and desecration, and what changed since the last copy. No Qt here: tested by
 // tools/poe2-craft-test.js. Index loops only (Qt's JavaScript crashed in
 // array iterators, 0.8.43).
 //
@@ -126,6 +128,18 @@ function parseItem(text, bases) {
 
 // ---------------------------------------------------------------- the pool
 
+// The item class as the essences name it (Path of Building's Essence.lua).
+function essenceClass(cls, sub, tags) {
+    if (cls === "Shield") {
+        if (tags.indexOf("buckler") >= 0) return "Buckler"
+        if (tags.indexOf("str_dex_shield") >= 0) return "Targe"
+        if (tags.indexOf("str_int_shield") >= 0) return "CrestShield"
+        return "TowerShield"
+    }
+    if (cls === "Staff" && sub === "Warstaff") return "Warstaff"
+    return cls
+}
+
 // Whether a mod can roll on a base with these tags: the first of its
 // weight keys the base has decides (as the game does).
 function rollsOn(mod, tags) {
@@ -155,7 +169,31 @@ function pool(data, baseName, ilvl) {
         g.tiers.push({ id: m.id, affix: m.a, level: m.l, lines: m.x })
         for (var k = 0; k < m.k.length; k++) if (g.tags.indexOf(m.k[k]) < 0) g.tags.push(m.k[k])
     }
-    var out = { base: baseName, cls: b[0], sub: b[1], ilvl: ilvl, groups: [] }
+    // The essences' mods for this item class: a mark on the pool's group, or
+    // a group of its own if only an essence gives it.
+    var eclass = essenceClass(b[0], b[1], tags)
+    var all = data.essences || []
+    for (var e = 0; e < all.length; e++) {
+        var id = all[e].m[eclass]
+        if (!id) continue
+        var em = null
+        for (var q = 0; q < data.mods.length && !em; q++) if (data.mods[q].id === id) em = { t: data.mods[q].t, g: data.mods[q].g, l: data.mods[q].l, x: data.mods[q].x, k: data.mods[q].k }
+        if (!em && data.essenceMods) em = data.essenceMods[id] || null
+        if (!em) continue
+        var ekey = em.t + ":" + em.g
+        var eg = byKey[ekey]
+        if (!eg) {
+            eg = { key: ekey, t: em.t, group: em.g, tags: em.k.slice(), tiers: [], only: true, ess: [] }
+            byKey[ekey] = eg
+            order.push(ekey)
+        }
+        if (!eg.ess) eg.ess = []
+        var listed = false
+        for (var w = 0; w < eg.tiers.length; w++) if (eg.tiers[w].id === id) listed = true
+        if (eg.only && !listed) eg.tiers.push({ id: id, affix: "", level: em.l, lines: em.x })
+        eg.ess.push({ name: all[e].n, rare: !!all[e].r, id: id, level: em.l, lines: em.x, tier: null })
+    }
+    var out = { base: baseName, cls: b[0], sub: b[1], eclass: eclass, ilvl: ilvl, groups: [] }
     for (var n = 0; n < order.length; n++) {
         var gr = byKey[order[n]]
         gr.tiers.sort(function (x, y) { return y.level - x.level })
@@ -166,6 +204,9 @@ function pool(data, baseName, ilvl) {
         }
         // The best tier this item level reaches (T1 if it reaches all).
         gr.top = gr.tiers.length - gr.reach + 1
+        if (gr.only) { gr.reach = gr.tiers.length; gr.top = 1 }
+        // An essence's tier in this group (null: a mod of its own, better than any pool tier or beside them).
+        if (gr.ess) for (var z = 0; z < gr.ess.length; z++) for (var y = 0; y < gr.tiers.length; y++) if (gr.tiers[y].id === gr.ess[z].id) gr.ess[z].tier = gr.tiers[y].tier
         out.groups.push(gr)
     }
     out.groups.sort(function (x, y) { return x.t === y.t ? 0 : x.t === "p" ? -1 : 1 })
@@ -246,7 +287,8 @@ function state(p, item, wants, fits) {
             status: has ? "has" : w >= 0 ? "want" : gr.reach > 0 ? "open" : "out",
             hasTier: has ? has.tier : null, hasLines: has ? has.mod.lines : null,
             min: w >= 0 ? w : null, minTier: w > 0 ? gr.tiers[Math.min(w, gr.tiers.length) - 1] : null,
-            fit: Object.prototype.hasOwnProperty.call(fits, gr.key) ? fits[gr.key] : null
+            fit: Object.prototype.hasOwnProperty.call(fits, gr.key) ? fits[gr.key] : null,
+            only: !!gr.only, ess: gr.ess || null, lowLevel: gr.tiers[gr.tiers.length - 1].level, topLevel: gr.tiers[0].level
         }
         rows.push(row)
         if (w >= 0) {
@@ -262,16 +304,32 @@ function state(p, item, wants, fits) {
     }
 }
 
-// ---------------------------------------------------------------- the steps
+// ---------------------------------------------------------------- the route
+
+// The omens that choose the side (sinistral: prefix, dextral: suffix).
+var OMENS = {
+    exalt: { p: "Omen of Sinistral Exaltation", s: "Omen of Dextral Exaltation" },
+    annul: { p: "Omen of Sinistral Annulment", s: "Omen of Dextral Annulment" },
+    bone: { p: "Omen of Sinistral Necromancy", s: "Omen of Dextral Necromancy" }
+}
+
+// The abyssal bone that desecrates this item class ("" if none): jawbones
+// for weapons and quivers, ribs for armour, collarbones for jewellery.
+function boneFor(cls) {
+    if (/^(Amulet|Ring|Belt)$/.test(cls)) return "Collarbone"
+    if (/^(Body Armour|Helmet|Gloves|Boots|Shield|Focus)$/.test(cls)) return "Rib"
+    if (/Axe|Mace|Sword|Bow|Crossbow|Claw|Dagger|Flail|Spear|Staff|Sceptre|Wand|Talisman|Quiver/.test(cls)) return "Jawbone"
+    return ""
+}
 
 // The tiers one roll may give on the sides in `sides`, with the currency's
 // minimum level (a group whose reachable tiers are all below it keeps its
-// best one), and how many of them are wanted.
+// best one), and how many of them are wanted and still missing.
 function rollShare(p, st, sides, minLevel) {
     var all = 0, good = 0
     for (var r = 0; r < st.rows.length; r++) {
         var row = st.rows[r]
-        if (sides.indexOf(row.t) < 0 || row.status === "has" || row.reach === 0) continue
+        if (sides.indexOf(row.t) < 0 || row.status === "has" || row.reach === 0 || row.only) continue
         var gr = null
         for (var g = 0; g < p.groups.length; g++) if (p.groups[g].key === row.key) gr = p.groups[g]
         var tiers = []
@@ -284,95 +342,337 @@ function rollShare(p, st, sides, minLevel) {
     return all > 0 ? good / all : 0
 }
 
-// The sides where a roll can land now.
-function freeSides(st) {
+/// A mod's short name out of its first line ("(45-52)% increased Cast
+/// Speed" → "Cast Speed").
+function label(lines) {
     var out = []
-    if (st.free.p > 0) out.push("p")
-    if (st.free.s > 0) out.push("s")
+    for (var i = 0; i < lines.length && i < 2; i++) {
+        var s = String(lines[i])
+            .replace(/[+-]?\d+(?:\.\d+)?\((?:[^()]*)\)/g, "#")
+            .replace(/[+-]?\((?:[^()]*)\)/g, "#")
+            .replace(/[+-]?\d+(?:\.\d+)?/g, "#")
+            .replace(/^adds # to # /i, "")
+            .replace(/^gain #%? of damage as /i, "")
+            .replace(/^gain #%? of /i, "")
+            .replace(/^leech #%? of /i, "Leech: ")
+            .replace(/^#%? (?:to |increased |reduced |more |less |of )?/i, "")
+            .replace(/#%? ?/g, "")
+            .replace(/\s+/g, " ").trim()
+        if (s) out.push(s.charAt(0).toUpperCase() + s.slice(1))
+    }
+    return out.join(" + ")
+}
+
+// Where each side stands: the wanted mods still missing, the mods on the
+// item to keep (wanted, tier good enough) and those in the way, and how
+// many must go before the missing ones fit.
+function sidesOf(st, cap) {
+    var out = { p: { missing: [], keep: [], junk: 0, wrong: 0 }, s: { missing: [], keep: [], junk: 0, wrong: 0 } }
+    for (var r = 0; r < st.rows.length; r++) {
+        var row = st.rows[r]
+        var side = out[row.t]
+        if (row.status === "has") {
+            if (row.min === null) side.junk++
+            else if (row.min === 0 || (row.hasTier !== null && row.hasTier <= row.min)) side.keep.push(row)
+            else { side.junk++; side.wrong++; side.missing.push(row) }
+        } else if (row.status === "want") side.missing.push(row)
+    }
+    for (var u = 0; u < st.unknown.length; u++) out[st.unknown[u].t].junk++
+    var sides = ["p", "s"]
+    for (var i = 0; i < 2; i++) {
+        var x = out[sides[i]]
+        x.used = st.used[sides[i]]
+        x.cap = cap
+        x.free = Math.max(0, cap - x.used)
+        // The wrong tiers go, and whatever else the missing ones need room for.
+        x.remove = Math.max(0, Math.min(x.junk, Math.max(x.wrong, x.used + x.missing.length - cap)))
+    }
     return out
 }
 
-// The sides with a wanted group not yet on the item.
-function neededSides(st) {
-    var out = []
-    for (var r = 0; r < st.rows.length; r++) if (st.rows[r].status === "want" && out.indexOf(st.rows[r].t) < 0) out.push(st.rows[r].t)
-    return out
+// The cheapest orb of a kind per hit (the plain one if prices or hits are not known).
+function bestOrb(p, st, kind, sides, price) {
+    var list = ORBS[kind]
+    var best = null
+    for (var k = 0; k < list.length; k++) {
+        var o = { name: list[k][0], level: list[k][1], share: rollShare(p, st, sides, list[k][1]), price: price(list[k][0]) }
+        if (k === 0) best = o
+        else if (o.share > 0 && o.price !== null && best.price !== null && (best.share === 0 || o.price / o.share < best.price / best.share)) best = o
+    }
+    return best
 }
 
-/// The currencies that fit now, best first: each with its name, what it
-/// does here, the share of rolls that hit the target (null if not
-/// counted) and its price in exalted orbs (null if not known). `priceOf`
-/// gives a currency's price in ex by its name.
-function steps(p, item, st, priceOf) {
+// The essences that give a missing wanted mod in a tier good enough: for
+// a Magic item (`rare` false) or a Rare one.
+function essencesFor(p, rows, rare) {
     var out = []
-    var price = function (name) { var v = priceOf ? priceOf(name) : null; return typeof v === "number" && v > 0 ? v : null }
-    if (item.corrupted) return [{ name: "", note: "Corrupted: currency cannot change this item any more.", share: null, price: null }]
-    if (item.unidentified) return [{ name: "", note: "Identify the item first (Scroll of Wisdom).", share: null, price: null }]
-    if (!item.advanced && item.rarity !== "Normal") return [{ name: "", note: "Copy with Ctrl+Alt+C to see the item's mods.", share: null, price: null }]
-    var needed = neededSides(st)
-    if (st.reached) return [{ name: "", note: "Target reached: every wanted mod is on the item.", share: null, price: null, done: true }]
-    if (needed.length === 0) return [{ name: "", note: "Click the mods you want in the pool.", share: null, price: null }]
-    var free = freeSides(st)
-    var hit = []
-    for (var i = 0; i < free.length; i++) if (needed.indexOf(free[i]) >= 0) hit.push(free[i])
-    var family = function (kind, what, sides) {
-        var list = ORBS[kind]
-        for (var k = 0; k < list.length; k++) {
-            var share = rollShare(p, st, sides, list[k][1])
-            out.push({ name: list[k][0], note: what + (list[k][1] ? " Mods of level " + list[k][1] + "+ only." : ""), share: share, price: price(list[k][0]) })
+    for (var r = 0; r < rows.length; r++) {
+        var row = rows[r]
+        var list = row.ess || []
+        for (var e = 0; e < list.length; e++) {
+            if (!!list[e].rare !== rare) continue
+            if (row.min > 0 && list[e].tier !== null && list[e].tier > row.min) continue
+            out.push({ row: row, ess: list[e] })
         }
     }
-    var sideNames = function (sides) { return sides.length === 2 ? "a prefix or a suffix" : sides[0] === "p" ? "a prefix" : "a suffix" }
-    if (item.rarity === "Normal") {
-        family("transmute", "Makes it Magic with one mod.", ["p", "s"])
-        out.push({ name: "Orb of Alchemy", note: "Makes it Rare with four mods at once.", share: null, price: price("Orb of Alchemy") })
-    } else if (item.rarity === "Magic") {
-        if (free.length) family("augment", "Adds one mod: " + sideNames(free) + " fits.", free)
-        var after = []
-        if (st.used.p < 3) after.push("p")
-        if (st.used.s < 3) after.push("s")
-        family("regal", "Makes it Rare and adds one mod: " + sideNames(after) + ".", after)
-    } else if (item.rarity === "Rare") {
-        if (free.length) family("exalt", "Adds one mod: only " + sideNames(free) + " fits.", free)
-        // A side full of mods that the target still needs: one must go.
-        var blocked = []
-        for (var n = 0; n < needed.length; n++) if (free.indexOf(needed[n]) < 0) blocked.push(needed[n])
-        var total = st.used.p + st.used.s
-        if (blocked.length && total > 0) {
-            var onSide = 0
-            for (var b = 0; b < blocked.length; b++) onSide += st.used[blocked[b]]
-            out.push({ name: "Orb of Annulment", note: "Removes one of the " + total + " mods at random; " + onSide + " of them free " + sideNames(blocked) + " slot.", share: onSide / total, price: price("Orb of Annulment"), annul: true })
+    // The best tier first.
+    out.sort(function (a, b) { return b.ess.level - a.ess.level })
+    return out
+}
+
+function sideName(t, many) { return t === "p" ? (many ? "prefixes" : "prefix") : (many ? "suffixes" : "suffix") }
+function names(rows) {
+    var out = []
+    for (var i = 0; i < rows.length; i++) out.push(label(rows[i].best.lines))
+    return out.length > 1 ? out.slice(0, -1).join(", ") + " and " + out[out.length - 1] : out.join("")
+}
+
+/// "about 1 in 4", "almost sure".
+function oneIn(share) {
+    if (share === null || share === undefined) return ""
+    if (share <= 0) return "none"
+    if (share >= 0.9) return "almost sure"
+    if (share > 0.4) return "about " + Math.round(share * 10) * 10 + " %"
+    return "about 1 in " + Math.round(1 / share)
+}
+
+/// The way from this item to the target, in plain steps: a verdict on the
+/// start (`verdict.level` good, ok, poor or bad), the steps (state done,
+/// now or later; `use` names what to click with its price), and what the
+/// rest costs with average rolls (`total` in ex, null if a price is
+/// missing). `priceOf` gives a price in ex by name.
+function route(p, item, st, priceOf) {
+    var price = function (name) { var v = priceOf ? priceOf(name) : null; return typeof v === "number" && v > 0 ? v : null }
+    var out = { verdict: null, steps: [], total: null, done: false, needLevel: 0 }
+    var note = function (text) { out.steps.push({ state: "now", title: text, why: "", brief: "", chanceOf: "", use: [], alt: "", chance: null, cost: null }); return out }
+    if (item.corrupted) { out.verdict = { level: "bad", text: "Corrupted: currency cannot change this item any more." }; return out }
+    if (item.unidentified) return note("Identify the item first")
+    if (!item.advanced && item.rarity !== "Normal") return note("Copy the item with Ctrl+Alt+C, so its mods can be read")
+    var cap = slotsOf({ rarity: "Rare" }, p.cls)
+    var sd = sidesOf(st, cap)
+    var wanted = sd.p.missing.length + sd.s.missing.length + sd.p.keep.length + sd.s.keep.length
+    if (wanted === 0) {
+        out.steps.push({ state: "now", title: "Choose your target", why: "Click the mods you want in the pool on the left. A click on a mod's tier bars sets the lowest tier you accept.", brief: "", chanceOf: "", use: [], alt: "", chance: null, cost: null })
+        return out
+    }
+
+    // ---- the verdict on the start
+    var bad = []
+    var sides = ["p", "s"]
+    for (var i = 0; i < 2; i++) {
+        var x = sd[sides[i]]
+        if (x.missing.length + x.keep.length > cap) bad.push("You want " + (x.missing.length + x.keep.length) + " " + sideName(sides[i], true) + ": an item holds " + cap + ".")
+        for (var m = 0; m < x.missing.length; m++) {
+            var row = x.missing[m]
+            if (row.only) continue
+            var need = row.min > 0 ? row.minTier.level : row.lowLevel
+            if (need > out.needLevel) out.needLevel = need
+            if (need > p.ilvl) bad.push(label(row.best.lines) + (row.min > 0 ? " T" + row.min : "") + " needs item level " + need + ": this one is " + p.ilvl + ".")
         }
-        if (total > 0) {
-            var list = ORBS.chaos
-            for (var c = 0; c < list.length; c++) {
-                // The removed mod's side (by its share of the mods) gets room,
-                // then one mod rolls on a side with room.
-                var sum = 0
-                var sides = ["p", "s"]
-                for (var s = 0; s < sides.length; s++) {
-                    if (st.used[sides[s]] === 0) continue
-                    var room = free.slice()
-                    if (room.indexOf(sides[s]) < 0) room.push(sides[s])
-                    sum += (st.used[sides[s]] / total) * rollShare(p, st, room, list[c][1])
-                }
-                out.push({ name: list[c][0], note: "Swaps one random mod for a new one." + (list[c][1] ? " New mods of level " + list[c][1] + "+." : ""), share: Math.min(1, sum), price: price(list[c][0]) })
+    }
+    // Wanted in any tier, but the item level caps the tiers that can roll.
+    var capped = []
+    var bestLevel = 0
+    for (var ci = 0; ci < 2; ci++) for (var cm = 0; cm < sd[sides[ci]].missing.length; cm++) {
+        var cr = sd[sides[ci]].missing[cm]
+        if (cr.only || cr.top <= 1 || cr.reach === 0) continue
+        capped.push(label(cr.best.lines) + " at T" + cr.top + " of " + cr.tiers)
+        if (cr.topLevel > bestLevel) bestLevel = cr.topLevel
+    }
+    var cappedText = capped.length ? " Item level " + p.ilvl + " caps " + capped.slice(0, 2).join(" and ") + (capped.length > 2 ? " and more" : "") + ": the best tiers need item level " + bestLevel + "." : ""
+    var removals = sd.p.remove + sd.s.remove
+    var keepers = sd.p.keep.length + sd.s.keep.length
+    var fresh = "a Normal or Magic " + p.base + (out.needLevel > 1 ? " of item level " + out.needLevel + " or more" : "")
+    if (bad.length) out.verdict = { level: "bad", text: bad.join(" ") + " Better start: " + fresh + "." }
+    else if (removals >= 3 || (removals >= 2 && keepers === 0)) out.verdict = { level: "poor", text: "Weak start: " + removals + " mods are in the way" + (keepers === 0 ? " and none of the wanted ones is on it" : "") + ". Easier: " + fresh + "." }
+    else if (removals > 0) out.verdict = { level: "ok", text: "Workable: " + removals + (removals === 1 ? " mod is" : " mods are") + " in the way and must go first." + cappedText }
+    else if (capped.length) out.verdict = { level: "ok", text: "Works, but only with low tiers." + cappedText }
+    else out.verdict = { level: "good", text: keepers > 0 ? "Good start: " + keepers + " of " + wanted + " wanted mods are on it and nothing is in the way." : "Good start: nothing is in the way." }
+
+    // ---- the steps
+    var missing = sd.p.missing.length + sd.s.missing.length
+    var costs = []
+    var push = function (s) {
+        s.use = s.use || []
+        s.alt = s.alt || ""
+        s.why = s.why || ""
+        if (s.chance === undefined) s.chance = null
+        if (s.cost === undefined) s.cost = null
+        // `brief` is what a later step shows; `chanceOf` what its chance means.
+        if (s.brief === undefined) s.brief = s.why
+        if (s.chanceOf === undefined) s.chanceOf = "Chance for a wanted mod"
+        out.steps.push(s)
+        if (s.state !== "done") costs.push(s.cost)
+    }
+    var used = function (name, kind) { return { name: name, kind: kind || "orb", price: price(name) } }
+    var sum = function (list) { var t = 0; for (var k = 0; k < list.length; k++) { if (list[k].price === null) return null; t += list[k].price } return t }
+    // A try's price, and with average rolls: 1/chance tries, each miss removed again.
+    var average = function (uses, chance, missCost) {
+        var one = sum(uses)
+        if (one === null || !chance) return null
+        var tries = 1 / chance
+        return tries * one + (tries - 1) * (missCost || 0)
+    }
+    var annulCost = function () { var a = price("Orb of Annulment"); return a === null ? 0 : a }
+    var state = function (isNow) { return isNow ? "now" : "later" }
+    var nowTaken = false
+    var take = function () { if (nowTaken) return false; nowTaken = true; return true }
+
+    if (missing === 0) {
+        out.done = true
+        push({ state: "done", title: "Target reached: every wanted mod is on the item" })
+        push({ state: "now", title: "Finish", why: "A Divine Orb rerolls the numbers of the mods inside their tiers. Then quality, sockets and runes. A Vaal Orb only if you accept that it can ruin the item.", use: [used("Divine Orb")] })
+        out.steps[out.steps.length - 1].cost = null
+        return out
+    }
+
+    var magicEss = essencesFor(p, sd.p.missing.concat(sd.s.missing), false)
+    var rareEss = essencesFor(p, sd.p.missing.concat(sd.s.missing), true)
+
+    // 1 · Magic
+    if (item.rarity === "Normal") {
+        var tr = bestOrb(p, st, "transmute", ["p", "s"], price)
+        push({ state: state(take()), title: "Make it Magic", why: "Adds one mod. A wanted one is a good start; any other is fine too, as long as slots stay free.", use: [used(tr.name)], chance: tr.share, cost: tr.price })
+    } else if (item.rarity === "Magic") push({ state: "done", title: "The item is Magic" })
+
+    // 2 · Rare
+    if (item.rarity === "Normal" || item.rarity === "Magic") {
+        var magicFree = []
+        if (item.rarity === "Magic") { if (st.used.p === 0) magicFree.push("p"); if (st.used.s === 0) magicFree.push("s") }
+        var augSide = magicFree.length === 1 && sd[magicFree[0]].missing.length > 0 ? magicFree[0] : ""
+        if (augSide) {
+            var au = bestOrb(p, st, "augment", [augSide], price)
+            push({ state: state(take()), title: "Add the second mod", why: "The item has one mod: an augmentation adds a " + sideName(augSide) + ". You still need " + names(sd[augSide].missing) + " there.", use: [used(au.name)], chance: au.share, cost: au.price })
+        }
+        if (magicEss.length) {
+            var me = magicEss[0]
+            push({ state: state(take()), title: "Make it Rare with a guaranteed mod", why: "This essence makes the item Rare and adds " + label(me.ess.lines) + " for sure: " + me.ess.lines.join(", ") + ".", use: [used(me.ess.name, "essence")], chance: 1, cost: price(me.ess.name),
+                   alt: magicEss.length > 1 && magicEss[1].row.key !== me.row.key ? "Or " + magicEss[1].ess.name + " for " + label(magicEss[1].ess.lines) + "." : "" })
+            // That mod is no longer missing in the steps after it.
+            var left = []
+            for (var ml = 0; ml < sd[me.row.t].missing.length; ml++) if (sd[me.row.t].missing[ml].key !== me.row.key) left.push(sd[me.row.t].missing[ml])
+            sd[me.row.t].missing = left
+            missing--
+        } else {
+            var rg = bestOrb(p, st, "regal", ["p", "s"], price)
+            push({ state: state(take()), title: "Make it Rare", why: "A regal orb makes the item Rare and adds one mod. No essence gives one of your wanted mods on this item class.", use: [used(rg.name)], chance: rg.share, cost: rg.price })
+        }
+    } else push({ state: "done", title: "The item is Rare" })
+
+    var rare = item.rarity === "Rare"
+
+    // 3 · what is in the way
+    if (rare && removals > 0) {
+        var side = sd.p.remove > 0 ? "p" : "s"
+        var x2 = sd[side]
+        var uses = [used(OMENS.annul[side], "omen"), used("Orb of Annulment")]
+        var risk = x2.keep.length > 0 ? " Risk: it can also hit " + names(x2.keep) + "." : " Nothing you want is at risk."
+        var alt = ""
+        for (var e = 0; e < rareEss.length && !alt; e++) {
+            var total = st.used.p + st.used.s
+            var junk = sd.p.junk + sd.s.junk
+            alt = "Or " + rareEss[e].ess.name + ": it removes one random mod (" + junk + " of " + total + " are in the way), then adds " + label(rareEss[e].ess.lines) + " for sure."
+        }
+        if (!alt) alt = "Without the omen the orb picks from all " + (st.used.p + st.used.s) + " mods."
+        var hit = x2.junk / x2.used
+        push({ state: state(take()), title: "Remove what is in the way", why: x2.remove + (x2.remove === 1 ? " " + sideName(side) + " has" : " " + sideName(side, true) + " have") + " to go, so that " + names(x2.missing) + " fits. With the omen the orb removes one of the " + x2.used + " " + sideName(side, true) + " only: " + x2.junk + " of them " + (x2.junk === 1 ? "is" : "are") + " in the way." + risk,
+               brief: "Orb of Annulment with an omen for the " + sideName(side, true) + ".", chanceOf: "Chance that it removes one in the way",
+               use: uses, chance: hit, alt: alt, cost: average(uses, hit, 0) === null ? null : average(uses, hit, 0) * removals })
+    }
+
+    // 4 · fill, and 5 · the last slot
+    var bone = boneFor(p.cls)
+    var desecrated = false
+    for (var d = 0; d < item.mods.length; d++) if (item.mods[d].desecrated) desecrated = true
+    var lastByBone = bone !== "" && !desecrated
+    // The side to fill first: where more is missing and a slot is free.
+    var order = sd.s.missing.length > sd.p.missing.length ? ["s", "p"] : ["p", "s"]
+    var canFill = function (t) { return sd[t].missing.length > 0 && (sd[t].free > 0 || !rare) && !(rare && sd[t].remove > 0) }
+    var fillSide = canFill(order[0]) ? order[0] : canFill(order[1]) ? order[1] : sd[order[0]].missing.length > 0 ? order[0] : order[1]
+    var other = fillSide === "p" ? "s" : "p"
+    var needOmen = function (t) { return !rare || sd[t === "p" ? "s" : "p"].free > 0 }
+    // The last missing mod comes by a bone (the side filled last).
+    var lastSide = sd[other].missing.length > 0 ? other : fillSide
+    var fills = { p: sd.p.missing.length, s: sd.s.missing.length }
+    if (lastByBone) fills[lastSide]--
+    var fillCount = fills.p + fills.s
+    if (fillCount > 0) {
+        if (fills[fillSide] === 0) { fillSide = other; other = fillSide === "p" ? "s" : "p" }
+        var ex = bestOrb(p, st, "exalt", [fillSide], price)
+        var exUses = needOmen(fillSide) ? [used(OMENS.exalt[fillSide], "omen"), used(ex.name)] : [used(ex.name)]
+        var isNow = rare && canFill(fillSide) && take()
+        var plain = ORBS.exalt[0][0]
+        // With average rolls: each wanted mod that lands leaves fewer to hit.
+        var fillCost = 0
+        for (var fs = 0; fs < 2 && fillCost !== null; fs++) {
+            var t2 = sides[fs]
+            if (fills[t2] === 0) continue
+            var o2 = t2 === fillSide ? ex : bestOrb(p, st, "exalt", [t2], price)
+            var u2 = [used(OMENS.exalt[t2], "omen"), used(o2.name)]
+            var k2 = sd[t2].missing.length
+            for (var j2 = 0; j2 < fills[t2] && fillCost !== null; j2++) {
+                var a2 = average(u2, o2.share * (k2 - j2) / k2, annulCost())
+                fillCost = a2 === null ? null : fillCost + a2
             }
         }
+        var n1 = sd[fillSide].missing.length
+        push({ state: state(isNow), title: fillCount > 1 || !isNow ? "Fill the free slots" : "Add a " + sideName(fillSide),
+               why: "You still need " + names(sd[fillSide].missing) + (n1 > 2 ? ", all " : n1 === 2 ? ", both " : ", a ") + sideName(fillSide, n1 > 1) + "." + (needOmen(fillSide) ? " The omen makes the orb add a " + sideName(fillSide) + " for sure." : " Only a " + sideName(fillSide) + " fits now, so no omen is needed.") + " A miss fills the slot and has to be removed again." + (sd[other].missing.length > 0 ? " After that: " + names(sd[other].missing) + " (" + sideName(other) + ")." : ""),
+               brief: "Exalted orbs" + (needOmen(fillSide) ? " with an omen for the side" : "") + ": " + names(sd[fillSide].missing) + (fills[other] > 0 ? ", then " + names(sd[other].missing) : "") + ".",
+               use: exUses, chance: ex.share,
+               alt: needOmen(fillSide) ? "Cheaper, less sure: " + plain + " alone can also add a " + sideName(other) + "." : (ex.name !== plain ? "Cheaper, lower tiers too: " + plain + "." : ""),
+               cost: fillCost })
     }
-    // Best first: the lowest cost per hit where prices are known, else the highest share.
-    out.sort(function (x, y) {
-        var cx = x.share && x.price ? x.price / x.share : null
-        var cy = y.share && y.price ? y.price / y.share : null
-        if (cx !== null && cy !== null) return cx - cy
-        if (cx !== null) return -1
-        if (cy !== null) return 1
-        return (y.share || 0) - (x.share || 0)
-    })
-    var kept = []
-    for (var o = 0; o < out.length; o++) if (out[o].share === null || out[o].share > 0) kept.push(out[o])
-    if (kept.length && kept[0].share) kept[0].best = true
-    return kept
+    if (lastByBone) {
+        var lastRows = sd[lastSide].missing
+        var deep = false
+        for (var l = 0; l < lastRows.length; l++) if (lastRows[l].min > 0 && lastRows[l].minTier && lastRows[l].minTier.level >= 40) deep = true
+        var tier = p.ilvl <= 64 && !deep ? "Gnawed" : deep ? "Ancient" : "Preserved"
+        var one = rollShare(p, st, [lastSide], tier === "Ancient" ? 40 : 0)
+        var three = 1 - Math.pow(1 - one, 3)
+        var boneUses = needOmen(lastSide) ? [used(OMENS.bone[lastSide], "omen"), used(tier + " " + bone, "bone")] : [used(tier + " " + bone, "bone")]
+        var lastNow = rare && fillCount === 0 && canFill(lastSide) && take()
+        push({ state: state(lastNow), title: "Last slot: pick 1 of 3",
+               why: "Desecrate the item with the bone, then reveal it at the Well of Souls: you choose one of three mods. Best odds for " + (lastNow ? names(lastRows) : "the last missing mod") + "." + (needOmen(lastSide) ? " The omen makes it a " + sideName(lastSide) + "." : "") + (tier === "Ancient" ? " An Ancient bone gives mods of level 40 or more only." : ""),
+               brief: "Desecrate with a " + tier + " " + bone + " and choose one of three mods at the Well of Souls.", chanceOf: "Chance that one of the three is wanted",
+               use: boneUses, chance: three,
+               alt: "The Abyssal Lords' own mods can show up among the three; they are not in my data.",
+               cost: average(boneUses, three, annulCost()) })
+    }
+    push({ state: "later", title: "Finish", why: "Divine Orb for better numbers, then quality, sockets and runes.", cost: 0 })
+    // Nothing fits now (a full side of wanted mods): the first open step leads.
+    if (!nowTaken) for (var f = 0; f < out.steps.length; f++) if (out.steps[f].state === "later") { out.steps[f].state = "now"; break }
+
+    var totalCost = 0
+    for (var c = 0; c < costs.length; c++) { if (costs[c] === null) { totalCost = null; break } totalCost += costs[c] }
+    out.total = totalCost
+    return out
+}
+
+/// What changed between two copies of the same item (null if it is
+/// another item): the mods that came, went or changed their tier, each
+/// with whether it is wanted.
+function changes(p, before, after, wants) {
+    if (!before || !after || before.base !== after.base || before.ilvl !== after.ilvl) return null
+    wants = wants || {}
+    var a = matchMods(p, before), b = matchMods(p, after)
+    var idOf = function (m) { return m.key || m.mod.lines.join("|") }
+    var find = function (list, id) { for (var i = 0; i < list.length; i++) if (idOf(list[i]) === id) return list[i]; return null }
+    var isWanted = function (m) {
+        if (!m.key || !Object.prototype.hasOwnProperty.call(wants, m.key)) return false
+        var w = Number(wants[m.key]) || 0
+        return w === 0 || (m.tier !== null && m.tier <= w)
+    }
+    var out = { lines: [], rarity: before.rarity !== after.rarity ? after.rarity : "" }
+    var text = function (m) { return label(m.mod.lines) + (m.tier !== null ? " T" + m.tier : "") }
+    for (var i = 0; i < b.length; i++) {
+        var was = find(a, idOf(b[i]))
+        if (!was) out.lines.push({ kind: "add", text: text(b[i]), wanted: isWanted(b[i]) })
+        else if (was.tier !== b[i].tier || was.mod.lines.join("|") !== b[i].mod.lines.join("|")) out.lines.push({ kind: "change", text: text(b[i]), wanted: isWanted(b[i]) })
+    }
+    for (var j = 0; j < a.length; j++) if (!find(b, idOf(a[j]))) out.lines.push({ kind: "gone", text: text(a[j]), wanted: isWanted(a[j]) })
+    if (out.lines.length === 0 && !out.rarity) return null
+    return out
 }
 
 /// "12 %", "< 1 %".

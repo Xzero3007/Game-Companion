@@ -10,7 +10,7 @@ const src = fs.readFileSync(path.join(root, 'qml', 'poe2', 'craftkit.js'), 'utf8
 assert.ok(!/\bfor\s*\(\s*(?:const|let|var)\s+\w+\s+of\b/.test(src), 'craftkit.js uses for…of')
 assert.ok(!/\.\.\.\w/.test(src), 'craftkit.js spreads an array')
 const K = {}
-new Function('K', src + '\nfor (const n of ["parseItem","pool","matchMods","state","steps","shape","percent","chipHas","slotsOf","ORBS"]) K[n]=eval(n);')(K)
+new Function('K', src + '\nfor (const n of ["parseItem","pool","matchMods","state","route","changes","rollShare","label","oneIn","shape","percent","chipHas","slotsOf","ORBS"]) K[n]=eval(n);')(K)
 const data = JSON.parse(fs.readFileSync(path.join(root, 'data', 'poe2', 'craft.json'), 'utf8'))
 assert.ok(/Path of Building/.test(data.source) && /MIT/.test(data.source))
 
@@ -65,28 +65,44 @@ assert.equal(row('p:IncreasedMana').status, 'open')
 assert.deepEqual(st.target, { p: { want: 1, done: 0 }, s: { want: 2, done: 1 } })
 assert.ok(!st.reached)
 
-// The steps: a prefix can come by an exalted orb; suffixes are full, so
-// an annulment is named; the cheapest per hit first.
-const prices = { 'Exalted Orb': 1, 'Greater Exalted Orb': 6, 'Orb of Annulment': 14, 'Chaos Orb': 2 }
-const s = K.steps(p, it, st, (n) => prices[n])
-const names = s.map((x) => x.name)
-assert.ok(names.indexOf('Exalted Orb') >= 0)
-assert.ok(names.indexOf('Orb of Annulment') >= 0)
-assert.ok(names.indexOf('Orb of Augmentation') < 0)
-assert.ok(s[0].best && s[0].price !== null)
-const ann = s.find((x) => x.name === 'Orb of Annulment')
-assert.equal(ann.share, 3 / 5)
-const ex = s.find((x) => x.name === 'Exalted Orb')
-assert.ok(ex.share > 0 && ex.share < 0.5, 'exalt share ' + ex.share)
-// A greater orb never hits less often than a plain one for a top-tier target.
-const top = K.state(p, it, { 'p:IncreasedLife': 1 })
-const s2 = K.steps(p, it, top, () => null)
-assert.ok(s2.find((x) => x.name === 'Greater Exalted Orb').share >= s2.find((x) => x.name === 'Exalted Orb').share)
+// The route: suffixes are full of mods in the way, so they go first
+// (annulment with the suffix omen); then the prefixes; a bone for the last.
+const prices = { 'Exalted Orb': 1, 'Greater Exalted Orb': 6, 'Orb of Annulment': 14, 'Omen of Dextral Annulment': 5, 'Omen of Sinistral Exaltation': 3, 'Preserved Rib': 4, 'Ancient Rib': 9, 'Omen of Sinistral Necromancy': 2, 'Omen of Dextral Necromancy': 2 }
+const rt = K.route(p, it, st, (n) => prices[n])
+assert.equal(rt.verdict.level, 'ok')
+const now = rt.steps.filter((x) => x.state === 'now')
+assert.equal(now.length, 1)
+assert.equal(now[0].title, 'Remove what is in the way')
+assert.deepEqual(now[0].use.map((u) => u.name), ['Omen of Dextral Annulment', 'Orb of Annulment'])
+assert.equal(now[0].chance, 2 / 3) // of the three suffixes, cold resistance is wanted
+assert.ok(/Cold Resistance/.test(now[0].why), now[0].why)
+assert.deepEqual(rt.steps.map((x) => x.state + ':' + x.title), ['done:The item is Rare', 'now:Remove what is in the way', 'later:Fill the free slots', 'later:Last slot: pick 1 of 3', 'later:Finish'])
+assert.equal(rt.needLevel, life.tiers[2].level)
+
+// Only prefixes missing and a prefix slot free: an exalted orb, no omen
+// needed (the suffixes are full); the last one by a bone.
+const st2 = K.state(p, it, { 'p:IncreasedLife': 3, 'p:PhysicalDamage': 0 })
+const rt2 = K.route(p, it, st2, (n) => prices[n])
+assert.equal(rt2.verdict.level, 'ok') // fire damage has to go for the second prefix
+const st3 = K.state(p, it, { 'p:IncreasedLife': 0 })
+const rt3 = K.route(p, it, st3, (n) => prices[n])
+assert.equal(rt3.verdict.level, 'good')
+const now3 = rt3.steps.find((x) => x.state === 'now')
+assert.equal(now3.title, 'Last slot: pick 1 of 3')
+assert.deepEqual(now3.use.map((u) => u.name), ['Preserved Rib'])
+assert.ok(now3.chance > K.rollShare(p, st3, ['p'], 0) && now3.chance < 1)
+assert.ok(rt3.total > 0)
+// A top tier wanted: an Ancient bone (mods of level 40+).
+const rt4 = K.route(p, it, K.state(p, it, { 'p:IncreasedLife': 1 }), () => null)
+assert.deepEqual(rt4.steps.find((x) => x.state === 'now').use.map((u) => u.name), ['Ancient Rib'])
+assert.equal(rt4.total, null)
 
 // Target reached once the wanted mods are on the item.
 const done = K.state(p, it, { 's:ColdResistance': 3, 'p:FireDamage': 0 })
 assert.ok(done.reached)
-assert.ok(K.steps(p, it, done, () => null)[0].done)
+const rd = K.route(p, it, done, () => null)
+assert.ok(rd.done)
+assert.equal(rd.steps.find((x) => x.state === 'now').title, 'Finish')
 // A worse tier than wanted does not count.
 assert.ok(!K.state(p, it, { 's:ColdResistance': 1 }).reached)
 
@@ -97,22 +113,76 @@ assert.equal(K.slotsOf(magic), 1)
 const mp = K.pool(data, magic.base, magic.ilvl)
 const ms = K.state(mp, magic, { 's:FireResistance': 0 })
 assert.deepEqual(ms.free, { p: 0, s: 0 })
-const msteps = K.steps(mp, magic, ms, () => null).map((x) => x.name)
-assert.ok(msteps.indexOf('Regal Orb') >= 0 && msteps.indexOf('Orb of Augmentation') < 0)
+// Both of its mods are in the way of nothing (a Rare holds three): a regal orb next.
+const mr = K.route(mp, magic, ms, () => null)
+// An essence gives fire resistance on gloves for sure.
+assert.equal(mr.steps.find((x) => x.state === 'now').title, 'Make it Rare with a guaranteed mod')
+assert.ok(/Essence of/.test(mr.steps.find((x) => x.state === 'now').use[0].name))
+// No essence for mana leech: a regal orb.
+const mr2 = K.route(mp, magic, K.state(mp, magic, { 's:ManaLeechPermyriad': 0 }), () => null)
+assert.deepEqual(mr2.steps.find((x) => x.state === 'now').use.map((u) => u.name), ['Regal Orb'])
 
-// A normal item: transmutation and alchemy.
+// A normal item: transmutation first.
 const normal = K.parseItem('Item Class: Gloves\nRarity: Normal\nSpiked Bracers\n--------\nItem Level: 80\n', data.bases)
 const np = K.pool(data, normal.base, normal.ilvl)
-const nsteps = K.steps(np, normal, K.state(np, normal, { 'p:IncreasedLife': 0 }), () => null).map((x) => x.name)
-assert.ok(nsteps.indexOf('Orb of Transmutation') >= 0 && nsteps.indexOf('Orb of Alchemy') >= 0)
+const nr = K.route(np, normal, K.state(np, normal, { 'p:IncreasedLife': 0 }), () => null)
+assert.equal(nr.steps[0].state, 'now')
+assert.deepEqual(nr.steps[0].use.map((u) => u.name), ['Orb of Transmutation'])
+assert.equal(nr.verdict.level, 'good')
+// Nothing chosen yet.
+assert.equal(K.route(np, normal, K.state(np, normal, {}), () => null).steps[0].title, 'Choose your target')
+
+// Essences: a staff's pool marks the mods an essence gives, and a Magic
+// staff that wants cast speed gets the essence as the way to Rare.
+const staffText = 'Item Class: Staves\nRarity: Magic\nGelid Staff of the Owl\n--------\nItem Level: 81\n--------\n{ Suffix Modifier "of the Owl" (Tier: 5) \u2014 Mana }\n14(13-17)% increased Mana Regeneration Rate\n'
+const staff = K.parseItem(staffText, data.bases)
+assert.equal(staff.base, 'Gelid Staff')
+const sp = K.pool(data, staff.base, staff.ilvl)
+assert.equal(sp.eclass, 'Staff')
+const cast = sp.groups.find((g) => g.ess && g.ess.some((e) => e.name === 'Greater Essence of Alacrity'))
+assert.ok(cast && !cast.only, 'cast speed is in the pool and an essence gives it')
+assert.ok(sp.groups.some((g) => g.only), 'mods only an essence gives are listed')
+const sst = K.state(sp, staff, { [cast.key]: 0 })
+const sr = K.route(sp, staff, sst, (n) => (n === 'Greater Essence of Alacrity' ? 2 : null))
+const snow = sr.steps.find((x) => x.state === 'now')
+assert.equal(snow.title, 'Make it Rare with a guaranteed mod')
+assert.ok(/Essence of Alacrity/.test(snow.use[0].name))
+assert.equal(snow.chance, 1)
+// An essence-only mod can be wanted and never counts as a roll.
+const only = sp.groups.find((g) => g.only)
+const ost = K.state(sp, staff, { [only.key]: 0 })
+assert.equal(ost.rows.find((r) => r.key === only.key).status, 'want')
+assert.equal(K.rollShare(sp, ost, ['p', 's'], 0), 0)
+// A low item level: the verdict says what the wanted tier needs.
+const lowStaff = K.parseItem(staffText.replace('Item Level: 81', 'Item Level: 32'), data.bases)
+const lp = K.pool(data, lowStaff.base, lowStaff.ilvl)
+const lr = K.route(lp, lowStaff, K.state(lp, lowStaff, { [cast.key]: 1 }), () => null)
+assert.equal(lr.verdict.level, 'bad')
+assert.ok(/needs item level \d+: this one is 32/.test(lr.verdict.text), lr.verdict.text)
+
+// What changed since the last copy.
+const after = K.parseItem(gloves.replace('{ Suffix Modifier "of Plunder" (Tier: 2) }\n17(15-18)% increased Rarity of Items found\n', '{ Suffix Modifier "of Celebration" (Tier: 3) \u2014 Attack, Speed }\n9(8-10)% increased Attack Speed\n'), data.bases)
+const ch = K.changes(p, it, after, { 's:IncreasedAttackSpeed': 0 })
+assert.deepEqual(ch.lines.map((l) => l.kind + ':' + l.wanted), ['add:true', 'gone:false'])
+assert.ok(/^Attack Speed T\d$/.test(ch.lines[0].text), ch.lines[0].text)
+assert.equal(K.changes(p, it, it, {}), null)
+assert.equal(K.changes(p, it, magic, {}), null)
+
+// Short names.
+assert.equal(K.label(['(45-52)% increased Cast Speed']), 'Cast Speed')
+assert.equal(K.label(['+(140-159) to maximum Life']), 'Maximum Life')
+assert.equal(K.label(['Adds (12-19) to (22-32) Physical Damage to Attacks']), 'Physical Damage to Attacks')
+assert.equal(K.label(['Gain (40-45)% of Damage as Extra Cold Damage']), 'Extra Cold Damage')
+assert.equal(K.oneIn(0.25), 'about 1 in 4')
+assert.equal(K.oneIn(1), 'almost sure')
 
 // Without the advanced copy, corrupted, not an item.
 const plain = K.parseItem(gloves.replace(/\{[^}]*\}\n/g, ''), data.bases)
 assert.ok(!plain.advanced)
-assert.ok(/Ctrl\+Alt\+C/.test(K.steps(p, plain, K.state(p, plain, {}), null)[0].note))
+assert.ok(/Ctrl\+Alt\+C/.test(K.route(p, plain, K.state(p, plain, {}), null).steps[0].title))
 const bad = K.parseItem(gloves.replace('Item Level: 82\n', 'Item Level: 82\n--------\nCorrupted\n'), data.bases)
 assert.ok(bad.corrupted)
-assert.ok(/Corrupted/.test(K.steps(p, bad, K.state(p, bad, {}), null)[0].note))
+assert.equal(K.route(p, bad, K.state(p, bad, {}), null).verdict.level, 'bad')
 assert.equal(K.parseItem('hello', data.bases).error, 'not_an_item')
 assert.equal(K.pool(data, 'No Such Base', 80), null)
 
