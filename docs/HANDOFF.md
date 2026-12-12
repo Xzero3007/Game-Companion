@@ -29,6 +29,8 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.101 beta (2026-12-12): #229 PoE 2 build planner stage 1 (Path of Building's own engine), with #232 keeping the crafting helper's "Since your last copy".
+- PoE 2 build planner stage 1 (branch `claude/project-thread-cdv7u6`, 2026-12-12, draft PR): PoB's own engine in a child process, paste a code, numbers, tree, heatmap, best next points, "fits build" in the crafting helper. Notes: docs/notes/poe2.md "Build planner".
 - 0.8.100 beta (2026-12-12): #230 PoE 2 crafting helper stage 2: guided route, essences, omens, desecration, own key Alt+C.
 - 0.8.99 beta (2026-12-12): #225 one APPS row per program and channel, with #227 putting back streams WirePlumber moved back.
 - 0.8.98 beta (2026-12-12): #224 PoE 2 crafting helper.

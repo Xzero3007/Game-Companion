@@ -155,6 +155,13 @@ QtObject {
     /// Reads a copied item.
     function read(text) {
         if (!load()) return
+        // The same copy again (the key pressed twice, the window opened
+        // again): nothing happened to the item, so what the last step did
+        // stays on show.
+        if (item && pool && !error && String(text).slice(0, 8000) === itemText) {
+            if (rates && !demoOn) { rates.needRates(); needExtra() }
+            return
+        }
         const it = CK.parseItem(text, data.bases)
         if (it.error) { error = "That copy is not an item."; return }
         const p = CK.pool(data, it.base, it.ilvl || 1)
@@ -172,8 +179,8 @@ QtObject {
     /// The Craft key (or the bar button with nothing read yet): the last
     /// item copied in the game goes into the window.
     function take() {
-        shown = true
         if (lastCopy) read(lastCopy)
+        shown = true
     }
 
     /// Wants a group (worst tier still good enough, 0: any) or not (-1).

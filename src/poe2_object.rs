@@ -59,6 +59,28 @@ pub mod qobject {
         #[qsignal]
         fn kit_gone(self: Pin<&mut Poe2>, why: QString);
 
+        /// Sends one command line to the build planner's engine (Path of
+        /// Building's own, `--pob-engine`); started when needed. Its lines
+        /// come back as `engine_said`, its end as `engine_gone`.
+        #[qinvokable]
+        fn engine_call(self: Pin<&mut Poe2>, line: &QString) -> bool;
+
+        /// Ends the planner's engine (nothing needs it now).
+        #[qinvokable]
+        fn engine_stop(self: &Poe2);
+
+        /// GC_DEMO=planner: the test build's code (tests/pob2-build.txt).
+        #[qinvokable]
+        fn engine_demo_code(self: &Poe2) -> QString;
+
+        /// A line from the engine (JSON: id, kind, value).
+        #[qsignal]
+        fn engine_said(self: Pin<&mut Poe2>, line: QString);
+
+        /// The engine's process ended; the next call starts it again.
+        #[qsignal]
+        fn engine_gone(self: Pin<&mut Poe2>, why: QString);
+
         /// Opens a trade site page in the desktop's browser (only
         /// www.pathofexile.com/trade2 search or exchange pages); false if refused.
         #[qinvokable]
@@ -132,6 +154,36 @@ impl qobject::Poe2 {
             eprintln!("game-companion: {e}");
         }
         result.is_ok()
+    }
+
+    fn engine_call(self: Pin<&mut Self>, line: &QString) -> bool {
+        let said = self.qt_thread();
+        let gone = self.qt_thread();
+        let result = crate::pob_engine::send(
+            &line.to_string(),
+            move |l| {
+                let _ = said.queue(move |obj: Pin<&mut qobject::Poe2>| obj.engine_said(QString::from(&l)));
+            },
+            move |why| {
+                let _ = gone.queue(move |obj: Pin<&mut qobject::Poe2>| obj.engine_gone(QString::from(&why)));
+            },
+        );
+        if let Err(e) = &result {
+            crate::log::write("poe2", &format!("planner engine: {e}"));
+        }
+        result.is_ok()
+    }
+
+    fn engine_stop(&self) {
+        crate::pob_engine::stop();
+    }
+
+    fn engine_demo_code(&self) -> QString {
+        if std::env::var("GC_DEMO").is_ok_and(|d| d.split(',').any(|p| p == "planner" || p == "plannerfit")) {
+            let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/pob2-build.txt")).unwrap_or_default();
+            return QString::from(text.trim());
+        }
+        QString::default()
     }
 
     fn data_file(&self, name: &QString) -> QString {
