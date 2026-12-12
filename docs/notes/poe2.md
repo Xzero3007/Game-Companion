@@ -75,6 +75,28 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   overview (`SessionStore.needRates`, only while the session holds loot,
   30 min; the price check's "poe.ninja prices" switch). PoE 2 has no stash
   API (GGG: PoE 1 only); never read the game's memory.
+  PoE 2 crafting helper (MN 2026-12-12, plugin `poe2.craft`; plan and
+  design in the project folder: poe2-craft-plan.md, mockups/poe2-craft/):
+  bar button CRAFT; while its window is open a copy (Ctrl+Alt+C) goes to
+  it and the price check stays shut (`PriceStore.held`; the watcher runs
+  for it too, `alsoWatch`). Data: `tools/poe2-craft/build.py <PoB-PoE2
+  checkout> "<label>"` makes `data/poe2/craft.json` from PoB's
+  `src/Data/ModItem.lua` and `src/Data/Bases/*.lua` (rerun for a new
+  league). PoB's PoE 2 weights are only 0/1 (GGG does not publish them):
+  every tier that can roll counts the same, the window says odds are
+  estimates. Rules in `qml/poe2/craftkit.js` (`node
+  tools/poe2-craft-test.js`): parse the advanced copy (English), pool per
+  base (first weight key the base has decides), match the item's mods by
+  line shape, then bracket range, tier, affix; T1 = highest level. Group
+  key "p:"/"s:" + PoB's `group`. Mods on the item are red and locked (MN);
+  wants per base in settings.poe2 `craft`. Steps: Transmutation/
+  Augmentation (Greater 44, Perfect 70), Regal/Exalted/Chaos (35, 50),
+  Alchemy, Annulment; prices from the session store's poe.ninja rates,
+  ranked by price per hit. `CraftStore.fits` (null until the build
+  planner): { group key: { score 0..1, why } } shows "FITS BUILD"; the
+  planner thread agreed: craft asks fit { slot, item text, mods: [ModItem
+  ids] }, the planner answers per id { dps, life, es, ehp } or "no build".
+  `GC_DEMO=craft`.
   Path of Building is the third app (`pob`, `AppDef.args` "poe2",
   `AppDef.game` "poe2"; bar button while PoE 2 or PoB runs).
   Qt's JavaScript runs without its JIT (`main.rs` sets
