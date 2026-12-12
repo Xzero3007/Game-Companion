@@ -33,12 +33,13 @@ pub struct Shortcut {
 }
 
 /// The overlay's shortcuts.
-pub const ALL: [Shortcut; 5] = [
+pub const ALL: [Shortcut; 6] = [
     Shortcut { id: "lock", description: "Lock or unlock the overlay (locked, clicks go to the game)", trigger: "ALT+q" },
     Shortcut { id: "toggle", description: "Hide or show the hub (pinned things stay)", trigger: "ALT+y" },
     Shortcut { id: "map-overlay", description: "AION 2: show or hide the overlay map", trigger: "ALT+m" },
     Shortcut { id: "brave", description: "Show Brave over the game, or hide it", trigger: "ALT+b" },
     Shortcut { id: "legcord", description: "Show Legcord over the game, or hide it", trigger: "ALT+n" },
+    Shortcut { id: "poe2-craft", description: "PoE 2: bring the last copied item into the crafting helper", trigger: "ALT+c" },
 ];
 
 /// What the desktop said about one shortcut.
