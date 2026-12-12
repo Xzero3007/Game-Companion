@@ -187,12 +187,11 @@ impl SoundRust {
         }
         s.routes.insert("brave".into(), "music".into());
         let apps = json!([
-            { "index": 41, "name": "Path of Exile 2", "binary": "PathOfExileSteam.exe", "program": "PathOfExileSteam.exe", "channel": "game", "fixed": false },
-            { "index": 42, "name": "Legcord", "binary": "legcord", "program": "legcord", "channel": "chat", "fixed": false },
+            { "index": 41, "indexes": [41, 48], "name": "Path of Exile 2", "binary": "PathOfExileSteam.exe", "program": "PathOfExileSteam.exe", "channel": "game", "fixed": false },
+            { "index": 42, "indexes": [42, 49, 50, 51, 52], "name": "Legcord", "binary": "legcord", "program": "legcord", "channel": "chat", "fixed": false },
             { "index": 43, "name": "Game Companion · Radio", "binary": "mpv", "program": "mpv", "channel": "music", "fixed": false },
             { "index": 46, "name": "Game Companion · YouTube", "binary": "game-companion", "program": "game-companion", "channel": "media", "fixed": false },
             { "index": 47, "name": "Game Companion · Twitch", "binary": "game-companion", "program": "game-companion", "channel": "media", "fixed": false },
-            { "index": 48, "name": "Path of Exile 2", "binary": "PathOfExileSteam.exe", "program": "PathOfExileSteam.exe", "channel": "game", "fixed": false },
             { "index": 44, "name": "Brave · YouTube", "binary": "brave", "program": "brave", "channel": "music", "fixed": true },
             { "index": 45, "name": "System sounds", "binary": "", "program": "System sounds", "channel": "media", "fixed": false }
         ]);
@@ -358,11 +357,11 @@ impl qobject::Sound {
             Event::Mics(m) => self.as_mut().rust_mut().mics = m,
             Event::Apps(list) => {
                 let routes = settings::read(|s| s.sound.routes.clone());
-                let apps: Vec<Value> = list
+                let apps: Vec<Value> = sound::rows(&list)
                     .iter()
-                    .map(|(a, key)| {
-                        let program = if a.binary.is_empty() { &a.name } else { &a.binary };
-                        json!({ "index": a.index, "name": sound::label(a), "binary": a.binary, "program": program, "channel": key, "fixed": routes.contains_key(program.as_str()) })
+                    .map(|(a, key, indexes)| {
+                        let program = sound::program(a);
+                        json!({ "index": a.index, "indexes": indexes, "name": sound::label(a), "binary": a.binary, "program": program, "channel": key, "fixed": routes.contains_key(program) })
                     })
                     .collect();
                 let text = Value::Array(apps).to_string();
@@ -483,9 +482,15 @@ impl qobject::Sound {
         if index < 0 || !sound::CHANNELS.iter().any(|(k, _, _)| *k == key) {
             return;
         }
+        // A row stands for all streams of one program on one channel: move them all.
+        let apps: Vec<Value> = serde_json::from_str(&self.rust().apps.to_string()).unwrap_or_default();
+        let row = apps.iter().find(|a| a["index"].as_i64() == Some(i64::from(index)));
+        let mut indexes: Vec<u64> = row.and_then(|a| a["indexes"].as_array()).map(|l| l.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+        if indexes.is_empty() {
+            indexes.push(index as u64);
+        }
         if always {
-            let apps: Vec<Value> = serde_json::from_str(&self.rust().apps.to_string()).unwrap_or_default();
-            let program = apps.iter().find(|a| a["index"].as_i64() == Some(i64::from(index))).and_then(|a| a["program"].as_str()).map(str::to_string);
+            let program = row.and_then(|a| a["program"].as_str()).map(str::to_string);
             if let Some(program) = program.filter(|p| !p.is_empty()) {
                 self.as_mut().change(|s| {
                     s.routes.insert(program, key.clone());
@@ -496,7 +501,9 @@ impl qobject::Sound {
             let s = settings::read(|s| s.sound.clone());
             self.send(Cmd::Apply(Box::new(s)));
         }
-        self.send(Cmd::Move(index as u64, key));
+        for i in indexes {
+            self.send(Cmd::Move(i, key.clone()));
+        }
     }
 
     fn forget_route(mut self: Pin<&mut Self>, program: &QString) {
