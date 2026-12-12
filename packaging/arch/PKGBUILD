@@ -1,6 +1,6 @@
 # Builds Game Companion from this checkout: `cd packaging/arch && makepkg -si`
 pkgname=game-companion
-pkgver=0.8.97
+pkgver=0.8.98
 pkgrel=1
 pkgdesc="One overlay for every game on Linux (KDE Plasma, Wayland)"
 arch=(x86_64)
@@ -66,6 +66,7 @@ package() {
     rm -rf "$pkgdir/usr/share/game-companion/brave-extension/_metadata"
     find "$pkgdir/usr/share/game-companion/brave-extension" -type d -exec chmod 755 {} +
     find "$pkgdir/usr/share/game-companion/brave-extension" -type f -exec chmod 644 {} +
+    install -Dm644 NOTICE-PathOfBuilding.txt "$pkgdir/usr/share/licenses/$pkgname/NOTICE-PathOfBuilding.txt"
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     # The update button installs without a password: this script, run as root
     # through pkexec, installs nothing but the latest release (see it).
