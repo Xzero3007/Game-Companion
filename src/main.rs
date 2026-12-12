@@ -28,6 +28,7 @@ mod meter_import;
 mod native;
 mod poe2;
 mod poe2_kit;
+mod pob_engine;
 mod poe2_log;
 mod poe2_log_object;
 mod poe2_object;
@@ -63,6 +64,10 @@ fn main() {
     // The PoE 2 price check's kit in its own process (src/poe2_kit.rs).
     if std::env::args().nth(1).as_deref() == Some("--poe2-kit") {
         std::process::exit(poe2_kit::main());
+    }
+    // The PoE 2 build planner's engine, Path of Building's own (src/pob_engine.rs).
+    if std::env::args().nth(1).as_deref() == Some("--pob-engine") {
+        std::process::exit(pob_engine::main());
     }
     // Brave's native messaging host for YouTube links (src/browser_link.rs):
     // one message, handed to the running copy, then the end. No Qt.
@@ -144,6 +149,7 @@ fn tidy() {
         apps::quit();
         quit_step(QuitStep::Children);
         poe2_kit::stop();
+        pob_engine::stop();
         // A Proton download: curl or tar ended, half-done files removed.
         proton_get::stop();
         poe2_log::stop();

@@ -3,6 +3,13 @@ tools/poe2-craft/build.py from Path of Building Community (PoE 2),
 https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2 (src/Data/ModItem.lua,
 src/Data/Bases/). Item data (c) Grinding Gear Games.
 
+The PoE 2 build planner runs Path of Building Community (PoE 2)'s own
+engine and data unchanged (its Lua sources, src/Data and src/TreeData of
+release v0.25.0, installed to /usr/share/game-companion/pob2 by
+tools/pob2/fetch.sh), with Game Companion's glue (src/pob_engine.lua).
+Every number the planner shows is computed by Path of Building. Game data
+(c) Grinding Gear Games.
+
 Path of Building Community:
 
 *******************************************************************************

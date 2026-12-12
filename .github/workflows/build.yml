@@ -65,6 +65,9 @@ jobs:
       - name: Tests
         if: github.event_name != 'push' || github.ref != 'refs/heads/beta'
         run: |
+          # Path of Building's engine for the PoE 2 build planner's tests
+          # (kept in target/, so the cache holds it).
+          tools/pob2/fetch.sh
           cargo test --locked
           cargo test --locked -p aion2 --features live
       - name: Lint
