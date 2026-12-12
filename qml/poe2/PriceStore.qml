@@ -110,6 +110,7 @@ QtObject {
             if (!v || v.error) { Companion.log("poe2", "check: done, " + (v ? v.error : "no result")); view = null; error = why(v ? v.error : "", v ? v.detail : ""); return }
             Companion.log("poe2", "check: done, item read" + (v.atOnce ? ", searching at once" : ""))
             view = v
+            if (v.league && v.league !== league) Poe2.setPref("league", JSON.stringify(v.league))
             if (v.atOnce || demo.indexOf("results") >= 0) search()
         }, function (e) { Companion.log("poe2", "check: failed: " + e); if (e.message === "gone") return; busy = false; view = null; error = String(e.message || e) })
     }
@@ -185,7 +186,9 @@ QtObject {
     function loadLeagues() {
         kit("leagues", [league]).then(function (l) {
             leagues = l.list
-            if (!league && l.selected) Poe2.setPref("league", JSON.stringify(l.selected))
+            // Also when the saved league has ended: the kit then picked the
+            // trade site's current one, and it is kept from now on.
+            if (l.selected && l.selected !== league) Poe2.setPref("league", JSON.stringify(l.selected))
         }, function () { })
     }
     onShownChanged: if (shown && leagues.length === 0) loadLeagues()

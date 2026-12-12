@@ -17780,14 +17780,17 @@ var EE2 = (() => {
         yield l.load();
         leaguesLoaded = !l.error.value;
       }
-      const listed = l.list.value.some(x => x.id === chosen);
-      if (chosen && listed) setLeague(chosen);
+      const all = l.list.value;
+      const listed = all.some(x => x.id === chosen);
+      let selected = chosen && listed ? chosen : l.selectedId.value || "";
+      if (all.length && !all.some(x => x.id === selected)) selected = all[all.length > 2 ? 2 : 0].id;
+      if (selected) setLeague(selected);
       return {
-        list: l.list.value.map(x => ({
+        list: all.map(x => ({
           id: x.id,
           text: x.text
         })),
-        selected: chosen && listed ? chosen : l.selectedId.value || "",
+        selected,
         error: l.error.value || ""
       };
     });
@@ -17944,6 +17947,7 @@ var EE2 = (() => {
       })),
       api: api(c),
       atOnce: searchesAtOnce(it),
+      league: p.filters.trade.league,
       ninja: prefs.ninja ? priceOf(known(p.filters.trade.league), it.info.refName) : null,
       filters,
       stats: p.stats.map((s, i) => __spreadValues({

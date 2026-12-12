@@ -51,7 +51,10 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   (window ⚙ and Settings → Plugins → PoE 2), kept in settings.poe2,
   handed to the kit by `setPrefs`. The league is chosen there too (its
   list asked only while PoE 2 runs and the settings show; QA, 0.8.65; MN,
-  0.8.55: the window's dropdown opened under the chips). `setStat`'s
+  0.8.55: the window's dropdown opened under the chips). A saved league
+  the site no longer lists (it ended) becomes the list's third entry, else
+  its first, as EE2's load() does, and is saved (0.8.97, QA after 1.0).
+  `setStat`'s
   bound "keep" leaves it as it is (QML's `undefined` arrives as null
   through JSON and cleared the other bound). `tradeLink` adds
   `disabled: false` to every filter group (the site showed Equipment
