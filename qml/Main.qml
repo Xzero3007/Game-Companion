@@ -392,7 +392,7 @@ Overlay {
             readonly property bool onScreen: active && root.onScreen("game-row")
             x: Math.max(0, Math.min(root.width - width * scale, bar.x + (bar.shownWidth - width * scale) / 2))
             y: Companion.shown ? bar.height * bar.scale : 0
-            gameName: Games.runningName.length > 0 ? Games.runningName : (priceStore.shown || craftStore.shown || sessionStore.demoOn ? "Path of Exile 2" : "AION 2")
+            gameName: Games.runningName.length > 0 ? Games.runningName : (priceStore.shown || craftStore.shown || plannerStore.shown || sessionStore.demoOn ? "Path of Exile 2" : "AION 2")
             dpsShown: (Aion2.active && Plugins.inBar(root.plugins, "aion2.dps")) || root.dpsOpen
             dpsOpen: root.dpsOpen
             onDpsClicked: { root.dpsOpen = root.fromRow("dps", root.dpsOpen); root.dpsClosed = !root.dpsOpen }
@@ -427,6 +427,9 @@ Overlay {
             craftShown: (Games.runningKnown === "poe2" && Plugins.inBar(root.plugins, "poe2.craft")) || craftStore.shown
             craftOpen: craftStore.shown
             onCraftClicked: craftStore.shown = !craftStore.shown
+            plannerShown: (Games.runningKnown === "poe2" && Plugins.inBar(root.plugins, "poe2.planner")) || plannerStore.shown
+            plannerOpen: plannerStore.shown
+            onPlannerClicked: plannerStore.shown = !plannerStore.shown
             sessionShown: (sessionStore.on && Plugins.inBar(root.plugins, "poe2.session")) || root.sessionOpen || sessionStore.demoOn
             sessionOpen: root.sessionOpen
             onSessionClicked: root.sessionOpen = root.fromRow("poe2-session", root.sessionOpen)
@@ -647,6 +650,27 @@ Overlay {
             defaultX: Math.max(24, (root.width - width) / 2)
             defaultY: 140
             onCloseClicked: craftStore.shown = false
+        }
+    }
+
+    // PoE 2's build planner: Path of Building's own engine in a child
+    // process while the planner shows (or the crafting helper shows with a
+    // kept build, for its "fits build").
+    PlannerStore {
+        id: plannerStore
+        demo: nativeWindow.demo
+        craft: Plugins.choice(root.plugins, "poe2.planner").on ? craftStore : null
+    }
+    Surface {
+        wanted: plannerStore.shown
+        stack: 5
+        lockItem: plannerWindow
+        part: PlannerWindow {
+            id: plannerWindow
+            store: plannerStore
+            defaultX: Math.max(24, (root.width - width) / 2)
+            defaultY: 140
+            onCloseClicked: plannerStore.shown = false
         }
     }
 

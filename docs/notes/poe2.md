@@ -106,3 +106,41 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   sandbox from a PySide6-Essentials venv (`LD_LIBRARY_PATH`,
   `QT_PLUGIN_PATH`, `QML_IMPORT_PATH` to its `Qt/` folders): the app built
   on 6.4 runs on it.
+
+## Build planner (stage 1; MN, 2026-12-12)
+
+Plan and stages: project folder `poe2-planner/plan.md`. Like SolvedExile:
+Path of Building Community (PoE 2)'s own engine computes every number,
+Game Companion only draws.
+
+- `src/pob_engine.rs`: `/proc/self/exe --pob-engine`, a child with its own
+  LuaJIT (mlua, vendored; PoB writes `x += 1`, which old LuaJIT such as
+  Ubuntu's 2.1.1703 refuses), JSON lines like the price check's kit,
+  PR_SET_PDEATHSIG from the Qt thread, ends when stdin closes;
+  `pob_engine::stop` when nothing needs it and on quit. About 340 MB while
+  it runs, 0 % CPU idle, 4 to 6 s to start (debug build).
+- `src/pob_engine.lua`: PoB's HeadlessWrapper done our way: its print goes
+  to the log, lua-utf8 is `string`, no lcurl, every io write refused,
+  os.execute/io.popen gone, relative paths read from PoB's src (the
+  process's current folder stays), `arg = {}` (Main.lua reads it), `#`
+  first lines skipped. Calls: hello, load (code or XML), summary, code,
+  tree (nodes with group centre and orbit, links), power (PoB's own
+  PowerBuilder/PathPowerBuilder; `depth` 10 or 0 = whole tree; FullDPS
+  falls back to CombinedDPS), node (path or dependants added/removed via
+  the misc calculator), fit (crafting: `new("Item"):Item(text)` plus one
+  mod at the middle of its range, `repSlotName`/`repItem`; slot from the
+  item class).
+- PoB's data: `tools/pob2/fetch.sh` (pinned tag and commit, sparse
+  blob-less clone of github.com: Lua, src/Data, every TreeData/*/tree.lua;
+  no images) into target/pob2; the package installs it to
+  /usr/share/game-companion/pob2 (`GC_POB_DATA` overrides). A new PoB
+  release: change TAG/COMMIT, `cargo test pob_engine`.
+- Test build: tests/pob2-build.txt (made by tests/pob2-build.lua and .py).
+- QML: `PlannerStore.qml` (engine calls, kept code in settings.poe2.planner,
+  "fits build" for the crafting helper: open groups' best reachable tier,
+  score = DPS gain + EHP gain relative to the build, against the best
+  group, shown from 5 %), `PlannerWindow.qml`, `PassiveTree.qml` (Canvas,
+  paints only on change; a drag moves the picture, it is drawn again on
+  release). Plugin `poe2.planner`, bar button PLAN while PoE 2 runs.
+  `GC_DEMO=planner` (the test build), `craft,plannerfit` (the crafting
+  helper with FITS BUILD).

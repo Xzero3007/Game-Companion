@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- PoE 2 build planner stage 1 (branch `claude/project-thread-cdv7u6`, 2026-12-12, draft PR): PoB's own engine in a child process, paste a code, numbers, tree, heatmap, best next points, "fits build" in the crafting helper. Notes: docs/notes/poe2.md "Build planner".
 - 0.8.98 beta (2026-12-12): #224 PoE 2 crafting helper.
 - 0.8.95 beta (2026-12-08): #219 radio station search (radio-browser.info).
 - 0.8.94 beta (2026-12-06): #216 Brave Origin finds the YouTube hand-off too.

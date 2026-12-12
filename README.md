@@ -208,6 +208,14 @@ to the game.
   for on the official trade site, with Exiled Exchange 2's filters (its
   parser, built in; nothing needs to be installed or kept running). Path of
   Building 2 (Rusty Path of Building) gets a bar button like Brave and Legcord.
+- **PoE 2 build planner** (plugin "Planner", PLAN in the game row): paste a
+  Path of Building code and see the build's numbers, its passive tree and a
+  heatmap of what each point would bring, with the best next points and
+  what a hovered point changes. Path of Building Community's own engine
+  computes every number, on this computer, in a child process that runs
+  only while the planner (or the crafting helper with a kept build) is
+  open. The kept build tells the crafting helper which mods fit it
+  ("FITS BUILD"). No network.
 - **YouTube links from Brave** play in Game Companion's video player:
   turn on Settings → Streams → YouTube → "Play YouTube links from Brave
   here", then load the folder it shows
@@ -269,7 +277,9 @@ GC_DEMO=backdrop,unlocked,settings GC_SCREENSHOT=shot.png cargo run --no-default
 `radio`, `radio-playing`, `radio-find` (the station search with made-up results), `hidden`, `streams` (with `yt-playlists`,
 `yt-history`, `yt-trending`, `tw-categories`, `news`, `groups`), `video`,
 `chat`, `ytsettings`, `startmenu` (the start choice open), `dps`, `boss`
-(with `bossfight`, `ludra`, `sheets`, `fights`, `voice`, `preview`).
+(with `bossfight`, `ludra`, `sheets`, `fights`, `voice`, `preview`),
+`planner` (the PoE 2 build planner with the test build; needs
+`tools/pob2/fetch.sh` first) and `craft,plannerfit`.
 `GC_NO_TRAY=1` starts without the tray icon.
 
 ## How it is built
@@ -306,7 +316,9 @@ official trade site (www.pathofexile.com) only.
 PoE 2 crafting helper: the mod pool (`data/poe2/craft.json`, built by
 `tools/poe2-craft/build.py`) comes from Path of Building Community (PoE 2)
 (`PathOfBuildingCommunity/PathOfBuilding-PoE2`, MIT; item data (c) Grinding
-Gear Games); see `NOTICE-PathOfBuilding.txt`.
+Gear Games); see `NOTICE-PathOfBuilding.txt`. The PoE 2 build planner runs
+Path of Building Community (PoE 2)'s engine and data unchanged (fetched by
+`tools/pob2/fetch.sh`, installed to `/usr/share/game-companion/pob2`).
 
 GPL-3.0-or-later (see `LICENSE`). Parts are adapted from the Clicktrough
 meter (`Xzero3007/A2Tools-DPS-Meter_Clicktrough`, GPL-3.0).

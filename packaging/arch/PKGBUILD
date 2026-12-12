@@ -14,7 +14,7 @@ optdepends=('mpv: the radio and videos (libmpv)'
             'espeak-ng: the voice speech-dispatcher speaks with'
             'noise-suppression-for-voice: Sound: the mic noise filter and voice gate (rnnoise)'
             'swh-plugins: Sound: keeps the mic shut below a set level (gate), evens out loud and quiet words and keeps the mic from overdriving (sc4m compressor, fast look-ahead limiter)')
-makedepends=(rust clang mpv)
+makedepends=(rust clang mpv git)
 options=(!lto !debug)
 install=game-companion.install
 
@@ -31,11 +31,15 @@ build() {
     cargo build --release --locked
     # The capture helper of the AION 2 module (see game-companion.install).
     cargo build --release --locked -p aion2 --features live --bin game-companion-capture
+    # Path of Building's engine and data for the PoE 2 build planner (one
+    # pinned release, see the script).
+    tools/pob2/fetch.sh "$startdir/target/pob2"
 }
 
 check() {
     _root
     export CARGO_TARGET_DIR="$startdir/target"
+    export GC_POB_DATA="$startdir/target/pob2"
     cargo test --release --locked
     cargo test --release --locked -p aion2 --features live
 }
@@ -66,6 +70,11 @@ package() {
     rm -rf "$pkgdir/usr/share/game-companion/brave-extension/_metadata"
     find "$pkgdir/usr/share/game-companion/brave-extension" -type d -exec chmod 755 {} +
     find "$pkgdir/usr/share/game-companion/brave-extension" -type f -exec chmod 644 {} +
+    # Path of Building Community (PoE 2), the build planner's engine (MIT).
+    install -d "$pkgdir/usr/share/game-companion/pob2"
+    cp -r "$startdir/target/pob2/." "$pkgdir/usr/share/game-companion/pob2/"
+    find "$pkgdir/usr/share/game-companion/pob2" -type d -exec chmod 755 {} +
+    find "$pkgdir/usr/share/game-companion/pob2" -type f -exec chmod 644 {} +
     install -Dm644 NOTICE-PathOfBuilding.txt "$pkgdir/usr/share/licenses/$pkgname/NOTICE-PathOfBuilding.txt"
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     # The update button installs without a password: this script, run as root

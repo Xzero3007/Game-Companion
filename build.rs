@@ -90,6 +90,9 @@ fn main() {
         QmlFile::from("qml/poe2/CraftStore.qml"),
         QmlFile::from("qml/poe2/CraftWindow.qml"),
         QmlFile::from("qml/poe2/CraftRow.qml"),
+        QmlFile::from("qml/poe2/PlannerStore.qml"),
+        QmlFile::from("qml/poe2/PlannerWindow.qml"),
+        QmlFile::from("qml/poe2/PassiveTree.qml"),
     ]);
 
     let layer_shell = std::env::var_os("CARGO_FEATURE_LAYER_SHELL").is_some();

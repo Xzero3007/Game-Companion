@@ -33,6 +33,9 @@ x11rb = { version = "0.13", default-features = false, features = ["xfixes"] }
 # PoE 2 price check: Exiled Exchange 2's code runs in QuickJS in a child
 # process (Qt's JavaScript crashed in it, MN 0.8.44).
 rquickjs = "0.9"
+# PoE 2 build planner: Path of Building's own engine (Lua) in a child process,
+# in a LuaJIT of its own (PoB needs a current one: `x += 1`).
+mlua = { version = "0.12", features = ["luajit", "vendored"] }
 
 [workspace]
 members = [".", "crates/aion2", "crates/tv-sync"]
