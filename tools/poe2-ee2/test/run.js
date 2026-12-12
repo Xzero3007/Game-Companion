@@ -100,6 +100,12 @@ function run(EE2, host, items, log, done) {
             log("gem search: " + JSON.stringify(r).slice(0, 300))
             log("gem trade link: " + EE2.tradeLink())
             if (EE2.tradeLink().indexOf("https://www.pathofexile.com/trade2/exchange/poe2/Standard") !== 0) failed.push("gem trade link")
+            // A saved league the site no longer lists falls back to its third
+            // entry (the challenge league), as EE2 does.
+            return EE2.leagues("Runes of Aldur")
+        }).then(function (l) {
+            log("ended league: " + l.selected)
+            if (l.selected !== "Rise of the Abyssal") failed.push("ended league")
             log("requests: " + answers.map(function (u) { return u.replace(/\?.*/, "").replace("https://www.pathofexile.com", "") }).join(" "))
             done(failed.length === 0)
         }).catch(function (e) { log("ERROR " + e + (e && e.stack ? "\n" + e.stack : "")); done(false) })

@@ -113,11 +113,18 @@ export async function leagues(chosen: string): Promise<{ list: Array<{ id: strin
   // A saved league that the trade site lists stays chosen: EE2's load()
   // replaced it by the list's third entry when its computed selectedId read
   // stale (QA, 0.8.45: "Runes of Aldur" became Standard).
-  const listed = l.list.value.some((x) => x.id === chosen);
-  if (chosen && listed) setLeague(chosen);
+  const all = l.list.value;
+  const listed = all.some((x) => x.id === chosen);
+  let selected = chosen && listed ? chosen : l.selectedId.value || "";
+  // A saved league the trade site no longer lists (the last one ended) is
+  // replaced as EE2's load() does on its first ask: the list's third entry
+  // (the new challenge league), else the first (QA, 0.8.96: "Runes of Aldur"
+  // stayed chosen after 1.0 and every search went to it).
+  if (all.length && !all.some((x) => x.id === selected)) selected = all[all.length > 2 ? 2 : 0].id;
+  if (selected) setLeague(selected);
   return {
-    list: l.list.value.map((x) => ({ id: x.id, text: x.text })),
-    selected: chosen && listed ? chosen : l.selectedId.value || "",
+    list: all.map((x) => ({ id: x.id, text: x.text })),
+    selected,
     error: l.error.value || "",
   };
 }
@@ -232,6 +239,7 @@ export function view(): any {
     presets: c.presets.presets.map((x) => ({ id: x.id, active: x.id === c.presets.active })),
     api: api(c),
     atOnce: searchesAtOnce(it),
+    league: p.filters.trade.league,
     ninja: prefs.ninja ? Ninja.priceOf(Ninja.known(p.filters.trade.league), it.info.refName) : null,
     filters,
     stats: p.stats.map((s: StatFilter, i: number) => ({
