@@ -102,6 +102,10 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   `redirect_ok`), asked when the Proton overview opens (at most every 6 h)
   or on its ↻; "Release ↗" opens the release page in the browser only on a
   click (`release_page_ok`).
+  The radio's station search (MN, 2026-12-08, "Ja, so bauen"):
+  de1/de2/fi1/nl1/at1.api.radio-browser.info, only when Search is pressed
+  (`radio::SEARCH_SERVERS`); found and added stations play exactly their
+  own stream address (`radio::is_allowed`).
   The TV sync (MN, 2026-11-29): the person's own `gc-tv-sync` server,
   home network or Tailscale only (`src/tv_sync.rs` `ip_ok`/`name_ok`), off
   until a server and key are given; the server itself connects nowhere.
