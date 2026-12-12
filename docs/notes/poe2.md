@@ -109,7 +109,9 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   armour, jawbone weapons, collarbone jewellery; Necromancy omens; 1 of 3:
   1-(1-p)^3; the Abyssal Lords' own mods are not in PoB's data), finish.
   Costs with average rolls (a miss is annulled again). `changes()` says
-  what the last copy did. Prices: the session store's currency rates plus
+  what the last copy did (`CraftStore.read` leaves the same copy read
+  again alone, else a key pressed twice wiped it; QA saw two reads per
+  Alt+C on 0.8.100). Prices: the session store's currency rates plus
   `CraftStore.needExtra` (poe.ninja exchange overview types Essences,
   Ritual = omens, Abyss = bones; the type names were not checked against
   the live API from the sandbox: a failing one only leaves its prices
