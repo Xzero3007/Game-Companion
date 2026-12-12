@@ -831,8 +831,8 @@ pub fn has_source(sources: &str, name: &str) -> bool {
 pub fn mic_users(recorders: &[App]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for a in recorders.iter().filter(|a| a.sink == MIC) {
-        let p = program(a).to_string();
-        if !p.is_empty() && !out.contains(&p) {
+        let p = recorder_id(a);
+        if !p.trim().is_empty() && !out.contains(&p) {
             out.push(p);
         }
     }
@@ -842,7 +842,14 @@ pub fn mic_users(recorders: &[App]) -> Vec<String> {
 /// Recording streams of `users` that record from somewhere else than our
 /// mic: they fell back to another source while the front was down.
 pub fn mic_strays(recorders: &[App], users: &[String]) -> Vec<u64> {
-    recorders.iter().filter(|a| a.sink != MIC && users.iter().any(|u| u == program(a))).map(|a| a.index).collect()
+    recorders.iter().filter(|a| a.sink != MIC && users.iter().any(|u| *u == recorder_id(a))).map(|a| a.index).collect()
+}
+
+/// Who records, for the note: binary and client name together, as Arch's
+/// Legcord runs on the system's `electron` (QA, 2026-12-12): the binary
+/// alone would also pull back other Electron programs.
+fn recorder_id(a: &App) -> String {
+    format!("{}\t{}", a.binary, a.name)
 }
 
 fn parse_streams(inputs: &str, sinks: &str, key: &str) -> Vec<App> {
@@ -1380,7 +1387,7 @@ impl<F: Fn(Event)> Worker<F> {
         if old == text {
             return;
         }
-        crate::log::sound(&format!("recording our mic: {}", if users.is_empty() { "nobody" } else { &text }.replace('\n', ", ")));
+        crate::log::sound(&format!("recording our mic: {}", if users.is_empty() { "nobody" } else { &text }.replace('\n', ", ").replace('\t', " / ")));
         if users.is_empty() {
             let _ = std::fs::remove_file(path);
         } else {
@@ -1395,7 +1402,7 @@ impl<F: Fn(Event)> Worker<F> {
         let last = usize::from(n) >= MIC_BACK_MS.len();
         let users: Vec<String> = conf_path(MIC_USERS)
             .and_then(|p| std::fs::read_to_string(p).ok())
-            .map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect())
+            .map(|t| t.lines().filter(|l| !l.trim().is_empty()).map(str::to_string).collect())
             .unwrap_or_default();
         if users.is_empty() || self.front.is_none() || !self.settings.mic.on {
             self.mic_back_busy = false;
@@ -2474,9 +2481,14 @@ mod tests {
         let before = format!("[{},{},{},{}]", rec(1, 50, "legcord", "legcord"), rec(2, 50, "parec", "parec"), rec(3, 51, "OBS", "obs"), rec(4, 50, "legcord", "legcord"));
         let r = parse_recorders(&before, sources);
         assert_eq!(r.len(), 3, "our own parec is left out");
-        assert_eq!(mic_users(&r), vec!["legcord".to_string()]);
+        assert_eq!(mic_users(&r), vec!["legcord\tlegcord".to_string()]);
         let after = format!("[{},{},{}]", rec(7, 51, "legcord", "legcord"), rec(8, 50, "legcord", "legcord"), rec(9, 51, "OBS", "obs"));
-        assert_eq!(mic_strays(&parse_recorders(&after, sources), &["legcord".to_string()]), vec![7]);
+        assert_eq!(mic_strays(&parse_recorders(&after, sources), &mic_users(&r)), vec![7]);
+        // Two Electron programs: only the one that recorded our mic comes back.
+        let electron = format!("[{},{}]", rec(20, 50, "legcord", "electron"), rec(21, 51, "Obsidian", "electron"));
+        let users = mic_users(&parse_recorders(&electron, sources));
+        let fell = format!("[{},{}]", rec(22, 51, "legcord", "electron"), rec(23, 51, "Obsidian", "electron"));
+        assert_eq!(mic_strays(&parse_recorders(&fell, sources), &users), vec![22]);
         assert!(has_source(sources, MIC));
         assert!(!has_source(r#"[{"index":51,"name":"alsa_input.usb"}]"#, MIC));
     }
