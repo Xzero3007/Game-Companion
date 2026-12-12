@@ -21,13 +21,15 @@ function lines(ndjson: string, each: (rec: any, start: number) => void) {
 
 export function makeIndex(name: string, ndjson: string): ArrayBuffer {
   const rows: Array<[number, number]> = [];
+  // A line is a stat or (EE2 0.16.5, PoE 2 1.0) a group { resolve, stats }
+  // whose stats all point at the group's line.
+  const statsOf = (rec: any): any[] => ("stats" in rec ? rec.stats : [rec]);
   if (name === "stats-ref.index.bin") {
-    lines(ndjson, (s, start) => rows.push([fnv1a(s.ref), start]));
+    lines(ndjson, (rec, start) => { for (const s of statsOf(rec)) rows.push([fnv1a(s.ref), start]); });
   } else if (name === "stats-matcher.index.bin") {
-    lines(ndjson, (s, start) => {
-      for (const m of s.matchers) {
-        rows.push([fnv1a(m.string), start]);
-        if (m.advanced) rows.push([fnv1a(m.advanced), start]);
+    lines(ndjson, (rec, start) => {
+      for (const s of statsOf(rec)) {
+        for (const m of s.matchers) rows.push([fnv1a(m.advanced || m.string), start]);
       }
     });
   } else {

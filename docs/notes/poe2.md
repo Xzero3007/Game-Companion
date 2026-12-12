@@ -8,7 +8,12 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   code for Qt's ES2016: shims, polyfills, look-behind patch, named groups
   through `__gcMatch`/`__gcExec`, no setInterval) and `data/poe2/` (en, de;
   installed to /usr/share/game-companion/poe2, `GC_POE2_DATA`). Rebuild it
-  when EE2 brings a new league's data (1.0 in December). `src/poe2.rs`:
+  when EE2 brings a new league's data (last: EE2 0.16.5, PoE 2 1.0,
+  Conquerors of Wraeclast, 0.8.96; its stats.ndjson now holds groups
+  `{resolve, stats}`, indexed per stat in `shims/indexes.ts` as EE2's
+  make-index-files.mjs does; Babel from `GC_BABEL_DIR`, EE2's renderer
+  needs `npm install --ignore-scripts`). Leagues, the trade site's
+  items/stats and poe.ninja come live, no rebuild for those. `src/poe2.rs`:
   trade requests (one at a time, 429 respected, cookie jar in
   $XDG_RUNTIME_DIR) and the XFixes clipboard watcher on XWayland (the
   person's own Ctrl+C in the game; nothing is sent to the game).
