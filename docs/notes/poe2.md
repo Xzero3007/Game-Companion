@@ -271,8 +271,8 @@ deinstallieren"). Everything goes through PoB's own functions, the way its
 own windows do it.
 
 - Tree: `take { id, attribute }` (PoB's `spec:AllocNode` with the node's
-  path, `DeallocNode` with what depends on it; always `allocMode` 0, the
-  planner takes no weapon-set points but keeps a build's; `attribute` sets
+  path, `DeallocNode` with what depends on it; `allocMode` 0 unless a
+  set is asked for, see "settings, weapon sets, item text" below; `attribute` sets
   `spec.attributeIndex` for the attribute points on the way; a click that
   changes nothing is an error), `attribute { id, attribute }`
   (`SwitchAttributeNode` + `BuildAllDependsAndPaths`), `level`, `classes`
@@ -320,10 +320,9 @@ own windows do it.
   `planner-new`. Test: `pob_engine_edits_the_build`; it and
   `pob_engine_shows_the_character` take `ONE_FOLDER`, the tests' builds
   folder is one for the whole process.
-- Not yet: weapon-set points, the choice of a multiple-choice passive
-  (PoB's first option is taken), gem quality in the view, pasting an
-  item's text into a slot without the game, editing an item's mods,
-  config (enemy, charges, conditions).
+- What was "not yet" here until 2026-12-13 (weapon-set points, the choice
+  of a multiple-choice passive, gem quality, an item's text, config) is in
+  "Build planner: settings, weapon sets, item text" below.
 
 ## Build planner, stage 3: stronger (MN, 2026-12-13, "Ja, so bauen")
 
@@ -465,3 +464,55 @@ uses the new traps. The tab ADVISER (`PlannerAdviser.qml`):
 - Speed on the test character: `mechanics` 0.7 s the first time (it
   reads every gem's text once), `idea` 0.4 s, `tryskill` about 1.3 s; the
   engine's peak stays near 320 MB.
+
+## Build planner: settings, weapon sets, item text (2026-12-13)
+
+The last things Path of Building was still needed for (MN, 2026-12-13:
+"wenn ich zurück komme will ich das der gesamte planner ... fertig ist").
+
+- CONFIG tab (`PlannerConfig.qml`): `config` lists PoB's own settings
+  (`require("Modules.ConfigOptions")`, the list its Config tab is built
+  from) that `build.configTab.varControls[var]:IsShown()` shows for this
+  build (81 of 576 for the test character), by PoB's sections; each
+  `{ var, kind: check | number | list, label, group (a skill's heading,
+  "Arc"), tip, value, usual (PoB's placeholder for an empty number),
+  choices, changed }`. A label-only entry of the list (a skill's heading)
+  has no var: its control is the section's `varControlList` entry at the
+  same place. A quest reward's label gets who gives it, its `note` what it
+  gives. `setconfig { var, value }` (a list's value is the choice's place)
+  or `{ reset, section }` writes `configSets[activeConfigSetId].input`,
+  then `UpdateControls()`, `BuildModList()`, and is the undo part "config"
+  (`build.configTab` has PoB's undo; `new` resets it). The reply is the
+  summary with `config` in it. PoB's `text` settings (Custom Modifiers)
+  are left out. The settings are saved with the build (PoB's XML).
+- Weapon sets. `summary.sets { count, active, used [I, II, III], allowed,
+  nodes { id: set } }`; `points` now counts a weapon set point as PoB
+  does (points of no set + the fullest set). `take { id, set }` sets
+  `spec.allocMode` for the click: PoB's rules, a keystone or jewel socket
+  counts for the whole character (refused with a set, and with a way over
+  set points: `treeTab.viewer:IsConnectedToWeaponSetNodes`), an ascendancy
+  point always. `node { id, set }` prices a point as that set's (the way
+  from `GetEffectiveAllocationPath` under that mode, `allocMode` set on
+  its nodes for the one calculation and taken back). `setgroup { group,
+  set }` says which set a skill is used in (`group.set1..3`; refused for a
+  weapon's own skill, a `forcedBoth` one, or where
+  `IsSocketGroupWeaponSetValid` says no); `skills` tells `set` and
+  `setFixed`. `weaponset { set }` holds another set
+  (`itemsTab.activeItemSet.weaponSet`, an items undo step): `items` then
+  shows that set's slots, empty too. In the tree a set's points are
+  ringed (I purple, II blue, III white; `PassiveTree.sets`).
+- A passive with a choice (15 in the 1.0 tree, all in ascendancies, none
+  in Stormweaver): `summary.variants [{ id, name, chosen, options [{ name,
+  sd }] }]` for the taken ones, `variant { id, option }`
+  (`SwitchVariantNode`, `BuildAllDependsAndPaths`). The one passive with
+  option nodes of its own (Master at Arms) needs nothing: its options are
+  points.
+- An item's text: `itemtext { slot }` is PoB's own text of the piece
+  (`item:BuildRaw()`, colour codes out), `wear { slot, item, replace }`
+  wears the changed or pasted text and takes the old piece out of the
+  build (`DeleteItem`). The editor is over the gear like the gem picker
+  (`PlannerStore.itemEdit`). Taken jewel sockets show empty too.
+- Gem quality: `setgem { quality }` was there since stage 2b; the skills'
+  edit view has its buttons now (0, −, +, 20).
+- Demos: `planner-config`, `planner-sets`, `planner-itemtext`,
+  `planner-edit`. Test: `pob_engine_settings_and_weapon_sets` (9 s).
