@@ -51,6 +51,10 @@ Item {
     /// Shown in the header after the title (a slim panel's tabs).
     property Component headerTools: null
     default property alias content: body.data
+    /// × (and Esc, once a click gave it the keys) closes it also while
+    /// locked: parts that take clicks while locked (PoE 2's windows; MN,
+    /// 0.8.97: × did nothing locked).
+    property bool closesLocked: false
     signal closeClicked
     /// Emitted when it moves, resizes, shows or hides: the input region changes.
     signal areaChanged
@@ -250,7 +254,7 @@ Item {
                 id: closeMouse
                 anchors.fill: parent
                 hoverEnabled: true
-                enabled: !Companion.locked
+                enabled: !Companion.locked || panel.closesLocked
                 onClicked: panel.closeClicked()
             }
             Accessible.role: Accessible.Button
