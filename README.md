@@ -292,7 +292,8 @@ GC_DEMO=backdrop,unlocked,settings GC_SCREENSHOT=shot.png cargo run --no-default
 `yt-history`, `yt-trending`, `tw-categories`, `news`, `groups`), `video`,
 `chat`, `ytsettings`, `startmenu` (the start choice open), `dps`, `boss`
 (with `bossfight`, `ludra`, `sheets`, `fights`, `voice`, `preview`).
-`craft` (the PoE 2 crafting helper; `craft,step`: the item copied again after a hit),
+`craft` (the PoE 2 crafting helper; `craft,step`: the item copied again after a hit;
+`craft,lord`: an amulet that wants a mod of the Abyssal Lords),
 `planner` (the PoE 2 build planner with the test character of
 tests/pob2-builds; needs `tools/pob2/fetch.sh` first; `planner-tree` and
 `planner-builds` open those tabs, `planner-copy` adds a copied ring,

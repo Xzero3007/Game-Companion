@@ -8,7 +8,8 @@
 // mods the person wants (a group and the worst tier still good enough),
 // and the way there in plain steps (MN, 2026-12-12: "it must help and make
 // crafting easier"): a verdict on the start, what to use now and why,
-// essences, omens and desecration, and what changed since the last copy. No Qt here: tested by
+// essences, omens and desecration (with the Abyssal Lords' mods), and what
+// changed since the last copy. No Qt here: tested by
 // tools/poe2-craft-test.js. Index loops only (Qt's JavaScript crashed in
 // array iterators, 0.8.43).
 //
@@ -90,6 +91,8 @@ function baseIn(name, bases) {
 function parseItem(text, bases) {
     var t = String(text || "").replace(/\r/g, "")
     var lines = t.split("\n")
+    // The game in another language ("Gegenstandsklasse: …"): the mod data is English only.
+    if (lines.length >= 3 && lines[0].indexOf("Item Class: ") !== 0 && /^[^\s:][^:]{2,40}: \S/.test(lines[0]) && t.indexOf("--------") > 0) return { error: "other_language" }
     if (lines.length < 3 || lines[0].indexOf("Item Class: ") !== 0) return { error: "not_an_item" }
     var item = {
         cls: lines[0].slice("Item Class: ".length).trim(),
@@ -120,7 +123,10 @@ function parseItem(text, bases) {
             continue
         }
         if (/^\{/.test(l)) { item.advanced = true; row = null; continue }
-        if (row) row.lines.push(l.replace(/ \((?:fractured|desecrated|crafted)\)$/i, ""))
+        if (row) {
+            if (/ \(desecrated\)$/i.test(l)) row.desecrated = true
+            row.lines.push(l.replace(/ \((?:fractured|desecrated|crafted)\)$/i, ""))
+        }
     }
     if (!item.base) return { error: "not_an_item" }
     return item
@@ -193,6 +199,23 @@ function pool(data, baseName, ilvl) {
         if (eg.only && !listed) eg.tiers.push({ id: id, affix: "", level: em.l, lines: em.x })
         eg.ess.push({ name: all[e].n, rare: !!all[e].r, id: id, level: em.l, lines: em.x, tier: null })
     }
+    // The Abyssal Lords' mods (only desecration gives them): rows of their
+    // own, never rolled by an orb. The key carries the lord, as a lord's
+    // mod can share its group with a mod of the pool.
+    var lords = data.desecrated || []
+    for (var d = 0; d < lords.length; d++) {
+        var lm = lords[d]
+        if (!rollsOn(lm, tags)) continue
+        var lkey = lm.t + ":" + lm.g + "@" + lm.d
+        var lg = byKey[lkey]
+        if (!lg) {
+            lg = { key: lkey, t: lm.t, group: lm.g, tags: [], tiers: [], only: true, lord: lm.d }
+            byKey[lkey] = lg
+            order.push(lkey)
+        }
+        lg.tiers.push({ id: lm.id, affix: lm.a, level: lm.l, lines: lm.x })
+        for (var lk = 0; lk < lm.k.length; lk++) if (lg.tags.indexOf(lm.k[lk]) < 0) lg.tags.push(lm.k[lk])
+    }
     var out = { base: baseName, cls: b[0], sub: b[1], eclass: eclass, ilvl: ilvl, groups: [] }
     for (var n = 0; n < order.length; n++) {
         var gr = byKey[order[n]]
@@ -204,12 +227,17 @@ function pool(data, baseName, ilvl) {
         }
         // The best tier this item level reaches (T1 if it reaches all).
         gr.top = gr.tiers.length - gr.reach + 1
-        if (gr.only) { gr.reach = gr.tiers.length; gr.top = 1 }
+        if (gr.only && !gr.lord) { gr.reach = gr.tiers.length; gr.top = 1 }
         // An essence's tier in this group (null: a mod of its own, better than any pool tier or beside them).
         if (gr.ess) for (var z = 0; z < gr.ess.length; z++) for (var y = 0; y < gr.tiers.length; y++) if (gr.tiers[y].id === gr.ess[z].id) gr.ess[z].tier = gr.tiers[y].tier
         out.groups.push(gr)
     }
-    out.groups.sort(function (x, y) { return x.t === y.t ? 0 : x.t === "p" ? -1 : 1 })
+    // Prefixes first, each side in the data's order (the pool's mods, then
+    // what only an essence gives, then the lords' mods). Not by sort():
+    // Qt's is not stable and mixed them.
+    var first = [], then = []
+    for (var o = 0; o < out.groups.length; o++) (out.groups[o].t === "p" ? first : then).push(out.groups[o])
+    out.groups = first.concat(then)
     return out
 }
 
@@ -224,9 +252,15 @@ function matchMods(p, item) {
         var ranges = []
         for (var k = 0; k < m.lines.length; k++) { shapes.push(shape(m.lines[k])); ranges = ranges.concat(rangesOf(m.lines[k])) }
         var found = null
-        for (var g = 0; g < p.groups.length && !found; g++) {
-            var gr = p.groups[g]
+        // A desecrated mod is looked up among the lords' mods first, then
+        // in the pool (desecration gives those too); any other mod never
+        // among the lords'.
+        for (var g = 0; g < p.groups.length * 2 && !found; g++) {
+            var gr = p.groups[g % p.groups.length]
+            var second = g >= p.groups.length
+            if (second && !m.desecrated) break
             if (gr.t !== m.t) continue
+            if (!!gr.lord !== (!!m.desecrated && !second)) continue
             var same = gr.tiers[0].lines.length === shapes.length
             for (var s = 0; same && s < shapes.length; s++) if (shape(gr.tiers[0].lines[s]) !== shapes[s]) same = false
             if (!same) continue
@@ -288,7 +322,7 @@ function state(p, item, wants, fits) {
             hasTier: has ? has.tier : null, hasLines: has ? has.mod.lines : null,
             min: w >= 0 ? w : null, minTier: w > 0 ? gr.tiers[Math.min(w, gr.tiers.length) - 1] : null,
             fit: Object.prototype.hasOwnProperty.call(fits, gr.key) ? fits[gr.key] : null,
-            only: !!gr.only, ess: gr.ess || null, lowLevel: gr.tiers[gr.tiers.length - 1].level, topLevel: gr.tiers[0].level
+            only: !!gr.only, ess: gr.ess || null, lord: gr.lord || "", hasDesecrated: has ? !!has.mod.desecrated : false, lowLevel: gr.tiers[gr.tiers.length - 1].level, topLevel: gr.tiers[0].level
         }
         rows.push(row)
         if (w >= 0) {
@@ -312,6 +346,12 @@ var OMENS = {
     annul: { p: "Omen of Sinistral Annulment", s: "Omen of Dextral Annulment" },
     bone: { p: "Omen of Sinistral Necromancy", s: "Omen of Dextral Necromancy" }
 }
+
+// The omens that make a desecration offer a lord's mod (weapons and
+// jewellery only), and the one that makes an annulment take the
+// desecrated mod.
+var LORD_OMENS = { Ulaman: "Omen of the Sovereign", Amanamu: "Omen of the Liege", Kurgal: "Omen of the Blackblooded" }
+var OMEN_OF_LIGHT = "Omen of Light"
 
 // The abyssal bone that desecrates this item class ("" if none): jawbones
 // for weapons and quivers, ribs for armour, collarbones for jewellery.
@@ -458,18 +498,39 @@ function route(p, item, st, priceOf) {
 
     // ---- the verdict on the start
     var bad = []
+    var levelBad = false
+    var bone = boneFor(p.cls)
     var sides = ["p", "s"]
     for (var i = 0; i < 2; i++) {
         var x = sd[sides[i]]
         if (x.missing.length + x.keep.length > cap) bad.push("You want " + (x.missing.length + x.keep.length) + " " + sideName(sides[i], true) + ": an item holds " + cap + ".")
         for (var m = 0; m < x.missing.length; m++) {
             var row = x.missing[m]
-            if (row.only) continue
+            if (row.only && !row.lord) continue
             var need = row.min > 0 ? row.minTier.level : row.lowLevel
             if (need > out.needLevel) out.needLevel = need
+            if (need > p.ilvl) levelBad = true
             if (need > p.ilvl) bad.push(label(row.best.lines) + (row.min > 0 ? " T" + row.min : "") + " needs item level " + need + ": this one is " + p.ilvl + ".")
         }
     }
+    // Desecration: an item holds one desecrated mod, and only desecration
+    // gives a mod of the Abyssal Lords.
+    var lordMissing = [], lordKept = 0, desOn = null
+    for (var li = 0; li < 2; li++) {
+        var ls = sd[sides[li]]
+        for (var lm = 0; lm < ls.missing.length; lm++) if (ls.missing[lm].lord) lordMissing.push(ls.missing[lm])
+        for (var lk = 0; lk < ls.keep.length; lk++) if (ls.keep[lk].lord) lordKept++
+    }
+    for (var dr = 0; dr < st.rows.length; dr++) {
+        var drow = st.rows[dr]
+        if (drow.status !== "has" || !drow.hasDesecrated) continue
+        var kept = drow.min !== null && (drow.min === 0 || (drow.hasTier !== null && drow.hasTier <= drow.min))
+        desOn = { t: drow.t, keep: kept, wrong: drow.min !== null && !kept, name: label(drow.hasLines) }
+    }
+    for (var du = 0; du < st.unknown.length; du++) if (st.unknown[du].desecrated) desOn = { t: st.unknown[du].t, keep: false, wrong: false, name: label(st.unknown[du].lines) }
+    if (lordMissing.length + lordKept > 1) bad.push("You want " + (lordMissing.length + lordKept) + " mods of the Abyssal Lords: an item holds one desecrated mod.")
+    else if (lordMissing.length === 1 && bone === "") bad.push(label(lordMissing[0].best.lines) + " only comes by desecration, and no bone works on this item class.")
+    else if (lordMissing.length === 1 && desOn && desOn.keep) bad.push(label(lordMissing[0].best.lines) + " only comes by desecration, and the item's one desecrated mod (" + desOn.name + ") is one you want to keep.")
     // Wanted in any tier, but the item level caps the tiers that can roll.
     var capped = []
     var bestLevel = 0
@@ -483,7 +544,7 @@ function route(p, item, st, priceOf) {
     var removals = sd.p.remove + sd.s.remove
     var keepers = sd.p.keep.length + sd.s.keep.length
     var fresh = "a Normal or Magic " + p.base + (out.needLevel > 1 ? " of item level " + out.needLevel + " or more" : "")
-    if (bad.length) out.verdict = { level: "bad", text: bad.join(" ") + " Better start: " + fresh + "." }
+    if (bad.length) out.verdict = { level: "bad", text: bad.join(" ") + (levelBad ? " Better start: " + fresh + "." : "") }
     else if (removals >= 3 || (removals >= 2 && keepers === 0)) out.verdict = { level: "poor", text: "Weak start: " + removals + " mods are in the way" + (keepers === 0 ? " and none of the wanted ones is on it" : "") + ". Easier: " + fresh + "." }
     else if (removals > 0) out.verdict = { level: "ok", text: "Workable: " + removals + (removals === 1 ? " mod is" : " mods are") + " in the way and must go first." + cappedText }
     else if (capped.length) out.verdict = { level: "ok", text: "Works, but only with low tiers." + cappedText }
@@ -526,6 +587,16 @@ function route(p, item, st, priceOf) {
         return out
     }
 
+    // The lord's mod comes by the bone at the end, not by an orb.
+    var desRow = lordMissing.length > 0 ? lordMissing[0] : null
+    if (desRow) {
+        var rest = []
+        for (var rm = 0; rm < sd[desRow.t].missing.length; rm++) if (sd[desRow.t].missing[rm].key !== desRow.key) rest.push(sd[desRow.t].missing[rm])
+        sd[desRow.t].missing = rest
+    }
+    var lightUses = [used(OMEN_OF_LIGHT, "omen"), used("Orb of Annulment")]
+    var swapDesecrated = !!desRow && !!desOn && !desOn.keep
+
     var magicEss = essencesFor(p, sd.p.missing.concat(sd.s.missing), false)
     var rareEss = essencesFor(p, sd.p.missing.concat(sd.s.missing), true)
 
@@ -562,6 +633,18 @@ function route(p, item, st, priceOf) {
     var rare = item.rarity === "Rare"
 
     // 3 · what is in the way
+    if (swapDesecrated) {
+        push({ state: state(rare && take()), title: "Remove the old desecrated mod",
+               why: "An item holds one desecrated mod: " + desOn.name + " has to go before " + label(desRow.best.lines) + " can come. With the omen the orb removes the desecrated mod for sure.",
+               brief: "Orb of Annulment with " + OMEN_OF_LIGHT + ".", chanceOf: "Chance that it removes the desecrated mod",
+               use: lightUses, chance: 1, cost: sum(lightUses) })
+        // The steps after it count without that mod.
+        var ds = sd[desOn.t]
+        ds.junk--; ds.used--; ds.free++
+        if (desOn.wrong) ds.wrong--
+        ds.remove = Math.max(0, Math.min(ds.junk, Math.max(ds.wrong, ds.used + ds.missing.length + (desRow.t === desOn.t ? 1 : 0) - cap)))
+        removals = sd.p.remove + sd.s.remove
+    }
     if (rare && removals > 0) {
         var side = sd.p.remove > 0 ? "p" : "s"
         var x2 = sd[side]
@@ -575,16 +658,15 @@ function route(p, item, st, priceOf) {
         }
         if (!alt) alt = "Without the omen the orb picks from all " + (st.used.p + st.used.s) + " mods."
         var hit = x2.junk / x2.used
-        push({ state: state(take()), title: "Remove what is in the way", why: x2.remove + (x2.remove === 1 ? " " + sideName(side) + " has" : " " + sideName(side, true) + " have") + " to go, so that " + names(x2.missing) + " fits. With the omen the orb removes one of the " + x2.used + " " + sideName(side, true) + " only: " + x2.junk + " of them " + (x2.junk === 1 ? "is" : "are") + " in the way." + risk,
+        push({ state: state(take()), title: "Remove what is in the way", why: x2.remove + (x2.remove === 1 ? " " + sideName(side) + " has" : " " + sideName(side, true) + " have") + " to go, so that " + names(x2.missing.concat(desRow && desRow.t === side ? [desRow] : [])) + " fits. With the omen the orb removes one of the " + x2.used + " " + sideName(side, true) + " only: " + x2.junk + " of them " + (x2.junk === 1 ? "is" : "are") + " in the way." + risk,
                brief: "Orb of Annulment with an omen for the " + sideName(side, true) + ".", chanceOf: "Chance that it removes one in the way",
                use: uses, chance: hit, alt: alt, cost: average(uses, hit, 0) === null ? null : average(uses, hit, 0) * removals })
     }
 
     // 4 · fill, and 5 · the last slot
-    var bone = boneFor(p.cls)
     var desecrated = false
     for (var d = 0; d < item.mods.length; d++) if (item.mods[d].desecrated) desecrated = true
-    var lastByBone = bone !== "" && !desecrated
+    var lastByBone = bone !== "" && (!desecrated || swapDesecrated)
     // The side to fill first: where more is missing and a slot is free.
     var order = sd.s.missing.length > sd.p.missing.length ? ["s", "p"] : ["p", "s"]
     var canFill = function (t) { return sd[t].missing.length > 0 && (sd[t].free > 0 || !rare) && !(rare && sd[t].remove > 0) }
@@ -592,9 +674,9 @@ function route(p, item, st, priceOf) {
     var other = fillSide === "p" ? "s" : "p"
     var needOmen = function (t) { return !rare || sd[t === "p" ? "s" : "p"].free > 0 }
     // The last missing mod comes by a bone (the side filled last).
-    var lastSide = sd[other].missing.length > 0 ? other : fillSide
+    var lastSide = desRow ? desRow.t : sd[other].missing.length > 0 ? other : fillSide
     var fills = { p: sd.p.missing.length, s: sd.s.missing.length }
-    if (lastByBone) fills[lastSide]--
+    if (lastByBone && !desRow) fills[lastSide]--
     var fillCount = fills.p + fills.s
     if (fillCount > 0) {
         if (fills[fillSide] === 0) { fillSide = other; other = fillSide === "p" ? "s" : "p" }
@@ -623,7 +705,36 @@ function route(p, item, st, priceOf) {
                alt: needOmen(fillSide) ? "Cheaper, less sure: " + plain + " alone can also add a " + sideName(other) + "." : (ex.name !== plain ? "Cheaper, lower tiers too: " + plain + "." : ""),
                cost: fillCost })
     }
-    if (lastByBone) {
+    if (lastByBone && desRow) {
+        // A lord's mod: the lord's omen (weapons and jewellery) puts one of
+        // that lord's mods among the three; on armour the three come from
+        // the whole pool and all lords.
+        var lordOmen = bone !== "Rib" ? LORD_OMENS[desRow.lord] : ""
+        var what = label(desRow.best.lines)
+        var lordAll = 0, poolAll = 0
+        for (var lr = 0; lr < st.rows.length; lr++) {
+            var r2 = st.rows[lr]
+            if (r2.t !== lastSide || r2.status === "has" || r2.reach === 0) continue
+            if (r2.lord) { if (!lordOmen || r2.lord === desRow.lord) lordAll += r2.reach }
+            else if (!r2.only) poolAll += r2.reach
+        }
+        var lordGood = desRow.min > 0 ? Math.max(0, Math.min(desRow.min, desRow.tiers) - desRow.top + 1) : desRow.reach
+        var oneLord = lordOmen ? (lordAll > 0 ? lordGood / lordAll : 0) : (lordAll + poolAll > 0 ? lordGood / (lordAll + poolAll) : 0)
+        var seen = lordOmen ? oneLord : 1 - Math.pow(1 - oneLord, 3)
+        var lordUses = []
+        if (needOmen(lastSide)) lordUses.push(used(OMENS.bone[lastSide], "omen"))
+        if (lordOmen) lordUses.push(used(lordOmen, "omen"))
+        lordUses.push(used("Preserved " + bone, "bone"))
+        var lordNow = rare && fillCount === 0 && sd[lastSide].free > 0 && sd[lastSide].remove === 0 && take()
+        var again = sum(lightUses)
+        push({ state: state(lordNow), title: "Last slot: desecrate for " + what,
+               why: "Only desecration gives this mod of " + desRow.lord + ". Use the bone on the item, then reveal it at the Well of Souls: you choose one of three mods." + (lordOmen ? " " + lordOmen + " puts a mod of " + desRow.lord + " among the three." : " The omens that call a lord's mod work on weapons and jewellery only: here the three come from the whole pool.") + (needOmen(lastSide) ? " The other omen makes it a " + sideName(lastSide) + "." : ""),
+               brief: "Desecrate with a Preserved " + bone + (lordOmen ? " and " + lordOmen : "") + ", then choose " + what + " at the Well of Souls.",
+               chanceOf: "Chance that " + what + " is among the three",
+               use: lordUses, chance: seen,
+               alt: "A miss: take the best of the three, or remove it with " + OMEN_OF_LIGHT + " and an Orb of Annulment and desecrate again." + (lordOmen ? "" : " An Ancient " + bone + " leaves out mods below level 40: better odds, higher price."),
+               cost: average(lordUses, seen, again === null ? annulCost() : again) })
+    } else if (lastByBone) {
         var lastRows = sd[lastSide].missing
         var deep = false
         for (var l = 0; l < lastRows.length; l++) if (lastRows[l].min > 0 && lastRows[l].minTier && lastRows[l].minTier.level >= 40) deep = true
@@ -636,7 +747,7 @@ function route(p, item, st, priceOf) {
                why: "Desecrate the item with the bone, then reveal it at the Well of Souls: you choose one of three mods. Best odds for " + (lastNow ? names(lastRows) : "the last missing mod") + "." + (needOmen(lastSide) ? " The omen makes it a " + sideName(lastSide) + "." : "") + (tier === "Ancient" ? " An Ancient bone gives mods of level 40 or more only." : ""),
                brief: "Desecrate with a " + tier + " " + bone + " and choose one of three mods at the Well of Souls.", chanceOf: "Chance that one of the three is wanted",
                use: boneUses, chance: three,
-               alt: "The Abyssal Lords' own mods can show up among the three; they are not in my data.",
+               alt: "Mods of the Abyssal Lords can be among the three too: they are in the pool, marked DESECRATED.",
                cost: average(boneUses, three, annulCost()) })
     }
     push({ state: "later", title: "Finish", why: "Divine Orb for better numbers, then quality, sockets and runes.", cost: 0 })
