@@ -6,7 +6,8 @@ import "../theme.js" as Theme
 // The passive tree of the build planner, drawn from Path of Building's tree
 // data (the engine's `tree`): links (arcs on a group's orbit), nodes by
 // kind, the build's points in gold (an attribute point in its attribute's
-// colour), the heatmap in red. A click takes a point or gives it back
+// colour, a weapon set's point ringed in the set's colour), the heatmap
+// in red. A click takes a point or gives it back
 // (`picked`), a right click turns an attribute point (`switched`); the
 // points a click would change are ringed (`preview`). Drag to pan, wheel
 // to zoom; it paints only when something changes (never while idle), and a
@@ -21,6 +22,10 @@ Item {
     property string ascendancy: ""
     /// The attribute each taken attribute point gives (id: name).
     property var attrs: ({})
+    /// The points that count for one weapon set only (id: the set's
+    /// number), and the colour each set's points are ringed in.
+    property var sets: ({})
+    property var setTints: ["#c4a8f0", "#4fa8ff", "#ffffff"]
     /// What a click on the hovered point would change: { ids, remove }.
     property var preview: null
     /// The view is fitted to the build once for each key (the build's name).
@@ -79,6 +84,7 @@ Item {
     // Later: the build's points arrive with its name.
     onFitKeyChanged: { fitted = false; Qt.callLater(fit) }
     onAttrsChanged: canvas.requestPaint()
+    onSetsChanged: canvas.requestPaint()
     onPreviewChanged: canvas.requestPaint()
     onPowerChanged: {
         const h = {}
@@ -214,6 +220,15 @@ Item {
                 if (n.kind === "Keystone" || n.kind === "Notable" || n.kind === "Socket") {
                     ctx.lineWidth = 1
                     ctx.strokeStyle = on ? "#f2c46b" : heat ? "#ff9b8f" : "#9c99a6"
+                    ctx.stroke()
+                }
+                // A weapon set's point: ringed in the set's colour.
+                const set = on ? view.sets[n.id] : undefined
+                if (set > 0) {
+                    ctx.beginPath()
+                    ctx.arc(x, y, r + Math.max(1.5, 7 * z), 0, 2 * Math.PI)
+                    ctx.lineWidth = Math.max(1.5, 5 * z)
+                    ctx.strokeStyle = view.setTints[set - 1] || "#ffffff"
                     ctx.stroke()
                 }
             }

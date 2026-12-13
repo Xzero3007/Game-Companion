@@ -14,6 +14,7 @@ import "../theme.js" as Theme
 // in Game Companion's folder; a pasted Path of Building code adds one.
 // STRONGER (PlannerStronger.qml): what to do next to get stronger.
 // ADVISER (PlannerAdviser.qml): a mechanic's map and a skill tried in the build.
+// CONFIG (PlannerConfig.qml): Path of Building's settings for the fight.
 // Every number comes from Path of Building Community's engine.
 Panel {
     id: win
@@ -41,7 +42,7 @@ Panel {
     /// The class choice of the tree's side column is open.
     property bool classOpen: false
     /// Gear and skills show their edit buttons.
-    property bool editing: !!store && store.demoPick
+    property bool editing: !!store && (store.demoPick || store.demoEdit)
     /// "New character" is open on the builds tab.
     property bool creating: !!store && store.demoNew
     onCreatingChanged: if (creating && store && !store.classes && store.engineState === "ready") store.askClasses()
@@ -136,12 +137,23 @@ Panel {
     /// A point's name and lines: an attribute point shows what it gives.
     function nodeName(n) {
         const a = n && build && build.attrs ? build.attrs[n.id] : ""
-        return a ? a : n ? n.name : ""
+        const c = chosenOf(n)
+        return a ? a : c ? n.name + " · " + c.name : n ? n.name : ""
     }
     function nodeLines(n) {
         const a = n && build && build.attrs ? build.attrs[n.id] : ""
-        return a ? ["+5 to " + a] : n ? n.sd : []
+        const c = chosenOf(n)
+        return a ? ["+5 to " + a] : c ? c.sd : n ? n.sd : []
     }
+    /// What was chosen for a taken passive that has several choices.
+    function chosenOf(n) {
+        const list = n && build && build.variants ? build.variants : []
+        for (let i = 0; i < list.length; i++) if (list[i].id === n.id) return list[i].options[list[i].chosen - 1] || null
+        return null
+    }
+    readonly property var setNames: ["I", "II", "III"]
+    /// The colour a weapon set's points are ringed in.
+    readonly property var setTints: ["#c4a8f0", "#4fa8ff", "#ffffff"]
     /// The class picked in a ClassPick, from the store's list.
     function classOf(name) {
         const list = store && store.classes ? store.classes : []
@@ -406,13 +418,23 @@ Panel {
             }
             ItemLines { width: parent.width; visible: !!card.item; item: card.item }
             Item { width: 1; height: 2; visible: !!card.item }
-            TextButton {
-                visible: win.editing && !!card.item
-                text: "Take off"
-                danger: true
-                height: 22; pixelSize: 10; pad: 8
-                onClicked: win.store.takeOff(card.entry.slot)
-                Accessible.name: "Take off " + (card.item ? card.item.name : "")
+            Row {
+                visible: win.editing && !!card.entry
+                spacing: 6
+                TextButton {
+                    visible: !!card.item
+                    text: "Take off"
+                    danger: true
+                    height: 22; pixelSize: 10; pad: 8
+                    onClicked: win.store.takeOff(card.entry.slot)
+                    Accessible.name: "Take off " + (card.item ? card.item.name : "")
+                }
+                TextButton {
+                    text: card.item ? "Change its text" : "Put an item here"
+                    height: 22; pixelSize: 10; pad: 8
+                    onClicked: win.store.editItem(card.entry.slot, card.entry.label)
+                    Accessible.name: text + ": " + (card.entry ? card.entry.label : "")
+                }
             }
             ChangeFlow {
                 width: parent.width
@@ -505,6 +527,7 @@ Panel {
                 Tab { name: "tree"; label: "TREE" }
                 Tab { name: "stronger"; label: "STRONGER" }
                 Tab { name: "adviser"; label: "ADVISER" }
+                Tab { name: "config"; label: "CONFIG" }
                 Tab { name: "builds"; label: "BUILDS" }
             }
         }
@@ -574,6 +597,14 @@ Panel {
                 store: win.store
             }
 
+            // CONFIG: what Path of Building assumes about the fight.
+            PlannerConfig {
+                visible: win.tab === "config"
+                width: parent.width - 230
+                height: parent.height
+                store: win.store
+            }
+
             // CHARACTER: the gear, a copied item, the skills.
             Item {
                 visible: win.tab === "character"
@@ -582,8 +613,8 @@ Panel {
 
                 Flickable {
                     id: gearList
-                    // The gem picker takes its place while it is open.
-                    visible: !win.store || !win.store.picking
+                    // The gem picker or an item's text takes its place while open.
+                    visible: !win.store || (!win.store.picking && !win.store.itemEdit)
                     x: 12
                     width: parent.width - 290 - 24
                     height: parent.height
@@ -667,10 +698,34 @@ Panel {
                         Item {
                             width: parent.width
                             height: 26
-                            Header { anchors.bottom: parent.bottom; text: "GEAR" }
+                            Header { id: gearHeader; anchors.bottom: parent.bottom; text: "GEAR" }
+                            // The weapon set that is held: its weapons show and count.
+                            Row {
+                                id: heldSets
+                                anchors.left: gearHeader.right
+                                anchors.leftMargin: 14
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: -4
+                                visible: !!win.build && !!win.build.sets
+                                spacing: 5
+                                Repeater {
+                                    model: win.build && win.build.sets ? win.build.sets.count : 0
+                                    delegate: Chip {
+                                        required property int index
+                                        text: "Set " + win.setNames[index]
+                                        on: !!win.build && !!win.build.sets && win.build.sets.active === index + 1
+                                        onClicked: win.store.holdSet(index + 1)
+                                        Accessible.name: "Hold weapon set " + win.setNames[index]
+                                    }
+                                }
+                            }
                             Text {
+                                anchors.left: heldSets.right
+                                anchors.leftMargin: 12
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom
+                                horizontalAlignment: Text.AlignRight
+                                elide: Text.ElideRight
                                 visible: !!win.build
                                 text: "Copy an item in the game (Ctrl+C) to compare it and put it on."
                                 color: Theme.dim()
@@ -854,6 +909,112 @@ Panel {
                     ScrollMark { flick: pickList }
                 }
 
+                // An item's text, over the gear while it is open: changed or
+                // pasted, then worn in that slot.
+                Item {
+                    id: itemEditor
+                    readonly property var edit: win.store ? win.store.itemEdit : null
+                    visible: !!edit
+                    x: gearList.x
+                    width: gearList.width
+                    height: parent.height
+                    onEditChanged: {
+                        itemText.text = edit ? edit.text : ""
+                        if (edit) itemText.forceActiveFocus(); else itemText.focus = false
+                    }
+                    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (w) => w.accepted = true }
+                    Item {
+                        id: editHead
+                        width: parent.width
+                        height: 34
+                        Header {
+                            anchors.left: parent.left
+                            anchors.right: editClose.left
+                            anchors.rightMargin: 8
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 6
+                            elide: Text.ElideRight
+                            text: !itemEditor.edit ? "" : (itemEditor.edit.text ? "THE TEXT OF " : "AN ITEM FOR ") + itemEditor.edit.label.toUpperCase()
+                        }
+                        TextButton {
+                            id: editClose
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Close"
+                            height: 22; pixelSize: 10; pad: 8
+                            onClicked: win.store.closeItemEdit()
+                        }
+                    }
+                    Text {
+                        id: editNote
+                        anchors.top: editHead.bottom
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        text: "Change a line, add one or take one out, then wear it: the numbers follow, and Undo brings the piece back as it was. An item copied in the game (Ctrl+C on it) can be pasted here as it is."
+                        color: Theme.dim()
+                        font.family: Theme.body
+                        font.pixelSize: 11
+                    }
+                    Rectangle {
+                        id: editBox
+                        anchors.top: editNote.bottom
+                        anchors.topMargin: 8
+                        anchors.bottom: editButtons.top
+                        anchors.bottomMargin: 8
+                        width: parent.width
+                        color: Qt.rgba(1, 1, 1, 0.03)
+                        border.color: itemText.activeFocus ? Theme.accent : "#3a3842"
+                        Flickable {
+                            id: editFlick
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            contentHeight: itemText.implicitHeight
+                            clip: true
+                            interactive: false
+                            boundsBehavior: Flickable.StopAtBounds
+                            TextEdit {
+                                id: itemText
+                                width: editFlick.width
+                                height: Math.max(implicitHeight, editFlick.height)
+                                color: Theme.text()
+                                selectionColor: Theme.accent
+                                selectedTextColor: "#0c0c0f"
+                                font.family: Theme.body
+                                font.pixelSize: 12
+                                wrapMode: TextEdit.Wrap
+                                textFormat: TextEdit.PlainText
+                                selectByMouse: true
+                                // The line being typed stays in sight.
+                                onCursorRectangleChanged: {
+                                    if (cursorRectangle.y < editFlick.contentY) editFlick.contentY = cursorRectangle.y
+                                    else if (cursorRectangle.y + cursorRectangle.height > editFlick.contentY + editFlick.height)
+                                        editFlick.contentY = cursorRectangle.y + cursorRectangle.height - editFlick.height
+                                }
+                                Accessible.name: "The item's text"
+                            }
+                        }
+                        WheelScroll { anchors.fill: editFlick; flick: editFlick; step: 60 }
+                    }
+                    Row {
+                        id: editButtons
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 10
+                        spacing: 8
+                        TextButton {
+                            text: "Wear this"
+                            height: 26; pixelSize: 11; pad: 10
+                            opacity: itemText.text.trim().length > 0 ? 1 : 0.35
+                            onClicked: if (itemText.text.trim().length > 0) win.store.wearText(itemText.text)
+                        }
+                        TextButton {
+                            text: "Paste over it"
+                            height: 26; pixelSize: 11; pad: 10
+                            onClicked: { itemText.forceActiveFocus(); itemText.selectAll(); itemText.paste() }
+                            Accessible.name: "Paste the copied item over this text"
+                        }
+                    }
+                }
+
                 // The skills.
                 Item {
                     anchors.right: parent.right
@@ -954,14 +1115,17 @@ Panel {
                                                 required property var modelData
                                                 required property int index
                                                 readonly property bool tools: win.editing && !group.modelData.granted
+                                                /// A skill gem's quality has its own line of buttons.
+                                                readonly property bool graded: tools && !modelData.support && modelData.known
                                                 width: groupColumn.width
-                                                height: tools ? 22 : gemName.implicitHeight
+                                                height: tools ? (graded ? 46 : 22) : gemName.implicitHeight
                                                 Text {
                                                     id: gemName
                                                     anchors.left: parent.left
                                                     anchors.right: gemTools.left
                                                     anchors.rightMargin: gemRow.tools ? 6 : 0
-                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    height: gemRow.tools ? 22 : implicitHeight
+                                                    verticalAlignment: Text.AlignVCenter
                                                     elide: Text.ElideRight
                                                     text: (gemRow.modelData.support ? "+ " : "") + gemRow.modelData.name + (gemRow.modelData.support || !gemRow.modelData.known ? "" : "  ·  level " + gemRow.modelData.level + (gemRow.modelData.quality > 0 ? ", " + gemRow.modelData.quality + "% quality" : "")) + (gemRow.modelData.on ? "" : "  (off)")
                                                     color: !gemRow.modelData.known ? Theme.red : !gemRow.modelData.on ? Theme.dim() : gemRow.modelData.support ? Theme.textSoft() : Theme.text()
@@ -969,9 +1133,46 @@ Panel {
                                                     font.pixelSize: 12
                                                 }
                                                 Row {
+                                                    anchors.right: parent.right
+                                                    y: 24
+                                                    visible: gemRow.graded
+                                                    spacing: 4
+                                                    Text {
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        rightPadding: 4
+                                                        text: "quality " + gemRow.modelData.quality + "%"
+                                                        color: Theme.muted()
+                                                        font.family: Theme.body
+                                                        font.pixelSize: 11
+                                                    }
+                                                    MiniButton {
+                                                        text: "0"
+                                                        pixelSize: 10
+                                                        onClicked: win.store.setGemQuality(group.modelData.index, gemRow.index + 1, 0)
+                                                        Accessible.name: gemRow.modelData.name + ", no quality"
+                                                    }
+                                                    MiniButton {
+                                                        text: "−"
+                                                        onClicked: win.store.setGemQuality(group.modelData.index, gemRow.index + 1, gemRow.modelData.quality - 1)
+                                                        Accessible.name: gemRow.modelData.name + ", one quality less"
+                                                    }
+                                                    MiniButton {
+                                                        text: "+"
+                                                        onClicked: win.store.setGemQuality(group.modelData.index, gemRow.index + 1, gemRow.modelData.quality + 1)
+                                                        Accessible.name: gemRow.modelData.name + ", one quality more"
+                                                    }
+                                                    MiniButton {
+                                                        width: 26
+                                                        text: "20"
+                                                        pixelSize: 10
+                                                        onClicked: win.store.setGemQuality(group.modelData.index, gemRow.index + 1, 20)
+                                                        Accessible.name: gemRow.modelData.name + ", 20% quality"
+                                                    }
+                                                }
+                                                Row {
                                                     id: gemTools
                                                     anchors.right: parent.right
-                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    y: gemRow.tools ? 1 : 0
                                                     visible: gemRow.tools
                                                     width: visible ? implicitWidth : 0
                                                     spacing: 4
@@ -1013,6 +1214,45 @@ Panel {
                                                 onClicked: win.store.dropGroup(group.modelData.index)
                                             }
                                         }
+                                        // The weapon set it is used in.
+                                        Row {
+                                            visible: win.editing && !group.modelData.granted && !group.modelData.setFixed && group.modelData.active && !!win.build && !!win.build.sets
+                                            topPadding: 4
+                                            spacing: 5
+                                            Text {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                anchors.verticalCenterOffset: 2
+                                                rightPadding: 3
+                                                text: "Weapon set"
+                                                color: Theme.muted()
+                                                font.family: Theme.body
+                                                font.pixelSize: 11
+                                            }
+                                            Chip {
+                                                text: "Both"
+                                                on: group.modelData.set === 0
+                                                onClicked: win.store.setGroupSet(group.modelData.index, 0)
+                                                Accessible.name: group.modelData.label + " in every weapon set"
+                                            }
+                                            Repeater {
+                                                model: win.build && win.build.sets ? win.build.sets.count : 0
+                                                delegate: Chip {
+                                                    required property int index
+                                                    text: win.setNames[index]
+                                                    on: group.modelData.set === index + 1
+                                                    onClicked: win.store.setGroupSet(group.modelData.index, index + 1)
+                                                    Accessible.name: group.modelData.label + " in weapon set " + win.setNames[index] + " only"
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            visible: !win.editing && group.modelData.set > 0
+                                            width: parent.width
+                                            text: "Weapon set " + (win.setNames[group.modelData.set - 1] || "") + " only"
+                                            color: Theme.dim()
+                                            font.family: Theme.body
+                                            font.pixelSize: 11
+                                        }
                                         Text {
                                             visible: win.editing && group.modelData.granted
                                             width: parent.width
@@ -1027,7 +1267,7 @@ Panel {
                                             width: parent.width
                                             wrapMode: Text.WordWrap
                                             topPadding: 2
-                                            text: "The planner's game data does not know the red gem yet: it counts nothing here."
+                                            text: "The planner's game data does not know the red gem (too new, or gone from the game): it counts nothing here."
                                             color: Theme.dim()
                                             font.family: Theme.body
                                             font.pixelSize: 11
@@ -1085,6 +1325,8 @@ Panel {
                     power: win.store ? win.store.power : null
                     ascendancy: win.build ? win.build.ascendancy : ""
                     attrs: win.build && win.build.attrs ? win.build.attrs : ({})
+                    sets: win.build && win.build.sets ? win.build.sets.nodes : ({})
+                    setTints: win.setTints
                     fitKey: win.store && win.build ? win.store.source + "|" + win.build.class : ""
                     preview: win.store && win.store.nodeInfo && win.store.nodeInfo.id === treeView.hoverId
                         ? { ids: win.store.nodeInfo.path || [], remove: win.store.nodeInfo.alloc } : null
@@ -1141,10 +1383,97 @@ Panel {
                                 textFormat: Text.StyledText
                                 text: !win.build ? "" : "<font color='" + (win.build.points > win.build.allowed ? Theme.red : Theme.text()) + "'>" + win.build.points + "</font> of " + win.build.allowed + " points"
                                     + " · ascendancy <font color='" + (win.build.ascPoints > 8 ? Theme.red : Theme.text()) + "'>" + win.build.ascPoints + "</font> of 8"
-                                    + (win.build.setPoints > 0 ? " · weapon sets " + win.build.setPoints : "")
                                 color: Theme.textSoft()
                                 font.family: Theme.body
                                 font.pixelSize: 12
+                            }
+                            // What a click takes: a point for the whole
+                            // character, or one of a weapon set's.
+                            Row {
+                                visible: !!win.build && !!win.build.sets
+                                spacing: 6
+                                Text { anchors.verticalCenter: parent.verticalCenter; width: 92; text: "Points go to"; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 12 }
+                                Chip {
+                                    text: "Both"
+                                    on: !!win.store && win.store.treeSet === 0
+                                    onClicked: if (win.store) win.store.treeSet = 0
+                                    Accessible.name: "Points for the whole character"
+                                }
+                                Repeater {
+                                    model: win.build && win.build.sets ? win.build.sets.count : 0
+                                    delegate: Chip {
+                                        required property int index
+                                        text: win.setNames[index]
+                                        dot: win.setTints[index]
+                                        on: !!win.store && win.store.treeSet === index + 1
+                                        onClicked: if (win.store) win.store.treeSet = index + 1
+                                        Accessible.name: "Points for weapon set " + win.setNames[index]
+                                    }
+                                }
+                            }
+                            Text {
+                                readonly property var sets: win.build ? win.build.sets : null
+                                width: parent.width
+                                visible: !!sets && (win.build.setPoints > 0 || (!!win.store && win.store.treeSet > 0))
+                                wrapMode: Text.WordWrap
+                                textFormat: Text.StyledText
+                                text: {
+                                    if (!sets) return ""
+                                    const parts = []
+                                    for (let i = 0; i < sets.count; i++) parts.push(win.setNames[i] + " <font color='" + (sets.used[i] > sets.allowed ? Theme.red : Theme.text()) + "'>" + sets.used[i] + "</font>")
+                                    return "Weapon set points: " + parts.join(" · ") + " of " + sets.allowed + " each"
+                                }
+                                color: Theme.textSoft()
+                                font.family: Theme.body
+                                font.pixelSize: 12
+                            }
+                            Text {
+                                width: parent.width
+                                visible: !!win.store && win.store.treeSet > 0
+                                wrapMode: Text.WordWrap
+                                text: "A click now takes points that count only while weapon set " + (win.store ? win.setNames[win.store.treeSet - 1] || "" : "") + " is held (ringed in the tree). Keystones, jewel sockets and the ascendancy always count for both."
+                                color: Theme.dim()
+                                font.family: Theme.body
+                                font.pixelSize: 11
+                            }
+                            // A taken passive with a choice: what it gives.
+                            Repeater {
+                                model: win.build && win.build.variants ? win.build.variants : []
+                                delegate: Column {
+                                    id: variant
+                                    required property var modelData
+                                    width: sideColumn.width
+                                    spacing: 4
+                                    Header { topPadding: 8; width: parent.width; elide: Text.ElideRight; text: "YOUR CHOICE · " + variant.modelData.name.toUpperCase() }
+                                    Flow {
+                                        width: parent.width
+                                        spacing: 5
+                                        Repeater {
+                                            model: variant.modelData.options
+                                            delegate: Chip {
+                                                required property var modelData
+                                                required property int index
+                                                width: Math.min(Math.ceil(implicitWidth), variant.width)
+                                                clip: true
+                                                text: modelData.name
+                                                on: variant.modelData.chosen === index + 1
+                                                onClicked: win.store.setVariant(variant.modelData.id, index + 1)
+                                            }
+                                        }
+                                    }
+                                    Repeater {
+                                        model: variant.modelData.chosen > 0 ? variant.modelData.options[variant.modelData.chosen - 1].sd : []
+                                        delegate: Text {
+                                            required property string modelData
+                                            width: variant.width
+                                            wrapMode: Text.WordWrap
+                                            text: modelData
+                                            color: "#8888ff"
+                                            font.family: Theme.body
+                                            font.pixelSize: 12
+                                        }
+                                    }
+                                }
                             }
                             Row {
                                 spacing: 6
@@ -1309,9 +1638,18 @@ Panel {
                                     Text {
                                         visible: !!win.store && !!win.store.nodeInfo
                                         topPadding: 4
-                                        text: win.store && win.store.nodeInfo ? (win.store.nodeInfo.reach === false ? "Not reachable from your tree."
-                                            : win.store.nodeInfo.alloc ? "Click gives back " + win.store.nodeInfo.points + (win.store.nodeInfo.points === 1 ? " point:" : " points:")
-                                            : "Click takes " + win.store.nodeInfo.points + (win.store.nodeInfo.points === 1 ? " point:" : " points:")) : ""
+                                        wrapMode: Text.WordWrap
+                                        width: parent.width
+                                        text: {
+                                            const n = win.store ? win.store.nodeInfo : null
+                                            if (!n) return ""
+                                            const set = n.set > 0 ? win.setNames[n.set - 1] : ""
+                                            if (n.reach === false) return n.whole ? "It counts for the whole character: pick Both to take it."
+                                                : set ? "No way to it for weapon set " + set + "." : "Not reachable from your tree."
+                                            const count = n.points + (n.points === 1 ? " point" : " points")
+                                            if (n.alloc) return (set ? "Weapon set " + set + " only. " : "") + "Click gives back " + count + ":"
+                                            return "Click takes " + count + (set ? " for weapon set " + set : "") + ":"
+                                        }
                                         color: Theme.muted()
                                         font.family: Theme.body
                                         font.pixelSize: 11

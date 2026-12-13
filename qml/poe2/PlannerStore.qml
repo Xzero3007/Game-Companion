@@ -74,6 +74,10 @@ QtObject {
     property bool demoAdviser: false
     property bool demoTies: false
     property bool demoTry: false
+    property bool demoConfig: false
+    property bool demoSets: false
+    property bool demoItemText: false
+    property bool demoEdit: false
     readonly property bool hasKept: !!(kept.file || kept.code)
     /// Whether something needs the engine now.
     readonly property bool wanted: shown || (craft !== null && craft.shown && hasKept)
@@ -120,6 +124,8 @@ QtObject {
                 store.idea = null
                 store.ideaBusy = false
                 store.trials = ({})
+                store.config = null
+                store.itemEdit = null
                 if (store.wanted) store.error = "Path of Building's engine stopped (" + why + "). Open the planner again to start it."
             }
         }
@@ -163,6 +169,7 @@ QtObject {
         Poe2.engineStop()
     }
     onWantedChanged: if (wanted) start(); else stop()
+    onShownChanged: if (shown) showConfig()
 
     /// The planner's builds, read anew; then `done()`.
     function listBuilds(done) {
@@ -200,13 +207,22 @@ QtObject {
         idea = null
         ideaStale = false
         trials = ({})
+        config = null
+        configStale = false
+        itemEdit = null
+        if (!b.sets || treeSet > b.sets.count) treeSet = 0
         Companion.log("poe2", "planner: build loaded, " + b.points + " points" + (file ? ", from the planner's folder" : ", from a code"))
         if (tab === "builds" && !demoBuilds) tab = "character"
         // GC_DEMO=planner-take: Eldritch Battery taken with its way, once.
         if (demoTake) { demoTake = false; take(57513) }
         // GC_DEMO=planner-stronger: worked out at once.
         if (demoStronger) { demoStronger = false; workOut() }
+        // GC_DEMO=planner-sets: a point taken for weapon set II, once.
+        if (demoSets) { demoSets = false; treeSet = 2; take(60230) }
+        // GC_DEMO=planner-itemtext: the main hand's text open, once.
+        if (demoItemText) { demoItemText = false; editItem("Weapon 1", "Main hand") }
         showAdviser()
+        showConfig()
         details()
         showTree()
         fitCraft()
@@ -295,6 +311,7 @@ QtObject {
         else if (tab === "builds" && engineState === "ready") listBuilds(null)
         else if (tab === "character" && detailsStale) { details(); compareCopy() }
         else if (tab === "adviser") showAdviser()
+        else if (tab === "config") showConfig()
     }
     /// The build changed here (points, class, level, skills, items, an
     /// undo): kept at once, and every number that shows is asked anew.
@@ -314,6 +331,10 @@ QtObject {
         mechanics = null
         if (idea) ideaStale = true
         showAdviser()
+        // The settings that matter follow the build (a new skill has its own).
+        if (b.config) { const c = b.config; delete b.config; configStale = false; gotConfig(c) }
+        else { configStale = true; showConfig() }
+        if (!b.sets || treeSet > b.sets.count) treeSet = 0
     }
     // ------------------------------------------------- changing the tree
 
@@ -335,7 +356,17 @@ QtObject {
     function take(id) {
         if (!build || id < 0) return
         error = ""
-        engine("take", { id: id, attribute: attribute }).then(edited, fail)
+        engine("take", { id: id, attribute: attribute, set: treeSet }).then(edited, fail)
+    }
+    /// What a click in the tree takes: 0 a point for the whole character,
+    /// else a point that counts only while that weapon set is held.
+    property int treeSet: 0
+    onTreeSetChanged: if (hoverId >= 0) { nodeInfo = null; hoverTimer.restart() }
+    /// Another choice for a taken passive that has several.
+    function setVariant(id, option) {
+        if (!build) return
+        error = ""
+        engine("variant", { id: id, option: option }).then(edited, fail)
     }
     /// A taken attribute point gives the next attribute.
     function switchAttribute(id) {
@@ -464,6 +495,17 @@ QtObject {
         error = ""
         engine("setgem", { group: group, index: index, level: level }).then(edited, fail)
     }
+    function setGemQuality(group, index, quality) {
+        if (!build || quality < 0 || quality > 23) return
+        error = ""
+        engine("setgem", { group: group, index: index, quality: quality }).then(edited, fail)
+    }
+    /// The weapon set a skill is used in (0: every set).
+    function setGroupSet(group, set) {
+        if (!build) return
+        error = ""
+        engine("setgroup", { group: group, set: set }).then(edited, fail)
+    }
     function dropGroup(group) {
         if (!build) return
         closePick()
@@ -486,6 +528,73 @@ QtObject {
             store.dropCopy()
             store.edited(b)
         }, fail)
+    }
+
+    /// The weapon set that is held: its weapons show and count.
+    function holdSet(set) {
+        if (!build || !build.sets || set === build.sets.active) return
+        error = ""
+        engine("weaponset", { set: set }).then(edited, fail)
+    }
+    /// An item's text open for changing (or an empty slot's, for pasting
+    /// one in): { slot, label, text }.
+    property var itemEdit: null
+    function editItem(slot, label) {
+        if (!build) return
+        closePick()
+        error = ""
+        engine("itemtext", { slot: slot }).then(function (r) { store.itemEdit = { slot: slot, label: label, text: r.text } }, fail)
+    }
+    function closeItemEdit() {
+        itemEdit = null
+    }
+    /// The changed (or pasted) text worn in the open slot, in place of
+    /// what was there.
+    function wearText(text) {
+        if (!build || !itemEdit || busy) return
+        error = ""
+        busy = true
+        engine("wear", { slot: itemEdit.slot, item: String(text).slice(0, 8000), replace: true }).then(function (b) {
+            store.itemEdit = null
+            store.edited(b)
+        }, fail)
+    }
+
+    // ---------------------------------------------------------- the config
+
+    /// Path of Building's settings that matter for this build (the
+    /// engine's `config`), asked when the CONFIG tab shows; `configStale`
+    /// once the build changed while another tab showed.
+    property var config: null
+    property bool configStale: false
+    property string configSection: ""
+    function gotConfig(c) {
+        config = c
+        const names = c.sections.map(function (x) { return x.name })
+        if (names.indexOf(configSection) < 0) configSection = names.indexOf("When In Combat") >= 0 ? "When In Combat" : names.length > 0 ? names[0] : ""
+    }
+    function showConfig() {
+        if (!build || !shown || tab !== "config") return
+        if (config && !configStale) return
+        configStale = false
+        engine("config").then(function (c) {
+            store.gotConfig(c)
+            // GC_DEMO=planner-config: the enemy is shocked, once.
+            if (store.demoConfig) { store.demoConfig = false; store.setConfig("conditionEnemyShocked", true) }
+        }, fail)
+    }
+    /// One setting: true or false, a number (nothing: Path of Building's
+    /// usual value), or a choice by its place in the list.
+    function setConfig(name, value) {
+        if (!build) return
+        error = ""
+        engine("setconfig", { "var": name, value: value }).then(edited, fail)
+    }
+    /// A section back to how Path of Building starts it.
+    function resetConfig(section) {
+        if (!build) return
+        error = ""
+        engine("setconfig", { reset: true, section: section }).then(edited, fail)
     }
 
     // --------------------------------------------------- getting stronger
@@ -731,7 +840,7 @@ QtObject {
         onTriggered: {
             const id = store.hoverId
             if (id < 0 || !store.build) return
-            store.engine("node", { id: id }).then(function (n) { if (store.hoverId === n.id) store.nodeInfo = n }, function () { })
+            store.engine("node", { id: id, set: store.treeSet }).then(function (n) { if (store.hoverId === n.id) store.nodeInfo = n }, function () { })
         }
     }
     /// The hovered node (-1: none); its change comes a moment later.
@@ -893,7 +1002,11 @@ QtObject {
     // offers (the kit answers with made-up listings, no network),
     // planner-adviser opens the adviser's map of Shades, planner-ties that
     // of Stealth (with what ties in with the build), planner-try the map
-    // of Elemental Infusions with Snap tried in the build; plannerfit:
+    // of Elemental Infusions with Snap tried in the build, planner-config
+    // the settings with the enemy shocked, planner-sets a point taken for
+    // weapon set II in the tree, planner-itemtext the main hand's text
+    // open for changing, planner-edit the gear and skills with their edit
+    // buttons; plannerfit:
     // the test code kept as 0.8.101 did, the planner shut (with craft: the
     // crafting helper's fits).
     readonly property string demoRing: "Item Class: Rings\nRarity: Rare\nSkull Turn\nTopaz Ring\n--------\nRequires: Level 40\n--------\nItem Level: 75\n--------\n+30% to Lightning Resistance (implicit)\n--------\n+88 to maximum Life\n+31% to Fire Resistance\n30% increased Lightning Damage\n"
@@ -915,6 +1028,14 @@ QtObject {
         demoTies = parts.indexOf("planner-ties") >= 0
         demoAdviser = demoTry || demoTies || parts.indexOf("planner-adviser") >= 0
         if (demoAdviser) tab = "adviser"
+        demoConfig = parts.indexOf("planner-config") >= 0
+        if (demoConfig) tab = "config"
+        // "config-section=Enemy Stats" opens that section.
+        for (let i = 0; i < parts.length; i++) if (parts[i].indexOf("config-section=") === 0) configSection = parts[i].slice(15)
+        demoSets = parts.indexOf("planner-sets") >= 0
+        if (demoSets) tab = "tree"
+        demoItemText = parts.indexOf("planner-itemtext") >= 0
+        demoEdit = parts.indexOf("planner-edit") >= 0
         demoNew = parts.indexOf("planner-new") >= 0
         if (demoNew) { demoBuilds = true; tab = "builds" }
         if (parts.indexOf("planner-builds") >= 0) { demoBuilds = true; tab = "builds" }
