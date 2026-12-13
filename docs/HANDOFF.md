@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.105 beta (2026-12-13): #242 PoE 2 planner stage 3: STRONGER tab (a better tree, supports, gear, trade offers on a click), PoB data from its 1.0 dev commit.
 - 0.8.104 beta (2026-12-13): #240 PoE 2 windows close with x while locked, and with Esc; with #241 the crafting helper knows the Abyssal Lords' mods.
 - 0.8.103 beta (2026-12-12): #238 PoE 2 planner stage 2b: edit the build in the planner (tree points, level, class, skills and supports, undo); text cursors no longer blink.
 - 0.8.102 beta (2026-12-12): #236 PoE 2 build planner stage 2 (own build library, wear a copied item), with PR 235 keeping Legcord on our mic over updates.
