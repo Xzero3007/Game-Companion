@@ -93,7 +93,13 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   Plugins → PoE 2 "poe.ninja prices" (MN, 2026-11-15: "standartmäßig an
   kann man aber auch aus klicken"); the same exchange overview for
   essences, omens and abyssal bones (types Essences, Ritual, Abyss) once in
-  30 minutes while the crafting helper shows an item (MN, 2026-12-12). poeprices.info: not until it
+  30 minutes while the crafting helper shows an item (MN, 2026-12-12).
+  The planner's "Find offers" (MN, 2026-12-13, "Ja, so bauen": offers of
+  the trade site "nur auf Klick"): the same trade API (search and fetch)
+  with Path of Building's weighted search for one slot, sent only when
+  "Find offers" is pressed there, with poe.ninja's currency overview (the
+  same 30 minutes); "Trade site ↗" opens that search's page in the browser
+  only on a click. poeprices.info: not until it
   knows PoE 2 (MN chose so, 2026-11-15; EE2 itself switched it off).
   Proton downloads (MN, 2026-11-16, "ja"; plan in the project folder
   `proton-download/plan.md`): api.github.com's release lists of

@@ -18,6 +18,9 @@ import {
   requestResults,
   PricingResult,
 } from "@/web/price-check/trade/pathofexile-trade";
+import { RATE_LIMIT_RULES, adjustRateLimits, getTradeEndpoint, preventQueueCreation } from "@/web/price-check/trade/common";
+import { RateLimiter } from "@/web/price-check/trade/RateLimiter";
+import { Host } from "@/web/background/IPC";
 import { useLeagues } from "@/web/background/Leagues";
 import { useI18n } from "./shims/i18n";
 import * as Ninja from "./ninja";
@@ -646,6 +649,80 @@ export function tradeLink(): string {
   for (const k of Object.keys(groups)) if (groups[k] && typeof groups[k] === "object" && groups[k].disabled === undefined) groups[k].disabled = false;
   const q = JSON.stringify(req);
   return `https://www.pathofexile.com/trade2/search/poe2/${league}?q=${encodeURIComponent(q)}`;
+}
+
+/** One search of the build planner's, through the price check's rate limits. */
+async function plannerSearch(body: any, league: string, again = false): Promise<{ id: string; total: number; result: string[] }> {
+  // A new search is refused while the trade site's limits are used up
+  // ("Retry after N seconds"); the second try of one search waits its turn.
+  if (!again) {
+    preventQueueCreation([
+      { count: 1, limiters: RATE_LIMIT_RULES.SEARCH },
+      { count: 1, limiters: RATE_LIMIT_RULES.FETCH },
+    ]);
+  }
+  await RateLimiter.waitMulti(RATE_LIMIT_RULES.SEARCH);
+  const response = await Host.proxy(`${getTradeEndpoint()}/api/trade2/search/${league}`, {
+    method: "POST",
+    headers: { "Accept": "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  adjustRateLimits(RATE_LIMIT_RULES.SEARCH, response.headers as any);
+  const data = await response.json();
+  if (data.error) throw new Error(data.error.message);
+  return { id: String(data.id || ""), total: Number(data.total) || 0, result: Array.isArray(data.result) ? data.result : [] };
+}
+
+/**
+ * The build planner's search for a slot (Path of Building's weighted
+ * search, made in the planner's engine): the search and its first listings
+ * as the trade site answers them, with each price in divine orbs where
+ * poe.ninja knows the currency. Sent only when the person presses "Find
+ * offers" (MN, 2026-12-13).
+ */
+export async function plannerOffers(query: string, league: string, count: number): Promise<any> {
+  let body: any;
+  try { body = JSON.parse(query); } catch (e) { return { error: "That is not a search" }; }
+  if (!body || !body.query || !league) return { error: "No league chosen" };
+  try {
+    let found = await plannerSearch(body, league);
+    // Nothing reaches the lowest sum PoB asked for: once more without it.
+    const sum = Array.isArray(body.query.stats) ? body.query.stats[0] : null;
+    if (found.result.length === 0 && sum && sum.type === "weight" && sum.value && sum.value.min > 0) {
+      sum.value = {};
+      found = await plannerSearch(body, league, true);
+    }
+    const ids = found.result.slice(0, Math.max(1, Math.min(count || 20, 30)));
+    const table = prefs.ninja ? await Ninja.load(league) : null;
+    const bodies: string[] = [];
+    const prices: Array<{ id: string; div: number | null; indexed: string; online: boolean }> = [];
+    for (let i = 0; i < ids.length; i += 10) {
+      await RateLimiter.waitMulti(RATE_LIMIT_RULES.FETCH);
+      const response = await Host.proxy(`${getTradeEndpoint()}/api/trade2/fetch/${ids.slice(i, i + 10).join(",")}?query=${found.id}`);
+      adjustRateLimits(RATE_LIMIT_RULES.FETCH, response.headers as any);
+      const text = await response.text();
+      const data = JSON.parse(text);
+      if (data.error) throw new Error(data.error.message);
+      bodies.push(text);
+      const got: any[] = Array.isArray(data.result) ? data.result : [];
+      for (let k = 0; k < got.length; k++) {
+        const r = got[k];
+        const price = r && r.listing && r.listing.price;
+        if (!price) continue;
+        const known = table ? table.byId[price.currency] : null;
+        prices.push({
+          id: String(r.id), div: known && price.amount > 0 ? price.amount * known.div : null,
+          indexed: String(r.listing.indexed || ""), online: !!(r.listing.account && r.listing.account.online),
+        });
+      }
+    }
+    return {
+      id: found.id, total: found.total, bodies, prices, error: "",
+      link: `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}/${encodeURIComponent(found.id)}`,
+    };
+  } catch (e) {
+    return { error: String((e as Error).message || e) };
+  }
 }
 
 /** Forgets the checked item. */

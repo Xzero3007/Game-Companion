@@ -415,6 +415,19 @@ local function treeChanged()
 	return summary()
 end
 
+-- Takes a point with the way to it; the attribute points on the way give
+-- `attribute`.
+local function allocate(spec, node, attribute)
+	if not node.path then return end
+	local first = node
+	for _, n in ipairs(node.path) do
+		if n.isAttribute then first = n break end
+	end
+	local index = first.isAttribute and spec:GetAttributeIndexForNodeId(first.id, tostring(attribute or "")) or 0
+	if index > 0 then spec.attributeIndex = index end
+	spec:AllocNode(node)
+end
+
 -- A click on a point: taken with the way to it, or given back with what
 -- hangs on it. `attribute` (Strength, Dexterity, Intelligence) is what the
 -- attribute points on the way give.
@@ -431,14 +444,8 @@ function commands.take(a)
 		if node.alloc then
 			if node.isAttribute then spec.hashOverrides[node.id] = nil end
 			spec:DeallocNode(node)
-		elseif node.path then
-			local first = node
-			for _, n in ipairs(node.path) do
-				if n.isAttribute then first = n break end
-			end
-			local index = first.isAttribute and spec:GetAttributeIndexForNodeId(first.id, tostring(a.attribute or "")) or 0
-			if index > 0 then spec.attributeIndex = index end
-			spec:AllocNode(node)
+		else
+			allocate(spec, node, a.attribute)
 		end
 	end)
 	spec.allocMode = mode
@@ -1015,6 +1022,506 @@ function commands.wear(a)
 	did("items")
 	frame()
 	return summary()
+end
+
+-- ------------------------------------------------------- getting stronger
+
+-- What "stronger" means: damage, toughness (PoB's effective hit pool) or
+-- both. PoB's own weights for its trade search.
+local function goalWeights(goal)
+	local w = { }
+	if goal ~= "defence" then w[#w + 1] = { stat = "FullDPS", label = "Full DPS", weightMult = 1 } end
+	if goal ~= "damage" then w[#w + 1] = { stat = "TotalEHP", label = "Effective Hit Pool", weightMult = 1 } end
+	return w
+end
+
+-- A change's worth for the goal: percent of what the build has now (for
+-- both, the mean of the two).
+local function worth(base, out, goal)
+	local function gain(after, before)
+		if before > 0 then return (after / before - 1) * 100 end
+		return after > 0 and 100 or 0
+	end
+	local d = gain(dps(out), dps(base))
+	local e = gain(num(out.TotalEHP), num(base.TotalEHP))
+	if goal == "damage" then return d end
+	if goal == "defence" then return e end
+	return (d + e) / 2
+end
+
+-- PoB's own trade search maker (its mod list for the trade site comes
+-- packaged: Data/QueryMods.lua) and its reader of the site's listings.
+-- Neither connects anywhere here: the app sends the search, on a click.
+local generator, requests, tradeMods
+
+local function tradeGenerator()
+	if not generator then
+		generator = new("TradeQueryGenerator"):TradeQueryGenerator({ itemsTab = build.itemsTab })
+		tradeMods = { }
+		for _, kind in pairs(generator.modData or { }) do
+			for _, entry in pairs(kind) do
+				if type(entry) == "table" and entry.tradeMod then tradeMods[entry.tradeMod.id] = entry end
+			end
+		end
+	end
+	generator.itemsTab = build.itemsTab
+	return generator
+end
+
+local STATUS = { securable = 1, available = 2, onlineleague = 3, online = 4, any = 5 }
+
+-- The mods that would bring the most in a slot (each at a middle roll, on
+-- an empty item of the worn kind), and PoB's weighted search for them.
+function commands.slotmods(a, progress)
+	if not loaded then error("no build") end
+	local tab = build.itemsTab
+	local slot = tab.slots[tostring(a.slot or "")]
+	if not slot or slot.nodeId then error("no such slot") end
+	local goal = tostring(a.goal or "damage")
+	local gen = tradeGenerator()
+	local query, why
+	gen.requesterCallback = function(_, q, err) query, why = q, err end
+	gen.requesterContext = { }
+	gen.tradeTypeIndex = STATUS[tostring(a.status or "")] or 1
+	gen.lastMaxPrice, gen.lastMaxPriceTypeIndex, gen.lastMaxLevel = nil, nil, nil
+	local options = {
+		statWeights = goalWeights(goal), includeCorrupted = false, includeRunes = false, includeMirrored = true,
+		jewelType = "Base", maxLevel = build.characterLevel or 100,
+	}
+	if (tonumber(a.maxPrice) or 0) > 0 then
+		options.maxPrice = tonumber(a.maxPrice)
+		options.maxPriceType = tostring(a.currency or "exalted")
+	end
+	progress({ done = 0 })
+	-- PoB notes every mod it cannot try in its console: not into the app's log.
+	local say = ConPrintf
+	ConPrintf = function() end
+	local ok, err = pcall(function()
+		gen:StartQuery(slot, options)
+		if not gen.calcContext.co then error("PoB has no trade search for what is worn there.") end
+		local steps = 0
+		while gen.calcContext.co do
+			gen:OnFrame()
+			steps = steps + 1
+			if steps % 4 == 0 then progress({ done = math.min(95, steps) }) end
+		end
+	end)
+	ConPrintf = say
+	collectgarbage()
+	if not ok then error(err, 0) end
+	local parts = #options.statWeights
+	local mods = { }
+	local seen = { }
+	local best = { }
+	for _, w in ipairs(gen.modWeights or { }) do
+		if #mods >= (tonumber(a.most) or 12) then break end
+		local entry = tradeMods[w.tradeModId]
+		local value = math.floor((w.weight ~= 0 and w.meanStatDiff / w.weight or 0) + 0.5)
+		local text = entry and entry.tradeMod.text or w.tradeModId
+		local sign = entry and entry.usePositiveSign and value >= 0 and not text:find("+#", 1, true) and "+" or ""
+		text = text:gsub("#", function() return sign .. tostring(value) end, 1):gsub(" %(Local%)", "")
+		local kind = entry and entry.tradeMod.type or "explicit"
+		mods[#mods + 1] = { id = w.tradeModId, text = text, kind = kind, worth = w.meanStatDiff / 10 / parts }
+		-- A good rare of this kind: the four best different mods it can roll.
+		local stat = w.tradeModId:match("stat_(%d+)") or w.tradeModId
+		if kind == "explicit" and not seen[stat] and #best < 4 then
+			seen[stat] = true
+			best[#best + 1] = text
+		end
+	end
+	local worn = slot.selItemId and slot.selItemId ~= 0 and tab.items[slot.selItemId] or nil
+	-- What such a piece would change against the worn one.
+	local ideal = json.null
+	if worn and worn.baseName and #best > 0 then
+		local ok, item = pcall(function()
+			return new("Item"):Item("Rarity: RARE\nStat Tester\n" .. worn.baseName .. "\n" .. table.concat(best, "\n"))
+		end)
+		if ok and item and item.base then
+			local calcFunc, base = build.calcsTab:GetMiscCalculator()
+			local okCalc, out = pcall(calcFunc, { repSlotName = slot.slotName, repItem = item })
+			if okCalc and out then ideal = { lines = best, delta = deltas(base, out), worth = worth(base, out, goal) } end
+		end
+	end
+	return {
+		slot = slot.slotName, label = slotLabel(slot), goal = goal, worn = worn and plain(worn.title or worn.name or "") or "",
+		mods = mods, ideal = ideal, error = why or json.null,
+		-- As PoB sends it: the filters, best weighted sum first.
+		query = query and not why and json.encode({ query = query, sort = { ["statgroup.0"] = "desc" } }) or json.null,
+	}
+end
+
+-- The trade site's listings (the answers of its fetch call, as the app got
+-- them) read by PoB's own code and tried in the slot against what is worn.
+function commands.offers(a)
+	if not loaded then error("no build") end
+	local tab = build.itemsTab
+	local slot = tab.slots[tostring(a.slot or "")]
+	if not slot then error("no such slot") end
+	local goal = tostring(a.goal or "damage")
+	requests = requests or new("TradeQueryRequests"):TradeQueryRequests()
+	local listed = { }
+	for _, body in ipairs(a.bodies or { }) do
+		requests:FetchResultBlock("", function(list)
+			for _, entry in ipairs(list or { }) do listed[#listed + 1] = entry end
+		end)
+		-- PoB queued the call for its own sender: answered here with what the app fetched.
+		local call = table.remove(requests.requestQueue["fetch"])
+		pcall(call.callback, tostring(body), nil)
+	end
+	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	local offers = { }
+	for _, entry in ipairs(listed) do
+		local ok, item = pcall(function() return new("Item"):Item(entry.item_string) end)
+		if ok and item and item.base and tab:IsItemValidForSlot(item, slot.slotName) then
+			local okCalc, out = pcall(calcFunc, { repSlotName = slot.slotName, repItem = item })
+			if okCalc and out then
+				offers[#offers + 1] = {
+					id = entry.id, amount = num(entry.amount), currency = tostring(entry.currency or ""),
+					seller = tostring(entry.trader or ""), item = itemView(item), text = entry.item_string,
+					delta = deltas(base, out), worth = worth(base, out, goal),
+				}
+			end
+		end
+	end
+	table.sort(offers, function(x, y) return x.worth > y.worth end)
+	return { slot = slot.slotName, goal = goal, read = #listed, offers = offers }
+end
+
+-- What a rebuild must not break: the attributes the gear and gems need,
+-- and what is reserved.
+local function broken(base, out)
+	for _, k in ipairs({ "Str", "Dex", "Int" }) do
+		if num(out[k]) < num(out["Req" .. k]) and num(base[k]) >= num(base["Req" .. k]) then return true end
+	end
+	for _, k in ipairs({ "ManaUnreserved", "SpiritUnreserved", "LifeUnreserved" }) do
+		if num(out[k]) < 0 and num(base[k]) >= 0 then return true end
+	end
+	return num(out.EffectiveMovementSpeedMod) < num(base.EffectiveMovementSpeedMod) - 1e-6
+end
+
+-- The side the goal does not look at may give way a little, not more.
+local function tooDear(origin, out, goal)
+	if goal == "damage" then return num(out.TotalEHP) < num(origin.TotalEHP) * 0.98 end
+	if goal == "defence" then return dps(out) < dps(origin) * 0.98 end
+	return false
+end
+
+local function plainNode(node)
+	return not node.ascendancyName and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and not node.isFreeAllocate
+end
+
+local function signature(spec)
+	local ids = { }
+	for id in pairs(spec.allocNodes) do ids[#ids + 1] = id end
+	table.sort(ids)
+	return table.concat(ids, ",")
+end
+
+-- The last rebuild worked out (`retree`), for `applytree`.
+local treePlan
+
+-- Each calculation leaves some MB of garbage: given back every two
+-- hundred, so a long search does not grow the engine by hundreds of MB
+-- (measured: 700 MB without, 300 with, for a third more time).
+local calcs = 0
+local function tidy()
+	calcs = calcs + 1
+	if calcs % 200 == 0 then collectgarbage() end
+end
+
+-- A better tree with the same points: the weakest ends given back, the
+-- strongest points near the tree taken instead, one swap after another,
+-- each computed by PoB. `points` is how many points may be given back
+-- (what a respec costs); points not yet spent are spent first.
+function commands.retree(a, progress)
+	if not loaded then error("no build") end
+	local spec = build.spec
+	local goal = tostring(a.goal or "both")
+	local budget = math.max(0, math.min(math.floor(tonumber(a.points) or 10), 40))
+	local before = signature(spec)
+	local saved = spec:CreateUndoState()
+	local mode = spec.allocMode
+	spec.allocMode = 0
+	local _, origin = build.calcsTab:GetMiscCalculator()
+	local steps = { }
+	local spent = 0
+	local final, total
+	local known = { }
+	local ok, err = pcall(function()
+		for round = 1, 60 do
+			local calcFunc, base = build.calcsTab:GetMiscCalculator()
+			local used, _, _, _, w1, w2, w3 = spec:CountAllocNodes()
+			local free = math.max(0, pointsAllowed(base) - (used - w1 - w2 - w3))
+			if spent >= budget and free == 0 then break end
+			-- The ends that could be given back (up to three points at once).
+			local outs = { }
+			if spent < budget then
+				for _, node in pairs(spec.allocNodes) do
+					local deps = node.depends or { }
+					if plainNode(node) and #deps >= 1 and #deps <= math.min(3, budget - spent) and deps[1] == node then
+						local set, fine = { }, true
+						for _, n in ipairs(deps) do
+							set[n] = true
+							if not plainNode(n) or (n.allocMode or 0) ~= 0
+								or (n.type == "Socket" and (spec.jewels[n.id] or 0) ~= 0) then fine = false end
+						end
+						if fine then
+							local okCalc, out = pcall(calcFunc, { removeNodes = set })
+							if okCalc and out then outs[#outs + 1] = { node = node, n = #deps, set = set, worth = worth(base, out, goal) } end
+							tidy()
+						end
+					end
+				end
+				table.sort(outs, function(x, y)
+					local a, b = x.worth / x.n, y.worth / y.n
+					if a ~= b then return a > b end
+					return x.node.id < y.node.id
+				end)
+			end
+			-- The points near the tree that would bring something. A point's
+			-- worth changes little from one swap to the next: what was
+			-- computed is kept while its way stays the same, the thirty
+			-- best are computed anew each round, and all of them every
+			-- fourth round.
+			local ins = { }
+			local reach = math.min(4, free + math.min(3, budget - spent))
+			local function price(entry)
+				local okCalc, out = pcall(calcFunc, { addNodes = entry.set })
+				entry.worth = okCalc and out and worth(base, out, goal) or 0
+				entry.old = false
+				known[entry.node.id] = { key = entry.key, worth = entry.worth }
+				tidy()
+			end
+			for _, node in pairs(spec.nodes) do
+				local path = node.path
+				if not node.alloc and path and #path <= reach and plainNode(node) and node.type ~= "Socket" then
+					local set, fine, ids = { }, true, { }
+					for _, n in ipairs(path) do
+						set[n] = true
+						ids[#ids + 1] = n.id
+						if not plainNode(n) then fine = false end
+					end
+					if fine then
+						local entry = { node = node, n = #path, set = set, path = path, key = table.concat(ids, ",") }
+						local was = known[node.id]
+						if round % 4 == 1 or not was or was.key ~= entry.key then
+							price(entry)
+						else
+							entry.worth, entry.old = was.worth, true
+						end
+						if entry.worth > 0 then ins[#ins + 1] = entry end
+					end
+				end
+			end
+			local function byWorth(x, y)
+				local a, b = x.worth / x.n, y.worth / y.n
+				if a ~= b then return a > b end
+				return x.node.id < y.node.id
+			end
+			table.sort(ins, byWorth)
+			for i = 1, math.min(#ins, 30) do
+				if ins[i].old then price(ins[i]) end
+			end
+			table.sort(ins, byWorth)
+			-- The best move: free points spent, or an end swapped for a better point.
+			local best
+			for i = 1, math.min(#ins, 10) do
+				local add = ins[i]
+				for j = 0, math.min(#outs, 6) do
+					local take = outs[j]
+					local room = free + (take and take.n or 0)
+					if add.n <= room and (take or add.n <= free) then
+						-- The new point must hang on what stays.
+						local held = not take
+						if take then
+							for _, n in ipairs(add.path) do
+								for _, other in ipairs(n.linked or { }) do
+									if other.alloc and not take.set[other] then held = true end
+								end
+							end
+						end
+						if held then
+							local okCalc, out = pcall(calcFunc, { addNodes = add.set, removeNodes = take and take.set or nil })
+							if okCalc and out and not broken(base, out) and not tooDear(origin, out, goal) then
+								-- The first of equals wins: the same answer every time.
+								local w = worth(base, out, goal)
+								if not best or w > best.worth + 1e-9 then best = { add = add, take = take, worth = w } end
+							end
+						end
+					end
+				end
+			end
+			if not best or best.worth < 0.05 then break end
+			local step = { out = { }, into = { }, worth = best.worth }
+			if best.take then
+				for _, n in ipairs(best.take.node.depends) do step.out[#step.out + 1] = { id = n.id, name = n.dn or "" } end
+				spec:DeallocNode(best.take.node)
+				spent = spent + best.take.n
+			end
+			local target = best.add.node
+			for _, n in ipairs(target.path or { }) do step.into[#step.into + 1] = { id = n.id, name = n.dn or "" } end
+			allocate(spec, target, a.attribute)
+			if not target.alloc then error("the tree did not take the point") end
+			build.buildFlag = true
+			frame()
+			steps[#steps + 1] = step
+			progress({ done = math.min(95, math.floor(spent / math.max(budget, 1) * 100)), steps = #steps })
+		end
+		local _, after = build.calcsTab:GetMiscCalculator()
+		final = { state = spec:CreateUndoState(), alloc = { } }
+		for id in pairs(spec.allocNodes) do final.alloc[#final.alloc + 1] = id end
+		total = { delta = deltas(origin, after), worth = worth(origin, after, goal) }
+	end)
+	-- The build itself is left as it was: the rebuild is only a proposal.
+	spec:RestoreUndoState(saved)
+	spec.allocMode = mode
+	build.buildFlag = true
+	frame()
+	collectgarbage()
+	if not ok then error(err) end
+	treePlan = #steps > 0 and { before = before, state = final.state } or nil
+	return { goal = goal, points = budget, moved = spent, steps = steps, alloc = final.alloc, delta = total.delta, worth = total.worth }
+end
+
+-- Makes the rebuild last worked out the build's tree (one step to undo).
+function commands.applytree()
+	if not loaded then error("no build") end
+	local spec = build.spec
+	if not treePlan or treePlan.before ~= signature(spec) then
+		treePlan = nil
+		error("The tree changed since: work it out again.")
+	end
+	spec:RestoreUndoState(treePlan.state)
+	treePlan = nil
+	return treeChanged()
+end
+
+-- For each skill that deals damage: the support that brings least, the
+-- fitting supports not yet used that would bring most, and the best swap,
+-- each tried in PoB.
+function commands.resupport(a, progress)
+	if not loaded then error("no build") end
+	local list = build.skillsTab.socketGroupList or { }
+	local calcFunc = build.calcsTab:GetMiscCalculator()
+	local level = build.characterLevel or 1
+	-- In PoE 2 a support can be socketed once on a character.
+	local taken = { }
+	for _, g in ipairs(list) do
+		for _, gem in ipairs(g.gemList or { }) do
+			local d = gem.gemData
+			if d and d.grantedEffect and d.grantedEffect.support then taken[d.name] = true end
+		end
+	end
+	-- The main skill chooses first, then the others by their damage: a
+	-- support proposed for one skill is not proposed for the next.
+	local order = { }
+	for i, g in ipairs(list) do
+		local skillsOf = g.displaySkillList or { }
+		local own = not (g.source or g.sourceItem or g.sourceNode)
+		if g.enabled ~= false and own and skillsOf[1] then
+			local okNow, outNow = pcall(calcFunc, { mainSocketGroup = i })
+			local now = okNow and outNow and num(outNow.CombinedDPS) or 0
+			if now > 0 then order[#order + 1] = { i = i, g = g, now = now, main = i == (build.mainSocketGroup or 1) } end
+		end
+	end
+	table.sort(order, function(x, y)
+		if x.main ~= y.main then return x.main end
+		return x.now > y.now
+	end)
+	local groups = { }
+	for n, o in ipairs(order) do
+		local i, g, now = o.i, o.g, o.now
+		local skillsOf = g.displaySkillList
+		local over = { mainSocketGroup = i }
+		local function tried()
+			local okCalc, out = pcall(calcFunc, over)
+			tidy()
+			return okCalc and out and num(out.CombinedDPS) or 0
+		end
+		-- What each support there brings.
+		local have, weakest = { }, nil
+		for k, gem in ipairs(g.gemList) do
+			local d = gem.gemData
+			if d and d.grantedEffect and d.grantedEffect.support and gem.enabled ~= false then
+				table.remove(g.gemList, k)
+				local without = tried()
+				table.insert(g.gemList, k, gem)
+				local entry = { index = k, name = d.name, brings = now - without }
+				have[#have + 1] = entry
+				if not weakest or entry.brings < weakest.brings then weakest = entry end
+			end
+		end
+		-- The fitting supports the character does not use yet.
+		local fits = { }
+		for id, d in pairs(build.data.gems) do
+			local e = d.grantedEffect
+			if e and e.support and not e.fromItem and not e.fromTree and not d.uniqueTriggered and not taken[d.name]
+				and (e.levels and e.levels[1] and e.levels[1].levelRequirement or 1) <= level then
+				local fit = false
+				for _, skill in ipairs(skillsOf) do
+					if calcLib.canGrantedEffectSupportActiveSkill(e, skill) then fit = true break end
+				end
+				if fit then
+					local inst = newGem(id, d)
+					inst.gemData = d
+					table.insert(g.gemList, inst)
+					local with = tried()
+					table.remove(g.gemList)
+					if with > now then fits[#fits + 1] = { id = id, name = d.name, lineage = e.isLineage and true or false, gain = with - now, inst = inst } end
+				end
+			end
+		end
+		table.sort(fits, function(x, y)
+			if x.gain ~= y.gain then return x.gain > y.gain end
+			return x.name < y.name
+		end)
+		-- The best of them: into a free socket (a skill holds five supports at
+		-- most), or in place of the support that brings least, tried for real.
+		local idea = json.null
+		-- A lineage support is a rare find: named beside the best ordinary one.
+		local f, rare
+		for _, fit in ipairs(fits) do
+			if fit.lineage then rare = rare or fit else f = fit break end
+		end
+		if f and f.gain / now > 0.01 then
+			idea = { gem = f.id, name = f.name, lineage = f.lineage, gain = f.gain, pct = f.gain / now * 100, room = #have < 5 }
+			if weakest then
+				local gem = table.remove(g.gemList, weakest.index)
+				table.insert(g.gemList, f.inst)
+				local with = tried()
+				table.remove(g.gemList)
+				table.insert(g.gemList, weakest.index, gem)
+				if (with - now) / now > 0.01 then
+					idea.swap = { index = weakest.index, out = weakest.name, brings = weakest.brings, gain = with - now, pct = (with - now) / now * 100 }
+				end
+			end
+			if rare and rare.gain > f.gain then idea.rare = { gem = rare.id, name = rare.name, gain = rare.gain, pct = rare.gain / now * 100 } end
+			if not idea.room and not idea.swap then idea = json.null else taken[f.name] = true end
+		end
+		local label = plain(g.displayLabel or g.label or "")
+		if label == "" then label = skillsOf[1].activeEffect and skillsOf[1].activeEffect.grantedEffect.name or "Skill" end
+		groups[#groups + 1] = { group = i, label = label, dps = now, main = o.main, supports = have, idea = idea }
+		progress({ done = math.floor(n / #order * 100) })
+	end
+	collectgarbage()
+	return { groups = groups }
+end
+
+-- A support into a skill group, in place of the gem at `index` if one is named.
+function commands.swapgem(a)
+	if not loaded then error("no build") end
+	local group = groupAt(a.group, true)
+	local id = tostring(a.gem or "")
+	local d = build.data.gems[id]
+	if not d then error("no such gem") end
+	local index = tonumber(a.index) or 0
+	if index > 0 then
+		if not group.gemList[index] then error("no such gem") end
+		group.gemList[index] = newGem(id, d)
+	else
+		table.insert(group.gemList, newGem(id, d))
+	end
+	return skillsChanged(group)
 end
 
 -- One command line from the app: {"id": n, "fn": "...", "args": {...}}.

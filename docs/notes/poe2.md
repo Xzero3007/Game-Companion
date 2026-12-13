@@ -232,12 +232,15 @@ be put before MN first). Plan: project folder `poe2-planner/plan.md`
   tests/pob2-character.lua (a gem PoB does not know is in it on purpose).
   `GC_DEMO=planner` loads it (the child gets `GC_POB_BUILDS`),
   `planner-tree`, `planner-builds`, `planner-copy`, `planner-wear`.
-- PoB v0.25.0 does not have the 1.0 trap, Shade and Darkness gems (its dev
-  branch does): a build with them shows those gems red and counts nothing
-  for them until PoB's next release is pinned (tools/pob2/fetch.sh). With
-  PoB uninstalled, newer game data reaches the person only with a Game
-  Companion release; fetching it in the app would be a new connection
-  (MN's yes first).
+- PoB's data is pinned to its dev branch of 2026-12-12 (commit 868135a,
+  `tools/pob2/fetch.sh`; 0.8.104): the last release, v0.25.0, has the 1.0
+  tree but neither the 1.0 gems (traps, Shadowstep, Shade and Darkness
+  skills, which MN plays) nor the 1.0 item data (48 base names and some
+  mod ranges were still the old ones; the crafting thread's finding). Back
+  to a release tag once one has them. A gem PoB does not know shows red
+  and counts nothing. With PoB uninstalled, newer game data reaches the
+  person only with a Game Companion release; fetching it in the app would
+  be a new connection (MN's yes first).
 - Editing (tree points, class, level, skills and supports, taking items
   off, a new character): stage 2b below.
 
@@ -301,3 +304,75 @@ own windows do it.
   (PoB's first option is taken), gem quality in the view, pasting an
   item's text into a slot without the game, editing an item's mods,
   config (enemy, charges, conditions).
+
+## Build planner, stage 3: stronger (MN, 2026-12-13, "Ja, so bauen")
+
+"Der rechner muss durchrechnen wie ich am stärksten werde, welche items
+ich brauche": the tab STRONGER (`PlannerStronger.qml`), one button, one
+list "DO THIS NEXT". Goal `damage` (FullDPS, else CombinedDPS), `defence`
+(PoB's TotalEHP) or `both`; a change's `worth` is the gain in percent of
+what the build has (for both: the mean of the two).
+
+- `retree { goal, points, attribute }`: a better tree with the same
+  points, greedy, each move computed by PoB. Per round: the ends that
+  could go (an allocated point whose `depends` are at most three plain
+  points; no ascendancy, weapon-set or jewel-holding points) and the
+  points near the tree (`path` up to four) are priced with the misc
+  calculator (`removeNodes`/`addNodes`); the ten best additions are tried
+  with the six cheapest ends for real, and the best move is made on the
+  spec itself (`DeallocNode`, `allocate`), so paths are PoB's own for the
+  next round. Free points are spent first and cost nothing of `points`
+  (how many may be given back). A move must not break what the gear and
+  gems need (Str/Dex/Int against ReqStr/..., unreserved mana, spirit and
+  life, movement speed), and the side the goal does not look at may drop
+  by a fiftieth at most (`tooDear`). At the end the spec is put back
+  (`CreateUndoState`/`RestoreUndoState`): the result is a proposal
+  (`steps`, `alloc`, `delta`, `worth`). `applytree` makes it the tree (one
+  undo step) while the tree is still the one it was worked out for.
+  Speed: a point's worth is kept between rounds while its path is the
+  same, the thirty best are priced anew each round and all every fourth
+  (13 s instead of 23 for the test build's 31 free points and 10 moves).
+  Memory: a full collection every 200 calculations (`tidy`), else the
+  engine grew from 300 to 700 MB.
+- `resupport`: per skill that deals damage (the main one first, then by
+  damage): what each support there brings (taken out for one
+  calculation), every fitting support the character does not use yet and
+  its level allows put in, and the best ordinary one as `idea` (`room`:
+  fewer than five supports; `swap`: in place of the weakest, tried for
+  real; `rare`: a better lineage support, named beside it). A support
+  proposed for one skill is not proposed for the next. `swapgem { group,
+  gem, index }` puts it in (index 0: added).
+- `slotmods { slot, goal, status, maxPrice, currency }`: PoB's own
+  `TradeQueryGenerator` run headless (its mod list for the trade site is
+  packaged: Data/QueryMods.lua; `StartQuery`, then `OnFrame` until its
+  coroutine ends; its console notes silenced): each mod the slot's item
+  kind can roll, at a middle roll on an empty item, sorted by PoB's
+  weighted gain; `mods` (text with the value, `worth`), `ideal` (the four
+  best different explicit mods on the worn base against the worn piece)
+  and `query` (PoB's weighted search as the trade site takes it: category,
+  non-unique, level, status, the weights, best sum first).
+- `offers { slot, goal, bodies }`: the trade site's fetch answers read by
+  PoB's own `TradeQueryRequests:FetchResultBlock` (its queued call is
+  answered with what the app fetched; PoB itself has no network here),
+  each item tried in the slot: `delta`, `worth`, the PoB text for `wear`.
+- The search itself goes through the price check's kit, so both share
+  one set of rate limits: `plannerOffers(query, league, count)` in
+  `tools/poe2-ee2/entry.ts` (search; once more without the lowest sum when
+  nothing reaches it; up to 20 listings fetched in tens; each price in
+  divine orbs from poe.ninja's table where known; the search's page for
+  "Trade site ↗"). A second search while the limits are used up is
+  refused ("Retry after N seconds"). Only "Find offers" on a slot sends
+  anything (CLAUDE.md, hard rules).
+- Rebuilding the kit: an EE2 0.16.5 checkout at `../work/ee2` (relative
+  to the repo) gives `qml/poe2/ee2kit.js` byte for byte (another place
+  only changes path comments); checked before `plannerOffers` was added.
+- QML: `PlannerStore.workOut()` runs retree, resupport and slotmods for
+  the ten worn slots one after the other (`plan`, `planBusy`, `planStep`);
+  a change of the build marks the plan `planStale` (the take-over buttons
+  go dim until it is worked out again); `findOffers(slot)`, `offers`,
+  `wearOffer` ("Try it on": the piece is worn in the planner, undo takes
+  it off; nothing is bought). `GC_DEMO=planner-stronger` works it out for
+  the test character, `planner-offers` also asks the helmet's offers (the
+  kit answers with made-up listings: `DEMO_OFFERS` in `src/poe2_kit.rs`).
+- Tests: `pob_engine_gets_stronger` (23 s), `planner_offers_in_quickjs`
+  (5 s: it waits for the search limit once).

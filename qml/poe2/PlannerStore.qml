@@ -26,7 +26,8 @@ QtObject {
     property string engineState: ""
     property bool busy: false
     property string error: ""
-    /// What the planner shows: "character" (gear and skills), "tree", "builds".
+    /// What the planner shows: "character" (gear and skills), "tree",
+    /// "stronger" (what to do next), "builds".
     property string tab: "character"
     /// The loaded build (the engine's summary), or null.
     property var build: null
@@ -68,6 +69,8 @@ QtObject {
     property bool demoNew: false
     property bool demoPick: false
     property bool demoPicked: false
+    property bool demoStronger: false
+    property bool demoOffers: false
     readonly property bool hasKept: !!(kept.file || kept.code)
     /// Whether something needs the engine now.
     readonly property bool wanted: shown || (craft !== null && craft.shown && hasKept)
@@ -107,6 +110,9 @@ QtObject {
                 store.gear = null
                 store.skills = null
                 store.copy = null
+                store.plan = null
+                store.planBusy = false
+                store.offers = ({})
                 if (store.wanted) store.error = "Path of Building's engine stopped (" + why + "). Open the planner again to start it."
             }
         }
@@ -180,10 +186,15 @@ QtObject {
         if (most) attribute = most
         picking = null
         gemList = null
+        plan = null
+        planStale = false
+        offers = ({})
         Companion.log("poe2", "planner: build loaded, " + b.points + " points" + (file ? ", from the planner's folder" : ", from a code"))
         if (tab === "builds" && !demoBuilds) tab = "character"
         // GC_DEMO=planner-take: Eldritch Battery taken with its way, once.
         if (demoTake) { demoTake = false; take(57513) }
+        // GC_DEMO=planner-stronger: worked out at once.
+        if (demoStronger) { demoStronger = false; workOut() }
         details()
         showTree()
         fitCraft()
@@ -285,6 +296,7 @@ QtObject {
         heatLater.restart()
         if (hoverId >= 0) hoverTimer.restart()
         if (picking) askGems()
+        if (plan) planStale = true
     }
     // ------------------------------------------------- changing the tree
 
@@ -457,6 +469,153 @@ QtObject {
             store.dropCopy()
             store.edited(b)
         }, fail)
+    }
+
+    // --------------------------------------------------- getting stronger
+
+    /// The price check's store: its kit sends the trade search (one set of
+    /// rate limits for both) and knows the league.
+    property var price: null
+    /// What stronger means: "damage", "defence" (PoB's effective hit pool)
+    /// or "both".
+    property string goal: "both"
+    /// How many passive points a rebuild of the tree may give back.
+    property int respec: 10
+    /// What was worked out: { goal, tree (the engine's `retree`), skills
+    /// (`resupport`), slots: [`slotmods`] }; `planStale` once the build
+    /// changed after it.
+    property var plan: null
+    property bool planStale: false
+    property bool planBusy: false
+    property string planStep: ""
+    property real planDone: 0
+    /// The trade site's offers per slot, asked only on a click:
+    /// { [slot]: { busy, error, total, link, offers } }.
+    property var offers: ({})
+    readonly property var wornSlots: ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt"]
+
+    /// Works out what would make the build stronger: a better tree with the
+    /// same points, the best support for each skill, and the mods that
+    /// would bring most in each slot. Every number is PoB's; nothing is
+    /// changed and nothing is sent.
+    function workOut() {
+        if (!build || planBusy) return
+        const asked = goal
+        const out = { goal: asked, respec: respec, tree: null, skills: null, slots: [] }
+        planBusy = true
+        planStale = false
+        planDone = 0
+        planStep = "The tree"
+        error = ""
+        offers = ({})
+        function stop(e) { store.planBusy = false; store.fail(e) }
+        engine("retree", { goal: asked, points: respec, attribute: attribute }, function (p) { store.planDone = p.done || 0 }).then(function (t) {
+            out.tree = t
+            store.plan = Object.assign({}, out)
+            store.planStep = "The skills"
+            store.planDone = 0
+            return store.engine("resupport", {}, function (p) { store.planDone = p.done || 0 })
+        }).then(function (k) {
+            out.skills = k
+            store.plan = Object.assign({}, out)
+            const slots = store.wornSlots.slice()
+            const status = store.price && store.price.prefs.listingType ? store.price.prefs.listingType : "securable"
+            function next() {
+                if (slots.length === 0) {
+                    store.planBusy = false
+                    store.planStep = ""
+                    // GC_DEMO=planner-offers: the helmet's offers, once.
+                    if (store.demoOffers) { store.demoOffers = false; store.findOffers("Helmet") }
+                    return
+                }
+                const slot = slots.shift()
+                store.planStep = "The gear"
+                store.planDone = (store.wornSlots.length - slots.length - 1) / store.wornSlots.length * 100
+                store.engine("slotmods", { slot: slot, goal: asked, status: status }).then(function (m) {
+                    if (m.worn) { out.slots = out.slots.concat([m]); store.plan = Object.assign({}, out) }
+                    next()
+                }, function () { next() })
+            }
+            next()
+        }).then(null, stop)
+    }
+    /// Makes the worked-out tree the build's tree (one step to undo).
+    function applyTree() {
+        if (!build || !plan || !plan.tree) return
+        error = ""
+        engine("applytree").then(function (b) {
+            const p = Object.assign({}, store.plan)
+            p.tree = null
+            store.plan = p
+            store.edited(b)
+        }, fail)
+    }
+    /// A proposed support into its skill: in a free socket, or in place of
+    /// the support at `index`.
+    function applySupport(group, gem, index) {
+        if (!build || !plan) return
+        closePick()
+        error = ""
+        engine("swapgem", { group: group, gem: gem, index: index || 0 }).then(function (b) {
+            const p = Object.assign({}, store.plan)
+            if (p.skills) p.skills = { groups: p.skills.groups.map(function (g) { return g.group === group ? Object.assign({}, g, { idea: null }) : g }) }
+            store.plan = p
+            store.edited(b)
+        }, fail)
+    }
+    function slotPlan(slot) {
+        const list = plan ? plan.slots : []
+        for (let i = 0; i < list.length; i++) if (list[i].slot === slot) return list[i]
+        return null
+    }
+    function setOffers(slot, value) {
+        const all = Object.assign({}, offers)
+        all[slot] = value
+        offers = all
+    }
+    /// Asks the trade site for pieces with the slot's best mods (PoB's
+    /// weighted search) and tries each in the build. Only on a click: this
+    /// is the one thing here that is sent (MN, 2026-12-13).
+    function findOffers(slot) {
+        const m = slotPlan(slot)
+        if (!build || !m || !m.query || !price) return
+        if (offers[slot] && offers[slot].busy) return
+        const asked = goal
+        setOffers(slot, { busy: true, error: "", total: 0, link: "", offers: [] })
+        function failed(text) { store.setOffers(slot, { busy: false, error: text, total: 0, link: "", offers: [] }) }
+        function search(league) {
+            store.price.kit("plannerOffers", [m.query, league, 20]).then(function (r) {
+                if (!r || r.error) { failed(r && r.error ? r.error : "The trade site gave no answer"); return }
+                store.engine("offers", { slot: slot, goal: asked, bodies: r.bodies }).then(function (o) {
+                    const priceOf = {}
+                    for (let i = 0; i < r.prices.length; i++) priceOf[r.prices[i].id] = r.prices[i]
+                    const list = o.offers.map(function (x) {
+                        const p = priceOf[x.id] || {}
+                        return Object.assign({}, x, { div: typeof p.div === "number" ? p.div : -1, online: p.online === true })
+                    })
+                    store.setOffers(slot, { busy: false, error: "", total: r.total, link: r.link, read: o.read, offers: list })
+                }, function (e) { failed(String(e.message || e)) })
+            }, function (e) { failed(e.message === "gone" ? "The price check stopped: try again" : String(e.message || e)) })
+        }
+        if (price.league) search(price.league)
+        else price.kit("leagues", [""]).then(function (l) {
+            if (l && l.selected) { Poe2.setPref("league", JSON.stringify(l.selected)); search(l.selected) }
+            else failed("The trade site gave no leagues")
+        }, function (e) { failed(String(e.message || e)) })
+    }
+    /// The trade site's page of a slot's search, in the person's browser
+    /// (only on a click).
+    function openOffers(slot) {
+        const o = offers[slot]
+        if (!o || !o.link) return
+        if (!Poe2.openTrade(o.link)) error = "The trade site could not be opened"
+    }
+    /// Puts an offered piece on in the planner, to see the build with it
+    /// (nothing is bought; undo takes it off again).
+    function wearOffer(slot, text) {
+        if (!build || busy) return
+        busy = true
+        engine("wear", { slot: slot, item: text }).then(edited, fail)
     }
 
     /// The heatmap for one stat (FullDPS, Life, EnergyShield, TotalEHP).
@@ -634,7 +793,9 @@ QtObject {
     // tabs, planner-copy adds a copied ring, planner-wear puts it on as
     // Ring 2, planner-main makes the third skill the main one, planner-take
     // takes a keystone in the tree, planner-new opens "New character",
-    // planner-pick the supports for the first skill; plannerfit:
+    // planner-pick the supports for the first skill, planner-stronger
+    // works out what to do next, planner-offers also asks the helmet's
+    // offers (the kit answers with made-up listings, no network); plannerfit:
     // the test code kept as 0.8.101 did, the planner shut (with craft: the
     // crafting helper's fits).
     readonly property string demoRing: "Item Class: Rings\nRarity: Rare\nSkull Turn\nTopaz Ring\n--------\nRequires: Level 40\n--------\nItem Level: 75\n--------\n+30% to Lightning Resistance (implicit)\n--------\n+88 to maximum Life\n+31% to Fire Resistance\n30% increased Lightning Damage\n"
@@ -649,6 +810,9 @@ QtObject {
         demoTake = parts.indexOf("planner-take") >= 0
         if (demoTake) tab = "tree"
         demoPick = parts.indexOf("planner-pick") >= 0
+        demoOffers = parts.indexOf("planner-offers") >= 0
+        demoStronger = demoOffers || parts.indexOf("planner-stronger") >= 0
+        if (demoStronger) tab = "stronger"
         demoNew = parts.indexOf("planner-new") >= 0
         if (demoNew) { demoBuilds = true; tab = "builds" }
         if (parts.indexOf("planner-builds") >= 0) { demoBuilds = true; tab = "builds" }
