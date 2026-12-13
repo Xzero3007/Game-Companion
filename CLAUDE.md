@@ -186,7 +186,7 @@ that part.
 | AION 2 | `docs/notes/aion2.md` | parser crate and capture helper, Pet Finder, Schedule, Boss area, LOOT, Armory |
 | Games and Proton | `docs/notes/games.md` | Get Proton (GE-Proton, Proton-CachyOS: release lists, checksums, install for Steam and Heroic, Steam restart); game detection, the Games tab and the launch option checker are described in `docs/history.md` ("step 4") |
 | TV sync | `docs/notes/tv-sync.md` | sync server `gc-tv-sync` (crates/tv-sync), record format, the app's sync with it, the spec shared with the phone app |
-| Path of Exile 2 | `docs/notes/poe2.md` | price check (EE2 kit in QuickJS, trade API, poe.ninja), session tracker, Path of Building, Qt JIT off |
+| Path of Exile 2 | `docs/notes/poe2.md` | price check (EE2 kit in QuickJS, trade API, poe.ninja), session tracker, crafting helper, build planner (PoB's engine in a child process, own builds, editing), Path of Building, Qt JIT off |
 
 ## Checking a change
 

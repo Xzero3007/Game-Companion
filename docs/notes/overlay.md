@@ -107,3 +107,15 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   multisampled layer per icon (shapes alone were not clipped by a list's
   clip in the software renderer), which cost video memory. Needs qt6-svg
   (sandbox: `apt install qt6-svg-dev`).
+
+## Text cursors do not blink (2026-12-12)
+
+`gc_run` sets `QGuiApplication::styleHints()->setCursorFlashTime(0)`: a
+blinking cursor redraws its window every 500 ms for as long as a field has
+the focus (QA's bench, PR 238: 40 wl_surface commits in 20 s and 3.65 % CPU
+with the planner's gem search focused, and it went on after the picker
+closed because the hidden field kept the focus). The cursor stands still
+in every field of the app. The planner's fields also give the focus up when
+they go out of sight (`Field.onVisibleChanged`). The offscreen platform
+never makes a window active, so this cannot be seen in the sandbox: check
+on the bench (commits while a field is focused must be 0).

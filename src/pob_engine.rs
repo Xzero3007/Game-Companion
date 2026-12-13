@@ -586,11 +586,16 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The tests that point the planner's folder elsewhere (`BUILDS`) run
+    /// one after the other: the folder is one for the whole process.
+    static ONE_FOLDER: Mutex<()> = Mutex::new(());
+
     /// The character from the planner's folder: its gear with what each
     /// piece is worth, its skills, another main skill, a copied item
     /// against the worn one, then worn, saved and read again.
     #[test]
     fn pob_engine_shows_the_character() {
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("gc-pob-character-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -697,5 +702,133 @@ pub(crate) mod tests {
         let left = reply(&out, 17);
         let names: Vec<&str> = left["value"]["builds"].as_array().unwrap().iter().filter_map(|x| x["file"].as_str()).collect();
         assert_eq!(names, vec!["Stormweaver test"], "{left}");
+    }
+
+    /// The build changed in the planner: points taken and given back, undo,
+    /// an attribute point turned, level, class, gems priced and put in and
+    /// out, an item taken off, a new character.
+    #[test]
+    fn pob_engine_edits_the_build() {
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        *BUILDS.lock().unwrap() = Some(test_builds());
+        let nova = "Metadata/Items/Gems/SkillGemIceNova";
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 2, "fn": "node", "args": { "id": 8867 } }),
+            serde_json::json!({ "id": 3, "fn": "take", "args": { "id": 8867, "attribute": "Intelligence" } }),
+            serde_json::json!({ "id": 4, "fn": "take", "args": { "id": 8867 } }),
+            serde_json::json!({ "id": 5, "fn": "undo", "args": {} }),
+            serde_json::json!({ "id": 6, "fn": "undo", "args": {} }),
+            serde_json::json!({ "id": 7, "fn": "undo", "args": {} }),
+            serde_json::json!({ "id": 8, "fn": "undo", "args": { "redo": true } }),
+            serde_json::json!({ "id": 9, "fn": "attribute", "args": { "id": 11672, "attribute": "Intelligence" } }),
+            serde_json::json!({ "id": 10, "fn": "level", "args": { "level": 90 } }),
+            serde_json::json!({ "id": 11, "fn": "classes" }),
+            serde_json::json!({ "id": 12, "fn": "class", "args": { "class": "Sorceress", "ascendancy": "Chronomancer" } }),
+            serde_json::json!({ "id": 13, "fn": "gems", "args": { "text": "", "support": true, "group": 1, "price": true, "most": 5 } }),
+            serde_json::json!({ "id": 14, "fn": "gems", "args": { "text": "arc", "support": false } }),
+            serde_json::json!({ "id": 15, "fn": "addgem", "args": { "gem": nova } }),
+            serde_json::json!({ "id": 16, "fn": "addgem", "args": { "group": 6, "gem": "Metadata/Items/Gems/SkillGemConsideredCastingSupport" } }),
+            serde_json::json!({ "id": 17, "fn": "setgem", "args": { "group": 6, "index": 1, "level": 5 } }),
+            serde_json::json!({ "id": 18, "fn": "skills" }),
+            serde_json::json!({ "id": 19, "fn": "dropgem", "args": { "group": 6, "index": 2 } }),
+            serde_json::json!({ "id": 20, "fn": "dropgem", "args": { "group": 6, "index": 1 } }),
+            serde_json::json!({ "id": 21, "fn": "dropgroup", "args": { "group": 1 } }),
+            serde_json::json!({ "id": 22, "fn": "skills" }),
+            serde_json::json!({ "id": 23, "fn": "unwear", "args": { "slot": "Helmet" } }),
+            serde_json::json!({ "id": 24, "fn": "unwear", "args": { "slot": "Helmet" } }),
+            serde_json::json!({ "id": 25, "fn": "new", "args": { "class": "Shadow", "ascendancy": "Assassin", "level": 20 } }),
+            serde_json::json!({ "id": 26, "fn": "take", "args": { "id": 8867 } }),
+            serde_json::json!({ "id": 27, "fn": "skills" }),
+            serde_json::json!({ "id": 28, "fn": "addgem", "args": { "gem": nova } }),
+            serde_json::json!({ "id": 29, "fn": "new", "args": { "class": "No such class" } }),
+        ]);
+        *BUILDS.lock().unwrap() = None;
+        let value = |id: u64| {
+            let r = reply(&out, id);
+            assert_eq!(r["kind"], "reply", "{id}: {r}");
+            r["value"].clone()
+        };
+        let stat = |v: &serde_json::Value, key: &str| v["stats"].as_array().unwrap().iter().find(|s| s["key"] == key).map_or(0.0, |s| s["value"].as_f64().unwrap());
+
+        // The points by kind, what the level allows, nothing to undo yet.
+        let b = value(1);
+        assert_eq!((b["points"].as_u64(), b["ascPoints"].as_u64(), b["allowed"].as_u64()), (Some(64), Some(4), Some(95)), "{b}");
+        assert_eq!((b["undo"].as_bool(), b["redo"].as_bool()), (Some(false), Some(false)));
+        assert_eq!(b["attrs"]["11672"], "Strength", "{b}");
+
+        // A point two steps away: the way to it is told, a click takes
+        // both, the next click gives the one back.
+        let node = value(2);
+        assert_eq!(node["path"].as_array().unwrap().len(), 2, "{node}");
+        assert_eq!((node["alloc"].as_bool(), node["reach"].as_bool()), (Some(false), Some(true)));
+        let taken = value(3);
+        assert_eq!(taken["ascPoints"], 6, "{taken}");
+        assert!(taken["dps"].as_f64().unwrap() > b["dps"].as_f64().unwrap() + 100.0, "{taken}");
+        assert!(taken["alloc"].as_array().unwrap().iter().any(|n| n == 8867));
+        assert_eq!(taken["undo"], true);
+        assert_eq!(value(4)["ascPoints"], 5);
+        // Back step by step, and forward again.
+        assert_eq!((value(5)["ascPoints"].as_u64(), value(5)["redo"].as_bool()), (Some(6), Some(true)));
+        assert_eq!((value(6)["ascPoints"].as_u64(), value(6)["undo"].as_bool()), (Some(4), Some(false)));
+        assert_eq!(reply(&out, 7)["kind"], "error");
+        assert_eq!(value(8)["ascPoints"], 6);
+
+        // An attribute point turned: five strength become intelligence.
+        let turned = value(9);
+        assert_eq!(turned["attrs"]["11672"], "Intelligence", "{turned}");
+        assert_eq!(stat(&turned, "Int") - stat(&b, "Int"), 5.0);
+        assert_eq!(stat(&turned, "Str") - stat(&b, "Str"), -5.0);
+
+        let ninety = value(10);
+        assert_eq!((ninety["level"].as_u64(), ninety["allowed"].as_u64()), (Some(90), Some(113)), "{ninety}");
+        let classes = value(11);
+        let class = |name: &str| classes["classes"].as_array().unwrap().iter().find(|c| c["name"] == name).unwrap_or_else(|| panic!("no {name} in {classes}")).clone();
+        assert!(class("Shadow")["ascendancies"].as_array().unwrap().iter().any(|a| a == "Assassin"));
+        assert_eq!(class("Sorceress")["connected"], true);
+        assert_eq!(class("Warrior")["connected"], false);
+        // Another ascendancy: its points go back, the tree's stay.
+        let chrono = value(12);
+        assert_eq!((chrono["ascendancy"].as_str(), chrono["ascPoints"].as_u64(), chrono["points"].as_u64()), (Some("Chronomancer"), Some(0), Some(64)), "{chrono}");
+
+        // Supports for Arc, the best first, with where one is used already.
+        let supports = value(13);
+        let gems = supports["gems"].as_array().unwrap();
+        assert_eq!((supports["priced"].as_bool(), gems.len()), (Some(true), 5), "{supports}");
+        assert!(supports["total"].as_u64().unwrap() > 50, "{supports}");
+        assert!(gems[0]["gain"].as_f64().unwrap() > 100.0, "{supports}");
+        assert!(gems.windows(2).all(|w| w[0]["gain"].as_f64().unwrap() >= w[1]["gain"].as_f64().unwrap()), "{supports}");
+        assert!(value(14)["gems"].as_array().unwrap().iter().any(|g| g["name"] == "Arc" && g["id"] == "Metadata/Items/Gems/SkillGemArc"));
+
+        // A new skill with a support, its level set; then out again.
+        let skills = value(18);
+        let groups = skills["groups"].as_array().unwrap();
+        assert_eq!(groups.len(), 6, "{skills}");
+        assert_eq!(groups[5]["label"], "Ice Nova");
+        assert!(groups[5]["dps"].as_f64().unwrap() > 0.0, "{skills}");
+        assert_eq!(groups[5]["gems"][0]["level"], 5);
+        assert_eq!(groups[5]["gems"][1]["name"], "Considered Casting");
+        for id in [19, 20, 21] {
+            value(id);
+        }
+        let fewer = value(22);
+        let groups = fewer["groups"].as_array().unwrap();
+        assert_eq!(groups.len(), 4, "{fewer}");
+        assert_eq!(groups[0]["label"], "Orb of Storms");
+        assert_eq!(groups[0]["main"], true);
+
+        // The helmet off: its energy shield is gone; nothing to take off twice.
+        assert!(stat(&value(23), "EnergyShield") < stat(&chrono, "EnergyShield") - 100.0);
+        assert_eq!(reply(&out, 24)["kind"], "error");
+
+        // A new character: no points, no skills; a point of another
+        // ascendancy cannot be reached and changes nothing.
+        let shadow = value(25);
+        assert_eq!((shadow["class"].as_str(), shadow["ascendancy"].as_str(), shadow["level"].as_u64()), (Some("Shadow"), Some("Assassin"), Some(20)), "{shadow}");
+        assert_eq!((shadow["points"].as_u64(), shadow["ascPoints"].as_u64(), shadow["undo"].as_bool()), (Some(0), Some(0), Some(false)), "{shadow}");
+        assert_eq!(reply(&out, 26)["kind"], "error");
+        assert_eq!(value(27)["groups"].as_array().unwrap().len(), 0);
+        assert_eq!(value(28)["skill"], "Ice Nova");
+        assert_eq!(reply(&out, 29)["kind"], "error");
     }
 }

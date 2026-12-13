@@ -31,6 +31,17 @@ Panel {
     property bool copied: false
     /// The build whose "Delete" was pressed once (asked again before it goes).
     property string deleting: ""
+    /// The class choice of the tree's side column is open.
+    property bool classOpen: false
+    /// Gear and skills show their edit buttons.
+    property bool editing: !!store && store.demoPick
+    /// "New character" is open on the builds tab.
+    property bool creating: !!store && store.demoNew
+    onCreatingChanged: if (creating && store && !store.classes && store.engineState === "ready") store.askClasses()
+    Connections {
+        target: win.store
+        function onEngineStateChanged() { if (win.creating && win.store.engineState === "ready" && !win.store.classes) win.store.askClasses() }
+    }
     readonly property string tab: store ? store.tab : "character"
 
     // The game's own colours for an item's rarity and its lines.
@@ -96,7 +107,10 @@ Panel {
     readonly property var bestNext: {
         const p = store ? store.power : null
         if (!p) return []
-        const list = p.nodes.filter(function (n) { return n.path > 0 && n.dist > 0 })
+        const on = {}
+        const alloc = build ? build.alloc : []
+        for (let i = 0; i < alloc.length; i++) on[alloc[i]] = true
+        const list = p.nodes.filter(function (n) { return n.path > 0 && n.dist > 0 && !on[n.id] })
         list.sort(function (a, b) { return b.path / b.dist - a.path / a.dist })
         return list.slice(0, 14)
     }
@@ -110,6 +124,102 @@ Panel {
             out.push({ text: (v > 0 ? "+" : "") + win.format(deltaNames[i][0] === "dps" ? "FullDPS" : deltaNames[i][0], v) + " " + deltaNames[i][1], up: v > 0 })
         }
         return out
+    }
+
+    /// A point's name and lines: an attribute point shows what it gives.
+    function nodeName(n) {
+        const a = n && build && build.attrs ? build.attrs[n.id] : ""
+        return a ? a : n ? n.name : ""
+    }
+    function nodeLines(n) {
+        const a = n && build && build.attrs ? build.attrs[n.id] : ""
+        return a ? ["+5 to " + a] : n ? n.sd : []
+    }
+    /// The class picked in a ClassPick, from the store's list.
+    function classOf(name) {
+        const list = store && store.classes ? store.classes : []
+        for (let i = 0; i < list.length; i++) if (list[i].name === name) return list[i]
+        return null
+    }
+
+    // A small square button in a row (a level step, a gem taken out).
+    component MiniButton: TextButton {
+        width: 20
+        height: 20
+        pad: 0
+        pixelSize: 13
+    }
+    // A one-line text field with a hint while empty.
+    component Field: Rectangle {
+        id: field
+        property alias text: fieldIn.text
+        property alias input: fieldIn
+        property string hint
+        signal accepted
+        height: 30
+        color: "transparent"
+        border.color: fieldIn.activeFocus ? Theme.accent : "#3a3842"
+        // A field that is out of sight keeps no focus (and takes no keys).
+        onVisibleChanged: if (!visible) fieldIn.focus = false
+        TextInput {
+            id: fieldIn
+            anchors.fill: parent
+            anchors.leftMargin: 9
+            anchors.rightMargin: 9
+            verticalAlignment: TextInput.AlignVCenter
+            color: Theme.text()
+            selectionColor: Theme.accent
+            selectedTextColor: "#0c0c0f"
+            font.family: Theme.body
+            font.pixelSize: 12
+            maximumLength: 80
+            clip: true
+            onAccepted: field.accepted()
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: fieldIn.text.length === 0
+                text: field.hint
+                color: Theme.dim()
+                font: fieldIn.font
+            }
+            Accessible.name: field.hint
+        }
+    }
+    // A class and one of its ascendancies, picked from chips.
+    component ClassPick: Column {
+        id: pick
+        property string cls: ""
+        property string ascendancy: ""
+        readonly property var picked: win.classOf(cls)
+        spacing: 6
+        Flow {
+            width: parent.width
+            spacing: 6
+            Repeater {
+                model: win.store && win.store.classes ? win.store.classes : []
+                delegate: Chip {
+                    required property var modelData
+                    text: modelData.name
+                    on: pick.cls === modelData.name
+                    onClicked: { pick.cls = modelData.name; pick.ascendancy = "" }
+                }
+            }
+        }
+        Flow {
+            width: parent.width
+            spacing: 6
+            visible: !!pick.picked
+            Chip { text: "No ascendancy"; on: pick.ascendancy === ""; onClicked: pick.ascendancy = "" }
+            Repeater {
+                model: pick.picked ? pick.picked.ascendancies : []
+                delegate: Chip {
+                    required property string modelData
+                    text: modelData
+                    on: pick.ascendancy === modelData
+                    onClicked: pick.ascendancy = modelData
+                }
+            }
+        }
     }
 
     component Header: Text {
@@ -289,6 +399,14 @@ Panel {
             }
             ItemLines { width: parent.width; visible: !!card.item; item: card.item }
             Item { width: 1; height: 2; visible: !!card.item }
+            TextButton {
+                visible: win.editing && !!card.item
+                text: "Take off"
+                danger: true
+                height: 22; pixelSize: 10; pad: 8
+                onClicked: win.store.takeOff(card.entry.slot)
+                Accessible.name: "Take off " + (card.item ? card.item.name : "")
+            }
             ChangeFlow {
                 width: parent.width
                 visible: !!card.entry && !!card.entry.without
@@ -308,7 +426,7 @@ Panel {
                 visible: !!card.entry && !!card.item && card.entry.active === false
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: "Not switched on in Path of Building: not in the numbers."
+                text: "Not switched on: not in the numbers."
                 color: Theme.dim()
                 font.family: Theme.body
                 font.pixelSize: 11
@@ -334,7 +452,7 @@ Panel {
                     width: parent.width
                     elide: Text.ElideRight
                     text: win.build ? (win.build.ascendancy || win.build.class) + " · level " + win.build.level + (win.build.skill ? " · " + win.build.skill : "")
-                        : win.store && win.store.engineState === "starting" ? "Starting Path of Building…"
+                        : win.store && win.store.engineState === "starting" ? "Starting the planner's engine…"
                         : win.store && win.store.busy ? "Loading the build…" : "No build"
                     color: Theme.text()
                     font.family: Theme.body
@@ -345,8 +463,8 @@ Panel {
                     width: parent.width
                     elide: Text.ElideRight
                     text: win.store && win.store.error ? win.store.error
-                        : win.build ? (win.store.source ? win.store.source + " · " : "") + win.build.points + " passive points · tree " + win.build.treeVersion.replace("_", ".")
-                        : "Pick one of your builds, or add one from a Path of Building code."
+                        : win.build ? (win.store.source ? win.store.source + " · " : "") + win.build.points + " of " + win.build.allowed + " passive points · tree " + win.build.treeVersion.replace("_", ".")
+                        : "Pick one of your builds, add one from a code, or start a new character."
                     color: win.store && win.store.error ? Theme.red : Theme.muted()
                     font.family: Theme.body
                     font.pixelSize: 12
@@ -357,6 +475,25 @@ Panel {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 22
+                // What was changed here (points, skills, items) one step
+                // back, and forward again.
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: !!win.build
+                    spacing: 6
+                    TextButton {
+                        text: "Undo"
+                        height: 22; pixelSize: 10; pad: 8
+                        opacity: win.build && win.build.undo ? 1 : 0.35
+                        onClicked: if (win.build && win.build.undo) win.store.undo(false)
+                    }
+                    TextButton {
+                        text: "Redo"
+                        height: 22; pixelSize: 10; pad: 8
+                        opacity: win.build && win.build.redo ? 1 : 0.35
+                        onClicked: if (win.build && win.build.redo) win.store.undo(true)
+                    }
+                }
                 Tab { name: "character"; label: "CHARACTER" }
                 Tab { name: "tree"; label: "TREE" }
                 Tab { name: "builds"; label: "BUILDS" }
@@ -420,6 +557,8 @@ Panel {
 
                 Flickable {
                     id: gearList
+                    // The gem picker takes its place while it is open.
+                    visible: !win.store || !win.store.picking
                     x: 12
                     width: parent.width - 290 - 24
                     height: parent.height
@@ -547,6 +686,149 @@ Panel {
                 WheelScroll { anchors.fill: gearList; flick: gearList; step: 90 }
                 ScrollMark { flick: gearList; beside: true }
 
+                // The gem picker, over the gear while it is open: skills by
+                // name, or the supports that work with a skill, the best first.
+                Rectangle {
+                    id: picker
+                    readonly property var picking: win.store ? win.store.picking : null
+                    readonly property var found: win.store && win.store.gemList ? win.store.gemList : null
+                    visible: !!picking
+                    x: gearList.x
+                    width: gearList.width
+                    height: parent.height
+                    color: "transparent"
+                    onVisibleChanged: {
+                        if (visible) { pickIn.text = ""; pickIn.input.forceActiveFocus() }
+                        else pickIn.input.focus = false
+                    }
+                    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (w) => w.accepted = true }
+                    Item {
+                        id: pickHead
+                        width: parent.width
+                        height: 34
+                        Header {
+                            anchors.left: parent.left
+                            anchors.right: pickClose.left
+                            anchors.rightMargin: 8
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 6
+                            elide: Text.ElideRight
+                            text: !picker.picking ? "" : picker.picking.support ? "ADD A SUPPORT TO " + picker.picking.label.toUpperCase() : "ADD A SKILL"
+                        }
+                        TextButton {
+                            id: pickClose
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Close"
+                            height: 22; pixelSize: 10; pad: 8
+                            onClicked: win.store.closePick()
+                        }
+                    }
+                    Field {
+                        id: pickIn
+                        anchors.top: pickHead.bottom
+                        width: parent.width
+                        hint: picker.picking && picker.picking.support ? "Search supports by name or tag…" : "Search skills by name or tag (lightning, minion, projectile)…"
+                        input.onTextEdited: if (win.store) win.store.searchGems(pickIn.text)
+                    }
+                    Text {
+                        id: pickNote
+                        anchors.top: pickIn.bottom
+                        anchors.topMargin: 6
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        text: !picker.found ? (win.store && win.store.gemBusy ? "Looking…" : "")
+                            : picker.found.total === 0 ? "Nothing found. The engine's data may not have the newest gems yet."
+                            : (picker.found.priced ? "Only supports that work with this skill, with what each adds to its damage, the best first. " : "")
+                                + (picker.found.total > picker.found.gems.length ? picker.found.gems.length + " of " + picker.found.total + " shown: type to narrow it." : picker.found.total + " found.")
+                        color: Theme.dim()
+                        font.family: Theme.body
+                        font.pixelSize: 11
+                    }
+                    Flickable {
+                        id: pickList
+                        anchors.top: pickNote.bottom
+                        anchors.topMargin: 6
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        contentHeight: pickColumn.implicitHeight + 8
+                        clip: true
+                        interactive: false
+                        boundsBehavior: Flickable.StopAtBounds
+                        Column {
+                            id: pickColumn
+                            width: pickList.width - 10
+                            spacing: 3
+                            Repeater {
+                                model: picker.found ? picker.found.gems : []
+                                delegate: Rectangle {
+                                    id: gemPick
+                                    required property var modelData
+                                    readonly property bool taken: modelData.used !== ""
+                                    width: pickColumn.width
+                                    height: 38
+                                    color: pickMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03)
+                                    border.color: Theme.divider
+                                    Rectangle {
+                                        width: 2
+                                        height: parent.height
+                                        color: gemPick.modelData.attr === "str" ? "#e0563f" : gemPick.modelData.attr === "dex" ? "#6cc56f" : gemPick.modelData.attr === "int" ? "#5b9cf0" : "transparent"
+                                    }
+                                    Column {
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 10
+                                        anchors.right: pickGain.left
+                                        anchors.rightMargin: 10
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 1
+                                        Text {
+                                            width: parent.width
+                                            elide: Text.ElideRight
+                                            text: gemPick.modelData.name + (gemPick.modelData.lineage ? "  ·  lineage" : "") + (gemPick.taken ? "  ·  already in " + gemPick.modelData.used : "")
+                                            color: gemPick.taken ? Theme.dim() : Theme.text()
+                                            font.family: Theme.body
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                        }
+                                        Text {
+                                            width: parent.width
+                                            elide: Text.ElideRight
+                                            text: (picker.found && picker.found.support ? "" : gemPick.modelData.type + (gemPick.modelData.tags ? "  ·  " : "")) + gemPick.modelData.tags
+                                                + (win.build && gemPick.modelData.need > win.build.level ? "  ·  from level " + gemPick.modelData.need : "")
+                                            color: Theme.muted()
+                                            font.family: Theme.body
+                                            font.pixelSize: 11
+                                        }
+                                    }
+                                    Text {
+                                        id: pickGain
+                                        anchors.right: parent.right
+                                        anchors.rightMargin: 10
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: !!picker.found && picker.found.priced
+                                        text: !visible ? "" : gemPick.modelData.gain > 0.5 ? "+" + win.compact(gemPick.modelData.gain) + " DPS" : gemPick.modelData.gain < -0.5 ? "−" + win.compact(-gemPick.modelData.gain) + " DPS" : "no damage"
+                                        color: gemPick.modelData.gain > 0.5 ? Theme.accentLight : gemPick.modelData.gain < -0.5 ? Theme.red : Theme.dim()
+                                        font.family: Theme.body
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+                                    MouseArea {
+                                        id: pickMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: win.store.addGem(gemPick.modelData.id)
+                                    }
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: "Add " + modelData.name
+                                }
+                            }
+                        }
+                    }
+                    WheelScroll { anchors.fill: pickList; flick: pickList; step: 82 }
+                    ScrollMark { flick: pickList }
+                }
+
                 // The skills.
                 Item {
                     anchors.right: parent.right
@@ -570,6 +852,17 @@ Panel {
                                 width: parent.width
                                 height: 26
                                 Header { anchors.bottom: parent.bottom; text: "SKILLS" }
+                                TextButton {
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    visible: !!win.build
+                                    text: win.editing ? "Done" : "Edit"
+                                    height: 22; pixelSize: 10; pad: 8
+                                    onClicked: {
+                                        win.editing = !win.editing
+                                        if (!win.editing && win.store) win.store.closePick()
+                                    }
+                                }
                             }
                             Text {
                                 width: parent.width
@@ -592,6 +885,13 @@ Panel {
                                     color: modelData.main ? Qt.rgba(0.88, 0.65, 0.15, 0.07) : (groupMouse.containsMouse && pickable ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03))
                                     border.color: Theme.divider
                                     Rectangle { visible: group.modelData.main; width: 2; height: parent.height; color: Theme.accent }
+                                    MouseArea {
+                                        id: groupMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: group.pickable ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                        onClicked: if (group.pickable) win.store.setMain(group.modelData.index)
+                                    }
                                     Column {
                                         id: groupColumn
                                         x: 10
@@ -624,37 +924,109 @@ Panel {
                                         }
                                         Repeater {
                                             model: group.modelData.gems
-                                            delegate: Text {
+                                            delegate: Item {
+                                                id: gemRow
                                                 required property var modelData
+                                                required property int index
+                                                readonly property bool tools: win.editing && !group.modelData.granted
                                                 width: groupColumn.width
-                                                elide: Text.ElideRight
-                                                text: (modelData.support ? "+ " : "") + modelData.name + (modelData.support || !modelData.known ? "" : "  ·  level " + modelData.level + (modelData.quality > 0 ? ", " + modelData.quality + "% quality" : "")) + (modelData.on ? "" : "  (off)")
-                                                color: !modelData.known ? Theme.red : !modelData.on ? Theme.dim() : modelData.support ? Theme.textSoft() : Theme.text()
-                                                font.family: Theme.body
-                                                font.pixelSize: 12
+                                                height: tools ? 22 : gemName.implicitHeight
+                                                Text {
+                                                    id: gemName
+                                                    anchors.left: parent.left
+                                                    anchors.right: gemTools.left
+                                                    anchors.rightMargin: gemRow.tools ? 6 : 0
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    elide: Text.ElideRight
+                                                    text: (gemRow.modelData.support ? "+ " : "") + gemRow.modelData.name + (gemRow.modelData.support || !gemRow.modelData.known ? "" : "  ·  level " + gemRow.modelData.level + (gemRow.modelData.quality > 0 ? ", " + gemRow.modelData.quality + "% quality" : "")) + (gemRow.modelData.on ? "" : "  (off)")
+                                                    color: !gemRow.modelData.known ? Theme.red : !gemRow.modelData.on ? Theme.dim() : gemRow.modelData.support ? Theme.textSoft() : Theme.text()
+                                                    font.family: Theme.body
+                                                    font.pixelSize: 12
+                                                }
+                                                Row {
+                                                    id: gemTools
+                                                    anchors.right: parent.right
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    visible: gemRow.tools
+                                                    width: visible ? implicitWidth : 0
+                                                    spacing: 4
+                                                    MiniButton {
+                                                        visible: !gemRow.modelData.support && gemRow.modelData.known
+                                                        text: "−"
+                                                        onClicked: win.store.setGemLevel(group.modelData.index, gemRow.index + 1, gemRow.modelData.level - 1)
+                                                        Accessible.name: gemRow.modelData.name + ", one level less"
+                                                    }
+                                                    MiniButton {
+                                                        visible: !gemRow.modelData.support && gemRow.modelData.known
+                                                        text: "+"
+                                                        onClicked: win.store.setGemLevel(group.modelData.index, gemRow.index + 1, gemRow.modelData.level + 1)
+                                                        Accessible.name: gemRow.modelData.name + ", one level more"
+                                                    }
+                                                    MiniButton {
+                                                        text: "×"
+                                                        danger: true
+                                                        onClicked: win.store.dropGem(group.modelData.index, gemRow.index + 1)
+                                                        Accessible.name: "Take out " + gemRow.modelData.name
+                                                    }
+                                                }
                                             }
+                                        }
+                                        Row {
+                                            visible: win.editing && !group.modelData.granted
+                                            topPadding: 4
+                                            spacing: 6
+                                            TextButton {
+                                                readonly property bool open: !!win.store && !!win.store.picking && win.store.picking.support && win.store.picking.group === group.modelData.index
+                                                text: open ? "Close" : "Add a support"
+                                                height: 22; pixelSize: 10; pad: 8
+                                                onClicked: if (open) win.store.closePick(); else win.store.pick(true, group.modelData.index, group.modelData.label)
+                                            }
+                                            TextButton {
+                                                text: "Remove skill"
+                                                danger: true
+                                                height: 22; pixelSize: 10; pad: 8
+                                                onClicked: win.store.dropGroup(group.modelData.index)
+                                            }
+                                        }
+                                        Text {
+                                            visible: win.editing && group.modelData.granted
+                                            width: parent.width
+                                            wrapMode: Text.WordWrap
+                                            text: "Comes from an item or the tree: it changes with them."
+                                            color: Theme.dim()
+                                            font.family: Theme.body
+                                            font.pixelSize: 11
                                         }
                                         Text {
                                             visible: group.unknown
                                             width: parent.width
                                             wrapMode: Text.WordWrap
                                             topPadding: 2
-                                            text: "Path of Building does not know the red gem yet: it counts nothing here."
+                                            text: "The planner's game data does not know the red gem yet: it counts nothing here."
                                             color: Theme.dim()
                                             font.family: Theme.body
                                             font.pixelSize: 11
                                         }
                                     }
-                                    MouseArea {
-                                        id: groupMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: group.pickable ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                        onClicked: if (group.pickable) win.store.setMain(group.modelData.index)
-                                    }
                                     Accessible.role: Accessible.Button
                                     Accessible.name: modelData.label + (modelData.main ? ", main skill" : "")
                                 }
+                            }
+                            TextButton {
+                                readonly property bool open: !!win.store && !!win.store.picking && !win.store.picking.support
+                                visible: win.editing
+                                text: open ? "Close" : "Add a skill"
+                                height: 26; pixelSize: 11; pad: 10
+                                onClicked: if (open) win.store.closePick(); else win.store.pick(false, 0, "")
+                            }
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                visible: !!win.store && !!win.store.skills && win.store.skills.groups.length === 0 && !win.editing
+                                text: "No skills yet. Press Edit to add one."
+                                color: Theme.textSoft()
+                                font.family: Theme.body
+                                font.pixelSize: 12
                             }
                             Text {
                                 width: parent.width
@@ -687,7 +1059,13 @@ Panel {
                     alloc: win.build ? win.build.alloc : []
                     power: win.store ? win.store.power : null
                     ascendancy: win.build ? win.build.ascendancy : ""
+                    attrs: win.build && win.build.attrs ? win.build.attrs : ({})
+                    fitKey: win.store && win.build ? win.store.source + "|" + win.build.class : ""
+                    preview: win.store && win.store.nodeInfo && win.store.nodeInfo.id === treeView.hoverId
+                        ? { ids: win.store.nodeInfo.path || [], remove: win.store.nodeInfo.alloc } : null
                     onHovered: (id) => { if (win.store) win.store.hover(id) }
+                    onPicked: (id) => { if (win.store) win.store.take(id) }
+                    onSwitched: (id) => { if (win.store) win.store.switchAttribute(id) }
                     Text {
                         anchors.centerIn: parent
                         visible: !treeView.tree
@@ -701,7 +1079,7 @@ Panel {
                         anchors.bottom: parent.bottom
                         anchors.margins: 8
                         visible: !!treeView.tree
-                        text: "Drag to move · wheel to zoom · double-click to fit"
+                        text: "Click a point to take it or give it back · right-click turns an attribute point · drag to move · wheel to zoom"
                         color: Theme.dim()
                         font.family: Theme.body
                         font.pixelSize: 10
@@ -726,9 +1104,113 @@ Panel {
                             id: sideColumn
                             width: side.width - 8
                             spacing: 6
+                            // The tree's points, level, attribute choice, class.
                             Item {
                                 width: parent.width
                                 height: 26
+                                Header { anchors.bottom: parent.bottom; text: "YOUR TREE" }
+                            }
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                                textFormat: Text.StyledText
+                                text: !win.build ? "" : "<font color='" + (win.build.points > win.build.allowed ? Theme.red : Theme.text()) + "'>" + win.build.points + "</font> of " + win.build.allowed + " points"
+                                    + " · ascendancy <font color='" + (win.build.ascPoints > 8 ? Theme.red : Theme.text()) + "'>" + win.build.ascPoints + "</font> of 8"
+                                    + (win.build.setPoints > 0 ? " · weapon sets " + win.build.setPoints : "")
+                                color: Theme.textSoft()
+                                font.family: Theme.body
+                                font.pixelSize: 12
+                            }
+                            Row {
+                                spacing: 6
+                                Text { anchors.verticalCenter: parent.verticalCenter; width: 92; text: "Level"; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 12 }
+                                TextButton { text: "−"; width: 26; height: 26; pad: 0; onClicked: if (win.build) win.store.setLevel(win.build.level - 1); Accessible.name: "One level less" }
+                                Field {
+                                    id: levelIn
+                                    width: 46
+                                    height: 26
+                                    hint: ""
+                                    // Set, not bound: typing would break a binding.
+                                    readonly property int level: win.build ? win.build.level : 0
+                                    onLevelChanged: text = level > 0 ? String(level) : ""
+                                    Component.onCompleted: text = level > 0 ? String(level) : ""
+                                    input.horizontalAlignment: TextInput.AlignHCenter
+                                    input.validator: IntValidator { bottom: 1; top: 100 }
+                                    onAccepted: { if (win.build) win.store.setLevel(Number(text)); input.focus = false }
+                                    Accessible.name: "Level"
+                                }
+                                TextButton { text: "+"; width: 26; height: 26; pad: 0; onClicked: if (win.build) win.store.setLevel(win.build.level + 1); Accessible.name: "One level more" }
+                            }
+                            Row {
+                                spacing: 6
+                                Text { anchors.verticalCenter: parent.verticalCenter; width: 92; text: "Attribute points"; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 12 }
+                                Repeater {
+                                    model: [["Strength", "Str"], ["Dexterity", "Dex"], ["Intelligence", "Int"]]
+                                    delegate: Chip {
+                                        required property var modelData
+                                        text: modelData[1]
+                                        on: !!win.store && win.store.attribute === modelData[0]
+                                        onClicked: if (win.store) win.store.attribute = modelData[0]
+                                        Accessible.name: "Attribute points give " + modelData[0]
+                                    }
+                                }
+                            }
+                            Item {
+                                width: parent.width
+                                height: 24
+                                Text {
+                                    anchors.left: parent.left
+                                    anchors.right: classButton.left
+                                    anchors.rightMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    elide: Text.ElideRight
+                                    text: win.build ? win.build.class + (win.build.ascendancy ? " · " + win.build.ascendancy : "") : ""
+                                    color: Theme.textSoft()
+                                    font.family: Theme.body
+                                    font.pixelSize: 12
+                                }
+                                TextButton {
+                                    id: classButton
+                                    anchors.right: parent.right
+                                    text: win.classOpen ? "Close" : "Change"
+                                    height: 22; pixelSize: 10; pad: 8
+                                    onClicked: {
+                                        win.classOpen = !win.classOpen
+                                        if (win.classOpen && win.store) {
+                                            win.store.askClasses()
+                                            classPick.cls = win.build ? win.build.class : ""
+                                            classPick.ascendancy = win.build ? win.build.ascendancy : ""
+                                        }
+                                    }
+                                }
+                            }
+                            ClassPick {
+                                id: classPick
+                                width: parent.width
+                                visible: win.classOpen
+                            }
+                            Text {
+                                // Said before it happens: another class starts elsewhere in the tree.
+                                readonly property bool resets: !!win.build && !!classPick.picked && classPick.cls !== win.build.class && !classPick.picked.connected
+                                width: parent.width
+                                visible: win.classOpen && !!win.build && !!classPick.picked && (classPick.cls !== win.build.class || classPick.ascendancy !== win.build.ascendancy)
+                                wrapMode: Text.WordWrap
+                                text: resets ? classPick.cls + " starts elsewhere in the tree: all " + win.build.points + " points are given back (Undo brings them back)."
+                                    : win.build && win.build.ascPoints > 0 && classPick.ascendancy !== win.build.ascendancy ? "The " + win.build.ascPoints + " ascendancy points are given back." : "Your points stay."
+                                color: resets ? Theme.red : Theme.dim()
+                                font.family: Theme.body
+                                font.pixelSize: 11
+                            }
+                            TextButton {
+                                visible: win.classOpen && !!win.build && !!classPick.picked && (classPick.cls !== win.build.class || classPick.ascendancy !== win.build.ascendancy)
+                                text: "Change to " + (classPick.ascendancy || classPick.cls)
+                                height: 26; pixelSize: 11; pad: 10
+                                onClicked: { win.store.setClass(classPick.cls, classPick.ascendancy); win.classOpen = false }
+                            }
+
+                            Item {
+                                width: parent.width
+                                height: 30
                                 Header { anchors.bottom: parent.bottom; text: "HEATMAP" }
                                 Text {
                                     anchors.right: parent.right
@@ -781,14 +1263,14 @@ Panel {
                                     Text {
                                         width: parent.width
                                         wrapMode: Text.WordWrap
-                                        text: treeView.hoverNode ? treeView.hoverNode.name : ""
+                                        text: win.nodeName(treeView.hoverNode)
                                         color: Theme.text()
                                         font.family: Theme.body
                                         font.pixelSize: 13
                                         font.weight: Font.DemiBold
                                     }
                                     Repeater {
-                                        model: treeView.hoverNode ? treeView.hoverNode.sd : []
+                                        model: win.nodeLines(treeView.hoverNode)
                                         delegate: Text {
                                             required property var modelData
                                             width: hoverColumn.width
@@ -802,7 +1284,9 @@ Panel {
                                     Text {
                                         visible: !!win.store && !!win.store.nodeInfo
                                         topPadding: 4
-                                        text: win.store && win.store.nodeInfo ? (win.store.nodeInfo.alloc ? "Leaving it (" + win.store.nodeInfo.points + (win.store.nodeInfo.points === 1 ? " point" : " points") + "):" : "Taking it (" + win.store.nodeInfo.points + (win.store.nodeInfo.points === 1 ? " point" : " points") + "):") : ""
+                                        text: win.store && win.store.nodeInfo ? (win.store.nodeInfo.reach === false ? "Not reachable from your tree."
+                                            : win.store.nodeInfo.alloc ? "Click gives back " + win.store.nodeInfo.points + (win.store.nodeInfo.points === 1 ? " point:" : " points:")
+                                            : "Click takes " + win.store.nodeInfo.points + (win.store.nodeInfo.points === 1 ? " point:" : " points:")) : ""
                                         color: Theme.muted()
                                         font.family: Theme.body
                                         font.pixelSize: 11
@@ -864,7 +1348,7 @@ Panel {
                 }
             }
 
-            // BUILDS: Path of Building's saved builds, or a pasted code.
+            // BUILDS: the planner's own builds, a pasted code, a new character.
             Item {
                 visible: win.tab === "builds"
                 width: parent.width - 230
@@ -900,7 +1384,7 @@ Panel {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             visible: !!win.store && !!win.store.builds && win.store.builds.builds.length === 0
-                            text: "No build yet. Add one below from a Path of Building code: it is kept here, in Game Companion's own folder, and Path of Building is not needed after that."
+                            text: "No build yet. Add one below from a Path of Building code, or start a new character: builds are kept here, in Game Companion's own folder, and Path of Building is not needed."
                             color: Theme.textSoft()
                             font.family: Theme.body
                             font.pixelSize: 12
@@ -1000,6 +1484,7 @@ Panel {
                                 border.color: nameIn.activeFocus ? Theme.accent : "#3a3842"
                                 TextInput {
                                     id: nameIn
+                                    onVisibleChanged: if (!visible) focus = false
                                     anchors.fill: parent
                                     anchors.leftMargin: 9
                                     anchors.rightMargin: 9
@@ -1029,6 +1514,7 @@ Panel {
                                 border.color: codeIn.activeFocus ? Theme.accent : "#3a3842"
                                 TextInput {
                                     id: codeIn
+                                    onVisibleChanged: if (!visible) focus = false
                                     anchors.fill: parent
                                     anchors.leftMargin: 9
                                     anchors.rightMargin: 9
@@ -1081,6 +1567,66 @@ Panel {
                             color: Theme.dim()
                             font.family: Theme.body
                             font.pixelSize: 11
+                        }
+
+                        Header { topPadding: 14; bottomPadding: 2; text: "START A NEW ONE" }
+                        Row {
+                            spacing: 8
+                            TextButton {
+                                text: win.creating ? "Close" : "New character"
+                                height: 30
+                                pixelSize: 12
+                                onClicked: {
+                                    win.creating = !win.creating
+                                    if (win.creating && win.store) win.store.askClasses()
+                                }
+                            }
+                            TextButton {
+                                visible: !!win.build && !!win.store && win.store.source !== ""
+                                text: "Duplicate the open build"
+                                height: 30
+                                pixelSize: 12
+                                onClicked: win.store.duplicate()
+                            }
+                        }
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.WordWrap
+                            text: "A new character starts without points, gear and skills. A duplicate is the open build under another name, to try something without losing it."
+                            color: Theme.dim()
+                            font.family: Theme.body
+                            font.pixelSize: 11
+                        }
+                        ClassPick {
+                            id: newPick
+                            width: parent.width
+                            visible: win.creating
+                        }
+                        Row {
+                            visible: win.creating
+                            spacing: 8
+                            Field { id: newName; width: 220; hint: "Name (optional)"; onAccepted: createButton.clicked() }
+                            Field {
+                                id: newLevel
+                                width: 80
+                                hint: "Level"
+                                input.validator: IntValidator { bottom: 1; top: 100 }
+                                onAccepted: createButton.clicked()
+                            }
+                            TextButton {
+                                id: createButton
+                                text: "Create"
+                                height: 30
+                                pixelSize: 12
+                                opacity: newPick.picked ? 1 : 0.35
+                                onClicked: {
+                                    if (!win.store || !newPick.picked) return
+                                    win.store.create(newName.text, newPick.cls, newPick.ascendancy, Number(newLevel.text) || 1)
+                                    newName.text = ""
+                                    newLevel.text = ""
+                                    win.creating = false
+                                }
+                            }
                         }
                         Text {
                             width: parent.width

@@ -218,7 +218,13 @@ to the game.
   in the planner is saved at once. CHARACTER has the gear with what the
   build loses without each piece, the skills with their supports and damage
   (a click makes one the main skill), and an item copied in the game
-  (Ctrl+C) against the worn one, with "Wear" to put it on. TREE has the passive tree and a heatmap of what each point would
+  (Ctrl+C) against the worn one, with "Wear" to put it on. "Edit" lets
+  you take items off, add and remove skills and supports (the supports that
+  work with a skill are listed with what each adds to its damage, the best
+  first) and set gem levels. On TREE a click takes a point or gives it
+  back, a right click turns an attribute point; level, class and ascendancy
+  are changed beside it. Undo and Redo cover all of it. BUILDS also starts
+  a new character or duplicates the open build. TREE has the passive tree and a heatmap of what each point would
   bring, with the best next points and what a hovered point changes. Path
   of Building Community's own engine computes every number, on this
   computer, in a child process that runs only while the planner (or the
@@ -290,7 +296,9 @@ GC_DEMO=backdrop,unlocked,settings GC_SCREENSHOT=shot.png cargo run --no-default
 `planner` (the PoE 2 build planner with the test character of
 tests/pob2-builds; needs `tools/pob2/fetch.sh` first; `planner-tree` and
 `planner-builds` open those tabs, `planner-copy` adds a copied ring,
-`planner-wear` puts it on; a demo saves nothing) and `craft,plannerfit`.
+`planner-wear` puts it on, `planner-take` takes a keystone in the tree,
+`planner-pick` opens the supports for the first skill, `planner-new` the
+new character form; a demo saves nothing) and `craft,plannerfit`.
 `GC_NO_TRAY=1` starts without the tray icon.
 
 ## How it is built

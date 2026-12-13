@@ -5,7 +5,10 @@ import "../theme.js" as Theme
 
 // The passive tree of the build planner, drawn from Path of Building's tree
 // data (the engine's `tree`): links (arcs on a group's orbit), nodes by
-// kind, the build's points in gold, the heatmap in red. Drag to pan, wheel
+// kind, the build's points in gold (an attribute point in its attribute's
+// colour), the heatmap in red. A click takes a point or gives it back
+// (`picked`), a right click turns an attribute point (`switched`); the
+// points a click would change are ringed (`preview`). Drag to pan, wheel
 // to zoom; it paints only when something changes (never while idle), and a
 // drag moves the finished picture until the button is let go.
 Item {
@@ -16,6 +19,15 @@ Item {
     property var alloc: []
     property var power: null
     property string ascendancy: ""
+    /// The attribute each taken attribute point gives (id: name).
+    property var attrs: ({})
+    /// What a click on the hovered point would change: { ids, remove }.
+    property var preview: null
+    /// The view is fitted to the build once for each key (the build's name).
+    property string fitKey: ""
+    property bool fitted: false
+    signal picked(int id)
+    signal switched(int id)
     /// The hovered node's id (-1: none) and the node itself.
     property int hoverId: -1
     property var hoverNode: null
@@ -61,8 +73,13 @@ Item {
         const s = {}
         for (let i = 0; i < (alloc || []).length; i++) s[alloc[i]] = true
         allocSet = s
-        fit()
+        // A point taken here leaves the picture where it is.
+        if (fitted) canvas.requestPaint(); else fit()
     }
+    // Later: the build's points arrive with its name.
+    onFitKeyChanged: { fitted = false; Qt.callLater(fit) }
+    onAttrsChanged: canvas.requestPaint()
+    onPreviewChanged: canvas.requestPaint()
     onPowerChanged: {
         const h = {}
         if (power && power.max > 0) for (let i = 0; i < power.nodes.length; i++) {
@@ -91,6 +108,7 @@ Item {
         zoom = Math.min(width / (x1 - x0), height / (y1 - y0))
         cx = (x0 + x1) / 2
         cy = (y0 + y1) / 2
+        fitted = (alloc || []).length > 0
         canvas.requestPaint()
     }
     function zoomAt(px, py, factor) {
@@ -187,13 +205,28 @@ Item {
                     ctx.stroke()
                     continue
                 }
-                if (on) ctx.fillStyle = gold
+                const attr = on ? view.attrs[n.id] : undefined
+                if (attr) ctx.fillStyle = attr === "Strength" ? "#e0563f" : attr === "Dexterity" ? "#6cc56f" : attr === "Intelligence" ? "#5b9cf0" : gold
+                else if (on) ctx.fillStyle = gold
                 else if (heat) ctx.fillStyle = "rgba(232,77,64," + (0.35 + 0.65 * heat).toFixed(2) + ")"
                 else ctx.fillStyle = n.kind === "Keystone" ? "#8d8a96" : n.kind === "Notable" ? "#74717d" : n.kind === "Socket" ? "#5d6a80" : "#4a4852"
                 ctx.fill()
                 if (n.kind === "Keystone" || n.kind === "Notable" || n.kind === "Socket") {
                     ctx.lineWidth = 1
                     ctx.strokeStyle = on ? "#f2c46b" : heat ? "#ff9b8f" : "#9c99a6"
+                    ctx.stroke()
+                }
+            }
+            // What a click would take (white) or give back (red).
+            const pv = view.preview
+            if (pv && pv.ids) {
+                ctx.lineWidth = 1.5
+                ctx.strokeStyle = pv.remove ? "#ff6b5e" : "#ffffff"
+                for (let i = 0; i < pv.ids.length; i++) {
+                    const n = view.byId[pv.ids[i]]
+                    if (!n || !view.shownNode(n) || !inView(n)) continue
+                    ctx.beginPath()
+                    ctx.arc(sx(n.x), sy(n.y), Math.max(3.5, view.kindRadius(n.kind) * z + 2), 0, 2 * Math.PI)
                     ctx.stroke()
                 }
             }
@@ -212,13 +245,18 @@ Item {
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
-        acceptedButtons: Qt.LeftButton
-        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        cursorShape: moved ? Qt.ClosedHandCursor : view.hoverId >= 0 ? Qt.PointingHandCursor : Qt.OpenHandCursor
         property real downX: 0
         property real downY: 0
-        onPressed: (m) => { downX = m.x; downY = m.y }
+        /// The press became a drag (a few pixels): no click then.
+        property bool moved: false
+        onPressed: (m) => { downX = m.x; downY = m.y; moved = false }
         onPositionChanged: (m) => {
             if (pressed) {
+                if (pressedButtons & Qt.RightButton) return
+                if (!moved && Math.hypot(m.x - downX, m.y - downY) < 5) return
+                moved = true
                 // The picture moves; it is drawn again when let go.
                 canvas.x = m.x - downX
                 canvas.y = m.y - downY
@@ -233,7 +271,14 @@ Item {
                 canvas.requestPaint()
             }
         }
-        onReleased: {
+        onReleased: (m) => {
+            if (!moved) {
+                const n = view.nodeAt(m.x, m.y)
+                if (n && m.button === Qt.RightButton) view.switched(n.id)
+                else if (n) view.picked(n.id)
+                return
+            }
+            moved = false
             view.cx -= canvas.x / view.zoom
             view.cy -= canvas.y / view.zoom
             canvas.x = 0
@@ -242,6 +287,6 @@ Item {
         }
         onExited: if (view.hoverId >= 0) { view.hoverId = -1; view.hoverNode = null; view.hovered(-1); canvas.requestPaint() }
         onWheel: (w) => view.zoomAt(w.x, w.y, w.angleDelta.y > 0 ? 1.25 : 0.8)
-        onDoubleClicked: view.fit()
+        onDoubleClicked: (m) => { if (!view.nodeAt(m.x, m.y)) view.fit() }
     }
 }
