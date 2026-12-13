@@ -826,6 +826,136 @@ pub(crate) mod tests {
         assert_eq!(reply(&out, 16)["kind"], "error");
     }
 
+    /// The adviser: the mechanics by name with what of the character touches
+    /// each, a mechanic's map (what makes it, uses it, makes it stronger,
+    /// with the real limits of each skill), a skill tried in the build, put
+    /// in and taken out again, and the text to talk it through elsewhere.
+    #[test]
+    fn pob_engine_advises() {
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        *BUILDS.lock().unwrap() = Some(test_builds());
+        let snap = "Metadata/Items/Gems/SkillGemSnap";
+        let step = "Metadata/Items/Gems/SkillGemShadowstepReservation";
+        let trap = "Metadata/Items/Gems/SkillGemElectrocutionTrap";
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 2, "fn": "mechanics" }),
+            serde_json::json!({ "id": 3, "fn": "idea", "args": { "id": "shade" } }),
+            serde_json::json!({ "id": 4, "fn": "idea", "args": { "id": "shade", "others": true, "price": false } }),
+            serde_json::json!({ "id": 5, "fn": "idea", "args": { "word": "remnants" } }),
+            serde_json::json!({ "id": 6, "fn": "idea", "args": { "word": "wither" } }),
+            serde_json::json!({ "id": 7, "fn": "idea", "args": { "word": "st" } }),
+            serde_json::json!({ "id": 8, "fn": "tryskill", "args": { "gem": snap, "id": "infusion" } }),
+            serde_json::json!({ "id": 9, "fn": "tryskill", "args": { "gem": step, "id": "shade" } }),
+            serde_json::json!({ "id": 10, "fn": "tryskill", "args": { "gem": trap, "id": "trap" } }),
+            serde_json::json!({ "id": 11, "fn": "summary" }),
+            serde_json::json!({ "id": 12, "fn": "addskill", "args": { "gem": snap, "level": 8, "supports": ["Metadata/Items/Gems/SkillGemConsideredCastingSupport", "no such gem"] } }),
+            serde_json::json!({ "id": 13, "fn": "skills" }),
+            serde_json::json!({ "id": 14, "fn": "undo", "args": {} }),
+            serde_json::json!({ "id": 15, "fn": "brief", "args": { "id": "shade" } }),
+            serde_json::json!({ "id": 16, "fn": "tryskill", "args": { "gem": "no such gem" } }),
+            serde_json::json!({ "id": 17, "fn": "idea", "args": { "id": "stealth", "price": false } }),
+        ]);
+        *BUILDS.lock().unwrap() = None;
+        let value = |id: u64| {
+            let r = reply(&out, id);
+            assert_eq!(r["kind"], "reply", "{id}: {r}");
+            r["value"].clone()
+        };
+        let named = |list: &serde_json::Value, name: &str| list.as_array().unwrap().iter().find(|e| e["name"] == name).cloned().unwrap_or(serde_json::Value::Null);
+        let before = value(1);
+
+        // The list: Shades first, and what the character already does with
+        // Infusions (Orb of Storms makes them, Arc uses them up).
+        let all = value(2);
+        let list = all["mechanics"].as_array().unwrap();
+        assert_eq!(list[0]["id"], "shade", "{all}");
+        assert!(list.iter().all(|m| m["skills"].as_u64().unwrap() + m["nodes"].as_u64().unwrap() > 0), "{all}");
+        let infusion = list.iter().find(|m| m["id"] == "infusion").unwrap();
+        assert!(infusion["yours"] == true && infusion["makes"][0] == "Orb of Storms" && infusion["uses"].as_array().unwrap().contains(&"Arc".into()), "{infusion}");
+        assert!(list.iter().find(|m| m["id"] == "shade").unwrap()["yours"] == false);
+
+        // Shades: Shadowstep makes them and a caster can use it; Shroud
+        // makes them too but asks for a dagger; the supports and passives
+        // for them, the passives with their way from the tree; Stealth
+        // goes with it.
+        let shade = value(3);
+        let shadowstep = named(&shade["skills"], "Shadowstep");
+        assert!(shadowstep["role"] == "makes" && shadowstep["blocked"] == false && shadowstep["lines"][0].as_str().unwrap().contains("Shade"), "{shadowstep}");
+        let shroud = named(&shade["skills"], "Shroud");
+        assert!(shroud["role"] == "makes" && shroud["blocked"] == true, "{shroud}");
+        assert!(shroud["limits"].as_array().unwrap().iter().any(|l| l["kind"] == "weapon" && l["text"].as_str().unwrap().contains("Dagger")), "{shroud}");
+        // Usable before blocked within a part.
+        let skills = shade["skills"].as_array().unwrap();
+        let place = |name: &str| skills.iter().position(|e| e["name"] == name).unwrap();
+        assert!(place("Shadowstep") < place("Shroud"), "{shade}");
+        assert_eq!(named(&shade["supports"], "Volatile Shades")["role"], "scales", "{shade}");
+        let damage = named(&shade["nodes"], "Shade Damage");
+        assert!(damage["role"] == "scales" && damage["count"].as_u64().unwrap() > 1 && damage["dist"].as_u64().unwrap() < 1000, "{damage}");
+        assert!(shade["links"].as_array().unwrap().iter().any(|l| l["id"] == "stealth"), "{shade}");
+        // Another ascendancy's passives only when asked for.
+        assert!(shade["others"].as_u64().unwrap() > 0 && shade["nodes"].as_array().unwrap().iter().all(|n| n["foreign"] == false), "{shade}");
+        let wide = value(4);
+        assert!(wide["nodes"].as_array().unwrap().iter().any(|n| n["foreign"] == true), "{wide}");
+        assert!(wide["skills"].as_array().unwrap().iter().all(|e| e["dps"].is_null()), "{wide}");
+
+        // A typed word: a listed mechanic by its name, or any other word.
+        let remnants = value(5);
+        assert_eq!(remnants["id"], "remnant", "{remnants}");
+        let orb = named(&remnants["skills"], "Orb of Storms");
+        assert!(orb["yours"] == "Orb of Storms" && orb["role"] == "makes" && orb["dps"].as_f64().unwrap() > 0.0, "{orb}");
+        assert!(named(&remnants["supports"], "Abundant Remnants I")["fits"].as_array().unwrap().contains(&"Orb of Storms".into()), "{remnants}");
+        let wither = value(6);
+        assert!(wither["typed"] == true && wither["name"] == "Wither" && !wither["nodes"].as_array().unwrap().is_empty(), "{wither}");
+        assert_eq!(reply(&out, 7)["kind"], "error");
+
+        // A spell tried: supports found, its damage against the main
+        // skill's, what of the gear carries over.
+        let tried = value(8);
+        assert!(tried["computed"] == true && tried["dps"].as_f64() > tried["bare"].as_f64() && tried["bare"].as_f64().unwrap() > 0.0, "{tried}");
+        let found = tried["supports"].as_array().unwrap();
+        assert!(!found.is_empty() && found.len() <= 5 && found.iter().all(|s| s["gain"].as_f64().unwrap() >= 1.0), "{tried}");
+        assert!(tried["main"]["name"] == "Arc" && tried["main"]["dps"].as_f64() == before["dps"].as_f64(), "{tried}");
+        let carried = tried["carry"]["items"].as_array().unwrap();
+        assert!(carried[0]["label"] == "Main hand" && carried[0]["this"].as_f64().unwrap() > 10.0 && carried[0]["main"].as_f64().unwrap() > 10.0, "{tried}");
+        assert!(tried["carry"]["tree"]["this"].as_f64().unwrap() > 0.0 && !tried["helps"].as_array().unwrap().is_empty(), "{tried}");
+        // Shadowstep: no damage to compute, said so.
+        let stepped = value(9);
+        assert!(stepped["computed"] == false && stepped["carry"].is_null() && stepped["supports"].as_array().unwrap().is_empty(), "{stepped}");
+        assert!(stepped["why"].as_array().unwrap().iter().any(|w| w.as_str().unwrap().contains("computes no damage")), "{stepped}");
+        // A trap is an attack: a wand brings it nothing, and the
+        // attributes carry only a low level of it.
+        let trapped = value(10);
+        let why: Vec<&str> = trapped["why"].as_array().unwrap().iter().filter_map(|w| w.as_str()).collect();
+        assert!(why.iter().any(|w| w.contains("bare hands")) && why.iter().any(|w| w.contains("Arc is a spell")), "{trapped}");
+        assert!(why.iter().any(|w| w.contains("Dexterity")) && trapped["level"].as_u64() < trapped["top"].as_u64(), "{trapped}");
+        assert!(trapped["full"]["dps"].as_f64() > trapped["dps"].as_f64(), "{trapped}");
+        // Trying changed nothing.
+        let same = value(11);
+        assert_eq!((same["dps"].as_f64(), same["undo"].as_bool()), (before["dps"].as_f64(), Some(false)), "{same}");
+
+        // Put in with its support (one step), and taken out again.
+        assert!(value(12)["undo"] == true);
+        let groups = value(13)["groups"].as_array().unwrap().clone();
+        let last = groups.last().unwrap();
+        assert_eq!(last["gems"].as_array().map(|g| g.len()), Some(2), "{last}");
+        assert!(last["gems"][0]["name"] == "Snap" && last["gems"][0]["level"] == 8 && last["gems"][1]["name"] == "Considered Casting", "{last}");
+        assert_eq!(value(14)["undo"], false);
+
+        // The text: the character, then the idea's map.
+        let brief = value(15)["text"].as_str().unwrap().to_string();
+        assert!(brief.contains("Sorceress / Stormweaver, level 72") && brief.contains("Main skill: Arc"), "{brief}");
+        assert!(brief.contains("- Main hand: Storm Call (Attuned Wand)") && brief.contains("Idea looked at: Shades") && brief.contains("  - Shadowstep"), "{brief}");
+        assert_eq!(reply(&out, 16)["kind"], "error");
+
+        // Synergies: a Stealth passive that collects Remnants ties in with
+        // the Remnants the character's Orb of Storms makes.
+        let stealth = value(17);
+        let oath = named(&stealth["nodes"], "Oath of the Brotherhood");
+        assert!(oath["role"] == "uses" && oath["ties"][0]["id"] == "remnant" && oath["ties"][0]["with"].as_str().unwrap().contains("Orb of Storms"), "{oath}");
+        assert!(named(&stealth["skills"], "Shadowstep")["ties"].as_array().unwrap().is_empty(), "{stealth}");
+    }
+
     /// The build changed in the planner: points taken and given back, undo,
     /// an attribute point turned, level, class, gems priced and put in and
     /// out, an item taken off, a new character.
