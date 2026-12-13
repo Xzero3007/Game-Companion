@@ -9,7 +9,9 @@ lines with their ranges, the item level of its tier, its group, its spawn
 weights per base tag, its tags) and src/Data/Bases/*.lua (each base's class
 and tags). Path of Building is MIT licensed; the item data is (c) Grinding
 Gear Games. Only mods that can roll on some base are kept, and the mods
-the essences give (src/Data/Essence.lua: each essence's mod per item class). The weights in
+the essences give (src/Data/Essence.lua: each essence's mod per item class),
+and the Abyssal Lords' mods that only desecration gives (src/Data/ModVeiled.lua:
+the mods tagged ulaman_mod, amanamu_mod or kurgal_mod). The weights in
 PoB's PoE 2 data are 0 or 1 only (GGG does not publish the real ones), so
 they only say whether a mod can roll on a base.
 
@@ -92,6 +94,41 @@ def mods(path, also=()):
     return out, extra, unread
 
 
+LORDS = {"ulaman_mod": "Ulaman", "amanamu_mod": "Amanamu", "kurgal_mod": "Kurgal"}
+
+
+def desecrated(path):
+    """The Abyssal Lords' mods: only desecration (a bone, then the Well of
+    Souls) gives them. `d` names the lord."""
+    out = []
+    for line in open(path, encoding="utf-8"):
+        if not line.lstrip().startswith('["'):
+            continue
+        m = MOD.match(line)
+        if not m:
+            continue
+        tags = [unquote(s) for s in STRING.findall(m["tags"])]
+        lord = next((LORDS[t] for t in tags if t in LORDS), "")
+        if not lord:
+            continue
+        keys = [unquote(k) for k in STRING.findall(m["wk"])]
+        vals = [int(v) for v in re.findall(r"-?\d+", m["wv"])]
+        if len(keys) != len(vals) or not any(v > 0 for v in vals):
+            continue
+        out.append({
+            "id": m["id"],
+            "t": "p" if m["type"] == "Prefix" else "s",
+            "a": unquote(m["affix"]),
+            "g": m["group"],
+            "l": int(m["level"]),
+            "x": [unquote(s) for s in STRING.findall(m["lines"])],
+            "w": [[k, v] for k, v in zip(keys, vals)],
+            "k": [t for t in tags if t not in LORDS and t != "unveiled_mod"],
+            "d": lord,
+        })
+    return out
+
+
 def bases(folder):
     out = {}
     for name in sorted(os.listdir(folder)):
@@ -127,6 +164,9 @@ def main():
     if unread:
         sys.exit(f"{unread} mods could not be read: the file's format changed")
     all_bases = bases(os.path.join(root, "src/Data/Bases"))
+    lord_mods = desecrated(os.path.join(root, "src/Data/ModVeiled.lua"))
+    if not lord_mods:
+        sys.exit("no Abyssal Lord mods read from ModVeiled.lua: the file's format changed")
     # Bases on which some mod can roll (no quest items or coins).
     def rolls(tags):
         for m in all_mods:
@@ -143,13 +183,14 @@ def main():
         "mods": all_mods,
         "essences": all_essences,
         "essenceMods": essence_mods,
+        "desecrated": lord_mods,
     }
     here = os.path.dirname(os.path.abspath(__file__))
     target = os.path.join(here, "../../data/poe2/craft.json")
     with open(target, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
         f.write("\n")
-    print(f"craft.json: {len(kept)} bases, {len(all_mods)} mods, {len(all_essences)} essences (+{len(essence_mods)} mods), {os.path.getsize(target) // 1024} KiB")
+    print(f"craft.json: {len(kept)} bases, {len(all_mods)} mods, {len(all_essences)} essences (+{len(essence_mods)} mods), {len(lord_mods)} lord mods, {os.path.getsize(target) // 1024} KiB")
 
 
 if __name__ == "__main__":

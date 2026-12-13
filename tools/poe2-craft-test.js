@@ -191,6 +191,65 @@ const fit = K.state(p, it, {}, { 'p:IncreasedLife': { score: 0.9, why: 'Life for
 assert.equal(fit.rows.find((r) => r.key === 'p:IncreasedLife').fit.score, 0.9)
 assert.equal(fit.rows.find((r) => r.key === 'p:IncreasedMana').fit, null)
 
+// The Abyssal Lords' mods (only desecration gives them): rows of their own.
+const amuletText = 'Item Class: Amulets\nRarity: Rare\nDoom Charm\nGold Amulet\n--------\nItem Level: 80\n--------\n{ Prefix Modifier "Hale" (Tier: 9) — Life }\n+12(10-19) to maximum Life\n'
+const amulet = K.parseItem(amuletText, data.bases)
+const ap = K.pool(data, amulet.base, amulet.ilvl)
+const lords = ap.groups.filter((g) => g.lord)
+assert.ok(lords.length > 10, 'an amulet has lord mods')
+assert.ok(lords.every((g) => g.only && /@(Ulaman|Amanamu|Kurgal)$/.test(g.key) && g.reach > 0))
+// They are listed after the pool's own mods on each side.
+const sideKeys = ap.groups.filter((g) => g.t === 's')
+assert.ok(sideKeys.findIndex((g) => g.lord) > sideKeys.findIndex((g) => !g.only))
+assert.ok(sideKeys.slice(sideKeys.findIndex((g) => g.lord)).every((g) => g.lord), 'the lords\' mods come last')
+const ula = lords.find((g) => g.lord === 'Ulaman' && g.t === 'p')
+const ast = K.state(ap, amulet, { [ula.key]: 0 })
+assert.equal(ast.rows.find((r) => r.key === ula.key).lord, 'Ulaman')
+assert.equal(K.rollShare(ap, ast, ['p', 's'], 0), 0) // no orb rolls it
+const ar = K.route(ap, amulet, ast, () => 1)
+const anow = ar.steps.find((x) => x.state === 'now')
+assert.ok(/^Last slot: desecrate for /.test(anow.title), anow.title)
+assert.deepEqual(anow.use.map((u) => u.name), ['Omen of Sinistral Necromancy', 'Omen of the Sovereign', 'Preserved Collarbone'])
+const ulaPrefixes = lords.filter((g) => g.lord === 'Ulaman' && g.t === 'p').length
+assert.equal(anow.chance, 1 / ulaPrefixes)
+assert.ok(ar.total > 0)
+assert.ok(!ar.steps.some((x) => /^Fill|^Add a/.test(x.title)), 'no exalted orb for a lord mod')
+// Below item level 65 no lord mod comes.
+const lowAmulet = K.parseItem(amuletText.replace('Item Level: 80', 'Item Level: 60'), data.bases)
+const lap = K.pool(data, lowAmulet.base, lowAmulet.ilvl)
+assert.equal(K.state(lap, lowAmulet, {}).rows.find((r) => r.key === ula.key).status, 'out')
+const lar = K.route(lap, lowAmulet, K.state(lap, lowAmulet, { [ula.key]: 0 }), () => null)
+assert.equal(lar.verdict.level, 'bad')
+assert.ok(/needs item level 65: this one is 60/.test(lar.verdict.text), lar.verdict.text)
+// Two lord mods wanted: an item holds one desecrated mod.
+const kur = lords.find((g) => g.lord === 'Kurgal')
+const two = K.route(ap, amulet, K.state(ap, amulet, { [ula.key]: 0, [kur.key]: 0 }), () => null)
+assert.equal(two.verdict.level, 'bad')
+assert.ok(/one desecrated mod/.test(two.verdict.text) && !/Better start/.test(two.verdict.text), two.verdict.text)
+// A lord mod on the item is read as that row; another one wanted: the old one goes first.
+const kurLine = kur.tiers[0].lines.map((l) => l.replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g, '$1($1-$2)')).join('\n')
+const desText = amuletText + '{ Desecrated ' + (kur.t === 'p' ? 'Prefix' : 'Suffix') + ' Modifier "' + kur.tiers[0].affix + '" (Tier: 1) }\n' + kurLine + ' (desecrated)\n'
+const des = K.parseItem(desText, data.bases)
+assert.ok(des.mods[1].desecrated)
+assert.equal(K.matchMods(ap, des)[1].key, kur.key)
+assert.equal(K.state(ap, des, { [kur.key]: 0 }).reached, true)
+const swap = K.route(ap, des, K.state(ap, des, { [ula.key]: 0 }), () => 1)
+assert.equal(swap.steps.find((x) => x.state === 'now').title, 'Remove the old desecrated mod')
+assert.deepEqual(swap.steps.find((x) => x.state === 'now').use.map((u) => u.name), ['Omen of Light', 'Orb of Annulment'])
+assert.ok(swap.steps.some((x) => /^Last slot: desecrate for /.test(x.title)))
+// The same line without "desecrated" is not a lord's mod.
+const notDes = K.parseItem(amuletText + '{ ' + (kur.t === 'p' ? 'Prefix' : 'Suffix') + ' Modifier "X" (Tier: 1) }\n' + kurLine + '\n', data.bases)
+assert.notEqual(K.matchMods(ap, notDes)[1].key, kur.key)
+// On armour the lords' omens do not work: the bone alone (and the side's omen).
+const glord = p.groups.find((g) => g.lord)
+const gr = K.route(p, it, K.state(p, it, { [glord.key]: 0 }), () => 1)
+const gstep = gr.steps.find((x) => /^Last slot: desecrate for /.test(x.title))
+assert.ok(gstep && gstep.use.every((u) => !/Sovereign|Liege|Blackblooded/.test(u.name)) && gstep.use.some((u) => u.name === 'Preserved Rib'), JSON.stringify(gstep && gstep.use))
+assert.ok(gstep.chance > 0 && gstep.chance < 0.5)
+
+// The game in another language: said so (the mod data is English).
+assert.equal(K.parseItem('Gegenstandsklasse: Handschuhe\nSeltenheit: Selten\nGrim Grip\nStachelarmschienen\n--------\nGegenstandsstufe: 82\n', data.bases).error, 'other_language')
+
 // Chips and percentages.
 assert.ok(K.chipHas('life', ['life', 'resource']))
 assert.ok(!K.chipHas('resist', ['life']))

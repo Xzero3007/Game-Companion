@@ -89,7 +89,13 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   `Bases/*.lua` and `Essence.lua` (`essences`: name, `r` 1 = works on a
   Rare (Perfect and the corrupted ones: removes a random mod, then adds
   its own), `m` class → mod id; `essenceMods`: essence mods no pool
-  holds); rerun for a new league. PoB's PoE 2 weights are only 0/1 (GGG
+  holds) and `ModVeiled.lua` (`desecrated`: the Abyssal Lords' mods, the
+  ones tagged ulaman_mod, amanamu_mod, kurgal_mod; `d` names the lord);
+  rerun for a new league. The checkout was PoB's `dev` branch (76a451c,
+  2026-12-12): release v0.25.0 (master, what tools/pob2/fetch.sh pins for
+  the planner) still had the item data from before the game's 1.0 (other
+  life ranges, 48 old base names; EE2 0.16.5's items know the dev names,
+  none of the old ones). Check that again before building from a tag. PoB's PoE 2 weights are only 0/1 (GGG
   does not publish them): every tier that can roll counts the same, the
   window says chances and costs are estimates. Rules in
   `qml/poe2/craftkit.js` (`node tools/poe2-craft-test.js`): parse the
@@ -107,17 +113,31 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   35, Perfect 50 picked by price per hit), the last missing mod by a bone
   (Gnawed up to item level 64, Preserved, Ancient = mod level 40+; rib
   armour, jawbone weapons, collarbone jewellery; Necromancy omens; 1 of 3:
-  1-(1-p)^3; the Abyssal Lords' own mods are not in PoB's data), finish.
+  1-(1-p)^3), finish. The Abyssal Lords' mods are rows of their own (key
+  "p:"/"s:" + group + "@" + lord, `lord`, `only`: no orb rolls them, item
+  level 65): the route gets them by the bone at the end, with the lord's
+  omen (Sovereign = Ulaman, Liege = Amanamu, Blackblooded = Kurgal;
+  weapons and jewellery only, so not with a rib) and the chance 1 in that
+  lord's mods on the side; one desecrated mod per item, so an old one
+  goes first (Omen of Light + annulment). A desecrated mod on the item
+  ("{ Desecrated Prefix Modifier" or a line ending "(desecrated)") is
+  matched to the lords' rows first. `pool()` orders by hand: Qt's sort()
+  is not stable and mixed the rows.
   Costs with average rolls (a miss is annulled again). `changes()` says
   what the last copy did (`CraftStore.read` leaves the same copy read
   again alone, else a key pressed twice wiped it; QA saw two reads per
   Alt+C on 0.8.100). Prices: the session store's currency rates plus
   `CraftStore.needExtra` (poe.ninja exchange overview types Essences,
-  Ritual = omens, Abyss = bones; the type names were not checked against
-  the live API from the sandbox: a failing one only leaves its prices
-  out and is logged). `CraftStore.fits` (the build planner):
+  Ritual = omens, Abyss = bones; poe.ninja is not reachable from the
+  sandbox, the names are the ones DanielATaborda/PO2API's README lists for
+  this endpoint: Currency, Fragments, Abyss, UncutGems,
+  LineageSupportGems, Essences, SoulCores, Idols, Runes, Ritual,
+  Expedition, Delirium, Breach, Verisium; a failing one only leaves its
+  prices out, is logged and asked again after 4 minutes). A copy in
+  another language says so (`other_language`): the mod data is English. `CraftStore.fits` (the build planner):
   { group key: { score 0..1, why } } shows "FITS BUILD".
-  `GC_DEMO=craft` (`craft,step`: copied again after a hit).
+  `GC_DEMO=craft` (`craft,step`: copied again after a hit; `craft,lord`:
+  an amulet that wants a mod of Ulaman).
   Path of Building is the third app (`pob`, `AppDef.args` "poe2",
   `AppDef.game` "poe2"; bar button while PoE 2 or PoB runs).
   Qt's JavaScript runs without its JIT (`main.rs` sets

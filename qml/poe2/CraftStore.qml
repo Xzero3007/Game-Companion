@@ -35,7 +35,8 @@ QtObject {
     // The wanted mods per base, kept in the PoE 2 choices: { base: { key: worst tier, 0 any } }.
     readonly property var prefs: { try { return JSON.parse(Poe2.prefs) } catch (e) { return {} } }
     readonly property var allWants: demoOn ? demoWants : (prefs.craft || {})
-    property var demoWants: ({ "Spiked Bracers": { "p:IncreasedLife": 3, "p:PhysicalDamage": 0, "s:IncreasedAttackSpeed": 2 } })
+    property var demoWants: ({ "Spiked Bracers": { "p:IncreasedLife": 3, "p:PhysicalDamage": 0, "s:IncreasedAttackSpeed": 2 },
+                               "Gold Amulet": { "p:IncreasedLife": 0, "s:IncreasedSkillSpeed@Ulaman": 0 } })
     readonly property var wants: item && allWants[item.base] ? allWants[item.base] : ({})
 
     /// What fits the build (the build planner, later): { group key: { score 0..1, why } } or null.
@@ -65,7 +66,7 @@ QtObject {
     }
     readonly property var demoPrices: ({ "Exalted Orb": 1, "Greater Exalted Orb": 6, "Perfect Exalted Orb": 48, "Orb of Annulment": 14, "Chaos Orb": 2.5, "Regal Orb": 0.3, "Greater Regal Orb": 1.3, "Orb of Augmentation": 0.1, "Orb of Transmutation": 0.05, "Divine Orb": 420,
         "Omen of Sinistral Exaltation": 3, "Omen of Dextral Exaltation": 3, "Omen of Sinistral Annulment": 9, "Omen of Dextral Annulment": 9, "Omen of Sinistral Necromancy": 2, "Omen of Dextral Necromancy": 2,
-        "Preserved Rib": 4, "Ancient Rib": 11, "Gnawed Rib": 1, "Greater Essence of the Body": 2, "Greater Essence of Haste": 5 })
+        "Preserved Rib": 4, "Ancient Rib": 11, "Gnawed Rib": 1, "Preserved Collarbone": 6, "Omen of the Sovereign": 35, "Omen of Light": 60, "Greater Essence of the Body": 2, "Greater Essence of Haste": 5 })
 
     // poe.ninja's other exchange overviews (MN, 2026-12-12: prices for
     // essences, omens and bones): asked only while the window shows an item
@@ -92,6 +93,8 @@ QtObject {
             if (--left > 0) return
             extraAsking = false
             if (failed === extraTypes.length) { extraFailedAt = Date.now(); return }
+            // A list that failed is asked again in 4 minutes, not in 30.
+            if (failed > 0) got.at = now - 26 * 60000
             extra = got
         }
         for (let i = 0; i < extraTypes.length; i++) {
@@ -163,7 +166,10 @@ QtObject {
             return
         }
         const it = CK.parseItem(text, data.bases)
-        if (it.error) { error = "That copy is not an item."; return }
+        if (it.error) {
+            error = it.error === "other_language" ? "This copy is not in English. The crafting helper reads the game's English item texts only: its mod data is English." : "That copy is not an item."
+            return
+        }
         const p = CK.pool(data, it.base, it.ilvl || 1)
         if (!p) { error = it.base + ": this base is not in the crafting data."; item = null; pool = null; return }
         error = ""
@@ -222,10 +228,15 @@ QtObject {
     }
 
     // GC_DEMO=craft: the price check's demo gloves, with wanted mods
-    // (craft,step: copied again after an exalted orb added life).
+    // (craft,step: copied again after an exalted orb added life; craft,lord:
+    // an amulet that wants a mod of the Abyssal Lords).
     readonly property string demoItem: "Item Class: Gloves\nRarity: Rare\nGrim Grip\nSpiked Bracers\n--------\nEvasion Rating: 631 (augmented)\n--------\nRequires: Level 78, 111 Dex\n--------\nItem Level: 82\n--------\n{ Prefix Modifier \"Agile\" (Tier: 2) — Defences }\n+120(111-130) to Evasion Rating\n{ Prefix Modifier \"Smouldering\" (Tier: 4) — Damage, Elemental, Fire, Attack }\nAdds 12(10-14) to 17(15-22) Fire damage to Attacks\n{ Suffix Modifier \"of the Ice\" (Tier: 3) — Elemental, Cold, Resistance }\n+33(31-35)% to Cold Resistance\n{ Suffix Modifier \"of Order\" (Tier: 4) — Chaos, Resistance }\n+11(9-12)% to Chaos Resistance\n{ Suffix Modifier \"of Plunder\" (Tier: 2) }\n17(15-18)% increased Rarity of Items found\n"
     Component.onCompleted: if (demoOn) Qt.callLater(function () { 
         store.shown = true
+        if (demo.indexOf("lord") >= 0) {
+            store.read("Item Class: Amulets\nRarity: Rare\nDoom Charm\nGold Amulet\n--------\nItem Level: 80\n--------\n{ Prefix Modifier \"Robust\" (Tier: 3) \u2014 Life }\n+112(100-119) to maximum Life\n{ Suffix Modifier \"of the Ice\" (Tier: 3) \u2014 Elemental, Cold, Resistance }\n+33(31-35)% to Cold Resistance\n")
+            return
+        }
         store.read(store.demoItem)
         if (demo.indexOf("step") >= 0) store.read(store.demoItem.replace("{ Suffix Modifier \"of the Ice\"", "{ Prefix Modifier \"Robust\" (Tier: 3) \u2014 Life }\n+112(100-119) to maximum Life\n{ Suffix Modifier \"of the Ice\""))
     })
