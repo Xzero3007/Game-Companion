@@ -396,3 +396,72 @@ what the build has (for both: the mean of the two).
   kit answers with made-up listings: `DEMO_OFFERS` in `src/poe2_kit.rs`).
 - Tests: `pob_engine_gets_stronger` (23 s), `planner_offers_in_quickjs`
   (5 s: it waits for the search limit once).
+
+## Build planner, stage 4: the adviser (MN, 2026-12-12 20:37 UTC; built 2026-12-13)
+
+MN: "ich will dass der build planner mir hilft beim planen eines
+ungewöhnlichen builds ... die möglichkeiten aufzeigen, die grenzen nennen
+und damit sind nicht grenzen genannt wie 'skill x y sind aber in der
+ascendency der neuen klassen' ... es sollen synergien erkannt werden".
+He plays a Stormweaver, wants the Shadow's Shade and Stealth mechanics and
+uses the new traps. The tab ADVISER (`PlannerAdviser.qml`):
+
+- The map is made from PoB's data at run time (nothing is kept in the
+  repo, so it follows the data pin): `MECHANICS` in `pob_engine.lua` only
+  names 32 mechanics with their words and, where PoB's `SkillType` has
+  them, the flags that say a skill makes it (CreatesShades, GrantsStealth,
+  ThrowsTrap, GeneratesRemnants, GeneratesInfusion, ...), uses it up
+  (ConsumesInfusion, SkillConsumesShock, ...) or goes with it
+  (DoesNotBreakStealth). Any other word works too (`idea { word }`).
+- A thing's role (`makes`, `uses`, `scales`, `with`, `also`): the flags
+  first; else the wording of the game's own line (`roleOf`): the verb
+  nearest before the word in its clause ("while in Stealth" uses, "enter
+  Stealth" makes), a modifier ("15% increased Shade duration", "+1 to
+  Shade Limit") scales, then a using verb after it. It is a sorting aid,
+  not a truth: the line itself is always shown. A support is `makes` only
+  when its line says so outside "Supports Skills which ..."; passives
+  that only name the word count as `scales`.
+- Texts: a gem's description by sentence and its stat lines from PoB's
+  `describeStats` at the level the character could use (`gemLines`);
+  passives' `sd`; uniques from `data.uniques` (not `generated`, variant
+  and source lines dropped). Skills only a passive grants ("Grants Skill:
+  X") show with that passive.
+- Real limits (`gemLimits`): the weapon a skill asks for against what is
+  held in both sets ("Your second weapon set is free for one"), the
+  highest gem level the character's level allows against the highest its
+  attributes carry (`calcLib.getGemStatRequirement`), Spirit. Never the
+  class: passives of other ascendancies and of tree parts with no way to
+  them (`foreign`) are hidden and only counted ("Other ascendancies: n").
+- Ties (`ties`, "TIES IN WITH YOUR BUILD"): an entry whose lines also name
+  another listed mechanic the character already makes, uses or has
+  passives for ("Collect all Remnants in your Presence when Stealth
+  breaks" with a build whose Orb of Storms makes Remnants).
+- `idea` prices each usable skill as the main skill of the build as it
+  is, without supports (one calculation each; `quick`: no Full DPS
+  roll-up, no EHP). `tryskill` puts one in as a group of its own for the
+  call (`withSkill`; nothing of the build changes): up to five supports
+  the character has free, greedy, each tried in PoB (lineage supports
+  left out); damage against the main skill's; `carry`: what the skill and
+  the main skill each lose without the tree and without each worn piece;
+  `helps`: taken notables that carry it; `nodes`: the mechanic's passives
+  within 12 points priced with their way; `why`: the limits in words (an
+  attack hits with the weapon's damage: a wand has none and PoB counts
+  bare hands; attack against spell; other damage kind; attributes;
+  cooldown; mana). `full`: the number at the level the character's level
+  allows, were the attributes there.
+- Honest marks: `computed` is false where PoB has no damage for a skill
+  (Shadowstep): "Path of Building computes no damage for this skill". On
+  2026-12-13 PoB's dev data has the traps as plain attacks: no "Trap
+  Damage" passive changes their number, and the tab says so ("None of the
+  n nearest passives ... changes this skill's number").
+- `addskill` puts a tried skill in with its supports (one undo step);
+  `brief` gives the character and the open map as plain text ("Copy as
+  text": clipboard only, nothing is sent).
+- QML: `PlannerStore.mechanics`, `idea`, `trials` (by gem), `askIdea`,
+  `trySkill`, `putIn`, `copyBrief`; a change of the build asks the list
+  and the open map anew when the tab shows. Demos: `planner-adviser`
+  (Shades), `planner-ties` (Stealth), `planner-try` (Infusions, Snap
+  tried). Test: `pob_engine_advises` (10 s).
+- Speed on the test character: `mechanics` 0.7 s the first time (it
+  reads every gem's text once), `idea` 0.4 s, `tryskill` about 1.3 s; the
+  engine's peak stays near 320 MB.

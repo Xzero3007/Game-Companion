@@ -94,6 +94,7 @@ fn main() {
         QmlFile::from("qml/poe2/PlannerWindow.qml"),
         QmlFile::from("qml/poe2/PassiveTree.qml"),
         QmlFile::from("qml/poe2/PlannerStronger.qml"),
+        QmlFile::from("qml/poe2/PlannerAdviser.qml"),
     ]);
 
     let layer_shell = std::env::var_os("CARGO_FEATURE_LAYER_SHELL").is_some();

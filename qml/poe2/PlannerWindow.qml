@@ -13,6 +13,7 @@ import "../theme.js" as Theme
 // power), with the best next points. BUILDS: the planner's own builds, kept
 // in Game Companion's folder; a pasted Path of Building code adds one.
 // STRONGER (PlannerStronger.qml): what to do next to get stronger.
+// ADVISER (PlannerAdviser.qml): a mechanic's map and a skill tried in the build.
 // Every number comes from Path of Building Community's engine.
 Panel {
     id: win
@@ -503,6 +504,7 @@ Panel {
                 Tab { name: "character"; label: "CHARACTER" }
                 Tab { name: "tree"; label: "TREE" }
                 Tab { name: "stronger"; label: "STRONGER" }
+                Tab { name: "adviser"; label: "ADVISER" }
                 Tab { name: "builds"; label: "BUILDS" }
             }
         }
@@ -559,6 +561,14 @@ Panel {
             // STRONGER: what to do next (a better tree, supports, gear).
             PlannerStronger {
                 visible: win.tab === "stronger"
+                width: parent.width - 230
+                height: parent.height
+                store: win.store
+            }
+
+            // ADVISER: a mechanic's map and a skill tried in the build.
+            PlannerAdviser {
+                visible: win.tab === "adviser"
                 width: parent.width - 230
                 height: parent.height
                 store: win.store
