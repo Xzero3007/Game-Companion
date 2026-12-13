@@ -11,6 +11,11 @@ import "../theme.js" as Theme
 // It takes clicks also while the overlay is locked; × closes it.
 Panel {
     id: win
+    closesLocked: true
+    // Esc closes it once a click into it gave it the keys (unlocked only:
+    // locked, the game keeps the keyboard).
+    focus: true
+    Keys.onEscapePressed: closeClicked()
     panelId: "poe2-price"
     title: "Price check"
     tag: "PoE 2"
