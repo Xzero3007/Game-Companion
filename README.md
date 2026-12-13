@@ -225,11 +225,19 @@ to the game.
   back, a right click turns an attribute point; level, class and ascendancy
   are changed beside it. Undo and Redo cover all of it. BUILDS also starts
   a new character or duplicates the open build. TREE has the passive tree and a heatmap of what each point would
-  bring, with the best next points and what a hovered point changes. Path
+  bring, with the best next points and what a hovered point changes.
+  STRONGER works out what to do next, for damage, toughness or both: a
+  better tree with the same points ("Take this tree"), the best support
+  for each skill, and for each slot the mods that would bring most. "Find
+  offers" on a slot asks the trade site for pieces with those mods (Path
+  of Building's weighted search) and tries each listing in your build;
+  "Try it on" wears one in the planner, "Trade site ↗" opens the search in
+  your browser. Only "Find offers" sends anything. Path
   of Building Community's own engine computes every number, on this
   computer, in a child process that runs only while the planner (or the
   crafting helper with a kept build) is open. The kept build tells the
-  crafting helper which mods fit it ("FITS BUILD"). No network.
+  crafting helper which mods fit it ("FITS BUILD"). No network, except
+  the trade site when you press "Find offers".
 - **YouTube links from Brave** play in Game Companion's video player:
   turn on Settings → Streams → YouTube → "Play YouTube links from Brave
   here", then load the folder it shows
@@ -299,7 +307,9 @@ tests/pob2-builds; needs `tools/pob2/fetch.sh` first; `planner-tree` and
 `planner-builds` open those tabs, `planner-copy` adds a copied ring,
 `planner-wear` puts it on, `planner-take` takes a keystone in the tree,
 `planner-pick` opens the supports for the first skill, `planner-new` the
-new character form; a demo saves nothing) and `craft,plannerfit`.
+new character form, `planner-stronger` works out what to do next,
+`planner-offers` also shows made-up trade offers for the helmet; a demo
+saves nothing and sends nothing) and `craft,plannerfit`.
 `GC_NO_TRAY=1` starts without the tray icon.
 
 ## How it is built

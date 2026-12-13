@@ -124,6 +124,34 @@ __gcHost.request = function (url) {
 EE2.setup(__gcHost);
 "#;
 
+/// GC_DEMO=planner-offers: made-up listings for the build planner's
+/// "Find offers" (helmets of the test character's kind), on top of DEMO.
+const DEMO_OFFERS: &str = r#"
+(function () {
+    var plain = __gcHost.request;
+    var mod = function (text) { return { description: text, hash: "h", mods: [] }; };
+    var listing = function (i, name, amount, currency, shield, lines) {
+        return { id: "o" + i, listing: { indexed: new Date(Date.now() - (i + 1) * 3600000).toISOString(), price: { type: "~b/o", amount: amount, currency: currency },
+                account: { name: "Seller" + i, lastCharacterName: "Seller" + i, online: i % 2 === 0 ? { league: "Standard" } : null } },
+            item: { ilvl: 80, rarity: "Rare", frameType: 2, name: name, typeLine: "Sorcerous Tiara", baseType: "Sorcerous Tiara", identified: true,
+                properties: [{ name: "Energy Shield", values: [[String(shield), 1]], displayMode: 0, type: 18 }],
+                requirements: [{ name: "Level", values: [["65", 0]], displayMode: 0 }],
+                implicitMods: [], explicitMods: lines.map(mod) } };
+    };
+    __gcHost.request = function (url, method, body) {
+        if (url.indexOf("/search/") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ id: "demoOffers", total: 87, result: ["o0", "o1", "o2", "o3", "o4"] }) });
+        if (url.indexOf("/fetch/") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: [
+            listing(0, "Storm Halo", 2, "divine", 168, ["+142 to maximum Mana", "+71 to maximum Energy Shield", "+38% to Lightning Resistance", "+27 to Intelligence"]),
+            listing(1, "Rune Visor", 40, "exalted", 121, ["+96 to maximum Mana", "+32% to Cold Resistance", "+19 to Intelligence"]),
+            listing(2, "Doom Crown", 15, "exalted", 96, ["+61 to maximum Mana", "+24% to Fire Resistance"]),
+            listing(3, "Gale Veil", 8, "chaos", 143, ["+58 to maximum Energy Shield", "+41% to Chaos Resistance", "+33 to maximum Life"]),
+            listing(4, "Dusk Peak", 1, "exalted", 88, ["+15 to Intelligence", "12% increased Rarity of Items found"])] }) });
+        return plain(url, method, body);
+    };
+    EE2.setup(__gcHost);
+})();
+"#;
+
 enum Event {
     Line(String),
     Answer(u64, Result<crate::poe2::Answer, String>),
@@ -172,8 +200,12 @@ fn run_with(
         eval(&ctx, PRELUDE)?;
         eval(&ctx, kit)?;
         eval(&ctx, GLUE)?;
-        if std::env::var("GC_DEMO").is_ok_and(|d| d.contains("price")) {
+        let demo = std::env::var("GC_DEMO").unwrap_or_default();
+        if demo.contains("price") || demo.contains("planner-offers") {
             eval(&ctx, DEMO)?;
+        }
+        if demo.contains("planner-offers") {
+            eval(&ctx, DEMO_OFFERS)?;
         }
         if !extra.is_empty() {
             eval(&ctx, extra)?;
@@ -505,6 +537,65 @@ mod tests {
         assert_eq!(check["value"]["name"], "Rider Bow");
         let search = reply(3).unwrap_or_else(|| panic!("no search reply in {text}"));
         assert_eq!(search["value"]["total"], 1, "{search}");
+    }
+
+    /// The build planner's search for a slot: sent as PoB made it; when
+    /// nothing reaches the asked sum it is asked once more without it; the
+    /// listings come back as the trade site sent them, with their prices
+    /// in divine orbs and the search's page.
+    #[test]
+    fn planner_offers_in_quickjs() {
+        let query = r#"{"query":{"status":{"option":"securable"},"stats":[{"type":"weight","value":{"min":50},"filters":[{"id":"explicit.stat_1050105434","value":{"weight":0.4}}]}]},"sort":{"statgroup.0":"desc"}}"#;
+        let line = serde_json::json!({ "id": 1, "fn": "plannerOffers", "args": [query, "Standard", 20] }).to_string() + "\n";
+        let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(String, String, String)>::new()));
+        let noted = calls.clone();
+        let requester = std::sync::Arc::new(move |m: &str, url: &str, b: &str| {
+            noted.lock().unwrap().push((m.to_string(), url.to_string(), b.to_string()));
+            let body = if url.contains("/search/") {
+                if b.contains("\"min\":50") { r#"{"id":"q0","total":0,"result":[]}"# } else { r#"{"id":"q1","total":2,"result":["a","b"]}"# }
+            } else if url.contains("/fetch/") {
+                r#"{"result":[{"id":"a","listing":{"indexed":"2026-12-12T10:00:00Z","price":{"type":"~b/o","amount":2,"currency":"divine"},"account":{"name":"S","online":null}},"item":{"rarity":"Rare"}},{"id":"b","listing":{"indexed":"2026-12-12T11:00:00Z","price":{"type":"~b/o","amount":10,"currency":"exalted"},"account":{"name":"T","online":{"league":"Standard"}}},"item":{"rarity":"Rare"}}]}"#
+            } else if url.contains("poe.ninja") {
+                r#"{"core":{"items":[],"rates":{"exalted":500,"chaos":7},"primary":"divine","secondary":"chaos"},"lines":[{"id":"divine","primaryValue":1},{"id":"exalted","primaryValue":0.002}],"items":[{"id":"divine","name":"Divine Orb"},{"id":"exalted","name":"Exalted Orb"}]}"#
+            } else {
+                "{}"
+            };
+            Ok(crate::poe2::Answer { status: 200, headers: serde_json::Map::new(), body: body.to_string() })
+        });
+        let (mut w, r) = std::os::unix::net::UnixStream::pair().unwrap();
+        let (seen, answers) = std::sync::mpsc::channel();
+        let feeder = std::thread::spawn(move || {
+            std::io::Write::write_all(&mut w, line.as_bytes()).unwrap();
+            wait_for(&answers, 1);
+            drop(w);
+        });
+        let mut out = Lines { seen, text: String::new(), part: String::new() };
+        run_with(std::io::BufReader::new(r), &mut out, None, requester, "").unwrap();
+        feeder.join().unwrap();
+        let text = out.text;
+        let reply = text.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).find(|v| v["id"] == 1 && v["kind"] == "reply").unwrap_or_else(|| panic!("no reply in {text}"));
+        let v = &reply["value"];
+        assert_eq!(v["error"], "", "{v}");
+        assert_eq!(v["id"], "q1");
+        assert_eq!(v["total"], 2);
+        assert_eq!(v["bodies"].as_array().map(|b| b.len()), Some(1), "{v}");
+        assert!(v["bodies"][0].as_str().is_some_and(|b| b.contains("\"id\":\"b\"")), "{v}");
+        assert_eq!(v["prices"][0]["div"], 2.0, "{v}");
+        assert!((v["prices"][1]["div"].as_f64().unwrap() - 0.02).abs() < 1e-9, "{v}");
+        assert_eq!(v["prices"][1]["online"], true);
+        let link = v["link"].as_str().unwrap();
+        assert_eq!(link, "https://www.pathofexile.com/trade2/search/poe2/Standard/q1");
+        assert!(crate::poe2::trade_page_ok(link));
+        let calls = calls.lock().unwrap();
+        let trade: Vec<_> = calls.iter().filter(|c| c.1.contains("/api/trade2/")).collect();
+        assert_eq!(trade.len(), 3, "{calls:?}");
+        assert!(trade[0].0 == "POST" && trade[0].1.ends_with("/api/trade2/search/Standard") && trade[0].2.contains("\"min\":50"));
+        assert!(trade[1].0 == "POST" && !trade[1].2.contains("\"min\""), "{:?}", trade[1]);
+        assert!(trade[2].0 == "GET" && trade[2].1.ends_with("/api/trade2/fetch/a,b?query=q1"), "{:?}", trade[2]);
+        // Every address asked is one the app allows.
+        for c in calls.iter() {
+            assert!(crate::poe2::allowed(&c.1) || crate::poe2::ninja_allowed(&c.1), "{}", c.1);
+        }
     }
 
     /// tools/poe2-ee2/test/run.js in QuickJS: EE2's 27 sample items, two

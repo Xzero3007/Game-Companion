@@ -7328,6 +7328,7 @@ var EE2 = (() => {
     looksLikeItem: () => looksLikeItem,
     ninjaNorm: () => ninjaNorm,
     ninjaRead: () => ninjaRead,
+    plannerOffers: () => plannerOffers,
     search: () => search,
     setFilter: () => setFilter,
     setPrefs: () => setPrefs,
@@ -18521,6 +18522,97 @@ var EE2 = (() => {
     }
     const q = JSON.stringify(req);
     return `https://www.pathofexile.com/trade2/search/poe2/${league}?q=${encodeURIComponent(q)}`;
+  }
+  function plannerSearch(body, league, again = false) {
+    return __async(this, null, function* () {
+      if (!again) {
+        preventQueueCreation([{
+          count: 1,
+          limiters: RATE_LIMIT_RULES.SEARCH
+        }, {
+          count: 1,
+          limiters: RATE_LIMIT_RULES.FETCH
+        }]);
+      }
+      yield RateLimiter.waitMulti(RATE_LIMIT_RULES.SEARCH);
+      const response = yield Host.proxy(`${poeWebApi()}/api/trade2/search/${league}`, {
+        method: "POST",
+        headers: {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(body)
+      });
+      adjustRateLimits(RATE_LIMIT_RULES.SEARCH, response.headers);
+      const data = yield response.json();
+      if (data.error) throw new Error(data.error.message);
+      return {
+        id: String(data.id || ""),
+        total: Number(data.total) || 0,
+        result: Array.isArray(data.result) ? data.result : []
+      };
+    });
+  }
+  function plannerOffers(query, league, count) {
+    return __async(this, null, function* () {
+      let body;
+      try {
+        body = JSON.parse(query);
+      } catch (e) {
+        return {
+          error: "That is not a search"
+        };
+      }
+      if (!body || !body.query || !league) return {
+        error: "No league chosen"
+      };
+      try {
+        let found = yield plannerSearch(body, league);
+        const sum = Array.isArray(body.query.stats) ? body.query.stats[0] : null;
+        if (found.result.length === 0 && sum && sum.type === "weight" && sum.value && sum.value.min > 0) {
+          sum.value = {};
+          found = yield plannerSearch(body, league, true);
+        }
+        const ids = found.result.slice(0, Math.max(1, Math.min(count || 20, 30)));
+        const table3 = prefs.ninja ? yield load(league) : null;
+        const bodies = [];
+        const prices = [];
+        for (let i = 0; i < ids.length; i += 10) {
+          yield RateLimiter.waitMulti(RATE_LIMIT_RULES.FETCH);
+          const response = yield Host.proxy(`${poeWebApi()}/api/trade2/fetch/${ids.slice(i, i + 10).join(",")}?query=${found.id}`);
+          adjustRateLimits(RATE_LIMIT_RULES.FETCH, response.headers);
+          const text = yield response.text();
+          const data = JSON.parse(text);
+          if (data.error) throw new Error(data.error.message);
+          bodies.push(text);
+          const got = Array.isArray(data.result) ? data.result : [];
+          for (let k = 0; k < got.length; k++) {
+            const r = got[k];
+            const price = r && r.listing && r.listing.price;
+            if (!price) continue;
+            const known2 = table3 ? table3.byId[price.currency] : null;
+            prices.push({
+              id: String(r.id),
+              div: known2 && price.amount > 0 ? price.amount * known2.div : null,
+              indexed: String(r.listing.indexed || ""),
+              online: !!(r.listing.account && r.listing.account.online)
+            });
+          }
+        }
+        return {
+          id: found.id,
+          total: found.total,
+          bodies,
+          prices,
+          error: "",
+          link: `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}/${encodeURIComponent(found.id)}`
+        };
+      } catch (e) {
+        return {
+          error: String(e.message || e)
+        };
+      }
+    });
   }
   function clear2() {
     if (current) current.run++;

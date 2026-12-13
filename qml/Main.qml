@@ -667,6 +667,8 @@ Overlay {
         id: plannerStore
         demo: nativeWindow.demo
         craft: Plugins.choice(root.plugins, "poe2.planner").on ? craftStore : null
+        // The trade search for a slot's offers goes through the price check's kit.
+        price: priceStore
     }
     Surface {
         wanted: plannerStore.shown

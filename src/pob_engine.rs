@@ -704,6 +704,128 @@ pub(crate) mod tests {
         assert_eq!(names, vec!["Stormweaver test"], "{left}");
     }
 
+    /// Getting stronger: the mods that bring most in a slot with PoB's
+    /// weighted trade search, the trade site's listings tried in the
+    /// build, a better tree worked out and taken, the best support for
+    /// each skill.
+    #[test]
+    fn pob_engine_gets_stronger() {
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        *BUILDS.lock().unwrap() = Some(test_builds());
+        // The trade site's fetch answer (its 1.0 shape): a helmet and a ring.
+        let fetched = serde_json::json!({ "result": [
+            { "id": "a", "listing": { "indexed": "2026-12-12T10:00:00Z", "whisper": "", "account": { "name": "Seller" }, "price": { "type": "~b/o", "amount": 2, "currency": "divine" } },
+              "item": { "rarity": "Rare", "name": "Storm Halo", "typeLine": "Sorcerous Tiara", "ilvl": 80,
+                "properties": [{ "name": "[EnergyShield|Energy Shield]", "values": [["168", 1]] }],
+                "requirements": [{ "name": "Level", "values": [["65", 0]] }],
+                "explicitMods": [{ "description": "+142 to maximum Mana", "hash": "h1" }, { "description": "+38% to [Resistances|Lightning Resistance]", "hash": "h2" }] } },
+            { "id": "b", "listing": { "indexed": "2026-12-12T11:00:00Z", "whisper": "", "account": { "name": "Other" }, "price": { "type": "~b/o", "amount": 5, "currency": "exalted" } },
+              "item": { "rarity": "Rare", "name": "Doom Coil", "typeLine": "Topaz Ring", "ilvl": 75,
+                "explicitMods": [{ "description": "+60 to maximum Life", "hash": "h3" }] } },
+        ] })
+        .to_string();
+        let casting = "Metadata/Items/Gems/SkillGemConsideredCastingSupport";
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 2, "fn": "slotmods", "args": { "slot": "Weapon 1", "goal": "damage", "maxPrice": 50, "currency": "exalted" } }),
+            serde_json::json!({ "id": 3, "fn": "slotmods", "args": { "slot": "Ring 1", "goal": "defence" } }),
+            serde_json::json!({ "id": 4, "fn": "slotmods", "args": { "slot": "No such slot" } }),
+            serde_json::json!({ "id": 5, "fn": "offers", "args": { "slot": "Helmet", "goal": "both", "bodies": [fetched, "not json"] } }),
+            serde_json::json!({ "id": 6, "fn": "wear", "args": { "slot": "Helmet", "item": "Rarity: Rare\nStorm Halo\nSorcerous Tiara\nItem Level: 80\nImplicits: 0\n+142 to maximum Mana" } }),
+            serde_json::json!({ "id": 7, "fn": "undo", "args": {} }),
+            serde_json::json!({ "id": 8, "fn": "retree", "args": { "goal": "both", "points": 2, "attribute": "Intelligence" } }),
+            serde_json::json!({ "id": 9, "fn": "summary" }),
+            serde_json::json!({ "id": 10, "fn": "applytree" }),
+            serde_json::json!({ "id": 11, "fn": "applytree" }),
+            serde_json::json!({ "id": 12, "fn": "undo", "args": {} }),
+            serde_json::json!({ "id": 13, "fn": "resupport" }),
+            serde_json::json!({ "id": 14, "fn": "swapgem", "args": { "group": 1, "gem": casting, "index": 0 } }),
+            serde_json::json!({ "id": 15, "fn": "skills" }),
+            serde_json::json!({ "id": 16, "fn": "swapgem", "args": { "group": 1, "gem": "no such gem" } }),
+        ]);
+        *BUILDS.lock().unwrap() = None;
+        let value = |id: u64| {
+            let r = reply(&out, id);
+            assert_eq!(r["kind"], "reply", "{id}: {r}");
+            r["value"].clone()
+        };
+        let stat = |v: &serde_json::Value, key: &str| v["stats"].as_array().unwrap().iter().find(|s| s["key"] == key).map_or(0.0, |s| s["value"].as_f64().unwrap());
+        let before = value(1);
+
+        // A wand for damage: the mods by what they bring, each with its
+        // value filled in, a piece made of the best four, and the search as
+        // the trade site takes it.
+        let wand = value(2);
+        let mods = wand["mods"].as_array().unwrap();
+        assert!(mods.len() >= 5, "{wand}");
+        assert!(mods.windows(2).all(|w| w[0]["worth"].as_f64() >= w[1]["worth"].as_f64()), "{wand}");
+        assert!(mods.iter().all(|m| !m["text"].as_str().unwrap().contains('#') && m["worth"].as_f64().unwrap() > 0.0), "{wand}");
+        assert_eq!(wand["ideal"]["lines"].as_array().map(|l| l.len()), Some(4), "{wand}");
+        let query: serde_json::Value = serde_json::from_str(wand["query"].as_str().unwrap()).unwrap();
+        assert_eq!(query["query"]["filters"]["type_filters"]["filters"]["category"]["option"], "weapon.wand", "{query}");
+        assert_eq!(query["query"]["filters"]["trade_filters"]["filters"]["price"], serde_json::json!({ "max": 50, "option": "exalted" }), "{query}");
+        assert_eq!(query["query"]["status"]["option"], "securable");
+        assert_eq!(query["query"]["stats"][0]["type"], "weight");
+        assert_eq!(query["query"]["stats"][0]["filters"][0]["id"], mods[0]["id"]);
+        assert_eq!(query["sort"]["statgroup.0"], "desc");
+        // A ring for toughness is about other mods than a wand for damage.
+        let ring = value(3);
+        assert_ne!(ring["mods"][0]["id"], mods[0]["id"], "{ring}");
+        assert!(ring["mods"].as_array().unwrap().iter().any(|m| m["text"].as_str().unwrap().contains("Resistance")), "{ring}");
+        assert_eq!(reply(&out, 4)["kind"], "error");
+
+        // The listings: the helmet is tried in its slot (the ring does not
+        // go there), with its price and the text to put it on.
+        let offers = value(5);
+        assert_eq!(offers["read"], 2, "{offers}");
+        let list = offers["offers"].as_array().unwrap();
+        assert_eq!(list.len(), 1, "{offers}");
+        assert_eq!((list[0]["id"].as_str(), list[0]["amount"].as_f64(), list[0]["currency"].as_str()), (Some("a"), Some(2.0), Some("divine")), "{offers}");
+        assert_eq!(list[0]["item"]["name"], "Storm Halo");
+        assert!(list[0]["item"]["lines"].as_array().unwrap().iter().any(|l| l["text"] == "+38% to Lightning Resistance"), "{offers}");
+        assert!(list[0]["delta"]["Mana"].as_f64().is_some(), "{offers}");
+        assert!(list[0]["text"].as_str().unwrap().contains("Sorcerous Tiara"));
+        // Tried on and taken off again.
+        assert!(stat(&value(6), "Mana") != stat(&before, "Mana"));
+        assert_eq!(stat(&value(7), "Mana"), stat(&before, "Mana"));
+
+        // A better tree: worked out without touching the build, then taken
+        // as one step, which undo takes back.
+        let tree = value(8);
+        let steps = tree["steps"].as_array().unwrap();
+        assert!(!steps.is_empty() && tree["worth"].as_f64().unwrap() > 0.0, "{tree}");
+        assert!(tree["moved"].as_u64().unwrap() <= 2, "{tree}");
+        assert!(steps.iter().all(|s| !s["into"].as_array().unwrap().is_empty() && s["worth"].as_f64().unwrap() > 0.0), "{tree}");
+        let same = value(9);
+        assert_eq!((same["points"].as_u64(), same["dps"].as_f64()), (before["points"].as_u64(), before["dps"].as_f64()), "{same}");
+        let taken = value(10);
+        assert!(taken["points"].as_u64() > before["points"].as_u64() && taken["points"].as_u64() <= taken["allowed"].as_u64(), "{taken}");
+        assert!(taken["dps"].as_f64() > before["dps"].as_f64() && taken["undo"] == true, "{taken}");
+        assert_eq!(tree["alloc"].as_array().map(|a| a.len()), taken["alloc"].as_array().map(|a| a.len()));
+        let twice = reply(&out, 11);
+        assert_eq!(twice["kind"], "error", "{twice}");
+        assert!(twice["value"].as_str().unwrap().contains("work it out again"), "{twice}");
+        let back = value(12);
+        assert_eq!((back["points"].as_u64(), back["dps"].as_f64()), (before["points"].as_u64(), before["dps"].as_f64()), "{back}");
+
+        // The supports: the main skill first, one proposal a skill, no
+        // support proposed twice.
+        let supports = value(13);
+        let groups = supports["groups"].as_array().unwrap();
+        assert!(groups.len() >= 2 && groups[0]["main"] == true, "{supports}");
+        let ideas: Vec<&str> = groups.iter().filter_map(|g| g["idea"]["name"].as_str()).collect();
+        assert!(!ideas.is_empty(), "{supports}");
+        let mut once = ideas.clone();
+        once.sort_unstable();
+        once.dedup();
+        assert_eq!(once.len(), ideas.len(), "{supports}");
+        assert!(groups[0]["idea"]["pct"].as_f64().unwrap() > 1.0 && groups[0]["idea"]["gem"].as_str().is_some(), "{supports}");
+        assert!(value(14)["undo"] == true);
+        let skills = value(15);
+        assert!(skills["groups"][0]["gems"].as_array().unwrap().iter().any(|g| g["name"] == "Considered Casting"), "{skills}");
+        assert_eq!(reply(&out, 16)["kind"], "error");
+    }
+
     /// The build changed in the planner: points taken and given back, undo,
     /// an attribute point turned, level, class, gems priced and put in and
     /// out, an item taken off, a new character.
