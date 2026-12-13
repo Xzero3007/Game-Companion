@@ -1083,4 +1083,170 @@ pub(crate) mod tests {
         assert_eq!(value(28)["skill"], "Ice Nova");
         assert_eq!(reply(&out, 29)["kind"], "error");
     }
+
+    /// The last things the planner needed Path of Building for: the
+    /// settings of the fight (kept with the build), points and skills of
+    /// one weapon set, the held weapon set, an item's text changed and worn,
+    /// a gem's quality, and a passive with a choice.
+    #[test]
+    fn pob_engine_settings_and_weapon_sets() {
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        *BUILDS.lock().unwrap() = Some(test_builds());
+        let wand = "Rarity: RARE\nStorm Call\nAttuned Wand\nItem Level: 78\nQuality: 0\nLevelReq: 0\nImplicits: 0\n+4 to Level of all Lightning Spell Skills\n150% increased Spell Damage\n31% increased Lightning Damage\n+62 to maximum Mana\n21% increased Cast Speed";
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 2, "fn": "config" }),
+            serde_json::json!({ "id": 3, "fn": "setconfig", "args": { "var": "conditionEnemyShocked", "value": true } }),
+            serde_json::json!({ "id": 4, "fn": "setconfig", "args": { "var": "usePowerCharges", "value": true } }),
+            serde_json::json!({ "id": 5, "fn": "setconfig", "args": { "var": "enemyIsBoss", "value": 1 } }),
+            serde_json::json!({ "id": 6, "fn": "setconfig", "args": { "var": "enemyLightningResist", "value": 20 } }),
+            serde_json::json!({ "id": 7, "fn": "undo", "args": {} }),
+            serde_json::json!({ "id": 8, "fn": "code" }),
+            serde_json::json!({ "id": 9, "fn": "setconfig", "args": { "reset": true, "section": "For Effective DPS" } }),
+            serde_json::json!({ "id": 10, "fn": "setconfig", "args": { "var": "no such setting", "value": 1 } }),
+            serde_json::json!({ "id": 11, "fn": "setconfig", "args": { "var": "enemyLightningResist" } }),
+            serde_json::json!({ "id": 12, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 13, "fn": "node", "args": { "id": 60230 } }),
+            serde_json::json!({ "id": 14, "fn": "node", "args": { "id": 60230, "set": 2 } }),
+            serde_json::json!({ "id": 15, "fn": "take", "args": { "id": 60230, "set": 2 } }),
+            serde_json::json!({ "id": 16, "fn": "take", "args": { "id": 11230, "set": 1 } }),
+            serde_json::json!({ "id": 17, "fn": "node", "args": { "id": 11230, "set": 1 } }),
+            serde_json::json!({ "id": 18, "fn": "take", "args": { "id": 60230 } }),
+            serde_json::json!({ "id": 19, "fn": "take", "args": { "id": 60230, "set": 3 } }),
+            serde_json::json!({ "id": 20, "fn": "setgroup", "args": { "group": 5, "set": 2 } }),
+            serde_json::json!({ "id": 21, "fn": "skills" }),
+            serde_json::json!({ "id": 22, "fn": "weaponset", "args": { "set": 2 } }),
+            serde_json::json!({ "id": 23, "fn": "items" }),
+            serde_json::json!({ "id": 24, "fn": "undo", "args": {} }),
+            serde_json::json!({ "id": 25, "fn": "itemtext", "args": { "slot": "Weapon 1" } }),
+            serde_json::json!({ "id": 26, "fn": "wear", "args": { "slot": "Weapon 1", "item": wand, "replace": true } }),
+            serde_json::json!({ "id": 27, "fn": "items" }),
+            serde_json::json!({ "id": 28, "fn": "undo", "args": {} }),
+            serde_json::json!({ "id": 29, "fn": "wear", "args": { "slot": "Weapon 1", "item": "not an item", "replace": true } }),
+            serde_json::json!({ "id": 30, "fn": "setgem", "args": { "group": 1, "index": 1, "quality": 0 } }),
+            serde_json::json!({ "id": 31, "fn": "skills" }),
+            serde_json::json!({ "id": 32, "fn": "new", "args": { "class": "Mercenary", "ascendancy": "Gemling Legionnaire", "level": 90 } }),
+            serde_json::json!({ "id": 33, "fn": "take", "args": { "id": 60287 } }),
+            serde_json::json!({ "id": 34, "fn": "variant", "args": { "id": 60287, "option": 3 } }),
+            serde_json::json!({ "id": 35, "fn": "variant", "args": { "id": 60287, "option": 9 } }),
+            serde_json::json!({ "id": 36, "fn": "undo", "args": {} }),
+        ]);
+        *BUILDS.lock().unwrap() = None;
+        let value = |id: u64| {
+            let r = reply(&out, id);
+            assert_eq!(r["kind"], "reply", "{id}: {r}");
+            r["value"].clone()
+        };
+        let dps = |v: &serde_json::Value| v["dps"].as_f64().unwrap();
+        let setting = |config: &serde_json::Value, name: &str| {
+            config["sections"].as_array().unwrap().iter().flat_map(|s| s["options"].as_array().unwrap().iter()).find(|o| o["var"] == name).cloned().unwrap_or(serde_json::Value::Null)
+        };
+        let before = value(1);
+
+        // The settings: only what the build can use (Arc's own switch, no
+        // other skill's), by section, nothing changed yet; a quest reward
+        // says who gives it and what.
+        let config = value(2);
+        let names: Vec<&str> = config["sections"].as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["General", "Skill Options", "When In Combat", "For Effective DPS", "Enemy Stats", "Quest Rewards"], "{config}");
+        assert_eq!(config["changed"], 0);
+        let infused = setting(&config, "arcLightningInfused");
+        assert!(infused["kind"] == "check" && infused["group"] == "Arc" && infused["value"] == false, "{infused}");
+        assert!(setting(&config, "arcaneCloakUsedRecentlyCheck").is_null(), "{config}");
+        let boss = setting(&config, "enemyIsBoss");
+        assert!(boss["kind"] == "list" && boss["choices"][0] == "No" && boss["value"] == 3 && !boss["tip"].as_str().unwrap().contains('^'), "{boss}");
+        let level = setting(&config, "enemyLevel");
+        assert!(level["kind"] == "number" && level["usual"] == 82 && level["value"].is_null(), "{level}");
+        let quest = setting(&config, "questAct 1ClearfellBeira");
+        assert!(quest["label"] == "Act 1: Clearfell · Beira" && quest["note"] == "+10% to Cold Resistance" && quest["value"] == true, "{quest}");
+        assert!(setting(&config, "overridePowerCharges").is_null());
+
+        // A shocked enemy takes more; power charges bring their own
+        // setting; no boss takes more again; its lightning resistance
+        // less; undo takes that back.
+        let shocked = value(3);
+        assert!(dps(&shocked) > dps(&before) * 1.1 && shocked["undo"] == true, "{shocked}");
+        assert_eq!(shocked["config"]["changed"], 1);
+        assert_eq!(setting(&shocked["config"], "conditionEnemyShocked")["changed"], true);
+        assert_eq!(setting(&value(4)["config"], "overridePowerCharges")["kind"], "number");
+        let plain = value(5);
+        assert!(dps(&plain) > dps(&shocked) * 1.2, "{plain}");
+        assert!(dps(&value(6)) < dps(&plain));
+        assert_eq!(dps(&value(7)), dps(&plain));
+
+        // The settings are kept with the build.
+        let code = value(8)["code"].as_str().unwrap().replace('-', "+").replace('_', "/");
+        let xml = String::from_utf8(inflate(&crate::voice_overlay::base64_decode(&code).unwrap()).unwrap()).unwrap();
+        assert!(xml.contains(r#"<Input name="enemyIsBoss" string="None"/>"#) && xml.contains(r#"name="conditionEnemyShocked""#), "{xml}");
+
+        // A section back to its defaults; an unknown setting; nothing new
+        // is no step for undo.
+        let reset = value(9);
+        assert!(dps(&reset) < dps(&plain) && setting(&reset["config"], "conditionEnemyShocked")["value"] == false, "{reset}");
+        assert_eq!(reply(&out, 10)["kind"], "error");
+        assert_eq!(dps(&value(11)), dps(&reset));
+
+        // A point of weapon set II: priced as such (the main skill is
+        // used with set I, so nothing), taken, counted for its set and as
+        // one passive point; a keystone counts for both and says so; given
+        // back; there is no set III here.
+        let again = value(12);
+        assert_eq!(dps(&again), dps(&before));
+        assert_eq!((again["sets"]["count"].as_u64(), again["sets"]["active"].as_u64(), again["sets"]["allowed"].as_u64()), (Some(2), Some(1), Some(24)), "{again}");
+        assert!(value(13)["delta"]["dps"].as_f64().unwrap() > 1.0);
+        let priced = value(14);
+        assert!(priced["set"] == 2 && priced["delta"]["dps"].as_f64().unwrap().abs() < 0.5, "{priced}");
+        let taken = value(15);
+        assert_eq!(taken["sets"]["nodes"]["60230"], 2, "{taken}");
+        assert_eq!(taken["sets"]["used"], serde_json::json!([0, 1, 0]));
+        assert_eq!(taken["points"].as_u64(), again["points"].as_u64().map(|p| p + 1));
+        assert_eq!(dps(&taken), dps(&before));
+        assert!(reply(&out, 16)["value"].as_str().unwrap().contains("whole character"), "{}", reply(&out, 16));
+        let keystone = value(17);
+        assert!(keystone["reach"] == false && keystone["whole"] == true, "{keystone}");
+        let back = value(18);
+        assert_eq!((back["points"].as_u64(), back["setPoints"].as_u64()), (again["points"].as_u64(), Some(0)), "{back}");
+        assert_eq!(reply(&out, 19)["kind"], "error");
+
+        // A skill for weapon set II only; set II held: its empty weapon
+        // slots show, set I's wand does not count, undo holds set I again.
+        value(20);
+        let skills = value(21);
+        assert_eq!((skills["groups"][4]["set"].as_u64(), skills["groups"][0]["set"].as_u64()), (Some(2), Some(0)), "{skills}");
+        let held = value(22);
+        assert!(held["sets"]["active"] == 2 && dps(&held) < dps(&before) * 0.7, "{held}");
+        let gear = value(23);
+        let slot = |gear: &serde_json::Value, name: &str| gear["slots"].as_array().unwrap().iter().find(|s| s["slot"] == name).cloned().unwrap_or(serde_json::Value::Null);
+        assert!(slot(&gear, "Weapon 1 Swap")["label"] == "Main hand · set 2" && slot(&gear, "Weapon 1 Swap")["item"].is_null(), "{gear}");
+        assert_eq!(slot(&gear, "Weapon 1")["other"], true, "{gear}");
+        assert_eq!(value(24)["sets"]["active"], 1);
+
+        // The wand's text as Path of Building writes it; a line changed
+        // and worn in its place counts, and nothing piles up; undo brings
+        // the wand back; what is no item is refused.
+        let text = value(25)["text"].as_str().unwrap().to_string();
+        assert!(text.starts_with("Rarity: RARE\nStorm Call\nAttuned Wand") && text.contains("98% increased Spell Damage") && !text.contains('^'), "{text}");
+        let worn = value(26);
+        assert!(dps(&worn) > dps(&before) * 1.05, "{worn}");
+        let gear = value(27);
+        assert!(slot(&gear, "Weapon 1")["item"]["lines"].as_array().unwrap().iter().any(|l| l["text"] == "150% increased Spell Damage"), "{gear}");
+        assert_eq!(dps(&value(28)), dps(&before));
+        assert_eq!(reply(&out, 29)["kind"], "error");
+
+        // Arc without its quality.
+        value(30);
+        assert_eq!(value(31)["groups"][0]["gems"][0]["quality"], 0);
+
+        // A passive with a choice: taken with its first, another chosen,
+        // a choice that is not there refused, undo.
+        value(32);
+        let implants = value(33);
+        let choice = &implants["variants"][0];
+        assert!(choice["name"] == "Implanted Gems" && choice["chosen"] == 1 && choice["options"].as_array().unwrap().len() == 3, "{implants}");
+        let other = value(34);
+        assert_eq!(other["variants"][0]["chosen"], 3, "{other}");
+        assert!(other["variants"][0]["options"][2]["sd"][0].as_str().unwrap().contains("Intelligence"), "{other}");
+        assert_eq!(reply(&out, 35)["kind"], "error");
+        assert_eq!(value(36)["variants"][0]["chosen"], 1);
+    }
 }

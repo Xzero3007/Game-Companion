@@ -169,11 +169,12 @@ local function pointsAllowed(out)
 end
 
 -- The planner's undo: which part each change touched, in order (PoB keeps
--- an undo list for each of the tree, the skills and the items).
+-- an undo list for each of the tree, the skills, the items and the config).
 local history, future = { }, { }
 
 local function partOf(name)
-	return name == "tree" and build.spec or name == "skills" and build.skillsTab or build.itemsTab
+	return name == "tree" and build.spec or name == "skills" and build.skillsTab
+		or name == "config" and build.configTab or build.itemsTab
 end
 
 -- A change is done: kept for undo, the numbers anew.
@@ -192,21 +193,45 @@ local function summary()
 	local alloc = { }
 	-- An attribute point's choice (its id as text: JSON keys).
 	local attrs = { }
+	-- The points that count for one weapon set only (id as text: its set),
+	-- and the taken passives that have a choice, with what was chosen.
+	local setOf, variants = { }, { }
 	for id, node in pairs(spec.allocNodes) do
 		alloc[#alloc + 1] = id
 		if node.isAttribute and spec.hashOverrides[id] then attrs[tostring(id)] = spec.hashOverrides[id].dn or "" end
+		if (node.allocMode or 0) > 0 then setOf[tostring(id)] = node.allocMode end
+		local base = spec.tree.nodes[id]
+		if base and base.isMultipleChoiceVariant and base.options then
+			local over = spec.hashOverrides[id]
+			local entry = { id = id, name = base.dn or "", chosen = 0, options = { } }
+			for i, option in ipairs(base.options) do
+				entry.options[i] = { name = option.dn or option.name or "", sd = option.sd or { } }
+				if over and over.variantEffectId == option.effectId then entry.chosen = i end
+			end
+			variants[#variants + 1] = entry
+		end
 	end
-	-- Weapon set points are a pool of their own: the fullest set counts.
+	table.sort(variants, function(x, y) return x.id < y.id end)
+	-- A weapon set point is one passive point spent apart in each set: the
+	-- fullest set is what it costs.
 	local used, asc, _, _, w1, w2, w3 = spec:CountAllocNodes()
+	local most = math.max(w1, w2, w3)
+	local items = build.itemsTab
 	return {
 		class = spec.curClassName or "",
 		ascendancy = (spec.curAscendClassName ~= "None" and spec.curAscendClassName) or "",
 		level = build.characterLevel or 1,
 		skill = mainSkill(),
 		treeVersion = spec.treeVersion or "",
-		points = used - w1 - w2 - w3,
+		points = used - (w1 + w2 + w3) + most,
 		ascPoints = asc,
-		setPoints = math.max(w1, w2, w3),
+		setPoints = most,
+		sets = {
+			count = items:GetWeaponSetCount(), active = items.activeItemSet and items.activeItemSet.weaponSet or 1,
+			used = { w1, w2, w3 }, allowed = num(build.maxWeaponSets) + num(out.PassivePointsToWeaponSetPoints),
+			nodes = setOf,
+		},
+		variants = variants,
 		allowed = pointsAllowed(out),
 		attrs = attrs,
 		undo = #history > 0,
@@ -385,26 +410,69 @@ local function deltas(before, after)
 	return d
 end
 
--- What taking a node (with its path) or leaving it (with what hangs on it) changes.
+-- Whether a node counts for the whole character whatever weapon set is
+-- held (PoB's rule: ascendancy points, keystones, jewel sockets).
+local function wholeOnly(node)
+	return (node.ascendancyName or node.type == "Keystone" or node.type == "Socket" or node.containJewelSocket) and true or false
+end
+
+-- A weapon set's number, or 0 for the whole character.
+local function setAsked(a, node)
+	local set = math.floor(tonumber(a.set) or 0)
+	if set < 0 or set > build.itemsTab:GetWeaponSetCount() then error("no such weapon set") end
+	if node.ascendancyName then return 0 end
+	return set
+end
+
+-- The way a click would take to a node, as points of `set` (PoB's own
+-- choice of way: a weapon set's way keeps off keystones, jewel sockets
+-- and the other set's points).
+local function wayTo(spec, node, set)
+	if not node.path then return nil end
+	local mode = spec.allocMode
+	spec.allocMode = set
+	local ok, path = pcall(spec.GetEffectiveAllocationPath, spec, node)
+	spec.allocMode = mode
+	if not ok then return nil end
+	return path
+end
+
+-- What taking a node (with its path) or leaving it (with what hangs on it)
+-- changes; `set` prices it as a point of that weapon set.
 function commands.node(a)
 	if not loaded then error("no build") end
-	local node = build.spec.nodes[tonumber(a.id)]
+	local spec = build.spec
+	local node = spec.nodes[tonumber(a.id)]
 	if not node then error("no such node") end
+	local set = setAsked(a, node)
 	local calcFunc, base = build.calcsTab:GetMiscCalculator()
 	local over = { }
+	local way, marked = nil, { }
 	if node.alloc then
 		over.removeNodes = { }
 		for _, n in pairs(node.depends or { node }) do over.removeNodes[n] = true end
 	else
+		way = wayTo(spec, node, set)
 		over.addNodes = { }
-		for _, n in pairs(node.path or { node }) do over.addNodes[n] = true end
+		for _, n in pairs(way or { node }) do
+			over.addNodes[n] = true
+			if set > 0 and not wholeOnly(n) and (n.allocMode or 0) == 0 then
+				n.allocMode = set
+				marked[#marked + 1] = n
+			end
+		end
 	end
-	local out = calcFunc(over)
+	local ok, out = pcall(calcFunc, over)
+	for _, n in ipairs(marked) do n.allocMode = 0 end
+	if not ok then error(out) end
 	-- The points a click would take or give back, for the picture.
 	local path = { }
-	for _, n in ipairs(node.alloc and node.depends or node.path or { }) do path[#path + 1] = n.id end
-	return { id = node.id, alloc = node.alloc and true or false, points = node.alloc and #(node.depends or { 1 }) or #(node.path or { 1 }),
-		reach = node.alloc or node.path ~= nil, path = path, delta = deltas(base, out) }
+	for _, n in ipairs(node.alloc and node.depends or way or { }) do path[#path + 1] = n.id end
+	local reply = { id = node.id, alloc = node.alloc and true or false, points = node.alloc and #(node.depends or { 1 }) or #(way or { 1 }),
+		reach = node.alloc or way ~= nil, path = path, delta = deltas(base, out), set = (node.alloc and node.allocMode) or set }
+	-- A weapon set cannot hold it, or its way is not free for it.
+	if not node.alloc and set > 0 and wholeOnly(node) then reply.whole = true end
+	return reply
 end
 
 -- ------------------------------------------------------ changing the tree
@@ -436,10 +504,20 @@ function commands.take(a)
 	local spec = build.spec
 	local node = spec.nodes[tonumber(a.id)]
 	if not node or node.type == "ClassStart" or node.type == "AscendClassStart" then error("no such node") end
-	-- Points are taken for the whole character, not for one weapon set.
+	-- For the whole character, or (`set`) as a point of one weapon set:
+	-- PoB's rules for what a set can hold.
+	local set = setAsked(a, node)
+	if not node.alloc and wholeOnly(node) and not node.ascendancyName then
+		if set > 0 then
+			error("A keystone or jewel socket counts for the whole character: pick Both sets to take it.")
+		end
+		if node.path and build.treeTab.viewer:IsConnectedToWeaponSetNodes(node) then
+			error("The way to it runs over weapon set points: a keystone or jewel socket needs a way of normal points.")
+		end
+	end
 	local mode = spec.allocMode
 	local was = node.alloc and true or false
-	spec.allocMode = 0
+	spec.allocMode = set
 	local ok, err = pcall(function()
 		if node.alloc then
 			if node.isAttribute then spec.hashOverrides[node.id] = nil end
@@ -451,8 +529,26 @@ function commands.take(a)
 	spec.allocMode = mode
 	if not ok then error(err) end
 	if (node.alloc and true or false) == was then
+		if set > 0 then
+			error("No way to it for weapon set " .. set .. ": it would run over a keystone, a jewel socket or the other set's points.")
+		end
 		error("That point cannot be reached from your tree.")
 	end
+	return treeChanged()
+end
+
+-- Another choice for a taken passive that has several (Bannerlord, Into
+-- the Shadows...): `option` is its place in the passive's list.
+function commands.variant(a)
+	if not loaded then error("no build") end
+	local spec = build.spec
+	local node = spec.nodes[tonumber(a.id)]
+	local base = node and spec.tree.nodes[node.id]
+	if not base or not base.isMultipleChoiceVariant then error("no such node") end
+	if not node.alloc then error("Take the point first.") end
+	local option = base.options[tonumber(a.option) or 0]
+	if not option or not spec:SwitchVariantNode(node.id, option.effectId) then error("no such choice") end
+	spec:BuildAllDependsAndPaths()
 	return treeChanged()
 end
 
@@ -547,6 +643,7 @@ function commands.new(a)
 	spec:ResetUndo()
 	build.skillsTab:ResetUndo()
 	build.itemsTab:ResetUndo()
+	build.configTab:ResetUndo()
 	history, future = { }, { }
 	build.characterLevel = math.min(math.max(math.floor(tonumber(a.level) or 1), 1), 100)
 	build.characterLevelAutoMode = false
@@ -720,7 +817,9 @@ function commands.items()
 		local item = slot.selItemId and slot.selItemId ~= 0 and tab.items[slot.selItemId] or nil
 		local taken = not slot.nodeId or build.spec.allocNodes[slot.nodeId]
 		local shown = slotShown(slot)
-		if taken and (item or (WORN[name] and shown)) then
+		-- The held weapon set's own slots show empty too, and a taken
+		-- jewel socket.
+		if taken and (item or ((WORN[name] or slot.weaponSet or slot.nodeId) and shown)) then
 			local entry = { slot = name, label = slotLabel(slot) }
 			if item then
 				entry.item = itemView(item)
@@ -768,10 +867,16 @@ function commands.skills()
 		end
 		local label = g.displayLabel or g.label or ""
 		if label == "" and gems[1] then label = gems[1].name end
+		-- The weapon set it is used in (0: every set), and whether that is
+		-- given (a skill of a weapon's own, or one that reserves spirit).
+		local tab = build.skillsTab
+		local only = 0
+		if not tab:IsSocketGroupInAllWeaponSets(g) then only = tab:GetSocketGroupWeaponSet(g) end
 		groups[#groups + 1] = {
 			index = i, label = plain(label), on = g.enabled ~= false, main = i == main,
 			slot = g.slot or "", granted = (g.source or g.sourceItem or g.sourceNode) and true or false,
 			inFull = g.includeInFullDPS and true or false, active = active, gems = gems, dps = 0,
+			set = only, setFixed = (g.forcedBoth or tab:IsSocketGroupWeaponSetLocked(g)) and true or false,
 		}
 	end
 	-- Each group's damage: PoB computes one main skill, so each takes a turn.
@@ -957,6 +1062,23 @@ function commands.setgem(a)
 	return skillsChanged(group)
 end
 
+-- The weapon set a skill is used in: 0 for every set, else that one only.
+function commands.setgroup(a)
+	if not loaded then error("no build") end
+	local tab = build.skillsTab
+	local group = groupAt(a.group, true)
+	local set = math.floor(tonumber(a.set) or 0)
+	local count = build.itemsTab:GetWeaponSetCount()
+	if set < 0 or set > count then error("no such weapon set") end
+	if tab:IsSocketGroupWeaponSetLocked(group) then error("That skill comes with a weapon: it is used in that weapon's set.") end
+	if group.forcedBoth then error("That skill reserves spirit in every weapon set: it stays in all of them.") end
+	if set > 0 and not tab:IsSocketGroupWeaponSetValid(group, set) then
+		error("That skill cannot be used with the weapons of set " .. set .. ".")
+	end
+	for n = 1, 3 do group["set" .. n] = set == 0 or n == set end
+	return skillsChanged(group)
+end
+
 function commands.dropgroup(a)
 	if not loaded then error("no build") end
 	groupAt(a.group, true)
@@ -1006,6 +1128,8 @@ function commands.unwear(a)
 	return summary()
 end
 
+-- `replace`: the piece that was there leaves the build (an item's text
+-- changed here, not another item).
 function commands.wear(a)
 	if not loaded then error("no build") end
 	local tab = build.itemsTab
@@ -1016,12 +1140,225 @@ function commands.wear(a)
 	if not taken or not slotShown(slot) or not tab:IsItemValidForSlot(item, slot.slotName) then
 		error("The item does not go there.")
 	end
+	local old = a.replace and (slot.selItemId or 0) ~= 0 and tab.items[slot.selItemId] or nil
 	tab:AddItem(item, true)
 	slot:SetSelItemId(item.id)
+	if old then tab:DeleteItem(old, true) end
 	tab:PopulateSlots()
 	did("items")
 	frame()
 	return summary()
+end
+
+-- An item's text as Path of Building writes it (what its own "Edit" shows):
+-- changed here and worn again, it is the item with other lines.
+function commands.itemtext(a)
+	if not loaded then error("no build") end
+	local tab = build.itemsTab
+	local slot = tab.slots[tostring(a.slot or "")]
+	local item = slot and (slot.selItemId or 0) ~= 0 and tab.items[slot.selItemId] or nil
+	if not item then return { text = "" } end
+	local ok, raw = pcall(item.BuildRaw, item)
+	return { text = plain(ok and raw or item.raw or "") }
+end
+
+-- The weapon set that is held (I or II; III where the build has one): its
+-- weapons show, and the main skill is counted with them where it can be
+-- used in that set.
+function commands.weaponset(a)
+	if not loaded then error("no build") end
+	local tab = build.itemsTab
+	local set = math.floor(tonumber(a.set) or 0)
+	if set < 1 or set > tab:GetWeaponSetCount() then error("no such weapon set") end
+	if tab.activeItemSet.weaponSet ~= set then
+		tab.activeItemSet.weaponSet = set
+		tab:PopulateSlots()
+		did("items")
+		frame()
+	end
+	return summary()
+end
+
+-- ------------------------------------------------------------ the config
+
+-- Path of Building's own list of settings (the one its Config tab is built
+-- from): sections, then each setting with its kind, label and choices.
+local configOptions
+local function configList()
+	if not configOptions then configOptions = require("Modules.ConfigOptions") end
+	return configOptions
+end
+
+local CONFIG_KIND = { check = "check", list = "list", count = "number", integer = "number", countAllowZero = "number", float = "number" }
+
+local function configSet()
+	local tab = build.configTab
+	return tab.configSets[tab.activeConfigSetId]
+end
+
+-- A setting's note as plain text (PoB has a text or a function for it).
+local function configTip(v)
+	local tip = v.tooltip
+	if type(tip) == "function" then
+		local ok, text = pcall(tip, build.configTab.modList, build)
+		tip = ok and text or nil
+	end
+	if type(tip) ~= "string" then return "" end
+	return (plain(tip):gsub("\t", "  "):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- The settings that matter for this build (PoB shows a setting only when
+-- the build has what it is about, or when it was changed), by section.
+local function configView()
+	local tab = build.configTab
+	local set = configSet()
+	local sections, changed = { }, 0
+	local section, si, ci, heading = nil, 0, 0, nil
+	for _, v in ipairs(configList()) do
+		if v.section then
+			si, ci, heading = si + 1, 0, nil
+			section = { name = v.section, options = { }, changed = 0 }
+			sections[#sections + 1] = section
+		elseif section then
+			ci = ci + 1
+			if not v.var then
+				-- A skill's own heading ("Arc:") over its settings.
+				local c = tab.sectionList[si] and tab.sectionList[si].varControlList[ci]
+				heading = nil
+				if v.label and c and c.IsShown and c:IsShown() then heading = (plain(v.label):gsub(":%s*$", "")) end
+			else
+				local kind = CONFIG_KIND[v.type or ""]
+				local c = tab.varControls[v.var]
+				if kind and c and c:IsShown() then
+					local cur = set.input[v.var]
+					local def = tab:GetDefaultState(v.var, type(cur))
+					local o = {
+						var = v.var, kind = kind, label = (plain(v.label or v.var):gsub(":%s*$", "")),
+						group = heading, tip = configTip(v),
+						changed = cur ~= nil and cur ~= def or nil,
+					}
+					if kind == "check" then
+						o.value = cur and true or false
+					elseif kind == "number" then
+						if type(cur) == "number" then o.value = cur end
+						local ph = set.placeholder[v.var]
+						if type(ph) == "number" then o.usual = ph end
+						o.whole = v.type ~= "float"
+						o.least = v.type == "count" and 0 or nil
+					else
+						local at = 1
+						o.choices = { }
+						for i, e in ipairs(v.list or { }) do
+							o.choices[i] = (plain(e.label):gsub("%s*\n%s*", ", "))
+							if cur ~= nil and e.val == cur then at = i end
+						end
+						if cur == nil then
+							for i, e in ipairs(v.list or { }) do
+								if e.val == def then at = i break end
+							end
+						end
+						o.value = at
+					end
+					-- A quest's reward: who gives it in the label, what it
+					-- gives as a note under it (a choice shows in its list).
+					if v.var:sub(1, 5) == "quest" and o.tip ~= "" then
+						local who, rest = o.tip:match("^([^\n]*)\n?(.*)$")
+						o.label = o.label .. " · " .. who
+						o.note = kind == "check" and (rest:gsub("%s*\n%s*", " · ")) or nil
+						o.tip = ""
+					end
+					if o.changed then
+						changed = changed + 1
+						section.changed = section.changed + 1
+					end
+					section.options[#section.options + 1] = o
+				end
+			end
+		end
+	end
+	local shown = { }
+	for _, s in ipairs(sections) do
+		if #s.options > 0 then shown[#shown + 1] = s end
+	end
+	return { sections = shown, changed = changed }
+end
+
+function commands.config()
+	if not loaded then error("no build") end
+	return configView()
+end
+
+-- What a setting is when nothing was chosen (as PoB's Config tab starts).
+local function configDefault(v)
+	if v.type == "list" then
+		local e = v.list and v.list[v.defaultIndex or 1]
+		if v.defaultIndex and e then return e.val end
+		return v.defaultState
+	end
+	return v.defaultState
+end
+
+-- One setting changed (a check, a number or nothing for PoB's usual
+-- value, a choice by its place in the list), or a section back to how PoB
+-- starts it.
+function commands.setconfig(a)
+	if not loaded then error("no build") end
+	local tab = build.configTab
+	local input = configSet().input
+	if a.reset then
+		local name, inside, any = tostring(a.section or ""), false, false
+		for _, v in ipairs(configList()) do
+			if v.section then
+				inside = v.section == name
+			elseif inside and v.var and CONFIG_KIND[v.type or ""] then
+				local def = configDefault(v)
+				if input[v.var] ~= def then
+					input[v.var] = def
+					any = true
+				end
+			end
+		end
+		if not any then error("Nothing there was changed.") end
+	else
+		local var, v = tostring(a.var or ""), nil
+		for _, o in ipairs(configList()) do
+			if o.var == var then v = o break end
+		end
+		local kind = v and CONFIG_KIND[v.type or ""]
+		if not kind then error("no such setting") end
+		local was = input[var]
+		if kind == "check" then
+			input[var] = a.value and true or false
+			if was == nil then was = false end
+		elseif kind == "list" then
+			local e = v.list and v.list[tonumber(a.value) or 0]
+			if not e then error("no such choice") end
+			input[var] = e.val
+		else
+			local n = tonumber(a.value)
+			if n and n == n then
+				if v.type ~= "float" then n = math.floor(n + 0.5) end
+				if v.type == "count" then n = math.max(n, 0) end
+				n = math.min(math.max(n, -9999999), 9999999)
+				input[var] = n
+			else
+				input[var] = nil
+			end
+		end
+		-- Nothing new: no step for undo.
+		if input[var] == was then
+			local b = summary()
+			b.config = configView()
+			return b
+		end
+	end
+	tab:UpdateControls()
+	tab:BuildModList()
+	did("config")
+	frame()
+	local b = summary()
+	b.config = configView()
+	return b
 end
 
 -- ------------------------------------------------------- getting stronger

@@ -221,9 +221,20 @@ to the game.
   (Ctrl+C) against the worn one, with "Wear" to put it on. "Edit" lets
   you take items off, add and remove skills and supports (the supports that
   work with a skill are listed with what each adds to its damage, the best
-  first) and set gem levels. On TREE a click takes a point or gives it
+  first), set gem levels and quality, and say which weapon set a skill is
+  used in. "Change its text" on a piece opens the item's text: change a
+  line, or paste an item copied in the game, and wear it; "Put an item
+  here" does the same for an empty slot. "Set I / Set II" beside GEAR holds
+  the other weapon set. On TREE a click takes a point or gives it
   back, a right click turns an attribute point; level, class and ascendancy
-  are changed beside it. Undo and Redo cover all of it. BUILDS also starts
+  are changed beside it. "Points go to" makes the next clicks take points
+  of one weapon set (ringed in the tree; they count only while that set is
+  held), and a taken passive that has a choice shows its choices there.
+  CONFIG has what Path of Building assumes about the fight: the enemy (a
+  boss or not, its resistances), what is up in combat (charges, a shocked
+  or frozen enemy, your buffs), each skill's own switches and the
+  campaign's quest rewards; only what the build can use is listed, and
+  the numbers follow each change. Undo and Redo cover all of it. BUILDS also starts
   a new character or duplicates the open build. TREE has the passive tree and a heatmap of what each point would
   bring, with the best next points and what a hovered point changes.
   STRONGER works out what to do next, for damage, toughness or both: a
@@ -323,7 +334,10 @@ tests/pob2-builds; needs `tools/pob2/fetch.sh` first; `planner-tree` and
 new character form, `planner-stronger` works out what to do next,
 `planner-offers` also shows made-up trade offers for the helmet,
 `planner-adviser` opens the adviser's map of Shades, `planner-ties` that
-of Stealth, `planner-try` tries a skill in the build; a demo
+of Stealth, `planner-try` tries a skill in the build, `planner-config`
+opens the settings with a shocked enemy, `planner-sets` takes a point for
+weapon set II, `planner-itemtext` opens the main hand's text,
+`planner-edit` shows the gear and skills with their edit buttons; a demo
 saves nothing and sends nothing) and `craft,plannerfit`.
 `GC_NO_TRAY=1` starts without the tray icon.
 
