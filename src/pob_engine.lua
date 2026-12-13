@@ -1524,6 +1524,1221 @@ function commands.swapgem(a)
 	return skillsChanged(group)
 end
 
+-- ---------------------------------------------------------------- adviser
+--
+-- The build adviser: a map of a game mechanic made from PoB's data (which
+-- skills, supports, passives and uniques make it, use it or make it
+-- stronger), what of it the loaded character can use, and a skill tried in
+-- the build for real. Roles come from the skill flags of PoB's data where
+-- there are any, else from the wording of the game's own lines.
+
+-- The mechanics the adviser lists by name: the words the game's texts use
+-- for each and the skill flags that say a skill makes it (`makes`), uses it
+-- up (`uses`) or goes with it (`with`). Any other word can be asked too.
+local MECHANICS = {
+	{ id = "shade", name = "Shades", words = { "Shade" }, makes = { "CreatesShades" } },
+	{ id = "stealth", name = "Stealth", words = { "Stealth" }, makes = { "GrantsStealth" }, with = { "DoesNotBreakStealth", "TicksCooldownInStealth" } },
+	{ id = "darkness", name = "Darkness", words = { "Darkness" } },
+	{ id = "trap", name = "Traps", words = { "Trap" }, makes = { "ThrowsTrap" } },
+	{ id = "hazard", name = "Hazards", words = { "Hazard" }, makes = { "Hazard" } },
+	{ id = "detonator", name = "Detonators", words = { "Detonat" }, uses = { "Detonator" } },
+	{ id = "remnant", name = "Remnants", words = { "Remnant" }, makes = { "GeneratesRemnants" } },
+	{ id = "infusion", name = "Elemental Infusions", words = { "Infusion", "Infused" }, makes = { "GeneratesInfusion" }, uses = { "ConsumesInfusion" } },
+	{ id = "power", name = "Power Charges", words = { "Power Charge" }, uses = { "SkillConsumesPowerChargesOnUse" } },
+	{ id = "frenzy", name = "Frenzy Charges", words = { "Frenzy Charge" }, uses = { "SkillConsumesFrenzyChargesOnUse" } },
+	{ id = "endurance", name = "Endurance Charges", words = { "Endurance Charge" }, uses = { "SkillConsumesEnduranceChargesOnUse" } },
+	{ id = "shock", name = "Shock", words = { "Shock" }, uses = { "SkillConsumesShock" } },
+	{ id = "electrocute", name = "Electrocute", words = { "Electrocut" } },
+	{ id = "freeze", name = "Freeze", words = { "Freez", "Frozen" }, uses = { "SkillConsumesFreeze" } },
+	{ id = "chill", name = "Chill", words = { "Chill" } },
+	{ id = "ignite", name = "Ignite", words = { "Ignit" }, uses = { "SkillConsumesIgnite" } },
+	{ id = "poison", name = "Poison", words = { "Poison" } },
+	{ id = "bleed", name = "Bleeding", words = { "Bleed" }, uses = { "SkillConsumesBleeding" } },
+	{ id = "curse", name = "Curses", words = { "Curse" }, makes = { "AppliesCurse" } },
+	{ id = "mark", name = "Marks", words = { "Mark" }, makes = { "Mark" } },
+	{ id = "exposure", name = "Exposure", words = { "Exposure" } },
+	{ id = "armourbreak", name = "Armour Break", words = { "Armour Break", "Break Armour", "Broken Armour" }, uses = { "ConsumesFullyBrokenArmour" } },
+	{ id = "energy", name = "Energy (meta skills)", words = { "Energy Generation", "Energy gain", "gain Energy", "generates Energy" }, makes = { "GeneratesEnergy" }, with = { "Meta" } },
+	{ id = "rage", name = "Rage", words = { "Rage" }, uses = { "ConsumesRage" } },
+	{ id = "combo", name = "Combo", words = { "Combo" }, makes = { "ComboStacking" } },
+	{ id = "glory", name = "Glory", words = { "Glory" }, makes = { "CanGainGlory" } },
+	{ id = "guard", name = "Guard", words = { "Guard" }, makes = { "Guard" } },
+	{ id = "herald", name = "Heralds", words = { "Herald" }, makes = { "Herald" } },
+	{ id = "minion", name = "Minions", words = { "Minion" }, makes = { "CreatesMinion" } },
+	{ id = "totem", name = "Totems", words = { "Totem" }, makes = { "SummonsTotem" } },
+	{ id = "grenade", name = "Grenades", words = { "Grenade" }, makes = { "Grenade" } },
+	{ id = "impale", name = "Impale", words = { "Impale" } },
+}
+
+local ROLE_ORDER = { makes = 1, uses = 2, scales = 3, with = 4, also = 5 }
+
+local skillTypeNames
+local function typeName(k)
+	if not skillTypeNames then
+		skillTypeNames = { }
+		for name, value in pairs(SkillType) do skillTypeNames[value] = name end
+	end
+	return skillTypeNames[k]
+end
+
+-- A word as a pattern for lower-case text: at the start of a word, any ending.
+local function wordPattern(word)
+	return "%f[%a]" .. tostring(word):lower():gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
+end
+
+local function setOf(list)
+	local set = { }
+	for _, v in ipairs(list or { }) do set[v] = true end
+	return set
+end
+
+-- A listed mechanic by its id, or one made of a typed word.
+local function mechanic(id, word)
+	for _, m in ipairs(MECHANICS) do
+		if m.id == id then
+			if not m.pats then
+				m.pats = { }
+				for _, w in ipairs(m.words) do m.pats[#m.pats + 1] = wordPattern(w) end
+				m.makesSet, m.usesSet, m.withSet = setOf(m.makes), setOf(m.uses), setOf(m.with)
+			end
+			return m
+		end
+	end
+	word = tostring(word or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if #word < 3 then error("Give a word of three letters or more.") end
+	local asked = word:lower()
+	for _, m in ipairs(MECHANICS) do
+		local same = m.name:lower() == asked
+		for _, w in ipairs(m.words) do
+			if w:lower() == asked or w:lower() .. "s" == asked then same = true end
+		end
+		if same then return mechanic(m.id) end
+	end
+	word = word:sub(1, 1):upper() .. word:sub(2)
+	return { id = "", name = word, words = { word }, pats = { wordPattern(word) }, makesSet = { }, usesSet = { }, withSet = { }, typed = true }
+end
+
+-- Where a mechanic's word stands in a lower-case line, or nil.
+local function found(lower, pats)
+	local first
+	for _, p in ipairs(pats) do
+		local s = lower:find(p)
+		if s and (not first or s < first) then first = s end
+	end
+	return first
+end
+
+local WORDING = {
+	uses = { "consum", "%f[%a]while%f[%A]", "whilst", "%f[%a]per%f[%A]", "for each", "collect", "%f[%a]when%f[%A]", "against", "%f[%a]if%f[%A]",
+		"detonat", "expend", "%f[%a]spend", "sacrific", "%f[%a]after%f[%A]", "recently", "%f[%a]break", "%f[%a]trigger", "picking up" },
+	scales = { "increased", "reduced", "%f[%a]more%f[%A]", "%f[%a]less%f[%A]", "maximum", "additional", "further", "faster", "slower" },
+	makes = { "creat", "%f[%a]gain", "grant", "generat", "leav", "spawn", "summon", "appl", "inflict", "throw", "enter",
+		"becom", "rais", "conjur", "drop", "convert" },
+}
+
+-- The last place one of the patterns ends in a text (0: nowhere).
+local function lastOf(text, pats)
+	local last = 0
+	for _, p in ipairs(pats) do
+		local init = 1
+		while true do
+			local s, e = text:find(p, init)
+			if not s then break end
+			if e > last then last = e end
+			init = e + 1
+		end
+	end
+	return last
+end
+
+local function firstOf(text, pats)
+	local first
+	for _, p in ipairs(pats) do
+		local s = text:find(p)
+		if s and (not first or s < first) then first = s end
+	end
+	return first
+end
+
+-- What a line of the game says about the mechanic whose word stands at
+-- `at`: the verb nearest before the word in its clause decides ("while in
+-- Stealth" uses it, "enter Stealth" makes it; a modifier about making it,
+-- "10% increased ... for throwing Traps", makes it stronger), then a plain
+-- modifier ("15% increased Shade duration"), then a using verb after it
+-- ("Any Darkness that you consume").
+local function roleOf(lower, at)
+	local start = 1
+	for i = at - 1, 1, -1 do
+		local c = lower:sub(i, i)
+		if c == "," or c == ";" or c == "." or c == ":" then start = i + 1 break end
+	end
+	local before = lower:sub(start, at - 1)
+	local best, where = nil, 0
+	for _, role in ipairs({ "uses", "scales", "makes" }) do
+		local e = lastOf(before, WORDING[role])
+		if e > where then best, where = role, e end
+	end
+	local modifier = lower:find("^[%+%-]?%d") or lower:find("%+%d") or firstOf(lower, WORDING.scales)
+	if best == "makes" and modifier and not before:find("chance to", 1, true) then return "scales" end
+	if best then return best end
+	if modifier then return "scales" end
+	if firstOf(lower:sub(at), WORDING.uses) then return "uses" end
+	return "also"
+end
+
+-- PoB notes what it cannot describe in its console: not into the app's log.
+local function hushed(fn, ...)
+	local say = ConPrintf
+	ConPrintf = function() end
+	local ok, a, b = pcall(fn, ...)
+	ConPrintf = say
+	if not ok then return nil end
+	return a, b
+end
+
+-- A gem's flags (of all the skills it grants), and for a support the
+-- flags it asks of a skill.
+local gemFlagCache = { }
+local function gemFlags(id, d)
+	local f = gemFlagCache[id]
+	if f then return f end
+	f = { has = { }, needs = { } }
+	local function add(e)
+		for k in pairs(e.skillTypes or { }) do
+			local name = typeName(k)
+			if name then f.has[name] = true end
+		end
+	end
+	add(d.grantedEffect)
+	for _, e in ipairs(d.additionalGrantedEffects or { }) do add(e) end
+	for _, k in ipairs(d.grantedEffect.requireSkillTypes or { }) do
+		local name = typeName(k)
+		if name then f.needs[name] = true end
+	end
+	gemFlagCache[id] = f
+	return f
+end
+
+-- The game's lines for a gem at a level: its description by sentence, then
+-- its stat lines as the game words them.
+local gemLineCache = { }
+local function gemLines(id, d, level)
+	local key = id .. ":" .. tostring(level)
+	local lines = gemLineCache[key]
+	if lines then return lines end
+	lines = { }
+	local seen = { }
+	local function put(text)
+		text = plain(text):gsub("^%s+", ""):gsub("%s+$", "")
+		if text ~= "" and not seen[text] then
+			seen[text] = true
+			lines[#lines + 1] = text
+		end
+	end
+	local function effect(e)
+		for sentence in ((e.description or "") .. " "):gmatch("(.-[%.!?])%s+") do put(sentence) end
+		for _, statSet in ipairs(e.statSets or { }) do
+			local lv = statSet.levels and statSet.levels[level] and level or 1
+			local stats = hushed(calcLib.buildSkillInstanceStats, { level = lv, quality = 0 }, e, statSet, false)
+			local described = stats and hushed(build.data.describeStats, stats, statSet.statDescriptionScope)
+			for _, line in ipairs(described or { }) do
+				for part in tostring(line):gmatch("[^\n]+") do put(part) end
+			end
+		end
+	end
+	effect(d.grantedEffect)
+	for _, e in ipairs(d.additionalGrantedEffects or { }) do effect(e) end
+	gemLineCache[key] = lines
+	return lines
+end
+
+-- The gems one can socket: no skills of items, uniques' triggers or monsters.
+local function socketable(d)
+	local e = d.grantedEffect
+	return e and not e.fromItem and not e.fromTree and not d.uniqueTriggered and d.name and d.name ~= ""
+end
+
+-- Everything the adviser reads, once: each gem's text in lower case (at
+-- level 20), each unique's lines, and which passive grants which skill.
+local corpus
+local function readCorpus()
+	if corpus then return corpus end
+	corpus = { gems = { }, uniques = { }, grantedBy = { } }
+	for id, d in pairs(build.data.gems) do
+		if socketable(d) then
+			local top = d.grantedEffect.support and 1 or math.min(d.naturalMaxLevel or 20, 20)
+			corpus.gems[#corpus.gems + 1] = { id = id, d = d, lower = table.concat(gemLines(id, d, top), "\n"):lower(), name = d.name:lower() }
+		end
+	end
+	table.sort(corpus.gems, function(x, y)
+		if x.d.name ~= y.d.name then return x.d.name < y.d.name end
+		return x.id < y.id
+	end)
+	local kinds = { }
+	for kind in pairs(data.uniques or { }) do kinds[#kinds + 1] = kind end
+	table.sort(kinds)
+	for _, kind in ipairs(kinds) do
+		local list = data.uniques[kind]
+		-- "generated" holds uniques PoB makes up from lists (one variant per skill).
+		if type(list) == "table" and kind ~= "generated" then
+			for _, raw in ipairs(list) do
+				if type(raw) == "string" then
+					local rows = { }
+					for line in raw:gmatch("[^\n]+") do rows[#rows + 1] = line end
+					local lines = { }
+					for i = 3, #rows do
+						local line = rows[i]:gsub("^%b{}", ""):gsub("^%b{}", ""):gsub("^%b{}", "")
+						local meta = line:match("^(%a[%a ]-):")
+						if not (meta and meta ~= "Grants Skill") and not line:match("^Requires ") and line ~= "" then
+							lines[#lines + 1] = line
+						end
+					end
+					corpus.uniques[#corpus.uniques + 1] = { name = rows[1] or "", base = rows[2] or "", kind = kind, lines = lines }
+				end
+			end
+		end
+	end
+	return corpus
+end
+
+-- The passives that grant a skill, by the skill's name (ascendancies mostly).
+local function grantedBy()
+	local map = { }
+	for _, node in pairs(build.spec.nodes) do
+		for _, line in ipairs(node.sd or { }) do
+			local skill = line:match("^Grants Skill: (.+)$")
+			if skill then map[skill:lower()] = node end
+		end
+	end
+	return map
+end
+
+local ATTRS = { { "Str", "reqStr", "Strength" }, { "Dex", "reqDex", "Dexterity" }, { "Int", "reqInt", "Intelligence" } }
+
+-- The highest level of a skill gem the character's level allows, and the
+-- highest its attributes carry as well (0: none).
+local function gemLevels(d, out)
+	local e = d.grantedEffect
+	if e.support then return 1, 1 end
+	local char = build.characterLevel or 1
+	local top, carried = 0, 0
+	for level = math.min(d.naturalMaxLevel or 20, 20), 1, -1 do
+		local L = e.levels and e.levels[level]
+		local need = L and L.levelRequirement
+		if need and need <= char then
+			if top == 0 then top = level end
+			local ok = true
+			for _, at in ipairs(ATTRS) do
+				if calcLib.getGemStatRequirement(need, d[at[2]] or 0, false) > num(out[at[1]]) then ok = false end
+			end
+			if ok then carried = level break end
+		end
+	end
+	return top, carried
+end
+
+-- The weapons and off-hands the character holds, both sets.
+local function weaponsHeld()
+	local held = { }
+	for _, name in ipairs({ "Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap" }) do
+		local slot = build.itemsTab.slots[name]
+		local item = slot and slot.selItemId and slot.selItemId ~= 0 and build.itemsTab.items[slot.selItemId]
+		if item then
+			held[#held + 1] = { type = (item.base and item.base.type) or item.type or "", second = name:find("Swap", 1, true) and true or false }
+		end
+	end
+	return held
+end
+
+local function listed(set)
+	local names = { }
+	for k in pairs(set) do names[#names + 1] = tostring(k) end
+	table.sort(names)
+	return table.concat(names, ", ")
+end
+
+-- What stands between the character and a skill gem, in the game's terms:
+-- weapon, level, attributes, spirit. Not the class: every class can socket
+-- every gem.
+local function gemLimits(d, out, held)
+	local e = d.grantedEffect
+	local limits = { }
+	local blocked = false
+	local top, carried = gemLevels(d, out)
+	local types = e.weaponTypes
+	if types and next(types) then
+		local first, second = false, false
+		for _, w in ipairs(held) do
+			if types[w.type] then
+				if w.second then second = true else first = true end
+			end
+		end
+		if not first and not second and not (types["None"] and #held == 0) then
+			local mine = { }
+			for _, w in ipairs(held) do if not w.second then mine[#mine + 1] = w.type end end
+			local anySecond = false
+			for _, w in ipairs(held) do if w.second then anySecond = true end end
+			limits[#limits + 1] = { kind = "weapon", text = "Needs " .. (d.weaponRequirements or listed(types)) .. " in hand: you hold "
+				.. (#mine > 0 and table.concat(mine, " and ") or "nothing") .. "."
+				.. (anySecond and "" or " Your second weapon set is free for one.") }
+			blocked = true
+		elseif second and not first then
+			limits[#limits + 1] = { kind = "weapon", text = "Works with your second weapon set (" .. (d.weaponRequirements or listed(types)) .. ")." }
+		end
+	end
+	if not e.support then
+		if top == 0 then
+			local need = e.levels and e.levels[1] and e.levels[1].levelRequirement or 0
+			limits[#limits + 1] = { kind = "level", text = "From character level " .. need .. "." }
+			blocked = true
+		elseif carried < top then
+			local need = e.levels[top].levelRequirement
+			local short = { }
+			for _, at in ipairs(ATTRS) do
+				local req = calcLib.getGemStatRequirement(need, d[at[2]] or 0, false)
+				if req > num(out[at[1]]) then short[#short + 1] = req .. " " .. at[3] .. " (you have " .. math.floor(num(out[at[1]])) .. ")" end
+			end
+			limits[#limits + 1] = { kind = "attribute", text = "Level " .. top .. " asks for " .. table.concat(short, " and ") .. ": "
+				.. (carried > 0 and ("your attributes carry level " .. carried .. " now.") or "your attributes carry no level of it yet.") }
+		end
+		local L = e.levels and e.levels[math.max(carried, top, 1)]
+		local spirit = L and num(L.spiritReservationFlat) or 0
+		if spirit > 0 and spirit > num(out.SpiritUnreserved) then
+			limits[#limits + 1] = { kind = "spirit", text = "Reserves " .. spirit .. " Spirit: you have " .. math.floor(num(out.SpiritUnreserved))
+				.. " free of " .. math.floor(num(out.Spirit)) .. "." }
+		end
+	end
+	return limits, blocked, top, carried
+end
+
+-- One calculation for a skill's own numbers: without PoB's Full DPS
+-- roll-up and its EHP part, which the adviser does not read.
+local function quick(calcFunc, over)
+	return calcFunc(over, false, nil, true)
+end
+
+-- A skill put in as a group of its own for as long as `fn` runs.
+local function withSkill(id, d, level, supports, fn)
+	local tab = build.skillsTab
+	local group = { label = "", enabled = true, gemList = { } }
+	local inst = newGem(id, d)
+	inst.level = math.max(level or 1, 1)
+	group.gemList[1] = inst
+	for _, s in ipairs(supports or { }) do
+		local sd = build.data.gems[s]
+		if sd then group.gemList[#group.gemList + 1] = newGem(s, sd) end
+	end
+	table.insert(tab.socketGroupList, group)
+	local n = #tab.socketGroupList
+	local ok, a, b = pcall(function()
+		tab:ProcessSocketGroup(group)
+		return fn(group, n)
+	end)
+	table.remove(tab.socketGroupList, n)
+	if not ok then error(a, 0) end
+	return a, b
+end
+
+-- The gems, taken points and worn lines of the character, for "yours".
+local function mine()
+	local own = { gems = { }, groups = { }, levels = { }, lines = { } }
+	for i, g in ipairs(build.skillsTab.socketGroupList or { }) do
+		if g.enabled ~= false then
+			for _, gem in ipairs(g.gemList or { }) do
+				if gem.gemData and gem.enabled ~= false then
+					own.gems[gem.gemData.name] = plain(g.displayLabel or g.label or gem.gemData.name)
+					own.groups[gem.gemData.name] = i
+					own.levels[gem.gemData.name] = gem.level
+				end
+			end
+		end
+	end
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do
+		local item = slot.selItemId and slot.selItemId ~= 0 and build.itemsTab.items[slot.selItemId] or nil
+		if item and (not slot.nodeId or build.spec.allocNodes[slot.nodeId]) then
+			local view = itemView(item)
+			for _, line in ipairs(view.lines) do own.lines[#own.lines + 1] = { item = view.name, text = line.text, lower = line.text:lower() } end
+		end
+	end
+	return own
+end
+
+-- Whether a passive is out of the character's reach whatever the points:
+-- one of another ascendancy, or of a part of the tree with no way to it.
+local function foreign(node)
+	local asc = node.ascendancyName
+	if asc then return asc ~= (build.spec.curAscendClassName or "") end
+	return not node.alloc and (node.pathDist or 1000) >= 1000
+end
+
+-- A gem's part in a mechanic: its roles (flags first, then wording) and
+-- the lines that name it. nil when it has no part.
+local function gemPart(m, c, level)
+	local f = gemFlags(c.id, c.d)
+	local roles = { }
+	for name in pairs(f.has) do
+		if m.makesSet[name] then roles.makes = true end
+		if m.usesSet[name] then roles.uses = true end
+		if m.withSet[name] then roles.with = true end
+	end
+	local support = c.d.grantedEffect.support and true or false
+	if support then
+		for name in pairs(f.needs) do
+			if m.makesSet[name] or m.usesSet[name] or m.withSet[name] then roles.scales = true end
+		end
+	end
+	local inText = found(c.lower, m.pats)
+	local inName = m.typed and found(c.name, m.pats)
+	if not next(roles) and not inText and not inName then return nil end
+	local lines = { }
+	for _, line in ipairs(gemLines(c.id, c.d, level)) do
+		local lower = line:lower()
+		local at = found(lower, m.pats)
+		if at then
+			if #lines < 4 then lines[#lines + 1] = line end
+			-- "Supports Skills which create Shades, causing them to ...": up to
+			-- the comma it says what the support goes into, not what it does.
+			local role = roleOf(lower, at)
+			if support and lower:find("^supports ") then
+				local comma = lower:find(",", 1, true)
+				if not comma or at < comma then
+					role = "scales"
+					local rest = comma and lower:sub(comma + 1) or ""
+					local again = found(rest, m.pats)
+					if again then role = roleOf(rest, again) end
+				end
+			end
+			roles[role] = true
+		end
+	end
+	-- A support that only names the mechanic changes it.
+	if support and roles.also then roles.also, roles.scales = nil, true end
+	if not next(roles) then roles[support and "scales" or "also"] = true end
+	-- What the skill is comes first, also where that sentence does not name
+	-- the mechanic (a flag of the data says it has a part).
+	local all = gemLines(c.id, c.d, level)
+	if all[1] and lines[1] ~= all[1] and not support then
+		table.insert(lines, 1, all[1])
+		if #lines > 4 then lines[5] = nil end
+	elseif #lines == 0 and all[1] then
+		lines[1] = all[1]
+	end
+	local first
+	for role in pairs(roles) do
+		if not first or ROLE_ORDER[role] < ROLE_ORDER[first] then first = role end
+	end
+	-- A support either brings the mechanic to a skill or changes it: the
+	-- wording of supports says no more than that reliably.
+	if support and first ~= "makes" then first = "scales" end
+	local list = { }
+	for role in pairs(roles) do if role ~= "also" then list[#list + 1] = role end end
+	table.sort(list, function(x, y) return ROLE_ORDER[x] < ROLE_ORDER[y] end)
+	return { role = first, roles = list, lines = lines }
+end
+
+-- A passive's part in a mechanic, by its lines and the skill it grants.
+local function nodePart(m, node, granted)
+	local lines, role = { }, nil
+	for _, line in ipairs(node.sd or { }) do
+		local lower = line:lower()
+		local at = found(lower, m.pats)
+		local skill = line:match("^Grants Skill: (.+)$")
+		local part = skill and granted[skill:lower()]
+		if part then
+			lines[#lines + 1] = line
+			for _, l in ipairs(part.lines) do if #lines < 5 then lines[#lines + 1] = l end end
+			if not role or ROLE_ORDER[part.role] < ROLE_ORDER[role] then role = part.role end
+		elseif at then
+			lines[#lines + 1] = line
+			-- A passive that only names the mechanic changes it.
+			local r = roleOf(lower, at)
+			if r == "also" then r = "scales" end
+			if not role or ROLE_ORDER[r] < ROLE_ORDER[role] then role = r end
+		end
+	end
+	if not role then return nil end
+	return { role = role, lines = lines }
+end
+
+-- The skills only a passive grants that have a part in the mechanic, by name.
+local function grantedParts(m)
+	local parts = { }
+	for id, d in pairs(build.data.gems) do
+		local e = d.grantedEffect
+		if e and d.name and not e.support then
+			local c = { id = id, d = d, name = d.name:lower() }
+			local f = gemFlags(id, d)
+			local flagged = false
+			for name in pairs(f.has) do
+				if m.makesSet[name] or m.usesSet[name] then flagged = true end
+			end
+			if flagged or found((e.description or ""):lower(), m.pats) then
+				c.lower = table.concat(gemLines(id, d, 1), "\n"):lower()
+				parts[c.name] = gemPart(m, c, 1)
+			end
+		end
+	end
+	return parts
+end
+
+-- What the character has of a listed mechanic: the skills of its own
+-- that make it, use it or change it, the passives taken, the pieces worn.
+local function ownPart(m, own)
+	local c = readCorpus()
+	local part = { makes = { }, uses = { }, has = { }, taken = 0, worn = { } }
+	for _, g in ipairs(c.gems) do
+		if own.gems[g.d.name] then
+			local p = gemPart(m, g, 20)
+			if p and p.role == "makes" then part.makes[#part.makes + 1] = g.d.name
+			elseif p and p.role == "uses" then part.uses[#part.uses + 1] = g.d.name
+			elseif p and p.role ~= "with" then part.has[#part.has + 1] = g.d.name end
+		end
+	end
+	for _, node in pairs(build.spec.allocNodes) do
+		for _, line in ipairs(node.sd or { }) do
+			if found(line:lower(), m.pats) then part.taken = part.taken + 1 break end
+		end
+	end
+	for _, line in ipairs(own.lines) do
+		if found(line.lower, m.pats) and not part.worn[line.item] then
+			part.worn[line.item] = true
+			part.worn[#part.worn + 1] = line.item
+		end
+	end
+	part.any = (#part.makes + #part.uses + #part.has + part.taken + #part.worn) > 0
+	return part
+end
+
+-- The mechanics by name with how much of the game touches each and what
+-- of the character does.
+function commands.mechanics()
+	if not loaded then error("no build") end
+	local c = readCorpus()
+	local own = mine()
+	local list = { }
+	for _, entry in ipairs(MECHANICS) do
+		local m = mechanic(entry.id)
+		local skills, supports, nodes = 0, 0, 0
+		for _, g in ipairs(c.gems) do
+			local f = gemFlags(g.id, g.d)
+			local flagged = false
+			for name in pairs(f.has) do
+				if m.makesSet[name] or m.usesSet[name] then flagged = true break end
+			end
+			if flagged or found(g.lower, m.pats) then
+				if g.d.grantedEffect.support then supports = supports + 1 else skills = skills + 1 end
+			end
+		end
+		for _, node in pairs(build.spec.nodes) do
+			if not foreign(node) then
+				for _, line in ipairs(node.sd or { }) do
+					if found(line:lower(), m.pats) then nodes = nodes + 1 break end
+				end
+			end
+		end
+		local part = ownPart(m, own)
+		local worn = { }
+		for _, item in ipairs(part.worn) do worn[#worn + 1] = item end
+		list[#list + 1] = {
+			id = m.id, name = m.name, skills = skills, supports = supports, nodes = nodes,
+			makes = part.makes, uses = part.uses, has = part.has, taken = part.taken, worn = worn, yours = part.any,
+		}
+	end
+	return { mechanics = list }
+end
+
+-- A mechanic's map for the character: what makes it, uses it and makes it
+-- stronger, with what stands in the way of each skill, and each usable
+-- skill's damage in the build as it is (`price`).
+function commands.idea(a, progress)
+	if not loaded then error("no build") end
+	local m = mechanic(tostring(a.id or ""), a.word)
+	local c = readCorpus()
+	local own = mine()
+	local out = build.calcsTab.mainOutput
+	local held = weaponsHeld()
+	local byNode = grantedBy()
+	progress({ done = 0 })
+	local skills, supports = { }, { }
+	for _, g in ipairs(c.gems) do
+		-- A skill only a passive grants shows with that passive.
+		if not byNode[g.name] then
+			local limits, blocked, top, carried = gemLimits(g.d, out, held)
+			local level = math.max(carried > 0 and carried or top, 1)
+			-- What the character already uses is shown as it is used.
+			if own.gems[g.d.name] then
+				limits, blocked = { }, false
+				level = tonumber(own.levels[g.d.name]) or level
+				top = level
+			end
+			local part = gemPart(m, g, level)
+			if part then
+				local e = g.d.grantedEffect
+				local entry = {
+					gem = g.id, name = g.d.name, kind = g.d.gemType or "", tags = g.d.tagString or "", attr = gemTint(g.d),
+					role = part.role, roles = part.roles, lines = part.lines, limits = limits, blocked = blocked,
+					level = level, top = top, yours = own.gems[g.d.name] or "", lineage = e.isLineage and true or false,
+				}
+				if e.support then
+					-- The character's skills it could go into.
+					local fits = { }
+					for _, group in ipairs(build.skillsTab.socketGroupList or { }) do
+						for _, skill in ipairs(group.displaySkillList or { }) do
+							if calcLib.canGrantedEffectSupportActiveSkill(e, skill) then
+								fits[#fits + 1] = plain(group.displayLabel or group.label or "")
+								break
+							end
+						end
+					end
+					entry.fits = fits
+					supports[#supports + 1] = entry
+				else
+					skills[#skills + 1] = entry
+				end
+			end
+		end
+	end
+	-- Each skill the character could use, as the main skill of the build as it is.
+	if a.price ~= false then
+		local n = 0
+		for i, entry in ipairs(skills) do
+			if entry.yours ~= "" then
+				local ok, o = pcall(quick, build.calcsTab:GetMiscCalculator(), { mainSocketGroup = own.groups[entry.name] })
+				if ok and o then
+					entry.dps = num(o.CombinedDPS)
+					entry.hit = num(o.AverageDamage)
+				end
+			elseif not entry.blocked and n < 60 then
+				n = n + 1
+				local d = build.data.gems[entry.gem]
+				local ok, o = pcall(withSkill, entry.gem, d, entry.level, nil, function(_, index)
+					return quick(build.calcsTab:GetMiscCalculator(), { mainSocketGroup = index })
+				end)
+				if ok and o then
+					entry.dps = num(o.CombinedDPS)
+					entry.hit = num(o.AverageDamage)
+				end
+				tidy()
+			end
+			if i % 5 == 0 then progress({ done = math.floor(i / #skills * 100) }) end
+		end
+	end
+	local function order(x, y)
+		if x.role ~= y.role then return ROLE_ORDER[x.role] < ROLE_ORDER[y.role] end
+		if (x.yours ~= "") ~= (y.yours ~= "") then return x.yours ~= "" end
+		if x.blocked ~= y.blocked then return y.blocked end
+		if (x.dps or 0) ~= (y.dps or 0) then return (x.dps or 0) > (y.dps or 0) end
+		if x.name ~= y.name then return x.name < y.name end
+		return x.gem < y.gem
+	end
+	table.sort(skills, order)
+	table.sort(supports, order)
+	-- The passives: the same small point many times over counts once.
+	local granted = grantedParts(m)
+	local nodes, merged, others = { }, { }, 0
+	local ids = { }
+	for id in pairs(build.spec.nodes) do ids[#ids + 1] = id end
+	table.sort(ids)
+	for _, id in ipairs(ids) do
+		local node = build.spec.nodes[id]
+		if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and node.type ~= "OnlyImage" then
+			local part = nodePart(m, node, granted)
+			if part then
+				if foreign(node) and not a.others then
+					others = others + 1
+				else
+					local key = (node.dn or "") .. "|" .. table.concat(part.lines, "|") .. "|" .. (node.ascendancyName or "")
+					local dist = node.alloc and 0 or (node.pathDist or 1000)
+					local entry = merged[key]
+					if not entry then
+						entry = {
+							id = id, name = node.dn or "", kind = node.type or "", role = part.role, lines = part.lines,
+							asc = node.ascendancyName or "", foreign = foreign(node), count = 0, taken = 0, dist = 1000,
+						}
+						merged[key] = entry
+						nodes[#nodes + 1] = entry
+					end
+					entry.count = entry.count + 1
+					if node.alloc then
+						entry.taken = entry.taken + 1
+					elseif dist < entry.dist then
+						entry.dist, entry.id = dist, id
+					end
+				end
+			end
+		end
+	end
+	table.sort(nodes, function(x, y)
+		if x.role ~= y.role then return ROLE_ORDER[x.role] < ROLE_ORDER[y.role] end
+		if (x.taken > 0) ~= (y.taken > 0) then return x.taken > 0 end
+		if x.foreign ~= y.foreign then return y.foreign end
+		if x.dist ~= y.dist then return x.dist < y.dist end
+		return x.id < y.id
+	end)
+	local uniques = { }
+	for _, u in ipairs(c.uniques) do
+		local lines, role = { }, nil
+		for _, line in ipairs(u.lines) do
+			local lower = line:lower()
+			local at = found(lower, m.pats)
+			if at then
+				if #lines < 4 then lines[#lines + 1] = line end
+				local r = roleOf(lower, at)
+				if not role or ROLE_ORDER[r] < ROLE_ORDER[role] then role = r end
+			end
+		end
+		if role then uniques[#uniques + 1] = { name = u.name, base = u.base, kind = u.kind, role = role, lines = lines, all = u.lines } end
+	end
+	table.sort(uniques, function(x, y)
+		if x.role ~= y.role then return ROLE_ORDER[x.role] < ROLE_ORDER[y.role] end
+		return x.name < y.name
+	end)
+	-- What ties in with the character: a line that also names another
+	-- mechanic the character already makes, uses or has passives for.
+	local mineToo = { }
+	for _, other in ipairs(MECHANICS) do
+		if other.id ~= m.id then
+			local o = mechanic(other.id)
+			local part = ownPart(o, own)
+			if #part.makes + #part.uses + part.taken > 0 then
+				local with = { }
+				for _, name in ipairs(part.makes) do with[#with + 1] = name end
+				for _, name in ipairs(part.uses) do with[#with + 1] = name end
+				if part.taken > 0 then with[#with + 1] = part.taken .. (part.taken == 1 and " passive" or " passives") end
+				mineToo[#mineToo + 1] = { m = o, with = table.concat(with, ", ") }
+			end
+		end
+	end
+	local function tie(entry, lines)
+		local ties = { }
+		for _, t in ipairs(mineToo) do
+			for _, line in ipairs(lines) do
+				if found(line:lower(), t.m.pats) then
+					ties[#ties + 1] = { id = t.m.id, name = t.m.name, with = t.with, line = line }
+					break
+				end
+			end
+		end
+		entry.ties = ties
+	end
+	for _, entry in ipairs(skills) do tie(entry, gemLines(entry.gem, build.data.gems[entry.gem], entry.level)) end
+	for _, entry in ipairs(supports) do tie(entry, gemLines(entry.gem, build.data.gems[entry.gem], 1)) end
+	for _, entry in ipairs(nodes) do tie(entry, build.spec.nodes[entry.id].sd or entry.lines) end
+	for _, entry in ipairs(uniques) do tie(entry, entry.all) end
+	-- What the character wears that names it.
+	local worn = { }
+	for _, line in ipairs(own.lines) do
+		if found(line.lower, m.pats) then worn[#worn + 1] = { item = line.item, text = line.text } end
+	end
+	-- The other mechanics its lines name most: where it leads.
+	local links = { }
+	for _, other in ipairs(MECHANICS) do
+		if other.id ~= m.id then
+			local o = mechanic(other.id)
+			local hits = 0
+			local function count(list)
+				for _, entry in ipairs(list) do
+					for _, line in ipairs(entry.lines) do
+						if found(line:lower(), o.pats) then hits = hits + 1 break end
+					end
+				end
+			end
+			count(skills) count(supports) count(nodes)
+			if hits > 1 then links[#links + 1] = { id = o.id, name = o.name, hits = hits } end
+		end
+	end
+	table.sort(links, function(x, y)
+		if x.hits ~= y.hits then return x.hits > y.hits end
+		return x.name < y.name
+	end)
+	for i = #links, 6, -1 do links[i] = nil end
+	for _, u in ipairs(uniques) do u.all = nil end
+	collectgarbage()
+	return {
+		id = m.id, name = m.name, typed = m.typed and true or false,
+		skills = skills, supports = supports, nodes = nodes, uniques = uniques, worn = worn, links = links, others = others,
+		ascendancy = (build.spec.curAscendClassName ~= "None" and build.spec.curAscendClassName) or "",
+		main = { name = plain(mainSkill()), dps = num(out.CombinedDPS) },
+	}
+end
+
+local DAMAGE_TYPES = { "Physical", "Lightning", "Cold", "Fire", "Chaos" }
+
+-- What PoB made of a skill: an attack, a spell, a hit shown instead of DPS.
+local function flagsOf(skill)
+	local effect = skill and skill.activeEffect
+	local flags = effect and (effect.statSetCalcs and effect.statSetCalcs.skillFlags or effect.statSet and effect.statSet.skillFlags) or { }
+	local types = skill and skill.skillTypes or { }
+	return {
+		attack = (flags.attack or types[SkillType.Attack]) and true or false,
+		spell = (flags.spell or types[SkillType.Spell]) and true or false,
+		bare = flags.nonWeaponAttack and true or false,
+		average = flags.showAverage and true or false,
+	}
+end
+
+local function dealt(out)
+	local kinds = { }
+	for _, kind in ipairs(DAMAGE_TYPES) do
+		if num(out[kind .. "HitAverage"]) > 0 then kinds[#kinds + 1] = kind end
+	end
+	return kinds
+end
+
+-- A skill tried in the build for real: the best supports the character
+-- has free for it, its damage against the main skill's, what of the tree
+-- and gear carries over to it, the mechanic's passives priced for it, and
+-- the limits in words. Nothing of the build is changed.
+function commands.tryskill(a, progress)
+	if not loaded then error("no build") end
+	local id = tostring(a.gem or "")
+	local d = build.data.gems[id]
+	if not d or not d.grantedEffect or d.grantedEffect.support then error("no such skill") end
+	local e = d.grantedEffect
+	local base = build.calcsTab.mainOutput
+	local held = weaponsHeld()
+	local limits, blocked, top, carried = gemLimits(d, base, held)
+	local level = math.max(carried > 0 and carried or top, 1)
+	local mainName = plain(mainSkill())
+	local mainDps = num(base.CombinedDPS)
+	local calcs = build.calcsTab.calcs
+	progress({ done = 0 })
+	-- In PoE 2 a support can be socketed once on a character.
+	local taken = { }
+	for _, g in ipairs(build.skillsTab.socketGroupList or { }) do
+		for _, gem in ipairs(g.gemList or { }) do
+			local gd = gem.gemData
+			if gd and gd.grantedEffect and gd.grantedEffect.support then taken[gd.name] = true end
+		end
+	end
+	local reply = withSkill(id, d, level, nil, function(group, n)
+		local over = { mainSocketGroup = n }
+		local function details()
+			local env = calcs.initEnv(build, "CALCULATOR", { mainSocketGroup = n })
+			calcs.perform(env)
+			return env
+		end
+		local env = details()
+		local skill = env.player.mainSkill
+		local out = env.player.output
+		local bare = num(out.CombinedDPS)
+		local computed = bare > 0 and not (skill and skill.disableReason)
+		-- The supports: the best first, each next one on top of those before.
+		local picked = { }
+		if computed then
+			local fits = { }
+			for sid, sd in pairs(build.data.gems) do
+				local se = sd.grantedEffect
+				if se and se.support and socketable(sd) and not se.isLineage and not taken[sd.name]
+					and (se.levels and se.levels[1] and se.levels[1].levelRequirement or 1) <= (build.characterLevel or 1)
+					and calcLib.canGrantedEffectSupportActiveSkill(se, skill) then
+					fits[#fits + 1] = { id = sid, d = sd }
+				end
+			end
+			table.sort(fits, function(x, y) return x.id < y.id end)
+			local calcFunc = build.calcsTab:GetMiscCalculator()
+			local now = bare
+			local names = { }
+			for round = 1, 5 do
+				local best
+				local keep = { }
+				for _, fit in ipairs(fits) do
+					if not names[fit.d.name] then
+						local inst = newGem(fit.id, fit.d)
+						inst.gemData = fit.d
+						table.insert(group.gemList, inst)
+						local ok, o = pcall(quick, calcFunc, over)
+						table.remove(group.gemList)
+						tidy()
+						local with = ok and o and num(o.CombinedDPS) or 0
+						if with > now * 1.002 then
+							keep[#keep + 1] = fit
+							if not best or with > best.with then best = { fit = fit, with = with } end
+						end
+					end
+				end
+				if not best or (best.with - now) / now < 0.01 then break end
+				local inst = newGem(best.fit.id, best.fit.d)
+				inst.gemData = best.fit.d
+				table.insert(group.gemList, inst)
+				names[best.fit.d.name] = true
+				picked[#picked + 1] = { gem = best.fit.id, name = best.fit.d.name, gain = (best.with - now) / now * 100 }
+				now = best.with
+				-- What brought nothing on its own is not tried again.
+				fits = keep
+				progress({ done = round * 12 })
+			end
+			build.skillsTab:ProcessSocketGroup(group)
+			env = details()
+			skill = env.player.mainSkill
+			out = env.player.output
+		end
+		progress({ done = 60 })
+		local dpsNow = num(out.CombinedDPS)
+		local flags = flagsOf(skill)
+		local r = {
+			gem = id, name = d.name, kind = d.gemType or "", tags = d.tagString or "", lines = gemLines(id, d, level),
+			level = level, top = top, carried = carried, computed = computed, blocked = blocked,
+			dps = dpsNow, bare = bare, hit = num(out.AverageDamage), average = flags.average,
+			speed = num(out.Speed), cooldown = num(out.Cooldown), cost = num(out.ManaCost),
+			main = { name = mainName, dps = mainDps }, supports = picked, limits = limits,
+			why = { }, carry = json.null, nodes = { }, helps = { }, full = json.null, tried = 0,
+		}
+		local why = r.why
+		if skill and skill.disableReason then why[#why + 1] = "Path of Building: " .. tostring(skill.disableReason) .. "." end
+		for _, limit in ipairs(limits) do why[#why + 1] = limit.text end
+		local L = e.levels and e.levels[level] or { }
+		if num(L.cooldown) > 0 then
+			why[#why + 1] = "Cooldown " .. num(L.cooldown) .. " s" .. (num(L.storedUses) > 1 and (", holds " .. L.storedUses .. " uses") or "") .. "."
+		end
+		if not computed and not (skill and skill.disableReason) then
+			why[#why + 1] = "Path of Building computes no damage for this skill: what it does is in the game's lines above, not in numbers."
+		end
+		if computed then
+			-- An attack hits with the weapon's damage; a spell brings its own.
+			local mainEnv = build.calcsTab.mainEnv
+			local mainFlags = flagsOf(mainEnv and mainEnv.player.mainSkill)
+			local has = gemFlags(id, d).has
+			if flags.attack and not flags.bare and not has.NonWeaponAttack then
+				local wd = env.player.weaponData1 or { }
+				local level1 = skill.activeEffect and skill.activeEffect.grantedEffectLevel
+				local pct = level1 and level1.baseMultiplier and math.floor(level1.baseMultiplier * 100 + 0.5)
+				local text = "It is an attack: it hits with " .. (pct and (pct .. "% of ") or "") .. "your weapon's own attack damage."
+				if wd.type == "None" then
+					text = text .. " What you hold has none, so Path of Building counts bare hands (" .. num(wd.PhysicalMin) .. " to " .. num(wd.PhysicalMax) .. " damage)."
+				end
+				why[#why + 1] = text
+			end
+			if flags.attack and mainFlags.spell and not mainFlags.attack then
+				why[#why + 1] = "It is an attack and " .. mainName .. " is a spell: what your gear and tree give to spells only does not count for it."
+			elseif flags.spell and mainFlags.attack and not mainFlags.spell then
+				why[#why + 1] = "It is a spell and " .. mainName .. " is an attack: what your gear and tree give to attacks only does not count for it."
+			end
+			local kinds, mainKinds = dealt(out), dealt(base)
+			local shared = false
+			for _, k in ipairs(kinds) do
+				for _, mk in ipairs(mainKinds) do if k == mk then shared = true end end
+			end
+			if #kinds > 0 and #mainKinds > 0 and not shared then
+				why[#why + 1] = "It deals " .. table.concat(kinds, " and ") .. " damage, " .. mainName .. " deals " .. table.concat(mainKinds, " and ")
+					.. ": what you have for one kind does not count for the other."
+			end
+			if num(out.ManaCost) > 0 and num(out.ManaCost) > num(base.ManaUnreserved) then
+				why[#why + 1] = "One use costs " .. math.floor(num(out.ManaCost)) .. " mana: more than the " .. math.floor(num(base.ManaUnreserved)) .. " you have free."
+			end
+			-- What of the tree and the gear carries over: each taken away once,
+			-- for this skill and for the main skill.
+			local calcFunc = build.calcsTab:GetMiscCalculator()
+			local function lost(over2, mainToo)
+				local o2 = { mainSocketGroup = n }
+				for k, v in pairs(over2) do o2[k] = v end
+				local ok, o = pcall(quick, calcFunc, o2)
+				local this = ok and o and (1 - num(o.CombinedDPS) / dpsNow) * 100 or 0
+				local main = 0
+				if mainToo and mainDps > 0 then
+					local ok2, om = pcall(quick, calcFunc, over2)
+					main = ok2 and om and (1 - num(om.CombinedDPS) / mainDps) * 100 or 0
+				end
+				tidy()
+				return this, main
+			end
+			local all = { }
+			for _, node in pairs(build.spec.allocNodes) do
+				if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then all[node] = true end
+			end
+			local treeThis, treeMain = lost({ removeNodes = all }, true)
+			local items = { }
+			for _, slot in ipairs(build.itemsTab.orderedSlots) do
+				local name = slot.slotName
+				local item = slot.selItemId and slot.selItemId ~= 0 and build.itemsTab.items[slot.selItemId] or nil
+				if item and WORN[name] and slotShown(slot) then
+					local this, main = lost({ repSlotName = name, repItem = nil }, true)
+					items[#items + 1] = { label = slotLabel(slot), name = plain(item.title or item.name or ""), this = this, main = main }
+				end
+			end
+			table.sort(items, function(x, y)
+				if x.main ~= y.main then return x.main > y.main end
+				return x.label < y.label
+			end)
+			for i = #items, 7, -1 do items[i] = nil end
+			r.carry = { tree = { this = treeThis, main = treeMain }, items = items }
+			progress({ done = 75 })
+			-- The taken notables that carry it most.
+			local helps = { }
+			for _, node in pairs(build.spec.allocNodes) do
+				if node.type == "Notable" or node.type == "Keystone" then
+					local this = lost({ removeNodes = { [node] = true } }, false)
+					if this > 0.5 then helps[#helps + 1] = { id = node.id, name = node.dn or "", pct = this } end
+				end
+			end
+			table.sort(helps, function(x, y)
+				if x.pct ~= y.pct then return x.pct > y.pct end
+				return x.id < y.id
+			end)
+			for i = #helps, 7, -1 do helps[i] = nil end
+			r.helps = helps
+			progress({ done = 88 })
+			-- The mechanic's passives within reach, priced for this skill with
+			-- the way to each.
+			if a.id or a.word then
+				local okM, m = pcall(mechanic, tostring(a.id or ""), a.word)
+				if okM then
+					local granted = { }
+					local near = { }
+					for nid, node in pairs(build.spec.nodes) do
+						if not node.alloc and node.path and (node.pathDist or 1000) <= 12 and not foreign(node)
+							and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and nodePart(m, node, granted) then
+							near[#near + 1] = node
+						end
+					end
+					table.sort(near, function(x, y)
+						if x.pathDist ~= y.pathDist then return x.pathDist < y.pathDist end
+						return x.id < y.id
+					end)
+					local priced = { }
+					r.tried = math.min(#near, 30)
+					for i = 1, math.min(#near, 30) do
+						local node = near[i]
+						local add = { }
+						for _, p in ipairs(node.path) do add[p] = true end
+						local ok, o = pcall(quick, calcFunc, { mainSocketGroup = n, addNodes = add })
+						tidy()
+						local gain = ok and o and (num(o.CombinedDPS) / dpsNow - 1) * 100 or 0
+						if gain > 0.2 then
+							priced[#priced + 1] = { id = node.id, name = node.dn or "", points = #node.path, pct = gain, lines = node.sd or { }, asc = node.ascendancyName or "" }
+						end
+					end
+					table.sort(priced, function(x, y)
+						local vx, vy = x.pct / x.points, y.pct / y.points
+						if vx ~= vy then return vx > vy end
+						return x.id < y.id
+					end)
+					for i = #priced, 9, -1 do priced[i] = nil end
+					r.nodes = priced
+					if r.tried > 0 and #priced == 0 then
+						why[#why + 1] = "None of the " .. r.tried .. " nearest passives for " .. m.name .. " changes this skill's number in Path of Building: "
+							.. "what they do is in their lines, not in the number."
+					end
+				end
+			end
+		end
+		return r
+	end)
+	-- At the level the character's level allows, were the attributes there.
+	if reply.computed and carried > 0 and carried < top then
+		local supportIds = { }
+		for _, s in ipairs(reply.supports) do supportIds[#supportIds + 1] = s.gem end
+		local ok, o = pcall(withSkill, id, d, top, supportIds, function(_, n)
+			return quick(build.calcsTab:GetMiscCalculator(), { mainSocketGroup = n })
+		end)
+		if ok and o then reply.full = { level = top, dps = num(o.CombinedDPS), hit = num(o.AverageDamage) } end
+	end
+	collectgarbage()
+	progress({ done = 100 })
+	return reply
+end
+
+-- A tried skill into the build with its supports: one step to undo.
+function commands.addskill(a)
+	if not loaded then error("no build") end
+	local id = tostring(a.gem or "")
+	local d = build.data.gems[id]
+	if not d or not d.grantedEffect or d.grantedEffect.support then error("no such skill") end
+	local group = { label = "", enabled = true, gemList = { } }
+	local inst = newGem(id, d)
+	if tonumber(a.level) then inst.level = math.min(math.max(math.floor(tonumber(a.level)), 1), 40) end
+	group.gemList[1] = inst
+	for _, s in ipairs(type(a.supports) == "table" and a.supports or { }) do
+		local sd = build.data.gems[tostring(s)]
+		if sd and sd.grantedEffect and sd.grantedEffect.support then group.gemList[#group.gemList + 1] = newGem(tostring(s), sd) end
+	end
+	table.insert(build.skillsTab.socketGroupList, group)
+	return skillsChanged(group)
+end
+
+-- The character and a mechanic's map as plain text, to talk an idea
+-- through somewhere else. Made here, sent nowhere.
+function commands.brief(a, progress)
+	if not loaded then error("no build") end
+	local s = summary()
+	local out = build.calcsTab.mainOutput
+	local t = { }
+	local function add(line) t[#t + 1] = line end
+	local function whole(v) return tostring(math.floor(num(v) + 0.5)) end
+	add("Path of Exile 2 character, from Game Companion's planner (numbers by Path of Building's engine)")
+	add(s.class .. (s.ascendancy ~= "" and (" / " .. s.ascendancy) or "") .. ", level " .. s.level)
+	add("Main skill: " .. plain(s.skill) .. ", " .. whole(out.CombinedDPS) .. " DPS. Effective HP " .. whole(out.TotalEHP)
+		.. ", life " .. whole(out.Life) .. ", energy shield " .. whole(out.EnergyShield) .. ", mana " .. whole(out.Mana)
+		.. ", spirit " .. whole(out.Spirit) .. " (" .. whole(out.SpiritUnreserved) .. " free).")
+	add("Strength " .. whole(out.Str) .. ", Dexterity " .. whole(out.Dex) .. ", Intelligence " .. whole(out.Int)
+		.. ". Resistances: fire " .. whole(out.FireResist) .. ", cold " .. whole(out.ColdResist) .. ", lightning " .. whole(out.LightningResist)
+		.. ", chaos " .. whole(out.ChaosResist) .. ".")
+	add("")
+	add("Skills:")
+	for _, g in ipairs(build.skillsTab.socketGroupList or { }) do
+		if g.enabled ~= false then
+			local names = { }
+			for _, gem in ipairs(g.gemList or { }) do
+				if gem.enabled ~= false then names[#names + 1] = ((gem.gemData and gem.gemData.name) or gem.nameSpec or "?") .. " " .. tostring(gem.level or 1) end
+			end
+			if #names > 0 then add("- " .. table.concat(names, ", ")) end
+		end
+	end
+	add("")
+	add("Gear:")
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do
+		local item = slot.selItemId and slot.selItemId ~= 0 and build.itemsTab.items[slot.selItemId] or nil
+		if item and (not slot.nodeId or build.spec.allocNodes[slot.nodeId]) then
+			local view = itemView(item)
+			local lines = { }
+			for _, line in ipairs(view.lines) do lines[#lines + 1] = line.text end
+			add("- " .. slotLabel(slot) .. ": " .. view.name .. (view.base ~= "" and view.base ~= view.name and (" (" .. view.base .. ")") or "")
+				.. (#lines > 0 and (": " .. table.concat(lines, "; ")) or ""))
+		end
+	end
+	add("")
+	local notables = { }
+	for _, node in pairs(build.spec.allocNodes) do
+		if node.type == "Notable" or node.type == "Keystone" then
+			notables[#notables + 1] = (node.dn or "") .. (node.ascendancyName and " [ascendancy]" or "")
+		end
+	end
+	table.sort(notables)
+	add("Passive tree: " .. s.points .. " of " .. s.allowed .. " points. Notables taken: " .. table.concat(notables, ", ") .. ".")
+	if (a.id and a.id ~= "") or (a.word and a.word ~= "") then
+		local idea = commands.idea({ id = a.id, word = a.word, price = true }, progress)
+		add("")
+		add("Idea looked at: " .. idea.name)
+		local titles = { makes = "Makes it", uses = "Uses it or pays off with it", scales = "Makes it stronger", with = "Goes with it", also = "Names it" }
+		local function part(title, list, name)
+			if #list == 0 then return end
+			add("")
+			add(title .. ":")
+			local role
+			for i, entry in ipairs(list) do
+				if i > 40 then add("  (" .. (#list - 40) .. " more)") break end
+				if entry.role ~= role then
+					role = entry.role
+					add(" " .. titles[role] .. ":")
+				end
+				local notes = { }
+				if entry.yours and entry.yours ~= "" then notes[#notes + 1] = "in the build" end
+				if entry.taken and entry.taken > 0 then notes[#notes + 1] = "taken" end
+				if entry.dist and entry.dist < 1000 and entry.dist > 0 and (entry.taken or 0) == 0 then notes[#notes + 1] = entry.dist .. " points away" end
+				if entry.asc and entry.asc ~= "" then notes[#notes + 1] = entry.asc end
+				if entry.dps and entry.dps > 0 then notes[#notes + 1] = whole(entry.dps) .. " DPS in this build without supports" end
+				for _, limit in ipairs(entry.limits or { }) do notes[#notes + 1] = limit.text end
+				add("  - " .. name(entry) .. (#notes > 0 and (" [" .. table.concat(notes, "; ") .. "]") or "") .. ": " .. table.concat(entry.lines, " / "))
+			end
+		end
+		part("Skills", idea.skills, function(x) return x.name end)
+		part("Supports", idea.supports, function(x) return x.name end)
+		part("Passives", idea.nodes, function(x) return x.name .. (x.count > 1 and (" x" .. x.count) or "") end)
+		part("Uniques", idea.uniques, function(x) return x.name .. " (" .. x.base .. ")" end)
+	end
+	return { text = table.concat(t, "\n") }
+end
+
 -- One command line from the app: {"id": n, "fn": "...", "args": {...}}.
 function gc_command(line)
 	local m = json.decode(line)

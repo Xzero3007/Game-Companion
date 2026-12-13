@@ -232,7 +232,20 @@ to the game.
   offers" on a slot asks the trade site for pieces with those mods (Path
   of Building's weighted search) and tries each listing in your build;
   "Try it on" wears one in the planner, "Trade site ↗" opens the search in
-  your browser. Only "Find offers" sends anything. Path
+  your browser. Only "Find offers" sends anything.
+  ADVISER helps plan a build around a mechanic: pick one (Shades, Stealth,
+  Traps, Remnants, Infusions, ...) or type any word, and you get its map
+  from the game's data: the skills, supports, passives and uniques that
+  make it, use it or make it stronger, each with what your character
+  would need for it (weapon, attributes, Spirit, the way to a passive;
+  never just "that is another class's"), and what ties in with mechanics
+  your build already has. "Try in my build" puts a skill into your build
+  for a moment: its damage with the best supports you have free, against
+  your main skill's, what of your tree and gear carries over to it, and
+  what limits it, in words; "Put it in my build" keeps it (undo takes it
+  out). Where Path of Building computes no damage for a skill, it says
+  so. "Copy as text" puts your character and the open map on the
+  clipboard to talk an idea through elsewhere; nothing is sent. Path
   of Building Community's own engine computes every number, on this
   computer, in a child process that runs only while the planner (or the
   crafting helper with a kept build) is open. The kept build tells the
@@ -308,7 +321,9 @@ tests/pob2-builds; needs `tools/pob2/fetch.sh` first; `planner-tree` and
 `planner-wear` puts it on, `planner-take` takes a keystone in the tree,
 `planner-pick` opens the supports for the first skill, `planner-new` the
 new character form, `planner-stronger` works out what to do next,
-`planner-offers` also shows made-up trade offers for the helmet; a demo
+`planner-offers` also shows made-up trade offers for the helmet,
+`planner-adviser` opens the adviser's map of Shades, `planner-ties` that
+of Stealth, `planner-try` tries a skill in the build; a demo
 saves nothing and sends nothing) and `craft,plannerfit`.
 `GC_NO_TRAY=1` starts without the tray icon.
 

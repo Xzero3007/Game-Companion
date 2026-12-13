@@ -71,6 +71,9 @@ QtObject {
     property bool demoPicked: false
     property bool demoStronger: false
     property bool demoOffers: false
+    property bool demoAdviser: false
+    property bool demoTies: false
+    property bool demoTry: false
     readonly property bool hasKept: !!(kept.file || kept.code)
     /// Whether something needs the engine now.
     readonly property bool wanted: shown || (craft !== null && craft.shown && hasKept)
@@ -113,6 +116,10 @@ QtObject {
                 store.plan = null
                 store.planBusy = false
                 store.offers = ({})
+                store.mechanics = null
+                store.idea = null
+                store.ideaBusy = false
+                store.trials = ({})
                 if (store.wanted) store.error = "Path of Building's engine stopped (" + why + "). Open the planner again to start it."
             }
         }
@@ -189,12 +196,17 @@ QtObject {
         plan = null
         planStale = false
         offers = ({})
+        mechanics = null
+        idea = null
+        ideaStale = false
+        trials = ({})
         Companion.log("poe2", "planner: build loaded, " + b.points + " points" + (file ? ", from the planner's folder" : ", from a code"))
         if (tab === "builds" && !demoBuilds) tab = "character"
         // GC_DEMO=planner-take: Eldritch Battery taken with its way, once.
         if (demoTake) { demoTake = false; take(57513) }
         // GC_DEMO=planner-stronger: worked out at once.
         if (demoStronger) { demoStronger = false; workOut() }
+        showAdviser()
         details()
         showTree()
         fitCraft()
@@ -282,6 +294,7 @@ QtObject {
         if (tab === "tree") showTree()
         else if (tab === "builds" && engineState === "ready") listBuilds(null)
         else if (tab === "character" && detailsStale) { details(); compareCopy() }
+        else if (tab === "adviser") showAdviser()
     }
     /// The build changed here (points, class, level, skills, items, an
     /// undo): kept at once, and every number that shows is asked anew.
@@ -297,6 +310,10 @@ QtObject {
         if (hoverId >= 0) hoverTimer.restart()
         if (picking) askGems()
         if (plan) planStale = true
+        // The adviser's list and map are of the build as it was.
+        mechanics = null
+        if (idea) ideaStale = true
+        showAdviser()
     }
     // ------------------------------------------------- changing the tree
 
@@ -619,6 +636,84 @@ QtObject {
     }
 
     /// The heatmap for one stat (FullDPS, Life, EnergyShield, TotalEHP).
+    // --------------------------------------------------------- the adviser
+
+    /// The game's mechanics by name with what of the build touches each
+    /// (the engine's `mechanics`), asked when the ADVISER tab shows.
+    property var mechanics: null
+    /// The open map (the engine's `idea`); `ideaStale` once the build
+    /// changed after it while another tab showed.
+    property var idea: null
+    property bool ideaBusy: false
+    property real ideaDone: 0
+    property bool ideaStale: false
+    /// Passives of other ascendancies in the map too.
+    property bool ideaOthers: false
+    /// The skills tried in the build, by gem: { busy, done, error, result
+    /// (the engine's `tryskill`) }.
+    property var trials: ({})
+
+    /// The ADVISER tab shows: its list, and the open map anew if the build
+    /// changed since.
+    function showAdviser() {
+        if (!build || !shown || tab !== "adviser") return
+        if (!mechanics) engine("mechanics").then(function (m) { store.mechanics = m }, fail)
+        if (idea && ideaStale && !ideaBusy) askIdea(idea.id, idea.id ? "" : idea.name)
+        // GC_DEMO=planner-adviser: the map of Shades; planner-ties: of
+        // Stealth; planner-try: of Elemental Infusions, with Snap tried.
+        else if (!idea && demoAdviser) { demoAdviser = false; askIdea(demoTry ? "infusion" : demoTies ? "stealth" : "shade", "") }
+    }
+    /// A mechanic's map by its id, or any word's.
+    function askIdea(id, word) {
+        if (!build || ideaBusy) return
+        ideaBusy = true
+        ideaDone = 0
+        error = ""
+        engine("idea", { id: id, word: word, others: ideaOthers }, function (p) { store.ideaDone = p.done || 0 }).then(function (r) {
+            store.ideaBusy = false
+            store.ideaStale = false
+            store.trials = ({})
+            store.idea = r
+            if (store.demoTry) { store.demoTry = false; store.trySkill("Metadata/Items/Gems/SkillGemSnap") }
+        }, function (e) { store.ideaBusy = false; store.fail(e) })
+    }
+    function showOthers(on) {
+        ideaOthers = on
+        if (idea) askIdea(idea.id, idea.id ? "" : idea.name)
+    }
+    function setTrial(gem, value) {
+        const t = Object.assign({}, trials)
+        t[gem] = value
+        trials = t
+    }
+    /// A skill of the map tried in the build: nothing of the build changes.
+    function trySkill(gem) {
+        if (!build || !idea) return
+        const asked = idea
+        setTrial(gem, { busy: true, done: 0, error: "", result: trials[gem] ? trials[gem].result : null })
+        engine("tryskill", { gem: gem, id: asked.id, word: asked.id ? "" : asked.name }, function (p) {
+            const now = store.trials[gem]
+            if (store.idea === asked && now && now.busy) store.setTrial(gem, { busy: true, done: p.done || 0, error: "", result: now.result })
+        }).then(function (r) {
+            if (store.idea === asked) store.setTrial(gem, { busy: false, done: 100, error: "", result: r })
+        }, function (e) {
+            const text = String(e && e.message ? e.message : e)
+            if (store.idea === asked) store.setTrial(gem, { busy: false, done: 0, error: text === "gone" ? "" : text, result: null })
+        })
+    }
+    /// A tried skill into the build with the supports found for it (one
+    /// step to undo).
+    function putIn(tried) {
+        if (!build) return
+        error = ""
+        engine("addskill", { gem: tried.gem, level: tried.level, supports: tried.supports.map(function (s) { return s.gem }) }).then(function (b) { store.edited(b) }, fail)
+    }
+    /// The character and the open map as plain text, then `done(text)`.
+    function copyBrief(done) {
+        if (!build) return
+        engine("brief", idea ? { id: idea.id, word: idea.id ? "" : idea.name } : {}).then(function (r) { done(r.text) }, fail)
+    }
+
     function heat(stat) {
         if (!build) return
         heatStat = stat
@@ -795,7 +890,10 @@ QtObject {
     // takes a keystone in the tree, planner-new opens "New character",
     // planner-pick the supports for the first skill, planner-stronger
     // works out what to do next, planner-offers also asks the helmet's
-    // offers (the kit answers with made-up listings, no network); plannerfit:
+    // offers (the kit answers with made-up listings, no network),
+    // planner-adviser opens the adviser's map of Shades, planner-ties that
+    // of Stealth (with what ties in with the build), planner-try the map
+    // of Elemental Infusions with Snap tried in the build; plannerfit:
     // the test code kept as 0.8.101 did, the planner shut (with craft: the
     // crafting helper's fits).
     readonly property string demoRing: "Item Class: Rings\nRarity: Rare\nSkull Turn\nTopaz Ring\n--------\nRequires: Level 40\n--------\nItem Level: 75\n--------\n+30% to Lightning Resistance (implicit)\n--------\n+88 to maximum Life\n+31% to Fire Resistance\n30% increased Lightning Damage\n"
@@ -813,6 +911,10 @@ QtObject {
         demoOffers = parts.indexOf("planner-offers") >= 0
         demoStronger = demoOffers || parts.indexOf("planner-stronger") >= 0
         if (demoStronger) tab = "stronger"
+        demoTry = parts.indexOf("planner-try") >= 0
+        demoTies = parts.indexOf("planner-ties") >= 0
+        demoAdviser = demoTry || demoTies || parts.indexOf("planner-adviser") >= 0
+        if (demoAdviser) tab = "adviser"
         demoNew = parts.indexOf("planner-new") >= 0
         if (demoNew) { demoBuilds = true; tab = "builds" }
         if (parts.indexOf("planner-builds") >= 0) { demoBuilds = true; tab = "builds" }
