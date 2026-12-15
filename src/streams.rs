@@ -37,6 +37,16 @@ pub fn valid_video_id(id: &str) -> bool {
     id.len() == 11 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// Whether eleven id characters typed alone are an id rather than a word:
+/// a digit, `-` or `_` and both small and capital letters. Real ids are
+/// random, so nearly all have that; a typed word or name almost never does.
+/// An id without it is still found by searching for it.
+fn looks_like_bare_id(t: &str) -> bool {
+    t.chars().any(|c| c.is_ascii_digit() || c == '-' || c == '_')
+        && t.chars().any(|c| c.is_ascii_lowercase())
+        && t.chars().any(|c| c.is_ascii_uppercase())
+}
+
 /// A Twitch past broadcast's number.
 pub fn valid_vod(id: &str) -> bool {
     !id.is_empty() && id.len() <= 20 && id.chars().all(|c| c.is_ascii_digit())
@@ -89,11 +99,13 @@ pub fn ytdl_format(quality: &str) -> String {
 }
 
 /// A YouTube video id out of what was pasted into the search (a link or the
-/// id itself).
+/// id itself). A bare id counts only when it looks like one: any word of
+/// eleven letters ("stormweaver") is a valid id too, and the search must
+/// search for it, not play it (MN, 2026-12-15).
 pub fn video_id_of(text: &str) -> Option<String> {
     let t = text.trim();
     if valid_video_id(t) {
-        return Some(t.to_string());
+        return looks_like_bare_id(t).then(|| t.to_string());
     }
     let rest = t.strip_prefix("https://").or_else(|| t.strip_prefix("http://"))?;
     let rest = ["www.", "m.", "music."].iter().find_map(|p| rest.strip_prefix(p)).unwrap_or(rest);
@@ -1772,6 +1784,12 @@ mod tests {
             assert_eq!(video_id_of(t).as_deref(), Some("dQw4w9WgXcQ"), "{t}");
         }
         assert_eq!(video_id_of("aion 2 guide"), None);
+        // Words of eleven letters are searched, not played.
+        for word in ["stormveawer", "Stormweaver", "PlayStation", "witcher-iii", "path_of_exi"] {
+            assert_eq!(video_id_of(word), None, "{word}");
+        }
+        // Links with such an id still play.
+        assert_eq!(video_id_of("https://youtu.be/abcdefghijk").as_deref(), Some("abcdefghijk"));
         assert_eq!(video_id_of("https://example.com/watch?v=dQw4w9WgXcQ"), None);
         // Embedded and music links (from Brave, src/browser_link.rs).
         for link in [
