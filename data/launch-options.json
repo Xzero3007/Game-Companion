@@ -15,6 +15,7 @@
     "dxvk-readme": "DXVK README (github.com/doitsujin/dxvk, read 2026-11-13)",
     "dxvk-source": "DXVK source: dxvk.conf and the environment variables read in src/ (github.com/doitsujin/dxvk, master, read 2026-11-13)",
     "dxvk-nvapi-readme": "DXVK-NVAPI README (github.com/jp7677/dxvk-nvapi, read 2026-11-13)",
+    "libpulse-source": "PulseAudio's client library, src/pulse/stream.c (PULSE_LATENCY_MSEC sets a stream's buffer length; gitlab.freedesktop.org/pulseaudio/pulseaudio, read 2026-12-15)",
     "mesa-docs": "Mesa environment variables (docs.mesa3d.org/envvars.html, read 2026-11-13)",
     "nvidia-readme": "NVIDIA driver README 580.95.05, OpenGL environment variables (download.nvidia.com, read 2026-11-13)",
     "mangohud-readme": "MangoHud README (github.com/flightlessmango/MangoHud, read 2026-11-13)",
@@ -506,6 +507,9 @@
      "source": "dxvk-readme"},
     {"name": "DXVK_NVAPI_VKREFLEX_", "kind": "env", "prefix": true, "value": {"type": "any"}, "flavours": ["dxvk"], "status": "current", "vendor": "nvidia",
      "explanation": "Settings of DXVK-NVAPI's Vulkan Reflex layer (log level, frame id injection and its fallbacks); they do nothing unless DXVK_NVAPI_VKREFLEX=1 turns the layer on.",
-     "source": "dxvk-nvapi-readme"}
+     "source": "dxvk-nvapi-readme"},
+    {"name": "PULSE_LATENCY_MSEC", "kind": "env", "value": {"type": "number", "min": 1, "max": 2000}, "flavours": ["all"], "status": "current",
+     "explanation": "Asks the sound server for a buffer of this many milliseconds for the game's sound (PulseAudio's client library reads it; PipeWire follows it too). Games under Proton often ask for about 10 ms; when many sounds play at once such a small buffer can run dry, which crackles or stalls the game. 60 is a common value; the sound comes that much later, which is not noticed.",
+     "source": "libpulse-source"}
   ]
 }
