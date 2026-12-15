@@ -981,6 +981,8 @@ pub struct Current {
     /// Lutris's runner.
     pub runner: String,
     pub error: String,
+    /// The game's id ("steam:2694490"), where a suggestion is for one game.
+    pub game: String,
 }
 
 impl Current {
@@ -1044,6 +1046,7 @@ pub fn read(places: &Places, id: &str, own_command: Option<&str>) -> Current {
         let (tool, global_tool) = steam_compat(home, appid);
         let mut current = Current {
             launcher: "steam".into(),
+            game: id.into(),
             // Without its own choice: Proton for sure only when Steam has
             // made a Proton prefix for it (a native game has none).
             proton: if tool.is_empty() && !steam_prefix(home, appid) { None } else { Some(true) },
@@ -1350,7 +1353,7 @@ pub fn tool_choices(places: &Places, ids: &[String]) -> (Vec<(String, Current)>,
         if let Some(appid) = steam_appid(id) {
             let tool = compat(appid);
             let proton = if tool.is_empty() && !steam_prefix(&places.home, appid) { None } else { Some(true) };
-            out.push((id.clone(), Current { launcher: "steam".into(), supported: true, tool, global_tool: global.clone(), proton, ..Default::default() }));
+            out.push((id.clone(), Current { launcher: "steam".into(), supported: true, game: id.clone(), tool, global_tool: global.clone(), proton, ..Default::default() }));
         } else if id.starts_with("lutris:") || id.starts_with("heroic:") {
             out.push((id.clone(), read(places, id, None)));
         }
@@ -1460,6 +1463,11 @@ pub fn proton_in_use(current: &Current, tools: &[Tool]) -> Option<(Flavour, Stri
     }
     None
 }
+
+/// Games whose sound stalls them under Proton with its small buffer, where
+/// `PULSE_LATENCY_MSEC=60` ended it (the person, Path of Exile 2,
+/// 2026-12-15: a 480 frame stream, freezes in boss fights).
+const SOUND_BUFFER_GAMES: &[(&str, &str)] = &[("steam:2694490", "Path of Exile 2")];
 
 /// Options that fit this computer and this game's Proton build, each only
 /// when what it needs is there. Changing the build changes the list.
@@ -1713,6 +1721,25 @@ pub fn suggest(sys: &SystemInfo, current: &Current, tools: &[Tool]) -> Vec<Sugge
     let gated = if has_proton { crate::launch_check::gated(sys, &crate::launch_check::context(sys, current, tools)) } else { Vec::new() };
     for g in &gated {
         add(g.id, g.label, &g.explanation, g.option.clone(), false, if g.available { format!("{}{only_proton}", g.why) } else { g.why.clone() }, "", "");
+    }
+    if sure && has_proton {
+        // Proton's sound asks for about 10 ms; with many sounds at once it
+        // can run dry and stall the game. Recommended only where that was
+        // seen and 60 ms ended it (`SOUND_BUFFER_GAMES`).
+        let known = SOUND_BUFFER_GAMES.iter().find(|(id, _)| *id == current.game);
+        add(
+            "sound_buffer",
+            "Larger sound buffer",
+            "Gives the game's sound 60 ms of buffer instead of the about 10 ms Proton asks for. Helps when the game freezes or the sound crackles while many sounds and effects play at once; the sound comes 60 ms later, which is not noticed.",
+            "PULSE_LATENCY_MSEC=60 %command%".into(),
+            known.is_some(),
+            match known {
+                Some((_, name)) => format!("{name} freezes for a moment when many sounds and effects come together; with this buffer it did not (tested with proton-cachyos on PipeWire)."),
+                None => "Only of use when a game freezes or crackles with many sounds.".into(),
+            },
+            "",
+            "",
+        );
     }
     if sys.nvidia_driver() {
         add(
@@ -2640,9 +2667,19 @@ mod tests {
             ids,
             [
                 "gamemode", "prime_run", "mangohud", "gamescope", "gamescope_hdr", "wayland", "no_ntsync", "fsr4_upgrade", "dlss_upgrade", "local_shader_cache", "nvidia_libs", "optiscaler", "ntsync", "nvapi",
-                "enable_hdr", "nv_shader_cache"
+                "enable_hdr", "sound_buffer", "nv_shader_cache"
             ]
         );
+        // The larger sound buffer: offered to every Proton game, recommended
+        // only for a game it is known to help (Path of Exile 2).
+        let buffer = list.iter().find(|s| s.id == "sound_buffer").unwrap();
+        assert_eq!(buffer.option, "PULSE_LATENCY_MSEC=60 %command%");
+        assert!(!buffer.recommended && !buffer.applied);
+        let poe2 = Current { game: "steam:2694490".into(), ..steam_current("PULSE_LATENCY_MSEC=60 game-performance %command%") };
+        let buffer = suggest(&system(true, true), &poe2, &tools).into_iter().find(|s| s.id == "sound_buffer").unwrap();
+        assert!(buffer.recommended && buffer.applied && buffer.why.contains("Path of Exile 2"));
+        let native = Current { proton: Some(false), ..steam_current("%command%") };
+        assert!(suggest(&system(true, true), &native, &tools).iter().all(|s| s.id != "sound_buffer"));
         // Switches GE-Proton10-25 no longer needs: listed, greyed out, why.
         let by_id = |id: &str| list.iter().find(|s| s.id == id).unwrap();
         assert!(!by_id("ntsync").available && by_id("ntsync").unavailable_why.contains("GE-Proton10-10 and later"));
@@ -2684,7 +2721,7 @@ mod tests {
         let hdr = system(false, true);
         let list = suggest(&hdr, &cachy, &tools);
         let ids: Vec<&str> = list.iter().map(|s| s.id).collect();
-        assert_eq!(ids, ["gamemode", "mangohud", "gamescope", "gamescope_hdr", "wayland", "proton_hdr", "no_ntsync", "fsr4_upgrade", "local_shader_cache", "optiscaler", "ntsync", "vkd3d_heap", "enable_hdr"]);
+        assert_eq!(ids, ["gamemode", "mangohud", "gamescope", "gamescope_hdr", "wayland", "proton_hdr", "no_ntsync", "fsr4_upgrade", "local_shader_cache", "optiscaler", "ntsync", "vkd3d_heap", "enable_hdr", "sound_buffer"]);
         // A proton-cachyos of unknown version counts as the newest (11):
         // its retired switches are greyed out, saying so.
         let heap = list.iter().find(|s| s.id == "vkd3d_heap").unwrap();
@@ -2725,7 +2762,7 @@ mod tests {
         let mut valve = cachy.clone();
         valve.tool = "proton_11".into();
         let ids: Vec<&str> = suggest(&hdr, &valve, &tools).iter().map(|s| s.id).collect();
-        assert_eq!(ids, ["gamemode", "mangohud", "gamescope", "gamescope_hdr", "hdr_wsi", "no_ntsync"]);
+        assert_eq!(ids, ["gamemode", "mangohud", "gamescope", "gamescope_hdr", "hdr_wsi", "no_ntsync", "sound_buffer"]);
         // CachyOS: game-performance instead of GameMode, warned about
         // ananicy-cpp.
         let mut cachyos = system(false, false);

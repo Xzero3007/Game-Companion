@@ -40,3 +40,13 @@ written up here; their steps are in `docs/history.md` ("step 4", "games-launch")
   (30 releases) has it. `GC_DEMO=games,proton[,protonjob|,protonmany]`;
   `GC_PROTON_FAKE=<dir>` reads
   `ge.json`/`cachyos.json` there instead of GitHub.
+- Larger sound buffer (MN, 2026-12-15; suggestion `sound_buffer`,
+  `PULSE_LATENCY_MSEC=60 %command%`): Path of Exile 2 froze for a moment
+  whenever many sounds and effects came together. Its Proton stream asks
+  for 480 frames (10 ms; pw-top's QUANT in the sound log); with 60 ms the
+  freezes were gone in MN's boss fight. Not ours: the freezes also came
+  with the sound module off (smaller), the sound log showed 5 xruns in
+  10 h, and KWin's "Failed to allocate a graphics buffer for a swapchain"
+  did not fall on the freezes. Offered to every game with a known Proton,
+  recommended only for the games in `launch_options::SOUND_BUFFER_GAMES`;
+  `PULSE_LATENCY_MSEC` is in data/launch-options.json (number, 1 to 2000).
