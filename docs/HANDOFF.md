@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.108 beta (2026-12-15): #249 Streams: a video's description with links that open.
 - 0.8.107 beta (2026-12-13): #247 PoE 2 planner stage 5: CONFIG tab, weapon sets, an item's text, gem quality, a passive's choice.
 - 0.8.106 beta (2026-12-13): #245 PoE 2 planner stage 4: ADVISER tab (a mechanic's map, a skill tried in the build, real limits).
 - 0.8.105 beta (2026-12-13): #242 PoE 2 planner stage 3: STRONGER tab (a better tree, supports, gear, trade offers on a click), PoB data from its 1.0 dev commit.
