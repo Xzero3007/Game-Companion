@@ -1284,6 +1284,112 @@ pub fn youtube_channel_tab(channel: &str, tab: &str, first: usize, last: usize) 
     Ok(list)
 }
 
+/// A video's description (its "info text"), asked only when the person
+/// opens it (MN, 2026-12-15): yt-dlp's look at the video itself.
+pub fn youtube_description(id: &str) -> Result<String, String> {
+    if !valid_video_id(id) {
+        return Err("not a YouTube video".into());
+    }
+    let out = run_with_timeout(
+        Command::new("yt-dlp")
+            .args(["--ignore-config", "--no-warnings", "--skip-download", "--no-playlist", "--ignore-no-formats-error"])
+            .args(["--extractor-args", "youtube:player_client=visionos"])
+            .args(["--print", "description", "--"])
+            .arg(format!("https://www.youtube.com/watch?v={id}")),
+        Duration::from_secs(40),
+    )?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("yt-dlp failed").chars().take(300).collect());
+    }
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    Ok(if text == "NA" { String::new() } else { text })
+}
+
+/// A link from a description that may be opened in the person's browser:
+/// http(s) only, plain printable ASCII, no quotes or brackets, not too long.
+pub fn link_ok(url: &str) -> bool {
+    let rest = match url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) {
+        Some(r) => r,
+        None => return false,
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    url.len() <= 2048
+        && url.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b'"' | b'\'' | b'<' | b'>' | b'`' | b'\\'))
+        && host.contains('.')
+        && !host.starts_with(['.', '-'])
+        && host.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':'))
+}
+
+/// Opens a description's link in the desktop's browser (xdg-open, not
+/// waited for), only on the person's click (MN, 2026-12-15).
+pub fn open_link(url: &str) -> Result<(), String> {
+    if !link_ok(url) {
+        return Err("not a web link".into());
+    }
+    let mut child = Command::new("xdg-open")
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("xdg-open: {e}"))?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+fn html_escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// "1:02:03" or "4:05" as seconds.
+fn stamp_seconds(word: &str) -> Option<u64> {
+    let parts: Vec<&str> = word.split(':').collect();
+    if !(2..=3).contains(&parts.len()) || parts.iter().any(|p| p.is_empty() || p.len() > 2 || !p.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
+    if parts[1..].iter().any(|p| p.len() != 2) {
+        return None;
+    }
+    Some(parts.iter().fold(0, |sum, p| sum * 60 + p.parse::<u64>().unwrap_or(0)))
+}
+
+/// A description as the styled text the panel shows: links as
+/// `<a href>` (only those `link_ok` lets through), time marks as
+/// `<a href="time:<seconds>">`, everything else escaped.
+pub fn description_html(text: &str) -> String {
+    let mut html = String::new();
+    for (n, line) in text.lines().enumerate() {
+        if n > 0 {
+            html.push_str("<br>");
+        }
+        let mut first = true;
+        for word in line.split(' ') {
+            if !first {
+                html.push(' ');
+            }
+            first = false;
+            // Brackets and dots around a link or a time are not part of it.
+            let core = word.trim_start_matches(['(', '[', '<']);
+            let lead = &word[..word.len() - core.len()];
+            let core_end = core.trim_end_matches([')', ']', '>', '.', ',', ';', '!']);
+            let tail = &core[core_end.len()..];
+            let bare = core_end.strip_prefix("www.").map(|_| format!("https://{core_end}"));
+            let url = bare.as_deref().unwrap_or(core_end);
+            if link_ok(url) {
+                html.push_str(&format!("{}<a href=\"{}\">{}</a>{}", html_escape(lead), html_escape(url), html_escape(core_end), html_escape(tail)));
+            } else if let Some(secs) = stamp_seconds(core_end.trim_end_matches(':')) {
+                html.push_str(&format!("{}<a href=\"time:{secs}\">{}</a>{}", html_escape(lead), html_escape(core_end), html_escape(tail)));
+            } else {
+                html.push_str(&html_escape(word));
+            }
+        }
+    }
+    html
+}
+
 /// A channel's newest videos: its feed, or yt-dlp's look at its videos tab
 /// when the feed fails (some channels' feeds answer 404; MN, Level1Techs).
 /// yt-dlp's list has rough dates only.
@@ -1550,6 +1656,24 @@ mod tests {
         assert_eq!(next_bot_pause(40 * 60, BOT_PAUSE), 60 * 60);
         assert_eq!(next_bot_pause(5 * 3600, 4 * 3600), BOT_PAUSE_LONGEST);
         assert_eq!(next_bot_pause(3 * 3600, BOT_PAUSE), BOT_PAUSE);
+    }
+
+    #[test]
+    fn description_links() {
+        assert!(link_ok("https://pobb.in/aB3xK9"));
+        assert!(link_ok("http://example.com/a?b=c&d=e#f"));
+        assert!(!link_ok("file:///etc/passwd"));
+        assert!(!link_ok("javascript:alert(1)"));
+        assert!(!link_ok("https://-x.example/"));
+        assert!(!link_ok("https://exa mple.com"));
+        assert!(!link_ok("https://example.com/\"onclick"));
+        assert!(!link_ok("--version"));
+        let html = description_html("Build: https://pobb.in/aB3xK9.\n0:00 Intro <b>\n(www.example.com) 1:02:03");
+        assert_eq!(
+            html,
+            "Build: <a href=\"https://pobb.in/aB3xK9\">https://pobb.in/aB3xK9</a>.<br><a href=\"time:0\">0:00</a> Intro &lt;b&gt;<br>(<a href=\"https://www.example.com\">www.example.com</a>) <a href=\"time:3723\">1:02:03</a>"
+        );
+        assert_eq!(description_html("at 12:5 or 1:2:3 x"), "at 12:5 or 1:2:3 x");
     }
 
     #[test]

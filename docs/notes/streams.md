@@ -483,3 +483,14 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   `Main` `onStarted` always calls `Streams.changeGame`, with the game's name
   where it has no Twitch category or YouTube words. `GC_DEMO=streams,ingames`
   shows the panel with a made-up game running (Games panel closed).
+- A video's description (MN, 2026-12-15: "wie kriege ich den infotext",
+  the links in it): `VideoDescription.qml`, opened by the "i" on a YouTube
+  video in the list (over the list's right side) and in the player's top
+  bar. Asked only on that click (`streams::youtube_description`, yt-dlp
+  `--print description`, kept per video for the session);
+  `description_html` escapes the text and makes `<a>` of links
+  (`link_ok`: http(s), plain ASCII, no quotes) and of time marks
+  (`time:<seconds>`, the player seeks). A link to a YouTube video plays
+  in the app (`Streams.videoId`); every other link opens in the person's
+  browser through xdg-open, only on the click (`open_link`). Text can be
+  selected; "Copy" takes all of it. `GC_DEMO=streams,description`.
