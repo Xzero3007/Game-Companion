@@ -1215,6 +1215,16 @@ Item {
                 tip: on ? "Remove from the bookmark list" : "Bookmark"
                 onClicked: Library.toggleQuick(win.videoJson())
             }
+            IconButton {
+                visible: !!win.item && win.item.kind === "youtube"
+                anchors.verticalCenter: parent.verticalCenter
+                readonly property bool on: !!description.video
+                icon: "info"
+                iconSize: 14
+                color: on ? Theme.accent : Theme.muted()
+                tip: on ? "Hide the description" : "Description"
+                onClicked: on ? description.close() : description.show({ id: win.item.id, title: win.item.title || "", channel: win.item.name || "" })
+            }
             TrackButton {
                 visible: !!win.item && win.item.kind === "youtube"
                 text: "PLAYLIST"
@@ -1694,6 +1704,26 @@ Item {
     // UP NEXT: the videos that follow as tiles (picture, length, title,
     // channel and date, as in the lists), scrolled by the wheel; a click
     // plays one. AUTOPLAY's switch in its header (MN, 0.8.51).
+    // The playing video's description, over the picture's right side.
+    VideoDescription {
+        id: description
+        z: 30
+        times: true
+        anchors.right: parent.right
+        anchors.rightMargin: 4
+        anchors.top: parent.top
+        anchors.topMargin: 36
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 40
+        width: Math.min(380, win.width - 8)
+        onSeekTo: (seconds) => win.seekTo(seconds)
+        onPlayVideo: (id) => win.play({ kind: "youtube", id: id, title: "", name: "" })
+    }
+    // Another video plays: its own description, not the last one's.
+    Connections {
+        target: win
+        function onItemChanged() { if (description.video && (!win.item || win.item.id !== description.video.id)) description.close() }
+    }
     Rectangle {
         id: upNextPicker
         property bool open: false

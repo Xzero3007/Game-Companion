@@ -362,6 +362,18 @@ pub mod qobject {
         #[qinvokable]
         fn video_id(self: &Streams, text: &QString) -> QString;
 
+        /// A YouTube video's description, asked in the background when the
+        /// person opens it: `description_loaded`.
+        #[qinvokable]
+        fn load_description(self: Pin<&mut Streams>, id: &QString);
+        /// The description as styled text (links and time marks as `<a>`),
+        /// or why it could not be read.
+        #[qsignal]
+        fn description_loaded(self: Pin<&mut Streams>, id: QString, html: QString, error: QString);
+        /// Opens a description's link in the person's browser (on a click).
+        #[qinvokable]
+        fn open_link(self: &Streams, url: &QString) -> bool;
+
         /// Whether a YouTube video has HDR: "hdr", "sdr" or "" (not known).
         #[qinvokable]
         fn hdr_of(self: &Streams, id: &QString) -> QString;
@@ -2863,6 +2875,34 @@ impl qobject::Streams {
 
     fn video_id(&self, text: &QString) -> QString {
         q(&streams::video_id_of(&text.to_string()).unwrap_or_default())
+    }
+
+    fn load_description(self: Pin<&mut Self>, id: &QString) {
+        let id = id.to_string();
+        if Self::demo_mode() {
+            let html = streams::description_html("A new Frost Wall setup. Everything is linked below.\n\nBuild: https://pobb.in/aB3xK9\nPrevious video: https://youtu.be/dQw4w9WgXcQ\n\n0:00 Intro\n1:42 Gear and passives\n6:10 Frost Wall tech");
+            self.description_loaded(q(&id), q(&html), q(""));
+            return;
+        }
+        let thread = self.qt_thread();
+        std::thread::spawn(move || {
+            let (html, error) = match streams::youtube_description(&id) {
+                Ok(text) => (streams::description_html(&text), String::new()),
+                Err(e) => (String::new(), e),
+            };
+            let _ = thread.queue(move |obj| obj.description_loaded(q(&id), q(&html), q(&error)));
+        });
+    }
+
+    fn open_link(&self, url: &QString) -> bool {
+        let url = url.to_string();
+        match streams::open_link(&url) {
+            Ok(()) => true,
+            Err(e) => {
+                crate::log::write("streams", &format!("link not opened: {e}"));
+                false
+            }
+        }
     }
 }
 
