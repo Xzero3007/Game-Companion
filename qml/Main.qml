@@ -202,6 +202,8 @@ Overlay {
         function onShownChanged() { if (!Companion.shown) hubHint.flash() }
         // From the tray's menu (the hub is shown already).
         function onSettingsRequested() { root.settingsOpen = true }
+        function onGamesRequested() { root.gamesOpen = true }
+        function onGameRequested(id) { Games.launch(id) }
         function onVideoRequested() { root.playFromBrave() }
         // Alt+M (KDE's shortcuts): the overlay map, while the Map plugin is on.
         // Alt+B and Alt+N: Brave and Legcord over the game.

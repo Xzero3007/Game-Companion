@@ -186,8 +186,10 @@ to the game.
   again. Only a copy installed by pacman updates itself this way.
 - **Tray icon** (a gold gamepad in KDE's panel while the app runs; Settings
   → General → Tray icon switches it off): a click shows or hides the hub;
-  the right-click menu has Show/Hide hub, Lock/Unlock, Settings, Check for
-  updates and Quit. A StatusNotifierItem over local D-Bus, no polling.
+  the right-click menu has Games (start a game from there: favorites
+  first, then the five played last, then all installed games; hidden ones
+  stay out), Show/Hide hub, Lock/Unlock, Settings, Check for updates and
+  Quit. A StatusNotifierItem over local D-Bus, no polling.
 - **Start with the desktop** (Settings → General): Off, Hidden (only the
   tray icon until a game starts) or Visible (the hub at once); "Show the
   hub when a game starts" can be switched off. One copy runs at a time:
