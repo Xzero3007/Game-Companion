@@ -125,6 +125,14 @@ pub mod qobject {
         #[qinvokable]
         fn set_tray_on(self: Pin<&mut Companion>, on: bool);
 
+        /// The tray's "Games": QML starts this game, as the Games tab does.
+        #[qsignal]
+        fn game_requested(self: Pin<&mut Companion>, id: QString);
+
+        /// The tray's "Open Games tab" (the hub is shown already).
+        #[qsignal]
+        fn games_requested(self: Pin<&mut Companion>);
+
         /// The tray's "Settings": QML opens the settings panel.
         #[qsignal]
         fn settings_requested(self: Pin<&mut Companion>);
@@ -625,6 +633,14 @@ impl qobject::Companion {
 
     fn tray_action(mut self: Pin<&mut Self>, action: tray::Action) {
         match action {
+            tray::Action::Launch(id) => {
+                crate::log::write("games", &format!("start from the tray: {id}"));
+                self.game_requested(QString::from(&id));
+            }
+            tray::Action::GamesTab => {
+                self.as_mut().set_shown(true);
+                self.games_requested();
+            }
             tray::Action::ToggleShown => self.toggle_shown(),
             tray::Action::ToggleLocked => self.toggle_locked(),
             tray::Action::Settings => {
