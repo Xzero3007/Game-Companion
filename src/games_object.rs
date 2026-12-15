@@ -505,6 +505,24 @@ fn line(text: &QString, max: usize) -> String {
     text.to_string().trim().chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
+/// The tray's "Games" submenu: installed games that are not hidden;
+/// favorites by name, then the others played last, then all by name.
+fn tray_games(library: &[Game], settings: &GamesSettings, running: &str) -> crate::tray::GamesMenu {
+    use crate::tray::{GameLine, GamesMenu, RECENT};
+    let mut list: Vec<&Game> = library.iter().filter(|g| g.installed && !g.launch.is_empty() && !settings.hidden.contains(&g.id)).collect();
+    list.sort_by_cached_key(|g| (g.name.to_lowercase(), g.id.clone()));
+    let line = |g: &&Game| GameLine { id: g.id.clone(), name: g.name.clone(), running: g.id == running };
+    let played = |g: &Game| settings.last_played.get(&g.id).copied().unwrap_or(0);
+    let mut recent: Vec<&Game> = list.iter().copied().filter(|g| !settings.favorites.contains(&g.id) && played(g) > 0).collect();
+    recent.sort_by_key(|g| std::cmp::Reverse(played(g)));
+    recent.truncate(RECENT);
+    GamesMenu {
+        favorites: list.iter().filter(|g| settings.favorites.contains(&g.id)).map(line).collect(),
+        recent: recent.iter().map(line).collect(),
+        all: list.iter().map(line).collect(),
+    }
+}
+
 fn library_json(library: &[Game], settings: &GamesSettings) -> String {
     let mut list: Vec<&Game> = library.iter().collect();
     list.sort_by_cached_key(|g| (g.name.to_lowercase(), g.id.clone()));
@@ -669,6 +687,7 @@ impl qobject::Games {
         settings.last_played.insert(launch_demo::RACER.into(), now_seconds().saturating_sub(3 * 86_400));
         let list = games::compose(&scanned, &settings);
         self.as_mut().set_library(q(&library_json(&list, &settings)));
+        crate::tray::set_games(tray_games(&list, &settings, ""));
         let watch = games::watch_list(&list, &settings);
         self.as_mut().set_layout_games(q(&layout_games_json(&watch, &settings)));
         self.as_mut().rust_mut().watch = Arc::new(Matcher::new(watch));
@@ -690,6 +709,12 @@ impl qobject::Games {
         self.set_youtube_preset(q(game.map(|g| g.youtube.as_str()).unwrap_or("")));
     }
 
+    /// The tray's "Games" submenu, from the library as it is now.
+    fn sync_tray(&self) {
+        let settings = settings::read(|s| s.games.clone());
+        crate::tray::set_games(tray_games(&self.rust().composed, &settings, &self.running().to_string()));
+    }
+
     /// Detection's news: a game started, ended, or another took its place.
     fn detected(mut self: Pin<&mut Self>, now: Option<String>) {
         let before = self.running().to_string();
@@ -703,6 +728,9 @@ impl qobject::Games {
         }
         crate::log::write("games", &format!("running game: {} → {}", if before.is_empty() { "none" } else { &before }, if now.is_empty() { "none" } else { &now }));
         self.as_mut().show_running(&now);
+        if !demo_mode() {
+            self.sync_tray();
+        }
         if !before.is_empty() {
             let game = before.clone();
             start_with::game_stopped(&before, move || start_with_list(&game));
@@ -732,8 +760,9 @@ impl qobject::Games {
         // Its presets or name may have changed.
         let running = self.running().to_string();
         if !running.is_empty() {
-            self.show_running(&running);
+            self.as_mut().show_running(&running);
         }
+        self.sync_tray();
     }
 
     fn refresh(mut self: Pin<&mut Self>) {
@@ -1364,6 +1393,30 @@ mod tests {
         assert!(set_own_command(&mut settings, 2, "wine ~/b/C.exe".into()));
         assert_eq!(settings.own[1].processes, ["mine"]);
         assert!(!set_own_command(&mut settings, 9, "x".into()));
+    }
+
+    #[test]
+    fn the_tray_menu_lists_favorites_then_the_last_played() {
+        let mut settings = GamesSettings::default();
+        let mut list = Vec::new();
+        for (n, name) in ["Zeta", "alpha", "Beta", "Gamma", "Delta", "Eps", "Eta", "Theta"].iter().enumerate() {
+            let id = format!("steam:{n}");
+            settings.last_played.insert(id.clone(), 100 + n as u64);
+            list.push(Game::new(&id, *name, "steam", "steam://rungameid/1"));
+        }
+        list.push(Game::new("steam:20", "Never", "steam", "steam://rungameid/20"));
+        let mut missing = Game::new("steam:21", "Missing", "steam", "steam://install/21");
+        missing.installed = false;
+        list.push(missing);
+        settings.favorites.extend(["steam:0".to_string(), "steam:2".to_string(), "steam:21".to_string()]);
+        settings.hidden.insert("steam:7".into());
+        let menu = tray_games(&list, &settings, "steam:2");
+        let names = |lines: &[crate::tray::GameLine]| lines.iter().map(|g| g.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&menu.favorites), ["Beta", "Zeta"]);
+        assert!(menu.favorites[0].running && !menu.favorites[1].running);
+        // Newest first, five at most, no favorite, hidden or never played one.
+        assert_eq!(names(&menu.recent), ["Eta", "Eps", "Delta", "Gamma", "alpha"]);
+        assert_eq!(names(&menu.all), ["alpha", "Beta", "Delta", "Eps", "Eta", "Gamma", "Never", "Zeta"]);
     }
 
     #[test]

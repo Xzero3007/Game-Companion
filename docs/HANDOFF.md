@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.110 beta (2026-12-15): #252 Tray menu: a Games submenu that starts a game.
 - 0.8.109 beta (2026-12-15): #250 Launch suggestion "Larger sound buffer" (PULSE_LATENCY_MSEC=60), recommended for Path of Exile 2.
 - 0.8.108 beta (2026-12-15): #249 Streams: a video's description with links that open.
 - 0.8.107 beta (2026-12-13): #247 PoE 2 planner stage 5: CONFIG tab, weapon sets, an item's text, gem quality, a passive's choice.

@@ -119,3 +119,17 @@ in every field of the app. The planner's fields also give the focus up when
 they go out of sight (`Field.onVisibleChanged`). The offscreen platform
 never makes a window active, so this cannot be seen in the sandbox: check
 on the bench (commits while a field is focused must be 0).
+
+## Tray menu: Games (2026-12-15)
+
+The tray's menu starts with a "Games" submenu (MN, 2026-12-15): favorites
+by name (icon `favorite`), "Recently played" (the five others played last),
+"All games" (every installed game that is not hidden) and "Open Games tab".
+The Games object builds it (`games_object::tray_games`) whenever the
+library, the favorites or the running game change and hands it to
+`tray::set_games`, which keeps it in `tray::GAMES` and wakes the tray's
+worker only when it differs; nothing polls. A click queues
+`Action::Launch(id)`; `Companion` emits `gameRequested(id)` and Main.qml
+calls `Games.launch(id)`, the same path as the tab's Play. The running game
+is listed disabled with "(running)". Labels double every "_" (dbusmenu
+reads a single one as an access key).
