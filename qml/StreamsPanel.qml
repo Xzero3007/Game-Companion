@@ -1401,6 +1401,12 @@ Panel {
         interval: 300
         onTriggered: listArea.shown.positionViewAtEnd()
     }
+    // Screenshots (GC_DEMO=…,description): the first video's description.
+    Timer {
+        running: nativeWindow.demo.indexOf("description") >= 0
+        interval: 600
+        onTriggered: if (panel.youtubeShown.length > 0) description.show(panel.youtubeShown[0])
+    }
     // Scrolled to the end of a list: its next page, where there is one.
     function moreAtEnd() {
         if (onJelly && Jellyfin.hasMore) Jellyfin.more()
@@ -1448,6 +1454,18 @@ Panel {
     }
 
     // The menu beside a video, a channel or a playlist (one, moved there).
+    // A video's description over the right half of the list ("i" on a video).
+    VideoDescription {
+        id: description
+        parent: panel
+        z: 40
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.topMargin: 40
+        width: Math.min(400, parent.width - 40)
+        onPlayVideo: (id) => panel.playVideo({ id: id, title: "", channel: "" }, [{ id: id, title: "", channel: "" }], 0, false)
+    }
     Picker {
         id: menu
         parent: panel
@@ -1670,6 +1688,10 @@ Panel {
                     tip: row.kept ? "Unsubscribe from " + row.modelData.channel : "Subscribe to " + row.modelData.channel
                     onClicked: panel.starChannel(rowStar, panel.chanId(row.modelData), row.modelData.channel)
                 }
+                IconButton { width: 28; height: 34; icon: "info"; iconSize: 15; tip: "Description"
+                    readonly property bool on: !!description.video && description.video.id === row.modelData.id
+                    color: on ? Theme.accent : Theme.dim()
+                    onClicked: on ? description.close() : description.show(row.modelData) }
                 IconButton { id: rowMore; width: 26; height: 34; icon: "more"; iconSize: 15; color: Theme.dim(); tip: "Playlists, channel, groups, watched, hide"
                     onClicked: panel.openMenu(rowMore, "video", row.modelData) }
             }
@@ -1998,6 +2020,10 @@ Panel {
                     tip: tile.kept ? "Unsubscribe from " + tile.modelData.channel : "Subscribe to " + tile.modelData.channel
                     onClicked: panel.starChannel(tileStarButton, panel.chanId(tile.modelData), tile.modelData.channel)
                 }
+                IconButton { width: 24; height: 30; icon: "info"; iconSize: 15; tip: "Description"
+                    readonly property bool on: !!description.video && description.video.id === tile.modelData.id
+                    color: on ? Theme.accent : Theme.dim()
+                    onClicked: on ? description.close() : description.show(tile.modelData) }
                 IconButton { id: tileMore; width: 24; height: 30; icon: "more"; iconSize: 15; color: Theme.dim(); tip: "Playlists, channel, groups, watched, hide"
                     onClicked: panel.openMenu(tileMore, "video", tile.modelData) }
             }
