@@ -259,6 +259,28 @@ struct ClipboardLink {
     clipboard: u32,
     utf8: u32,
     prop: u32,
+    root: u32,
+    wm_check: u32,
+    id_mask: u32,
+}
+
+/// Whether two X resource ids belong to the same client connection (the
+/// server gives each client its own id base; `mask` is the setup's
+/// resource_id_mask).
+fn same_client(a: u32, b: u32, mask: u32) -> bool {
+    a != 0 && b != 0 && (a & !mask) == (b & !mask)
+}
+
+/// The window manager's check window (`_NET_SUPPORTING_WM_CHECK` on the
+/// root), read fresh because KWin may have started again; 0 when none.
+fn wm_window(link: &ClipboardLink) -> u32 {
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
+    link.conn
+        .get_property(false, link.root, link.wm_check, AtomEnum::WINDOW, 0, 1)
+        .ok()
+        .and_then(|r| r.reply().ok())
+        .and_then(|r| r.value32().and_then(|mut v| v.next()))
+        .unwrap_or(0)
 }
 
 fn open_clipboard() -> Result<ClipboardLink, String> {
@@ -280,10 +302,12 @@ fn open_clipboard() -> Result<ClipboardLink, String> {
     let clipboard = atom("CLIPBOARD")?;
     let utf8 = atom("UTF8_STRING")?;
     let prop = atom("GC_POE2_CLIP")?;
+    let wm_check = atom("_NET_SUPPORTING_WM_CHECK")?;
+    let id_mask = conn.setup().resource_id_mask;
     conn.xfixes_query_version(5, 0).map_err(|e| e.to_string())?.reply().map_err(|e| format!("XFixes: {e}"))?;
     conn.xfixes_select_selection_input(win, clipboard, SelectionEventMask::SET_SELECTION_OWNER).map_err(|e| e.to_string())?;
     conn.flush().map_err(|e| e.to_string())?;
-    Ok(ClipboardLink { conn, win, clipboard, utf8, prop })
+    Ok(ClipboardLink { conn, win, clipboard, utf8, prop, root, wm_check, id_mask })
 }
 
 /// Hears copies until the connection ends; returns why it ended.
@@ -299,6 +323,16 @@ fn hear_clipboard(link: &ClipboardLink, on: &impl Fn() -> bool, copied: &impl Fn
         };
         match event {
             Event::XfixesSelectionNotify(e) if e.selection == link.clipboard => {
+                // KWin hands the desktop's clipboard over to XWayland each
+                // time an X window (the game) gets focus: its own window
+                // then owns the clipboard, with the text copied last. That
+                // is no new copy in the game (MN 2026-12-17: the price check
+                // opened on every Alt+Tab into the game), so only a copy
+                // made by an X client other than the window manager counts.
+                if on() && same_client(e.owner, wm_window(link), link.id_mask) {
+                    crate::log::write("poe2", "clipboard handed over by the window manager (focus change), ignored");
+                    continue;
+                }
                 if on() {
                     let _ = c.convert_selection(link.win, link.clipboard, link.utf8, link.prop, e.selection_timestamp);
                     let _ = c.flush();
@@ -500,6 +534,86 @@ mod tests {
         let _ = item_copy.kill();
         let _ = item_copy.wait();
         assert!(rx.try_recv().is_err(), "the chat line was taken for an item");
+    }
+
+    #[test]
+    fn the_window_managers_ids() {
+        let mask = 0x001f_ffff;
+        assert!(same_client(0x0060_0004, 0x0060_0a01, mask), "the same client");
+        assert!(!same_client(0x0060_0004, 0x0080_0004, mask), "another client");
+        assert!(!same_client(0x0060_0004, 0, mask), "no window manager");
+    }
+
+    /// Owns the clipboard from its own X connection and serves `text`
+    /// until dropped; with `wm` it also stands as the window manager
+    /// (`_NET_SUPPORTING_WM_CHECK`), like KWin's clipboard bridge.
+    fn own_clipboard(text: &'static str, wm: bool) -> std::sync::mpsc::Sender<()> {
+        use x11rb::connection::Connection;
+        use x11rb::protocol::xproto::*;
+        use x11rb::protocol::Event;
+        use x11rb::wrapper::ConnectionExt as _;
+        let (stop, stopped) = std::sync::mpsc::channel::<()>();
+        let (ready, is_ready) = std::sync::mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            let (c, screen) = x11rb::connect(None).expect("X");
+            let root = c.setup().roots[screen].root;
+            let win = c.generate_id().unwrap();
+            c.create_window(0, win, root, 0, 0, 1, 1, 0, WindowClass::INPUT_ONLY, 0, &CreateWindowAux::new()).unwrap();
+            let atom = |n: &str| c.intern_atom(false, n.as_bytes()).unwrap().reply().unwrap().atom;
+            let (clipboard, utf8, targets) = (atom("CLIPBOARD"), atom("UTF8_STRING"), atom("TARGETS"));
+            if wm {
+                let check = atom("_NET_SUPPORTING_WM_CHECK");
+                c.change_property32(PropMode::REPLACE, root, check, AtomEnum::WINDOW, &[win]).unwrap();
+            }
+            // Its own window is not the check window: KWin's bridge has one of its own.
+            let owner = c.generate_id().unwrap();
+            c.create_window(0, owner, root, 0, 0, 1, 1, 0, WindowClass::INPUT_ONLY, 0, &CreateWindowAux::new()).unwrap();
+            c.set_selection_owner(owner, clipboard, x11rb::CURRENT_TIME).unwrap();
+            c.flush().unwrap();
+            ready.send(()).unwrap();
+            while stopped.try_recv().is_err() {
+                let Ok(Some(ev)) = c.poll_for_event() else {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    continue;
+                };
+                if let Event::SelectionRequest(r) = ev {
+                    let property = if r.target == utf8 {
+                        c.change_property8(PropMode::REPLACE, r.requestor, r.property, utf8, text.as_bytes()).unwrap();
+                        r.property
+                    } else if r.target == targets {
+                        c.change_property32(PropMode::REPLACE, r.requestor, r.property, AtomEnum::ATOM, &[utf8]).unwrap();
+                        r.property
+                    } else {
+                        x11rb::NONE
+                    };
+                    let note = SelectionNotifyEvent { response_type: SELECTION_NOTIFY_EVENT, sequence: 0, time: r.time, requestor: r.requestor, selection: r.selection, target: r.target, property };
+                    c.send_event(false, r.requestor, EventMask::NO_EVENT, note).unwrap();
+                    c.flush().unwrap();
+                }
+            }
+        });
+        is_ready.recv().unwrap();
+        stop
+    }
+
+    /// The clipboard KWin hands to XWayland when the game gets focus is no
+    /// copy (MN 2026-12-17). `xvfb-run cargo test --no-default-features
+    /// focus_is_no_copy -- --ignored`.
+    #[test]
+    #[ignore]
+    fn focus_is_no_copy() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let (tx, rx) = mpsc::channel();
+        watch_clipboard(|| true, move |t| tx.send(t).unwrap(), |_| {}).expect("watcher");
+        std::thread::sleep(Duration::from_millis(200));
+        let item = "Item Class: Bows\nRarity: Rare\nDire Nock\nRider Bow\n--------\nItem Level: 80\n";
+        let kwin = own_clipboard(item, true);
+        assert!(rx.recv_timeout(Duration::from_secs(2)).is_err(), "the window manager's hand-over was taken for a copy");
+        let game = own_clipboard(item, false);
+        let seen = rx.recv_timeout(Duration::from_secs(5)).expect("the game's copy was not seen");
+        assert!(seen.starts_with("Item Class: Bows\n"), "{seen:?}");
+        let _ = (kwin.send(()), game.send(()));
     }
 
     /// The crafting helper's data (tools/poe2-craft/build.py): readable,
