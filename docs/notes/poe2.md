@@ -63,6 +63,15 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   itself when XWayland's connection ends; `Poe2.watchError` shows in the
   window (0.8.44, MN: Ctrl+C did nothing). EE2's leagues come unencoded
   ("Runes of Aldur"): `encode_address` before `allowed`.
+  A focus change is no copy (MN 2026-12-17: the price check opened on
+  every Alt+Tab into the game): when an X window gets focus and a Wayland
+  client (Klipper too) holds the clipboard, KWin's XWayland bridge takes
+  the X CLIPBOARD with the same text, which XFixes reports like a copy.
+  `hear_clipboard` skips an owner that belongs to the window manager's X
+  client (`_NET_SUPPORTING_WM_CHECK`'s window, same id base:
+  `same_client`); a copy in the game is owned by Wine's own client. Test:
+  `xvfb-run cargo test --no-default-features focus_is_no_copy -- --ignored`
+  (not yet seen on real KWin).
   PoE 2 session tracker (MN 2026-11-15, plugin `poe2.session`; no network):
   `src/poe2_log.rs` reads the game's own `logs/Client.txt` while PoE 2
   runs (from its end; only area, level-up, own death and AFK lines, never
