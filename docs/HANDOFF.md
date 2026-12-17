@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.112 beta (2026-12-17): #257 PoE 2: a focus change is no copy (the price check opened on Alt+Tab).
 - 0.8.111 beta (2026-12-15): #255 YouTube search: a word of eleven letters is searched, not played.
 - 0.8.110 beta (2026-12-15): #252 Tray menu: a Games submenu that starts a game.
 - 0.8.109 beta (2026-12-15): #250 Launch suggestion "Larger sound buffer" (PULSE_LATENCY_MSEC=60), recommended for Path of Exile 2.
