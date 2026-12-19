@@ -122,7 +122,20 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   (`MpvVideo.why`). A YouTube video that plays on with sound but no
   picture for 3 s (`MpvVideo.hasPicture`, mpv's `width`) is loaded again
   at the same spot with yt-dlp choosing the player (MN, 0.8.40: sound
-  only, Twitch fine). YouTube's feeds give the channel id at their top
+  only, Twitch fine). The other way round (MN, 2026-12-19: some videos start
+  silent, loading again helps): mpv 0.42's ytdl hook opens each format
+  lazily (`all_formats=yes` by default, EDL `delay_open`), so a sound part
+  YouTube refuses only says "[timeline] failed to load segment" and the
+  picture plays on alone. `MpvVideo.hasSound()` (asked, not observed:
+  `audio-params/samplerate` there, or `aid` "no", which is a video without
+  sound or a sound device that didn't open) is asked each second until
+  sound was there once (`VideoWindow.checkSound`, `soundSeen`); 3 s
+  without → loaded again at the same spot, the second time as the next
+  player, then left alone; each step in the log ("plays without sound").
+  Bench: a fake yt-dlp with `formats` and `requested_formats` on a local
+  server that answers the sound file 403 on the first load, mpv older than
+  0.42 with `script-opts=ytdl_hook-all_formats=yes`, `SDL_AUDIODRIVER=dummy`
+  for a sound device. YouTube's feeds give the channel id at their top
   without its "UC": `streams::full_channel_id` (and QML `chanId`) adds it,
   an entry's own id and the asked channel win, stored videos are mended in
   `cached_videos` (MN, 0.8.40: "Go to channel" said "not a YouTube
