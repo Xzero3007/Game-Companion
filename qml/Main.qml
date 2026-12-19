@@ -447,22 +447,24 @@ Overlay {
     }
 
     // Videos sit under the panels, over the game; full screen, the video's
-    // window covers the screen. Sound only, a video goes with the hub as the
-    // radio does, pinned or not (MN, 2026-11-16: a black window stayed).
+    // window covers the screen. A video with a picture stays when the hub is
+    // hidden, pinned or not (MN, 2026-12-19: the Jellyfin player went with
+    // the hub). Sound only, it goes with the hub as the radio does (MN,
+    // 2026-11-16: a black window stayed).
     Surface {
-        wanted: twitchVideo.active && (twitchVideo.soundOnly ? Companion.shown : root.onScreen(twitchVideo.panelId))
+        wanted: twitchVideo.active && (twitchVideo.soundOnly ? Companion.shown : true)
         stack: twitchVideo.fullScreen ? 100 : 2
         extra: twitchVideo.overStrip ? Qt.rect(0, twitchVideo.stripDown ? 0 : -twitchVideo.overRoom, twitchVideo.width, twitchVideo.height + twitchVideo.overRoom) : Qt.rect(0, 0, 0, 0)
         part: VideoWindow { id: twitchVideo; slot: "twitch" }
     }
     Surface {
-        wanted: youtubeVideo.active && (youtubeVideo.soundOnly ? Companion.shown : root.onScreen(youtubeVideo.panelId))
+        wanted: youtubeVideo.active && (youtubeVideo.soundOnly ? Companion.shown : true)
         stack: youtubeVideo.fullScreen ? 100 : 2
         extra: youtubeVideo.overStrip ? Qt.rect(0, youtubeVideo.stripDown ? 0 : -youtubeVideo.overRoom, youtubeVideo.width, youtubeVideo.height + youtubeVideo.overRoom) : Qt.rect(0, 0, 0, 0)
         part: VideoWindow { id: youtubeVideo; slot: "youtube" }
     }
     Surface {
-        wanted: jellyfinVideo.active && (jellyfinVideo.soundOnly ? Companion.shown : root.onScreen(jellyfinVideo.panelId))
+        wanted: jellyfinVideo.active && (jellyfinVideo.soundOnly ? Companion.shown : true)
         stack: jellyfinVideo.fullScreen ? 100 : 2
         extra: jellyfinVideo.overStrip ? Qt.rect(0, jellyfinVideo.stripDown ? 0 : -jellyfinVideo.overRoom, jellyfinVideo.width, jellyfinVideo.height + jellyfinVideo.overRoom) : Qt.rect(0, 0, 0, 0)
         part: VideoWindow { id: jellyfinVideo; slot: "jellyfin" }

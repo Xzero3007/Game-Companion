@@ -70,7 +70,8 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   `settings::change`), used by every QML singleton.
 
 - Hub hidden (`Companion.shown` false): the bar, the welcome and settings go;
-  panels and the player row stay if their id is in `pins`. Locked with the
+  panels and the player row stay if their id is in `pins`; a video with a
+  picture always stays (2026-12-19). Locked with the
   hub hidden, nothing takes clicks (Alt+Q / Alt+Y still work).
 
 - Panels (`qml/Panel.qml`) keep place and size in `settings.places`

@@ -199,6 +199,9 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   the sort chip's shorten to fit beside the tabs (`topRow.fit`). The
   Channels list swaps like the video list (`channelModel`,
   `swapChannels`): putting a channel into a group kept jumping to the top.
+  A video window with a picture stays when the hub is hidden, pinned or
+  not, and has no pin (MN, 2026-12-19: the Jellyfin player went with the
+  hub because only YouTube's was pinned).
   A video window on SOUND ONLY (`VideoWindow.soundOnly`) goes with the hub,
   pinned or not, as the radio does, and is a slim strip without picture
   (`compact`: its bars, always shown, `compactHeight` 90; MN 0.8.62: the

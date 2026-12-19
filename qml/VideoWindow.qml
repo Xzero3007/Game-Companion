@@ -1178,7 +1178,10 @@ Item {
             anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
+            // No pin: a video stays when the hub is hidden anyway, and sound
+            // only goes with it (MN, 2026-12-19).
             Rectangle {
+                visible: false
                 anchors.verticalCenter: parent.verticalCenter
                 width: pinRow.implicitWidth + 16
                 height: 26
