@@ -794,6 +794,29 @@ QString MpvVideo::liveStats(bool *loaded) const
              get("frame-drop-count"), get("decoder-frame-drop-count"), get("vo-delayed-frame-count"));
 }
 
+bool MpvVideo::hasSound() const
+{
+    if (!m_mpv || !mpv().get_property_string || !mpv().free) {
+        return true;
+    }
+    // Asked when needed, not observed: between two videos the value goes
+    // and comes back the same, and mpv then reports no change.
+    if (char *v = mpv().get_property_string(m_mpv, "audio-params/samplerate")) {
+        mpv().free(v);
+        return true;
+    }
+    // Nothing is decoded. With no sound track chosen that is as it should
+    // be: a video without sound, or a sound device that didn't open (mpv
+    // drops the track then, "aid" reads "no"), and loading again helps
+    // neither. A sound part that didn't open keeps its track chosen.
+    char *aid = mpv().get_property_string(m_mpv, "aid");
+    const bool chosen = aid && qstrcmp(aid, "no") != 0;
+    if (aid) {
+        mpv().free(aid);
+    }
+    return !chosen;
+}
+
 void MpvVideo::seek(double seconds, bool relative)
 {
     if (!m_mpv) {

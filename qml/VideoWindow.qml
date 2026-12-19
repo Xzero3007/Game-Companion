@@ -225,6 +225,7 @@ Item {
         else if (!jelly) quality = Streams.quality
         tries = 0
         playerStep = 0
+        silentLoads = 0
         segments = []
         skipped = ({})
         skipNote = ""
@@ -271,6 +272,8 @@ Item {
         if (item.kind === "youtube") Companion.log("video", "youtube as " + playerNames[playerStep])
         moved = false
         noPictureFor = 0
+        soundSeen = false
+        noSoundFor = 0
         video.play(src.url, src.format, start || 0)
     }
     // Screenshots (GC_DEMO=jellyvideo): an episode with its tracks, in its intro.
@@ -346,6 +349,32 @@ Item {
     property real nowMs: 0
     /// Seconds a YouTube video played with sound and no picture.
     property int noPictureFor: 0
+    // YouTube plays on but without its sound: the sound is a stream of its
+    // own, and when it doesn't open mpv plays the picture alone and says
+    // nothing (MN, 2026-12-19: some videos start silent, loading again
+    // helps). Looked at each second until sound was there once; after 3 s
+    // without, loaded again at the same spot, the second time as the next
+    // player; then left alone (a video without any sound).
+    property bool soundSeen: false
+    property int noSoundFor: 0
+    property int silentLoads: 0
+    function checkSound() {
+        if (typeof video.hasSound !== "function" || video.hasSound()) {
+            soundSeen = true
+            if (silentLoads > 0) Companion.log("video", "youtube: sound is there after loading again")
+            return
+        }
+        if (++noSoundFor < 3) return
+        if (silentLoads >= 2) {
+            soundSeen = true
+            Companion.log("video", "youtube: still no sound after loading twice, left as it is")
+            return
+        }
+        silentLoads++
+        if (silentLoads === 2) nextPlayer()
+        Companion.log("video", "youtube: plays without sound, loading again (" + silentLoads + " of 2)")
+        load(Math.max(0, video.position))
+    }
     readonly property int heldFor: video.heldUntil > 0 ? Math.max(0, Math.ceil((video.heldUntil - nowMs) / 1000)) : 0
     Timer {
         interval: 1000
@@ -380,6 +409,7 @@ Item {
                     }
                 } else {
                     win.noPictureFor = 0
+                    if (tube && win.moved && !win.soundSeen) win.checkSound()
                 }
                 return
             }
@@ -995,6 +1025,7 @@ Item {
         property string why: ""
         property string ytdlOptions: ""
         property bool hasPicture: true
+        function hasSound() { return true }
         function play(url, format, start, header) { return false }
         function setTrack(kind, id) {}
         function addSubtitle(url) {}
