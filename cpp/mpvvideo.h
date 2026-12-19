@@ -142,6 +142,10 @@ public:
     /// dropped and shown late ("" without mpv). After a file played to its
     /// end mpv has let it go: then the last values taken while it played.
     Q_INVOKABLE QString playStats() const;
+    /// False while a sound track is chosen but nothing of it is decoded
+    /// (mpv's audio-params): YouTube's sound comes as a stream of its own,
+    /// and when that doesn't open mpv plays the picture on without it.
+    Q_INVOKABLE bool hasSound() const;
 
     std::shared_ptr<MpvCore> core() const { return m_core; }
 
