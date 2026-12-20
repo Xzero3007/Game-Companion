@@ -53,7 +53,24 @@ QtObject {
         if (!item || !pool || !st) return null
         const r = rates ? rates.rates : null
         const more = extra
-        return CK.route(pool, item, st, function (name) { return store.priceOf(name, r, more) })
+        return CK.route(pool, item, st, function (name) { return store.priceOf(name, r, more) }, choice)
+    }
+    /// What the person does instead of the route's own way (MN,
+    /// 2026-12-20: no dead end when a step is too dear): steps left out
+    /// and other ways taken, for the item in the window. A new base or
+    /// "Clear" starts afresh; a copy of the same item keeps it.
+    property var choice: demo.indexOf("skip") >= 0 ? ({ skip: { "remove-p": true }, way: {} }) : demo.indexOf("chaos") >= 0 ? ({ skip: {}, way: { "remove-p": "chaos" } }) : ({ skip: {}, way: {} })
+    property string choiceBase: ""
+    function skipStep(id, on) {
+        const c = JSON.parse(JSON.stringify(choice))
+        if (on) c.skip[id] = true
+        else delete c.skip[id]
+        choice = c
+    }
+    function setWay(id, way) {
+        const c = JSON.parse(JSON.stringify(choice))
+        c.way[id] = way
+        choice = c
     }
     /// What the last copy changed on the same item (craftkit's `changes`), or null.
     property var lastChange: null
@@ -176,6 +193,8 @@ QtObject {
             error = it.error === "other_language" ? "This copy is not in English. The crafting helper reads the game's English item texts only: its mod data is English." : "That copy is not an item."
             return
         }
+        if (!demoOn && it.base !== choiceBase) choice = { skip: {}, way: {} }
+        choiceBase = it.base
         const p = CK.pool(data, it.base, it.ilvl || 1, { blood: true })
         if (!p) { error = it.base + ": this base is not in the crafting data."; item = null; pool = null; return }
         error = ""
@@ -250,6 +269,7 @@ QtObject {
         if (!item) return
         const all = JSON.parse(JSON.stringify(allWants))
         delete all[item.base]
+        choice = { skip: {}, way: {} }
         if (allAny[item.base]) { const a = JSON.parse(JSON.stringify(allAny)); delete a[item.base]; saveAny(a) }
         if (demoOn) { demoWants = all; return }
         Poe2.setPref("craft", JSON.stringify(all))

@@ -386,7 +386,9 @@ function state(p, item, wants, fits, any) {
 var OMENS = {
     exalt: { p: "Omen of Sinistral Exaltation", s: "Omen of Dextral Exaltation" },
     annul: { p: "Omen of Sinistral Annulment", s: "Omen of Dextral Annulment" },
-    bone: { p: "Omen of Sinistral Necromancy", s: "Omen of Dextral Necromancy" }
+    bone: { p: "Omen of Sinistral Necromancy", s: "Omen of Dextral Necromancy" },
+    erase: { p: "Omen of Sinistral Erasure", s: "Omen of Dextral Erasure" },
+    crystal: { p: "Omen of Sinistral Crystallisation", s: "Omen of Dextral Crystallisation" }
 }
 
 // The omens that make a desecration offer a lord's mod (weapons and
@@ -579,10 +581,17 @@ function oneIn(share) {
 /// now or later; `use` names what to click with its price), and what the
 /// rest costs with average rolls (`total` in ex, null if a price is
 /// missing). `priceOf` gives a price in ex by name.
-function route(p, item, st, priceOf) {
+/// `choice` (optional; MN, 2026-12-20: "dein Weg ist ein Weg, aber ich
+/// möchte anders weiter machen") is what the person chose instead:
+/// `skip` { step id: true } leaves a step out (state "skipped", the next
+/// open one leads), `way` { step id: way id } takes another way where a
+/// step has several (`ways` on the step, `way` the one taken).
+function route(p, item, st, priceOf, choice) {
+    var skip = choice && choice.skip ? choice.skip : {}
+    var way = choice && choice.way ? choice.way : {}
     var price = function (name) { var v = priceOf ? priceOf(name) : null; return typeof v === "number" && v > 0 ? v : null }
     var out = { verdict: null, steps: [], total: null, done: false, needLevel: 0 }
-    var note = function (text) { out.steps.push({ state: "now", title: text, why: "", brief: "", chanceOf: "", use: [], alt: "", chance: null, cost: null }); return out }
+    var note = function (text) { out.steps.push({ state: "now", title: text, why: "", brief: "", chanceOf: "", use: [], alt: "", chance: null, cost: null, id: "", ways: [], way: "" }); return out }
     if (item.corrupted) { out.verdict = { level: "bad", text: "Corrupted: currency cannot change this item any more." }; return out }
     if (item.unidentified) return note("Identify the item first")
     if (!item.advanced && item.rarity !== "Normal") return note("Copy the item with Ctrl+Alt+C, so its mods can be read")
@@ -603,7 +612,7 @@ function route(p, item, st, priceOf) {
     if (extra) { extra.on = item.plus === extra.t; sd = sidesOf(st, caps) }
     var wanted = sd.p.missing.length + sd.s.missing.length + sd.p.keep.length + sd.s.keep.length
     if (wanted === 0) {
-        out.steps.push({ state: "now", title: "Choose your target", why: "Click the mods you want in the pool on the left. A click on a mod's tier bars sets the lowest tier you accept.", brief: "", chanceOf: "", use: [], alt: "", chance: null, cost: null })
+        out.steps.push({ state: "now", title: "Choose your target", why: "Click the mods you want in the pool on the left. A click on a mod's tier bars sets the lowest tier you accept.", brief: "", chanceOf: "", use: [], alt: "", chance: null, cost: null, id: "", ways: [], way: "" })
         return out
     }
 
@@ -676,7 +685,6 @@ function route(p, item, st, priceOf) {
 
     // ---- the steps
     var missing = sd.p.missing.length + sd.s.missing.length + bloodMissing.length
-    var costs = []
     var push = function (s) {
         s.use = s.use || []
         s.alt = s.alt || ""
@@ -686,8 +694,16 @@ function route(p, item, st, priceOf) {
         // `brief` is what a later step shows; `chanceOf` what its chance means.
         if (s.brief === undefined) s.brief = s.why
         if (s.chanceOf === undefined) s.chanceOf = "Chance for a wanted mod"
+        // The step's name for a choice: what it does, by its title.
+        if (!s.id) {
+            var t = s.title
+            s.id = /^Make it Magic/.test(t) ? "magic" : /^Add the second/.test(t) ? "augment" : /^Make it Rare/.test(t) ? "rare"
+                : /Serle's Triumph|Liquid Contempt/.test(t) ? "extra" : /^Remove the old desecrated/.test(t) ? "undes" : /^Remove what/.test(t) ? "remove"
+                : /^Fill the free|^Add a /.test(t) ? "fill" : /^Last slot/.test(t) ? "bone" : /^Bloodmark/.test(t) ? "blood" : /^Finish/.test(t) ? "finish" : ""
+        }
+        s.ways = s.ways || []
+        s.way = s.way || ""
         out.steps.push(s)
-        if (s.state !== "done") costs.push(s.cost)
     }
     var used = function (name, kind) { return { name: name, kind: kind || "orb", price: price(name) } }
     var sum = function (list) { var t = 0; for (var k = 0; k < list.length; k++) { if (list[k].price === null) return null; t += list[k].price } return t }
@@ -778,22 +794,64 @@ function route(p, item, st, priceOf) {
         ds.remove = Math.max(0, Math.min(ds.junk, Math.max(ds.wrong, ds.used + ds.missing.length + (desRow.t === desOn.t ? 1 : 0) - cap)))
         removals = sd.p.remove + sd.s.remove
     }
+    // A side left as it is: what does not fit beside the mods in the way
+    // is given up, the route goes on with the rest.
+    for (var sk = 0; rare && sk < 2; sk++) {
+        var xs = sd[sides[sk]]
+        if (xs.remove === 0 || !skip["remove-" + sides[sk]]) continue
+        var dropped = [], fits = []
+        for (var sm = 0; sm < xs.missing.length; sm++) (fits.length < xs.free && xs.missing[sm].status !== "has" ? fits : dropped).push(xs.missing[sm])
+        xs.missing = fits
+        xs.remove = 0
+        push({ id: "remove-" + sides[sk], state: "skipped", title: "Remove what is in the way (" + sideName(sides[sk], true) + ")",
+               why: "Left out: the " + sideName(sides[sk], true) + " in the way stay on the item." + (dropped.length ? " " + names(dropped) + " will not fit then; the route goes on with the rest." : ""),
+               chance: null, cost: null })
+        missing = sd.p.missing.length + sd.s.missing.length + bloodMissing.length
+        removals = sd.p.remove + sd.s.remove
+        magicEss = essencesFor(p, sd.p.missing.concat(sd.s.missing), false)
+        rareEss = essencesFor(p, sd.p.missing.concat(sd.s.missing), true)
+    }
     if (rare && removals > 0) {
         var side = sd.p.remove > 0 ? "p" : "s"
         var x2 = sd[side]
-        var uses = [used(OMENS.annul[side], "omen"), used("Orb of Annulment")]
-        var risk = x2.keep.length > 0 ? " Risk: it can also hit " + names(x2.keep) + "." : " Nothing you want is at risk."
-        var alt = ""
-        for (var e = 0; e < rareEss.length && !alt; e++) {
-            var total = st.used.p + st.used.s
-            var junk = sd.p.junk + sd.s.junk
-            alt = "Or " + rareEss[e].ess.name + ": it removes one random mod (" + junk + " of " + total + " are in the way), then adds " + label(rareEss[e].ess.lines) + " for sure."
-        }
-        if (!alt) alt = "Without the omen the orb picks from all " + (st.used.p + st.used.s) + " mods."
         var hit = x2.junk / x2.used
-        push({ state: state(take()), title: "Remove what is in the way", why: x2.remove + (x2.remove === 1 ? " " + sideName(side) + " has" : " " + sideName(side, true) + " have") + " to go, so that " + names(x2.missing.concat(desRow && desRow.t === side ? [desRow] : [])) + " fits. With the omen the orb removes one of the " + x2.used + " " + sideName(side, true) + " only: " + x2.junk + " of them " + (x2.junk === 1 ? "is" : "are") + " in the way." + risk,
-               brief: "Orb of Annulment with an omen for the " + sideName(side, true) + ".", chanceOf: "Chance that it removes one in the way",
-               use: uses, chance: hit, alt: alt, cost: average(uses, hit, 0) === null ? null : average(uses, hit, 0) * removals })
+        var risk = x2.keep.length > 0 ? " Risk: it can also hit " + names(x2.keep) + "." : " Nothing you want is at risk."
+        var goal = names(x2.missing.concat(desRow && desRow.t === side ? [desRow] : []))
+        var count = x2.remove + (x2.remove === 1 ? " " + sideName(side) + " has" : " " + sideName(side, true) + " have")
+        var odds = x2.junk + " of the " + x2.used + " " + sideName(side, true) + " " + (x2.junk === 1 ? "is" : "are") + " in the way."
+        // An essence that swaps a mod of this side for a wanted one.
+        var swap = null
+        for (var e = 0; e < rareEss.length && !swap; e++) if (rareEss[e].row.t === side) swap = rareEss[e]
+        var ways = [{ id: "annul", label: "Annulment" }, { id: "chaos", label: "Chaos Orb" }]
+        if (swap) ways.push({ id: "essence", label: "Essence" })
+        var rid = "remove-" + side
+        var taken = way[rid] === "chaos" || (way[rid] === "essence" && swap) ? way[rid] : "annul"
+        if (taken === "chaos") {
+            var cu = [used(OMENS.erase[side], "omen"), used("Chaos Orb")]
+            push({ id: rid, state: state(take()), title: "Swap what is in the way", ways: ways, way: taken,
+                   why: count + " to go, so that " + goal + " fits. A Chaos Orb removes one mod and adds a new random one in the same go; with the omen it takes one of the " + sideName(side, true) + " only: " + odds + " The new mod can be a wanted one, or one in the way again." + risk,
+                   brief: "Chaos Orb with an omen for the " + sideName(side, true) + ".", chanceOf: "Chance that it removes one in the way",
+                   use: cu, chance: hit, alt: "No empty slot in between, but less control than removing and adding in two steps.",
+                   cost: average(cu, hit, 0) === null ? null : average(cu, hit, 0) * removals })
+        } else if (taken === "essence") {
+            var eu = [used(OMENS.crystal[side], "omen"), used(swap.ess.name, "essence")]
+            push({ id: rid, state: state(take()), title: "Swap what is in the way for " + label(swap.ess.lines), ways: ways, way: taken,
+                   why: count + " to go. " + swap.ess.name + " removes one mod and adds " + swap.ess.lines.join(", ") + " for sure; with the omen it takes one of the " + sideName(side, true) + " only: " + odds + risk,
+                   brief: swap.ess.name + " with an omen for the " + sideName(side, true) + ".", chanceOf: "Chance that it removes one in the way",
+                   use: eu, chance: hit, alt: "A miss costs a wanted mod and the essence's mod takes its place.",
+                   cost: sum(eu) })
+            // That mod is no longer missing in the steps after it.
+            var after = []
+            for (var am = 0; am < x2.missing.length; am++) if (x2.missing[am].key !== swap.row.key) after.push(x2.missing[am])
+            x2.missing = after
+        } else {
+            var uses = [used(OMENS.annul[side], "omen"), used("Orb of Annulment")]
+            var alt = swap ? "Or " + swap.ess.name + ": it removes one mod, then adds " + label(swap.ess.lines) + " for sure." : "Without the omen the orb picks from all " + (st.used.p + st.used.s) + " mods."
+            push({ id: rid, state: state(take()), title: "Remove what is in the way", ways: ways, way: taken,
+                   why: count + " to go, so that " + goal + " fits. With the omen the orb removes one of the " + x2.used + " " + sideName(side, true) + " only: " + odds + risk,
+                   brief: "Orb of Annulment with an omen for the " + sideName(side, true) + ".", chanceOf: "Chance that it removes one in the way",
+                   use: uses, chance: hit, alt: alt, cost: average(uses, hit, 0) === null ? null : average(uses, hit, 0) * removals })
+        }
     }
 
     // 4 · fill, and 5 · the last slot
@@ -903,11 +961,22 @@ function route(p, item, st, priceOf) {
                cost: price(vial) })
     }
     push({ state: "later", title: "Finish", why: "Divine Orb for better numbers, then quality, sockets and runes.", cost: 0 })
-    // Nothing fits now (a full side of wanted mods): the first open step leads.
-    if (!nowTaken) for (var f = 0; f < out.steps.length; f++) if (out.steps[f].state === "later") { out.steps[f].state = "now"; break }
+    // What the person left out; then the first open step leads (also when
+    // nothing fits now: a full side of wanted mods).
+    var lead = false
+    for (var f = 0; f < out.steps.length; f++) {
+        var fs2 = out.steps[f]
+        if ((fs2.state === "now" || fs2.state === "later") && skip[fs2.id] && fs2.id !== "finish") fs2.state = "skipped"
+        if (fs2.state === "now") lead = true
+    }
+    if (!lead) for (var f2 = 0; f2 < out.steps.length; f2++) if (out.steps[f2].state === "later") { out.steps[f2].state = "now"; break }
 
     var totalCost = 0
-    for (var c = 0; c < costs.length; c++) { if (costs[c] === null) { totalCost = null; break } totalCost += costs[c] }
+    for (var c = 0; c < out.steps.length; c++) {
+        if (out.steps[c].state !== "now" && out.steps[c].state !== "later") continue
+        if (out.steps[c].cost === null) { totalCost = null; break }
+        totalCost += out.steps[c].cost
+    }
     out.total = totalCost
     return out
 }

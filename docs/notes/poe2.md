@@ -595,3 +595,19 @@ them, then `GC_SCREENSHOT_DELAY=9000`). German illustrated versions for
 MN: project folder `poe2-guides/`. Not confirmed anywhere: what
 Sanctification does, corruption odds, what Greater and Perfect Forgemarks
 do better, whether one reforge takes several Bloodmarks.
+
+**Crafter: the route is a proposal** (MN, 2026-12-20: "dein Weg ist ein
+Weg, aber ich möchte anders weiter machen", removing a mod can be too
+dear and the helper was a dead end then). `route(…, choice)`: `choice.skip`
+{ step id: true } leaves a step out (state "skipped", the next open step
+leads), `choice.way` { step id: way } takes another way. Every open step
+has an `id` (magic, augment, rare, extra, undes, remove-p, remove-s, fill,
+bone, blood, finish) and "Skip this step"; a skipped one shows "Take this
+step again". Skipping remove-p / remove-s keeps that side's mods and gives
+up the wanted ones that do not fit beside them (the step says which); the
+route goes on with the rest. The remove step has the ways Annulment
+(default), Chaos Orb (with the Erasure omen of the side) and, where an
+essence gives a wanted mod of that side, Essence (with the Crystallisation
+omen). `CraftStore.choice` holds it for the item in the window (not kept
+on disk; a new base or Clear starts afresh). Demos `craft,skip`,
+`craft,chaos`.

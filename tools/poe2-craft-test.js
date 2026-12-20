@@ -315,4 +315,38 @@ assert.equal(K.percent(0.25), '25 %')
     assert.ok(!rb.steps.some((x) => x.title === 'Remove what is in the way'))
 }
 
+// Another way than the route's (MN, 2026-12-20: no dead end when a step is
+// too dear): leave a step out, or take another way where there are several.
+{
+    const w = { 'p:IncreasedLife': 3, 'p:PhysicalDamage': 0, 's:ColdResistance': 0 }
+    const s0 = K.state(p, it, w)
+    const r0 = K.route(p, it, s0, (n) => prices[n])
+    const rem = r0.steps.find((x) => x.id === 'remove-p')
+    assert.equal(rem.state, 'now')
+    assert.deepEqual(rem.ways.map((x) => x.id).slice(0, 2), ['annul', 'chaos'])
+    assert.equal(rem.way, 'annul')
+    // The Chaos Orb instead of the Annulment.
+    const rc = K.route(p, it, s0, (n) => prices[n], { way: { 'remove-p': 'chaos' } })
+    const chaos = rc.steps.find((x) => x.id === 'remove-p')
+    assert.equal(chaos.way, 'chaos')
+    assert.deepEqual(chaos.use.map((u) => u.name), ['Omen of Sinistral Erasure', 'Chaos Orb'])
+    // Left out: the mods in the way stay, the route goes on with what fits.
+    const rs = K.route(p, it, s0, (n) => prices[n], { skip: { 'remove-p': true } })
+    const skipped = rs.steps.find((x) => x.id === 'remove-p')
+    assert.equal(skipped.state, 'skipped')
+    assert.ok(/will not fit/.test(skipped.why), skipped.why)
+    const lead = rs.steps.filter((x) => x.state === 'now')
+    assert.equal(lead.length, 1)
+    assert.notEqual(lead[0].id, 'remove-p')
+    // Any open step can be left out; the next one leads.
+    const st5 = K.state(p, it, { 'p:IncreasedLife': 0 })
+    const a = K.route(p, it, st5, () => null)
+    const first = a.steps.find((x) => x.state === 'now')
+    const skipIt = {}; skipIt[first.id] = true
+    const b = K.route(p, it, st5, () => null, { skip: skipIt })
+    assert.equal(b.steps.find((x) => x.id === first.id).state, 'skipped')
+    assert.equal(b.steps.filter((x) => x.state === 'now').length, 1)
+    assert.ok(a.steps.every((x) => x.id || x.state === 'done'), 'every open step has a name')
+}
+
 console.log('poe2 craft: all good')

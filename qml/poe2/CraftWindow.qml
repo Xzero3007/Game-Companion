@@ -498,6 +498,7 @@ Panel {
                                 required property var modelData
                                 required property int index
                                 readonly property bool now: modelData.state === "now"
+                                readonly property bool skipped: modelData.state === "skipped"
                                 readonly property bool done: modelData.state === "done"
                                 width: sideColumn.width
                                 height: stepColumn.implicitHeight + (done ? 10 : 16)
@@ -509,7 +510,7 @@ Panel {
                                     y: step.done ? 5 : 8
                                     width: 22
                                     horizontalAlignment: Text.AlignHCenter
-                                    text: step.done ? "✓" : String(step.index + 1)
+                                    text: step.done ? "✓" : step.skipped ? "–" : String(step.index + 1)
                                     color: step.now || step.done ? Theme.accent : Theme.muted()
                                     font.family: Theme.display
                                     font.pixelSize: 15
@@ -563,7 +564,7 @@ Panel {
                                         width: parent.width
                                         visible: text.length > 0
                                         wrapMode: Text.WordWrap
-                                        text: step.now ? step.modelData.why : step.modelData.brief
+                                        text: step.now ? step.modelData.why : step.skipped ? (step.modelData.id.indexOf("remove") === 0 ? step.modelData.why : "Left out: you go on without this step.") : step.modelData.brief
                                         color: step.now ? Theme.textSoft() : Theme.muted()
                                         font.family: Theme.body
                                         font.pixelSize: 12
@@ -607,6 +608,25 @@ Panel {
                                                 font.family: Theme.body
                                                 font.pixelSize: 12
                                             }
+                                        }
+                                    }
+                                    // Another way, or none: the route is a proposal.
+                                    Flow {
+                                        width: parent.width
+                                        spacing: 6
+                                        visible: (step.now || step.skipped) && step.modelData.id.length > 0 && step.modelData.id !== "finish"
+                                        Repeater {
+                                            model: step.now && step.modelData.ways.length > 1 ? step.modelData.ways : []
+                                            delegate: Chip {
+                                                required property var modelData
+                                                text: modelData.label
+                                                on: step.modelData.way === modelData.id
+                                                onClicked: win.store.setWay(step.modelData.id, modelData.id)
+                                            }
+                                        }
+                                        Chip {
+                                            text: step.skipped ? "Take this step again" : "Skip this step"
+                                            onClicked: win.store.skipStep(step.modelData.id, !step.skipped)
                                         }
                                     }
                                     Text {
