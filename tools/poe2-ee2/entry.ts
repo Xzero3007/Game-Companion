@@ -631,6 +631,24 @@ const LINE_COLOURS: Record<number, string> = {
  * granted skills, enchants, runes, implicits, fractured, explicits …),
  * each line's text with its tier where the site gave one.
  */
+/**
+ * The pictures of items by their English names (the crafting helper's
+ * guide): name -> address, "" where the data has none.
+ */
+export async function icons(names: string[]): Promise<Record<string, string>> {
+  // The English data holds every item; a check may have loaded another language.
+  if (!loaded) await load("en");
+  const out: Record<string, string> = {};
+  for (let i = 0; i < (names || []).length; i++) {
+    const name = String(names[i]);
+    const found = Array.from(Data.ITEMS_ITERATOR(JSON.stringify(name)));
+    let url = "";
+    for (let k = 0; k < found.length && !url; k++) if (found[k].refName === name) url = pictureOf(found[k].icon);
+    out[name] = url;
+  }
+  return out;
+}
+
 /** An item's picture address ("" when the data has none). */
 function pictureOf(icon: any): string {
   return typeof icon === "string" && icon.indexOf("https://") === 0 ? icon : "";

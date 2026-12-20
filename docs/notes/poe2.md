@@ -566,3 +566,32 @@ The last things Path of Building was still needed for (MN, 2026-12-13:
   edit view has its buttons now (0, −, +, 20).
 - Demos: `planner-config`, `planner-sets`, `planner-itemtext`,
   `planner-edit`. Test: `pob_engine_settings_and_weapon_sets` (9 s).
+
+**Crafter: choice groups, one more slot, Bloodmarks, GUIDE** (MN,
+2026-12-20). A wanted mod is a must or "one of" (the chip on its row,
+`CraftStore.setAny`; prefs `craftAny`: `{ base: { keys, min } }`):
+`craftkit.state(p, item, wants, fits, any)` counts the choice in
+`target.any` (`of`, `want`, `done`), and `sidesOf` puts one stand-in per
+owed mod into `missing` with the side's other open ones as `alts` (an
+essence's mod first), so the route's steps and odds stay as they were;
+`names` words them "2 of A, B or C". `short` (no room beside the musts)
+makes the verdict bad. Four wanted suffixes on a weapon or armour are no
+dead end: the route adds "Socket Serle's Triumph" (one more suffix; `caps`
+per side); on a jewel Potent Liquid Contempt gives one more prefix or
+suffix for a slot of the other side. `parseItem` reads "+1 Prefix/Suffix
+Modifier allowed" from the copy (`item.plus`). The pool carries the
+league's Bloodmarks (`pool(…, { blood: true })`, rows `blood` = the
+people): the route takes them out of the fill and ends with a "Bloodmark"
+step (the people's Bloodvial, `VIALS`, on a spare suffix, then the
+Reforging Bench; odds: the wanted tiers among that people's mods of
+Blood). The GUIDE (chips Craft / Guide, `CraftGuide.qml`, content
+`guide.js`: 14 topics, blocks h / p / note / recipe / rows) shows every
+crafting system in plain words with the game's pictures: the names go to
+the kit's `icons(names)` once, the pictures through `Poe2.icon` (kept on
+disk, no new host). The six league materials have no picture in EE2
+0.16.5's data and show their names. Demos: `GC_DEMO=craft,group`,
+`craft,guide`, `craft,guide=bench` (pictures need a first run that fetches
+them, then `GC_SCREENSHOT_DELAY=9000`). German illustrated versions for
+MN: project folder `poe2-guides/`. Not confirmed anywhere: what
+Sanctification does, corruption odds, what Greater and Perfect Forgemarks
+do better, whether one reforge takes several Bloodmarks.

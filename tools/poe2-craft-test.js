@@ -10,7 +10,7 @@ const src = fs.readFileSync(path.join(root, 'qml', 'poe2', 'craftkit.js'), 'utf8
 assert.ok(!/\bfor\s*\(\s*(?:const|let|var)\s+\w+\s+of\b/.test(src), 'craftkit.js uses for…of')
 assert.ok(!/\.\.\.\w/.test(src), 'craftkit.js spreads an array')
 const K = {}
-new Function('K', src + '\nfor (const n of ["parseItem","pool","matchMods","state","route","changes","rollShare","label","oneIn","shape","percent","chipHas","slotsOf","ORBS"]) K[n]=eval(n);')(K)
+new Function('K', src + '\nfor (const n of ["parseItem","pool","matchMods","state","route","changes","rollShare","label","oneIn","shape","percent","chipHas","slotsOf","sidesOf","ORBS"]) K[n]=eval(n);')(K)
 const data = JSON.parse(fs.readFileSync(path.join(root, 'data', 'poe2', 'craft.json'), 'utf8'))
 assert.ok(/Path of Building/.test(data.source) && /MIT/.test(data.source))
 
@@ -62,7 +62,7 @@ assert.equal(row('s:ColdResistance').status, 'has')
 assert.equal(row('p:IncreasedLife').status, 'want')
 assert.equal(row('p:IncreasedLife').min, 3)
 assert.equal(row('p:IncreasedMana').status, 'open')
-assert.deepEqual(st.target, { p: { want: 1, done: 0 }, s: { want: 2, done: 1 } })
+assert.deepEqual(st.target, { p: { want: 1, done: 0 }, s: { want: 2, done: 1 }, any: { of: 0, want: 0, done: 0 } })
 assert.ok(!st.reached)
 
 // The route: suffixes are full of mods in the way, so they go first
@@ -255,5 +255,64 @@ assert.ok(K.chipHas('life', ['life', 'resource']))
 assert.ok(!K.chipHas('resist', ['life']))
 assert.equal(K.percent(0.004), '< 1 %')
 assert.equal(K.percent(0.25), '25 %')
+
+
+// "At least N of these" (MN, 2026-12-20): a choice group beside the musts.
+{
+    const wants = { 'p:IncreasedLife': 0, 's:IncreasedAttackSpeed': 0, 's:ColdResistance': 0, 's:FireResistance': 0 }
+    const any = { keys: { 's:IncreasedAttackSpeed': true, 's:ColdResistance': true, 's:FireResistance': true }, min: 2 }
+    const sa = K.state(p, it, wants, null, any)
+    assert.deepEqual(sa.target.any, { of: 3, want: 2, done: 1 })
+    assert.equal(sa.target.s.want, 0)
+    assert.equal(sa.target.p.want, 1)
+    assert.equal(sa.rows.find((r) => r.key === 's:FireResistance').any, true)
+    assert.equal(sa.reached, false)
+    // Cold resistance is on the item: one more of the two others is owed.
+    const sides = K.sidesOf(sa, 3)
+    assert.equal(sides.s.missing.length, 1)
+    assert.equal(sides.s.missing[0].alts.length, 1)
+    assert.equal(sides.short, 0)
+    const ra = K.route(p, it, sa, (n) => prices[n])
+    assert.ok(ra.steps.some((x) => /one of /.test(x.why + x.brief)), 'the route names the choice')
+    // One is enough: only the must is missing.
+    const s1 = K.state(p, it, wants, null, { keys: any.keys, min: 1 })
+    assert.equal(s1.target.any.done >= s1.target.any.want, true)
+    assert.equal(K.sidesOf(s1, 3).s.missing.length, 0)
+    // More asked than fits beside three must-have suffixes.
+    const full = K.state(p, it, { 's:ColdResistance': 0, 's:ChaosResistance': 0, 's:ItemFoundRarityIncrease': 0, 's:IncreasedAttackSpeed': 0, 's:FireResistance': 0 }, null, { keys: { 's:IncreasedAttackSpeed': true, 's:FireResistance': true }, min: 1 })
+    const rf = K.route(p, it, full, () => null)
+    assert.equal(rf.verdict.level, 'bad')
+    assert.ok(/choice asks for/.test(rf.verdict.text))
+}
+
+// One more suffix by Serle's Triumph (MN's staff): four wanted suffixes are no dead end.
+{
+    const four = K.state(p, it, { 's:ColdResistance': 0, 's:ChaosResistance': 0, 's:IncreasedAttackSpeed': 0, 's:FireResistance': 0 })
+    const r4 = K.route(p, it, four, () => null)
+    assert.notEqual(r4.verdict.level, 'bad', r4.verdict.text)
+    assert.ok(r4.steps.some((x) => /Serle's Triumph/.test(x.title)))
+    const five = K.state(p, it, { 's:ColdResistance': 0, 's:ChaosResistance': 0, 's:IncreasedAttackSpeed': 0, 's:FireResistance': 0, 's:LightningResistance': 0 })
+    assert.equal(K.route(p, it, five, () => null).verdict.level, 'bad')
+    const withRune = K.parseItem(gloves.replace('(rune)\n', '(rune)\n+1 Suffix Modifier allowed (rune)\n'), data.bases)
+    assert.equal(withRune.plus, 's')
+    assert.ok(K.route(p, withRune, K.state(p, withRune, { 's:ColdResistance': 0, 's:ChaosResistance': 0, 's:IncreasedAttackSpeed': 0, 's:FireResistance': 0 }), () => null).steps.some((x) => x.state === 'done' && /One more suffix/.test(x.title)))
+}
+
+// The league's Bloodmarks: by the Bloodvial and the bench, in place of a suffix.
+{
+    const bp = K.pool(data, it.base, it.ilvl, { blood: true })
+    const blood = bp.groups.filter((g) => g.blood)
+    assert.ok(blood.length > 0, 'gloves have mods of Blood')
+    assert.equal(blood[0].blood, 'Ezomyte')
+    const w = {}; w[blood[0].key] = 0
+    const sb = K.state(bp, it, w)
+    const rb = K.route(bp, it, sb, () => null)
+    const step = rb.steps.find((x) => /^Bloodmark/.test(x.title))
+    assert.ok(step, 'a Bloodmark step')
+    assert.equal(step.use[0].name, 'Bloodvial of Eldra')
+    assert.ok(step.chance > 0 && step.chance <= 1)
+    // It takes the place of a suffix in the way: nothing has to be removed first.
+    assert.ok(!rb.steps.some((x) => x.title === 'Remove what is in the way'))
+}
 
 console.log('poe2 craft: all good')

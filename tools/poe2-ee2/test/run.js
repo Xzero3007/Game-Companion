@@ -124,6 +124,12 @@ function run(EE2, host, items, log, done) {
         }).then(function (v) {
             log("one unique: " + (v.error || v.name + " · " + v.choices.length + " choices · at once " + v.atOnce))
             if (v.error || v.name === "Time-Lost Diamond" || v.choices.length !== 0 || !v.atOnce) failed.push("unidentified: a base with one unique")
+            // The crafting guide's pictures, by English name.
+            return EE2.icons(["Ruby", "Exalted Orb", "Omen of Whittling", "No Such Item"]).then(function (m) {
+                log("icons: " + Object.keys(m).filter(function (k) { return m[k] }).join(", "))
+                if (!/^https:\/\/web\.poecdn\.com\/gen\/image\//.test(m["Ruby"]) || !m["Exalted Orb"] || !m["Omen of Whittling"] || m["No Such Item"] !== "") failed.push("icons: " + JSON.stringify(m))
+            })
+        }).then(function () {
             // Wanted mods added to a scanned item: must-haves and "at least N of these".
             return EE2.check(items.RareItem, "Standard")
         }).then(function (v) {
@@ -148,6 +154,7 @@ function run(EE2, host, items, log, done) {
             if (w.stats.length !== before + 3 || w.anyCount !== 2 || w.stats[before].group !== "wanted") failed.push("wanted: move and remove")
             if (EE2.removeStat(0).stats.length !== before + 3) failed.push("wanted: an item's own line was removed")
             log("requests: " + answers.map(function (u) { return u.replace(/\?.*/, "").replace("https://www.pathofexile.com", "") }).join(" "))
+            if (failed.length) log("FAILED: " + failed.join(" | "))
             done(failed.length === 0)
         }).catch(function (e) { log("ERROR " + e + (e && e.stack ? "\n" + e.stack : "")); done(false) })
     }

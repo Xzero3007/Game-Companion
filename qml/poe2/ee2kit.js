@@ -7324,6 +7324,7 @@ var EE2 = (() => {
     addStat: () => addStat,
     check: () => check,
     clear: () => clear2,
+    icons: () => icons,
     identify: () => identify,
     languageOf: () => languageOf,
     leagues: () => leagues,
@@ -18464,6 +18465,20 @@ var EE2 = (() => {
     8732: "sanctified",
     8733: "mutated"
   };
+  function icons(names) {
+    return __async(this, null, function* () {
+      if (!loaded) yield load2("en");
+      const out = {};
+      for (let i = 0; i < (names || []).length; i++) {
+        const name = String(names[i]);
+        const found = Array.from(ITEMS_ITERATOR(JSON.stringify(name)));
+        let url = "";
+        for (let k = 0; k < found.length && !url; k++) if (found[k].refName === name) url = pictureOf(found[k].icon);
+        out[name] = url;
+      }
+      return out;
+    });
+  }
   function pictureOf(icon) {
     return typeof icon === "string" && icon.indexOf("https://") === 0 ? icon : "";
   }

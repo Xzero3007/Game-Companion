@@ -31,6 +31,10 @@ Panel {
     pinnable: false
 
     property var store: null
+    /// The price store, for the guide's item pictures.
+    property var pictures: null
+    /// The GUIDE instead of the pool and the route (GC_DEMO=craft,guide).
+    property bool guideOpen: !!store && store.demo.indexOf("guide") >= 0
     readonly property var item: store ? store.item : null
     readonly property var st: store ? store.st : null
     property string chip: ""
@@ -73,9 +77,9 @@ Panel {
     }
     readonly property string headline: {
         if (!st || !route) return ""
-        const want = st.target.p.want + st.target.s.want
+        const want = st.target.p.want + st.target.s.want + st.target.any.want
         if (want === 0) return ""
-        const have = st.target.p.done + st.target.s.done
+        const have = st.target.p.done + st.target.s.done + Math.min(st.target.any.done, st.target.any.want)
         let t = have + " of " + want + " wanted mods"
         if (route.done) return t
         if (route.total !== null && route.total > 0) t += " · about <font color=\"#f2f1f4\"><b>" + win.amount(win.rough(route.total)) + "</b></font> to finish"
@@ -105,11 +109,27 @@ Panel {
         width: parent.width
         spacing: 0
 
+        // The helper, or its guide.
+        Row {
+            height: 34
+            spacing: 6
+            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Craft"; on: !win.guideOpen; onClicked: win.guideOpen = false }
+            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Guide"; on: win.guideOpen; onClicked: win.guideOpen = true }
+        }
+        CraftGuide {
+            width: parent.width
+            height: Math.max(220, 650 + win.grow)
+            visible: win.guideOpen
+            pictures: win.pictures
+            // GC_DEMO=craft,guide=bench opens that topic.
+            topic: { const m = win.store ? /guide=(\w+)/.exec(win.store.demo) : null; return m ? m[1] : "words" }
+        }
+
         // The item and its slots.
         Item {
             width: parent.width
             height: 54
-            visible: win.item !== null
+            visible: win.item !== null && !win.guideOpen
             Column {
                 anchors.left: parent.left
                 anchors.right: slots.left
@@ -196,7 +216,7 @@ Panel {
         }
         Text {
             width: parent.width
-            visible: !win.item
+            visible: !win.item && !win.guideOpen
             topPadding: 6
             bottomPadding: 8
             wrapMode: Text.WordWrap
@@ -212,13 +232,13 @@ Panel {
             style: Theme.textStyle(); styleColor: Theme.shadow
         }
 
-        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null }
+        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.guideOpen }
 
         // Filters and search.
         Item {
             width: parent.width
             height: 40
-            visible: win.item !== null
+            visible: win.item !== null && !win.guideOpen
             Row {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
@@ -272,12 +292,12 @@ Panel {
             }
         }
 
-        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null }
+        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.guideOpen }
 
         // Prefixes · suffixes · target and steps.
         Row {
             width: parent.width
-            visible: win.item !== null
+            visible: win.item !== null && !win.guideOpen
             height: Math.max(220, 560 + win.grow)
             Repeater {
                 model: [["p", "PREFIXES"], ["s", "SUFFIXES"]]
@@ -341,6 +361,7 @@ Panel {
                                     row: modelData
                                     onToggled: win.store.toggle(modelData)
                                     onTierPicked: (tier) => win.store.setWant(modelData.key, tier)
+                                    onAnyPicked: (on) => win.store.setAny(modelData.key, on)
                                 }
                             }
                             Text {
@@ -396,6 +417,39 @@ Panel {
                                 color: Theme.textSoft()
                                 font.family: Theme.body
                                 font.pixelSize: 12
+                            }
+                        }
+                        // The choice group: how many of the "one of" mods are enough.
+                        Row {
+                            visible: !!win.st && win.st.target.any.of > 0
+                            spacing: 6
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "AT LEAST"
+                                color: Theme.textSoft()
+                                font.family: Theme.display
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                font.letterSpacing: 1.5
+                            }
+                            Chip { text: "\u2212"; enabled: !!win.st && win.st.target.any.want > 1; onClicked: win.store.setAnyMin(win.st.target.any.want - 1) }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: win.st ? win.st.target.any.want : ""
+                                color: Theme.accent
+                                font.family: Theme.display
+                                font.pixelSize: 15
+                                font.weight: Font.Bold
+                            }
+                            Chip { text: "+"; enabled: !!win.st && win.st.target.any.want < win.st.target.any.of; onClicked: win.store.setAnyMin(win.st.target.any.want + 1) }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: win.st ? "OF THE " + win.st.target.any.of + " \"ONE OF\" MODS  (" + win.st.target.any.done + " on the item)" : ""
+                                color: Theme.textSoft()
+                                font.family: Theme.display
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                font.letterSpacing: 1.5
                             }
                         }
                         // The verdict on the start.

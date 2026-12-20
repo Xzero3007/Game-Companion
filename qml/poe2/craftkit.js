@@ -129,6 +129,9 @@ function parseItem(text, bases) {
         }
     }
     if (!item.base) return { error: "not_an_item" }
+    // One more prefix or suffix by a rune or a jewel's crafted mod.
+    var plus = /\+1 (Prefix|Suffix) Modifier allowed/.exec(t)
+    item.plus = plus ? (plus[1] === "Prefix" ? "p" : "s") : ""
     return item
 }
 
@@ -327,9 +330,13 @@ function slotsOf(item, cls) {
 /// tier still good enough (0: any tier). `fits` (optional, from the build
 /// planner later; MN, 2026-12-12) maps a group key ("p:IncreasedLife",
 /// PoB's mod group) to { score: 0..1, why: text }: shown on the row.
-function state(p, item, wants, fits) {
+/// `any` (optional; MN, 2026-12-20: "2 von diesen 5 Mods reichen mir") is
+/// { keys: { key: true }, min: N }: the wanted groups in `keys` are a
+/// choice, N of them are enough; the other wanted groups are musts.
+function state(p, item, wants, fits, any) {
     wants = wants || {}
     fits = fits || {}
+    var anyKeys = any && any.keys ? any.keys : {}
     var got = matchMods(p, item)
     var on = {}
     var unknown = []
@@ -341,7 +348,7 @@ function state(p, item, wants, fits) {
     var used = { p: 0, s: 0 }
     for (var u = 0; u < item.mods.length; u++) used[item.mods[u].t]++
     var rows = []
-    var target = { p: { want: 0, done: 0 }, s: { want: 0, done: 0 } }
+    var target = { p: { want: 0, done: 0 }, s: { want: 0, done: 0 }, any: { of: 0, want: 0, done: 0 } }
     for (var g = 0; g < p.groups.length; g++) {
         var gr = p.groups[g]
         var has = on[gr.key]
@@ -353,19 +360,23 @@ function state(p, item, wants, fits) {
             hasTier: has ? has.tier : null, hasLines: has ? has.mod.lines : null,
             min: w >= 0 ? w : null, minTier: w > 0 ? gr.tiers[Math.min(w, gr.tiers.length) - 1] : null,
             fit: Object.prototype.hasOwnProperty.call(fits, gr.key) ? fits[gr.key] : null,
-            only: !!gr.only, ess: gr.ess || null, lord: gr.lord || "", hasDesecrated: has ? !!has.mod.desecrated : false, lowLevel: gr.tiers[gr.tiers.length - 1].level, topLevel: gr.tiers[0].level
+            any: w >= 0 && !!anyKeys[gr.key],
+            only: !!gr.only, ess: gr.ess || null, lord: gr.lord || "", blood: gr.blood || "", hasDesecrated: has ? !!has.mod.desecrated : false, lowLevel: gr.tiers[gr.tiers.length - 1].level, topLevel: gr.tiers[0].level
         }
         rows.push(row)
         if (w >= 0) {
-            target[gr.t].want++
-            if (has && (w === 0 || (has.tier !== null && has.tier <= w))) target[gr.t].done++
+            var ok = !!has && (w === 0 || (has.tier !== null && has.tier <= w))
+            if (row.any) { target.any.of++; if (ok) target.any.done++ }
+            else { target[gr.t].want++; if (ok) target[gr.t].done++ }
         }
     }
+    target.any.want = Math.max(0, Math.min(target.any.of, any && any.min > 0 ? Math.floor(any.min) : 1))
+    if (target.any.of === 0) target.any.want = 0
     return {
         rows: rows, unknown: unknown, max: max, used: used,
         free: { p: Math.max(0, max - used.p), s: Math.max(0, max - used.s) },
         target: target,
-        reached: target.p.want + target.s.want > 0 && target.p.done === target.p.want && target.s.done === target.s.want
+        reached: target.p.want + target.s.want + target.any.want > 0 && target.p.done === target.p.want && target.s.done === target.s.want && target.any.done >= target.any.want
     }
 }
 
@@ -383,6 +394,8 @@ var OMENS = {
 // desecrated mod.
 var LORD_OMENS = { Ulaman: "Omen of the Sovereign", Amanamu: "Omen of the Liege", Kurgal: "Omen of the Blackblooded" }
 var OMEN_OF_LIGHT = "Omen of Light"
+// The Bloodvial of each of the league's peoples (Conquerors of Wraeclast).
+var VIALS = { Karui: "Bloodvial of Komaki", Ezomyte: "Bloodvial of Eldra", Maraketh: "Bloodvial of Rithva", Sanguar: "Bloodvial of Sevira" }
 
 // The abyssal bone that desecrates this item class ("" if none): jawbones
 // for weapons and quivers, ribs for armour, collarbones for jewellery.
@@ -436,27 +449,69 @@ function label(lines) {
 
 // Where each side stands: the wanted mods still missing, the mods on the
 // item to keep (wanted, tier good enough) and those in the way, and how
-// many must go before the missing ones fit.
+// many must go before the missing ones fit. `cap` is the slots of a side,
+// or { p, s } where the sides differ (one more suffix by a rune).
+// Of a choice group ("at least N of these") the ones on the item are
+// kept; for each one still owed, one of the open ones stands in `missing`
+// with the others of its side as `alts` (any of them will do). `short`
+// counts the owed ones no side has room for.
 function sidesOf(st, cap) {
-    var out = { p: { missing: [], keep: [], junk: 0, wrong: 0 }, s: { missing: [], keep: [], junk: 0, wrong: 0 } }
+    var caps = typeof cap === "number" ? { p: cap, s: cap } : cap
+    var out = { p: { missing: [], keep: [], junk: 0, wrong: 0 }, s: { missing: [], keep: [], junk: 0, wrong: 0 }, short: 0 }
+    var open = { p: [], s: [] }
+    var anyKept = 0
     for (var r = 0; r < st.rows.length; r++) {
         var row = st.rows[r]
         var side = out[row.t]
         if (row.status === "has") {
             if (row.min === null) side.junk++
-            else if (row.min === 0 || (row.hasTier !== null && row.hasTier <= row.min)) side.keep.push(row)
+            else if (row.min === 0 || (row.hasTier !== null && row.hasTier <= row.min)) { side.keep.push(row); if (row.any) anyKept++ }
+            else if (row.any) { side.junk++; open[row.t].push(row) }
             else { side.junk++; side.wrong++; side.missing.push(row) }
-        } else if (row.status === "want") side.missing.push(row)
+        } else if (row.status === "want") {
+            if (row.any) open[row.t].push(row)
+            else side.missing.push(row)
+        }
     }
-    for (var u = 0; u < st.unknown.length; u++) out[st.unknown[u].t].junk++
+    // The stand-ins: an essence's mod first (it comes for sure), then the
+    // one with the most tiers in reach.
+    var owed = st.target && st.target.any ? Math.max(0, st.target.any.want - anyKept) : 0
+    var rank = function (a, b) {
+        var ea = a.ess && a.ess.length && !a.lord ? 1 : 0, eb = b.ess && b.ess.length && !b.lord ? 1 : 0
+        return eb - ea || b.reach - a.reach
+    }
+    open.p.sort(rank); open.s.sort(rank)
+    var taken = { p: 0, s: 0 }
+    while (owed > 0) {
+        var room = function (t) { return open[t].length > taken[t] ? caps[t] - out[t].keep.length - out[t].missing.length : -1 }
+        var t = room("p") >= room("s") ? "p" : "s"
+        if (room(t) <= 0) break
+        var pick = open[t][taken[t]++]
+        var stand = {}
+        for (var k in pick) stand[k] = pick[k]
+        stand.alts = []
+        out[t].missing.push(stand)
+        owed--
+    }
+    out.short = owed
     var sides = ["p", "s"]
     for (var i = 0; i < 2; i++) {
         var x = out[sides[i]]
+        // Any other open one of the side does as well as its stand-in.
+        for (var m = 0; m < x.missing.length; m++) {
+            if (!x.missing[m].alts) continue
+            for (var o = taken[sides[i]]; o < open[sides[i]].length; o++) x.missing[m].alts.push(open[sides[i]][o])
+        }
         x.used = st.used[sides[i]]
-        x.cap = cap
-        x.free = Math.max(0, cap - x.used)
+        x.cap = caps[sides[i]]
+        x.free = Math.max(0, x.cap - x.used)
         // The wrong tiers go, and whatever else the missing ones need room for.
-        x.remove = Math.max(0, Math.min(x.junk, Math.max(x.wrong, x.used + x.missing.length - cap)))
+        x.remove = Math.max(0, Math.min(x.junk, Math.max(x.wrong, x.used + x.missing.length - x.cap)))
+    }
+    for (var u = 0; u < st.unknown.length; u++) {
+        var us = out[st.unknown[u].t]
+        us.junk++
+        us.remove = Math.max(0, Math.min(us.junk, Math.max(us.wrong, us.used + us.missing.length - us.cap)))
     }
     return out
 }
@@ -494,7 +549,19 @@ function essencesFor(p, rows, rare) {
 function sideName(t, many) { return t === "p" ? (many ? "prefixes" : "prefix") : (many ? "suffixes" : "suffix") }
 function names(rows) {
     var out = []
-    for (var i = 0; i < rows.length; i++) out.push(label(rows[i].best.lines))
+    // The stand-ins of a choice group read as one: "2 of A, B and C".
+    var choice = [], count = 0
+    for (var i = 0; i < rows.length; i++) {
+        if (!rows[i].alts) { out.push(label(rows[i].best.lines)); continue }
+        count++
+        var all = [rows[i]].concat(rows[i].alts)
+        for (var a = 0; a < all.length; a++) { var l = label(all[a].best.lines); if (choice.indexOf(l) < 0) choice.push(l) }
+    }
+    if (count > 0 && choice.length <= count) out = out.concat(choice)
+    else if (count > 0) {
+        var shown = choice.slice(0, 4)
+        out.push((count === 1 ? "one" : count) + " of " + shown.slice(0, -1).join(", ") + " or " + shown[shown.length - 1] + (choice.length > 4 ? " (or " + (choice.length - 4) + " more)" : ""))
+    }
     return out.length > 1 ? out.slice(0, -1).join(", ") + " and " + out[out.length - 1] : out.join("")
 }
 
@@ -520,7 +587,20 @@ function route(p, item, st, priceOf) {
     if (item.unidentified) return note("Identify the item first")
     if (!item.advanced && item.rarity !== "Normal") return note("Copy the item with Ctrl+Alt+C, so its mods can be read")
     var cap = slotsOf({ rarity: "Rare" }, p.cls)
-    var sd = sidesOf(st, cap)
+    var caps = { p: cap, s: cap }
+    var sd = sidesOf(st, caps)
+    // One more slot on a side (MN's staff, 2026-12-20): the rune Serle's
+    // Triumph in a socket of a weapon or armour allows one more suffix; on
+    // a jewel Potent Liquid Contempt crafts "+1 Suffix Modifier allowed"
+    // as a prefix (or the other way round), fractured.
+    var extra = null
+    var needOn = function (t) { return sd[t].missing.length + sd[t].keep.length }
+    var jewel = /jewel/i.test(p.cls)
+    var socketed = !jewel && p.cls !== "Quiver" && (boneFor(p.cls) === "Rib" || boneFor(p.cls) === "Jawbone")
+    if (socketed && needOn("s") === cap + 1) { caps.s = cap + 1; extra = { t: "s", name: "Serle's Triumph", kind: "rune" } }
+    else if (jewel && needOn("s") === cap + 1 && needOn("p") <= cap - 1) { caps.s = cap + 1; caps.p = cap - 1; extra = { t: "s", name: "Potent Liquid Contempt", kind: "emotion" } }
+    else if (jewel && needOn("p") === cap + 1 && needOn("s") <= cap - 1) { caps.p = cap + 1; caps.s = cap - 1; extra = { t: "p", name: "Potent Liquid Contempt", kind: "emotion" } }
+    if (extra) { extra.on = item.plus === extra.t; sd = sidesOf(st, caps) }
     var wanted = sd.p.missing.length + sd.s.missing.length + sd.p.keep.length + sd.s.keep.length
     if (wanted === 0) {
         out.steps.push({ state: "now", title: "Choose your target", why: "Click the mods you want in the pool on the left. A click on a mod's tier bars sets the lowest tier you accept.", brief: "", chanceOf: "", use: [], alt: "", chance: null, cost: null })
@@ -534,7 +614,7 @@ function route(p, item, st, priceOf) {
     var sides = ["p", "s"]
     for (var i = 0; i < 2; i++) {
         var x = sd[sides[i]]
-        if (x.missing.length + x.keep.length > cap) bad.push("You want " + (x.missing.length + x.keep.length) + " " + sideName(sides[i], true) + ": an item holds " + cap + ".")
+        if (x.missing.length + x.keep.length > x.cap) bad.push("You want " + (x.missing.length + x.keep.length) + " " + sideName(sides[i], true) + ": an item holds " + x.cap + ".")
         for (var m = 0; m < x.missing.length; m++) {
             var row = x.missing[m]
             if (row.only && !row.lord) continue
@@ -542,6 +622,19 @@ function route(p, item, st, priceOf) {
             if (need > out.needLevel) out.needLevel = need
             if (need > p.ilvl) levelBad = true
             if (need > p.ilvl) bad.push(label(row.best.lines) + (row.min > 0 ? " T" + row.min : "") + " needs item level " + need + ": this one is " + p.ilvl + ".")
+        }
+    }
+    if (sd.short > 0) bad.push("Your choice asks for " + st.target.any.want + " of " + st.target.any.of + " mods, but beside the mods you must have only " + (st.target.any.want - sd.short) + " fit" + (st.target.any.want - sd.short === 1 ? "s" : "") + ". Lower the number or drop a must-have.")
+    // The league's Bloodmarks: only a Bloodvial and the Reforging Bench
+    // give them, in place of a suffix, fractured.
+    var bloodMissing = []
+    for (var bi = 0; bi < 2; bi++) {
+        var bs = sd[sides[bi]], stay = []
+        for (var bm = 0; bm < bs.missing.length; bm++) (bs.missing[bm].blood ? bloodMissing : stay).push(bs.missing[bm])
+        if (stay.length !== bs.missing.length) {
+            bs.missing = stay
+            // A Bloodmark takes the place of a suffix that is in the way.
+            bs.remove = Math.max(0, Math.min(bs.junk, Math.max(bs.wrong, bs.used + bs.missing.length - bs.cap)))
         }
     }
     // Desecration: an item holds one desecrated mod, and only desecration
@@ -582,7 +675,7 @@ function route(p, item, st, priceOf) {
     else out.verdict = { level: "good", text: keepers > 0 ? "Good start: " + keepers + " of " + wanted + " wanted mods are on it and nothing is in the way." : "Good start: nothing is in the way." }
 
     // ---- the steps
-    var missing = sd.p.missing.length + sd.s.missing.length
+    var missing = sd.p.missing.length + sd.s.missing.length + bloodMissing.length
     var costs = []
     var push = function (s) {
         s.use = s.use || []
@@ -662,6 +755,15 @@ function route(p, item, st, priceOf) {
     } else push({ state: "done", title: "The item is Rare" })
 
     var rare = item.rarity === "Rare"
+
+    // One more slot
+    if (extra && extra.on) push({ state: "done", title: "One more " + sideName(extra.t) + " is allowed on this item" })
+    else if (extra && extra.kind === "rune") push({ state: state(rare && take()), title: "Socket Serle's Triumph: one more suffix",
+        why: "You want " + caps.s + " suffixes, an item holds " + cap + ". The rune Serle's Triumph in a socket allows one more suffix. It needs a free socket (an Artificer's Orb adds one) and stays bound in it; only one fits an item.",
+        brief: "Serle's Triumph in a socket allows the " + caps.s + "th suffix.", chanceOf: "", use: [used("Serle's Triumph", "rune")], chance: 1, cost: price("Serle's Triumph") })
+    else if (extra) push({ state: state(rare && take()), title: "Potent Liquid Contempt: one more " + sideName(extra.t),
+        why: "You want " + caps[extra.t] + " " + sideName(extra.t, true) + ", a jewel holds " + cap + ". Potent Liquid Contempt replaces one random mod of a Rare jewel with \"+1 " + (extra.t === "s" ? "Suffix" : "Prefix") + " Modifier allowed\" as a " + sideName(extra.t === "s" ? "p" : "s") + ", fractured: it stays for good and takes one " + sideName(extra.t === "s" ? "p" : "s") + " slot. It can also come the other way round, and it can hit a mod you want.",
+        brief: "Potent Liquid Contempt gives the jewel one more " + sideName(extra.t) + ".", chanceOf: "", use: [used("Potent Liquid Contempt", "emotion")], chance: null, cost: price("Potent Liquid Contempt") })
 
     // 3 · what is in the way
     if (swapDesecrated) {
@@ -780,6 +882,25 @@ function route(p, item, st, priceOf) {
                use: boneUses, chance: three,
                alt: "Mods of the Abyssal Lords can be among the three too: they are in the pool, marked DESECRATED.",
                cost: average(boneUses, three, annulCost()) })
+    }
+    if (bloodMissing.length > 0) {
+        var faction = bloodMissing[0].blood
+        var vial = VIALS[faction] || "Bloodvial"
+        var bloodAll = 0, bloodGood = 0
+        for (var br = 0; br < st.rows.length; br++) {
+            var b2 = st.rows[br]
+            if (b2.blood !== faction || b2.status === "has" || b2.reach === 0) continue
+            bloodAll += b2.reach
+            for (var bw = 0; bw < bloodMissing.length; bw++) if (bloodMissing[bw].key === b2.key) bloodGood += b2.reach
+        }
+        var bloodChance = bloodAll > 0 ? bloodGood / bloodAll : 0
+        var bloodNow = rare && fillCount === 0 && !(lastByBone && sd[lastSide].missing.length > 0) && take()
+        push({ state: state(bloodNow), title: "Bloodmark: " + names(bloodMissing),
+               why: "Only the league's " + vial + " gives this mod. Use it on a suffix you do not need: the suffix gets a Bloodmark. Then reforge the item at the Reforging Bench: the marked suffix becomes a random mod \"of Blood\" of the " + faction + ", fractured, so no orb changes it again. The bench takes an item for this once only, so mark first, then reforge. The item needs a suffix to mark: add any with an Exalted Orb if it has none to spare.",
+               brief: vial + " on a spare suffix, then the Reforging Bench: a random mod of Blood, fractured.", chanceOf: "Chance that the mod of Blood is the wanted one",
+               use: [used(vial, "vial")], chance: bloodChance,
+               alt: bloodMissing.length > 1 ? "You want " + bloodMissing.length + " mods of Blood: each needs its own marked suffix before the one reforge." : "A miss stays on the item for good: a fractured mod cannot be removed.",
+               cost: price(vial) })
     }
     push({ state: "later", title: "Finish", why: "Divine Orb for better numbers, then quality, sockets and runes.", cost: 0 })
     // Nothing fits now (a full side of wanted mods): the first open step leads.

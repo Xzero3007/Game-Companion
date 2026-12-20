@@ -657,6 +657,7 @@ Overlay {
         part: CraftWindow {
             id: craftWindow
             store: craftStore
+            pictures: priceStore
             defaultX: Math.max(24, (root.width - width) / 2)
             defaultY: 140
             onCloseClicked: craftStore.shown = false
