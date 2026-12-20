@@ -731,4 +731,18 @@ mod tests {
         assert!(mods.iter().all(|m| m["t"] == "p" || m["t"] == "s"));
         assert!(mods.iter().any(|m| m["g"] == "IncreasedLife"));
     }
+
+    /// The waystone checker's data (tools/poe2-waystones/build.py): readable,
+    /// credited, with prefixes and suffixes (the rules are tested by
+    /// `node tools/poe2-waystones-test.js`).
+    #[test]
+    fn the_waystone_data_is_there() {
+        let text = data_file("waystones.json");
+        let data: serde_json::Value = serde_json::from_str(&text).expect("waystones.json");
+        assert!(data["source"].as_str().unwrap_or("").contains("poe2db.tw"));
+        let mods = data["mods"].as_array().expect("mods");
+        assert!(mods.len() > 40);
+        assert!(mods.iter().all(|m| m["side"] == "prefix" || m["side"] == "suffix"));
+        assert!(mods.iter().any(|m| m["lines"][0] == "Players are periodically Cursed with Temporal Chains"));
+    }
 }
