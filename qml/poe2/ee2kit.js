@@ -17968,6 +17968,8 @@ var EE2 = (() => {
     return {
       name: it.info.name,
       refName: it.info.refName,
+      // The game's picture of it (kept on disk by the app once fetched).
+      icon: pictureOf(it.info.icon),
       baseType: it.info.namespace === "UNIQUE" ? it.info.unique ? it.info.unique.base : "" : "",
       rarity: it.rarity || "",
       category: it.category || "",
@@ -17986,7 +17988,8 @@ var EE2 = (() => {
       // base); `chosen` is the one picked, "" while none is.
       choices: c.choices.length > 1 ? c.choices.map(u => ({
         refName: u.refName,
-        name: u.name
+        name: u.name,
+        icon: pictureOf(u.icon)
       })) : [],
       chosen: c.choices.length > 1 && it.info.unique ? it.info.refName : "",
       ninja: prefs.ninja ? priceOf(known(p.filters.trade.league), it.info.refName) : null,
@@ -18337,6 +18340,9 @@ var EE2 = (() => {
     8732: "sanctified",
     8733: "mutated"
   };
+  function pictureOf(icon) {
+    return typeof icon === "string" && icon.indexOf("https://") === 0 ? icon : "";
+  }
   function shownItem(d) {
     if (!d) return null;
     const t3 = useI18n().t;
@@ -18370,6 +18376,7 @@ var EE2 = (() => {
     return {
       title: d.title || [],
       rarity: d.rarity || "",
+      icon: pictureOf(d.icon && d.icon.url),
       blocks
     };
   }

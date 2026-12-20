@@ -48,6 +48,85 @@ pub fn allowed(url: &str) -> bool {
     ["search", "fetch", "exchange", "data"].contains(&first) && plain(rest)
 }
 
+/// The game's item pictures (the addresses EE2's item data and the trade
+/// site's listings carry), kept on disk once fetched (MN, 2026-12-20).
+pub const ICONS: &str = "https://web.poecdn.com/gen/image/";
+
+/// The file name an item picture is kept under, if its address is one of
+/// the game's: `<ICONS><base64url>/<hex>/<Name>.png` gives `<hex>-<Name>.png`.
+pub fn icon_name(url: &str) -> Option<String> {
+    let rest = url.strip_prefix(ICONS)?;
+    if url.len() > 600 {
+        return None;
+    }
+    let mut parts = rest.split('/');
+    let (params, hash, file) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() {
+        return None;
+    }
+    // A space in a name comes as %20 ("The%20Auspex.png"); nothing else is encoded.
+    let stem = file.strip_suffix(".png")?.replace("%20", "_");
+    let stem = stem.as_str();
+    let word = |s: &str, extra: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || extra.contains(c));
+    (word(params, "_-") && word(hash, "") && hash.len() <= 32 && word(stem, "_-") && stem.len() <= 96).then(|| format!("{hash}-{stem}.png"))
+}
+
+/// Where the pictures are kept: ~/.cache/game-companion/poe2/icons.
+pub fn icon_dir() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
+    Some(base.join("game-companion").join("poe2").join("icons"))
+}
+
+/// The kept picture's file, if it is there.
+pub fn icon_file(url: &str) -> Option<PathBuf> {
+    let path = icon_dir()?.join(icon_name(url)?);
+    path.is_file().then_some(path)
+}
+
+/// Downloads a picture once and keeps it: a PNG of at most 1 MB, no
+/// redirect followed, nothing sent but the request.
+pub fn fetch_icon(url: &str) -> Result<PathBuf, String> {
+    let name = icon_name(url).ok_or("not an item picture")?;
+    let dir = icon_dir().ok_or("no cache folder")?;
+    let config = format!(
+        "fail\nsilent\nshow-error\nproto = \"=https\"\nmax-time = 20\nconnect-timeout = 10\nmax-filesize = 1048576\nurl = {}\n",
+        crate::streams::curl_quote(url)
+    );
+    let bytes = crate::streams::curl_with(&["-q"], &config, std::time::Duration::from_secs(25))?;
+    if !crate::market::is_png(&bytes) {
+        return Err("not a picture".into());
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(&name);
+    let tmp = dir.join(format!("{name}.tmp"));
+    std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+/// How many pictures are kept and their size in bytes.
+pub fn icons_kept() -> (u64, u64) {
+    let Some(Ok(dir)) = icon_dir().map(std::fs::read_dir) else { return (0, 0) };
+    dir.flatten()
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".png"))
+        .filter_map(|e| e.metadata().ok())
+        .fold((0, 0), |(n, size), m| (n + 1, size + m.len()))
+}
+
+/// Removes the kept pictures (they are fetched again when next shown).
+pub fn icons_clear() {
+    let Some(Ok(dir)) = icon_dir().map(std::fs::read_dir) else { return };
+    for entry in dir.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.ends_with(".png") || name.ends_with(".png.tmp") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// The folder with EE2's data: $GC_POE2_DATA, the installed one, else (a
 /// build run from the repository) the repository's.
 pub fn data_dir() -> Option<PathBuf> {
@@ -405,6 +484,28 @@ pub fn watch_clipboard(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_games_pictures() {
+        let url = "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMiLCJ3IjoyfV0/85db93f065/DemonStitcher.png";
+        assert_eq!(icon_name(url).as_deref(), Some("85db93f065-DemonStitcher.png"));
+        assert!(icon_name("https://web.poecdn.com/gen/image/a_b-c/0f/Some_Name-2.png").is_some());
+        assert_eq!(icon_name("https://web.poecdn.com/gen/image/a/98c2/The%20Auspex.png").as_deref(), Some("98c2-The_Auspex.png"));
+        for bad in [
+            "http://web.poecdn.com/gen/image/a/0f/x.png",
+            "https://web.poecdn.com/image/a/0f/x.png",
+            "https://web.poecdn.com/gen/image/a/0f/x.jpg",
+            "https://web.poecdn.com/gen/image/a/0f/../x.png",
+            "https://web.poecdn.com/gen/image/a/0f/b/x.png",
+            "https://web.poecdn.com/gen/image/a/0f/x.png?q=1",
+            "https://web.poecdn.com/gen/image/a/0%2f/x.png",
+            "https://web.poecdn.com/gen/image//0f/x.png",
+            "https://web.poecdn.com.evil.example/gen/image/a/0f/x.png",
+            "https://evil.example/gen/image/a/0f/x.png",
+        ] {
+            assert!(icon_name(bad).is_none(), "{bad}");
+        }
+    }
 
     #[test]
     fn only_the_trade_api() {

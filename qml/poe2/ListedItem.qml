@@ -10,6 +10,8 @@ import "../theme.js" as Theme
 Rectangle {
     id: shown
     property var item: null
+    /// The price store (its kept pictures), or null for no picture.
+    property var store: null
     /// A word under the name, e.g. "Corrupted".
     property string note: ""
     width: parent ? parent.width : 300
@@ -52,6 +54,7 @@ Rectangle {
         y: 8
         width: parent.width - 20
         spacing: 4
+        ItemPicture { store: shown.store; url: shown.item && shown.item.icon ? shown.item.icon : ""; box: 56 }
         Text {
             width: parent.width
             wrapMode: Text.Wrap
