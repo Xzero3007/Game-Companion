@@ -130,6 +130,21 @@ function run(EE2, host, items, log, done) {
                 if (!/^https:\/\/web\.poecdn\.com\/gen\/image\//.test(m["Ruby"]) || !m["Exalted Orb"] || !m["Omen of Whittling"] || m["No Such Item"] !== "") failed.push("icons: " + JSON.stringify(m))
             })
         }).then(function () {
+            // The rarity searched: a click walks Not unique, Normal, Magic, Rare.
+            return EE2.check(items.MagicItem, "Standard")
+        }).then(function (v) {
+            var q = function () { return JSON.parse(decodeURIComponent(EE2.tradeLink().split("?q=")[1])).query.filters.type_filters.filters.rarity.option }
+            var f = v.filters.filter(function (x) { return x.key === "rarity" })[0]
+            var seen = [q()]
+            for (var n = 0; n < 4; n++) { EE2.setRarity("next"); seen.push(q()) }
+            log("rarity: " + seen.join(" > "))
+            if (!f || !f.cycle || seen.join(",") !== "nonunique,normal,magic,rare,nonunique") failed.push("rarity: " + seen.join(","))
+            if (EE2.setRarity("magic").filters.filter(function (x) { return x.key === "rarity" })[0].label !== "Magic") failed.push("rarity: label")
+            return EE2.check(items.UniqueItem, "Standard")
+        }).then(function (v) {
+            var f = v.filters.filter(function (x) { return x.key === "rarity" })[0]
+            if (f && f.cycle) failed.push("rarity: a unique's can be changed")
+        }).then(function () {
             // The search from nothing: the bases the search knows, a Rare of
             // one without mods, and its corruption and base in the request.
             return EE2.bases(["Rider Bow", "Sapphire", "No Such Base", "Exalted Orb"])

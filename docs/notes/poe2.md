@@ -650,3 +650,5 @@ Starts: "Stormweaver (energy shield)" (MN plays one), "Safe for any build",
   written by `PlannerStore.keepBrief` when the build or skills change; no
   engine start for the checker), else the person ticks them.
   `GC_DEMO=waystones`.
+
+**Rarity and a base for the crafter** (MN, 2026-12-20, after beta 0.8.116): a click on the price check's rarity chip walks Not unique, Normal, Magic, Rare (the kit's `setRarity("next")`; uniques keep theirs): a Magic item found Rares, and crafting bases are sold Normal. The crafter's CHOOSE A BASE opens the same `BasePicker` with `forCraft` (every base of craft.json, also those EE2 does not know; no sockets or corruption) and starts on a Normal item of it (`CraftStore.startOn`, the text the game would copy); FIND THIS BASE TO BUY opens the crafter's base in the price check as a new search for Normal ones (`blank` with `rarity`), asked only on SEARCH. The crafting data is read in `onViewChanged`, not inside `possible` (binding loop, QA 0.8.116). Demos: `GC_DEMO=craft,base`, `craft,onbase`.
