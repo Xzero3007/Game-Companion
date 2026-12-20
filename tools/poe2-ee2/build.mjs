@@ -213,6 +213,41 @@ for (const lang of LANGS) {
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, f));
   }
 }
+// Bases the crafting data (Path of Building) knows and EE2's item data does
+// not yet (the game's newest bases): added as plain craftable items, so a
+// copied one is read with its kind and its values (Energy Shield, Armour,
+// damage …) can be searched (MN, 2026-12-20: Elaborate Sandals came out
+// without its Energy Shield; EE2 then only knows the name from the trade
+// site). No picture and no base values for these until EE2's data has them.
+let addedBases = 0;
+const craftFile = path.join(repo, "data/poe2/craft.json");
+if (fs.existsSync(craftFile)) {
+  const bases = JSON.parse(fs.readFileSync(craftFile, "utf8")).bases || {};
+  const shield = (n) => (/Buckler/.test(n) ? "Buckler" : /Targe/.test(n) ? "Targe" : /Crest Shield/.test(n) ? "CrestShield" : "Shield");
+  for (const lang of LANGS) {
+    const file = path.join(repo, "data/poe2", lang, "items.ndjson");
+    if (!fs.existsSync(file)) continue;
+    let text = fs.readFileSync(file, "utf8");
+    if (!text.endsWith("\n")) text += "\n";
+    const known = new Set();
+    for (const line of text.split("\n")) {
+      const m = /"refName": "((?:[^"\\]|\\.)*)", "namespace": "ITEM"/.exec(line);
+      if (m) known.add(JSON.parse('"' + m[1] + '"'));
+    }
+    let n = 0;
+    for (const name of Object.keys(bases)) {
+      const kind = bases[name][0];
+      if (known.has(name) || kind === "Fishing Rod") continue;
+      const tags = bases[name][2].filter((t) => t !== "default");
+      // EE2's own spacing ('": "ITEM"' is what its lookups search for).
+      text += `{"name": ${JSON.stringify(name)}, "refName": ${JSON.stringify(name)}, "namespace": "ITEM", "icon": "%NOT_FOUND%", "tags": ${JSON.stringify(tags).replace(/","/g, '", "')}, "craftable": {"category": ${JSON.stringify(kind === "Shield" ? shield(name) : kind)}}}\n`;
+      n++;
+    }
+    fs.writeFileSync(file, text);
+    if (lang === "en") addedBases = n;
+  }
+}
+console.log(`bases added from the crafting data: ${addedBases}`);
 fs.copyFileSync(path.join(renderer, "public/data/item-drop.json"), path.join(repo, "data/poe2/item-drop.json"));
 fs.copyFileSync(path.join(renderer, "public/data/patrons.json"), path.join(repo, "data/poe2/patrons.json"));
 fs.writeFileSync(path.join(repo, "data/poe2/VERSION"), `Exiled Exchange 2 ${ee2Version}\n`);

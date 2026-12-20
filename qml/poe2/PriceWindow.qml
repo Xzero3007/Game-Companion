@@ -67,7 +67,8 @@ Panel {
     readonly property var groups: {
         if (!v) return []
         const order = [
-            { key: "properties", title: "VALUES" },
+            // The trade site compares defences and damage as with 20% quality.
+            { key: "properties", title: "VALUES · DEFENCES AND DAMAGE AS AT 20% QUALITY" },
             { key: "fixed", title: "IMPLICIT · ENCHANT · RUNES" },
             { key: "prefix", title: "PREFIXES" },
             { key: "suffix", title: "SUFFIXES" },
