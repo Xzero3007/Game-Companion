@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.116 beta (2026-12-20): #266 PoE 2: wanted mods in the price check (Must / One of), NEW SEARCH from nothing; crafter: choice groups, one more slot, Bloodmarks, GUIDE, skip a step.
 - 0.8.115 beta (2026-12-20): #264 PoE 2: item pictures, fetched once and kept on disk.
 - 0.8.114 beta (2026-12-20): #262 PoE 2: an unidentified unique asks which one it is.
 - 0.8.113 beta (2026-12-19): #259 YouTube: a video that plays without its sound loads again by itself.
