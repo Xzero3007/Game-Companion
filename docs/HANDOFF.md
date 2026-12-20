@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.119 beta (2026-12-20): #272 PoE 2 price check: the game's 1.0 bases EE2 lacks (value lines for Elaborate Sandals and 283 more).
 - 0.8.118 beta (2026-12-20): #268 PoE 2: rarity chip in the price check, CHOOSE A BASE and FIND THIS BASE TO BUY in the crafter.
 - 0.8.117 beta (2026-12-20): #269 PoE 2: waystone checker with stash search text.
 - 0.8.116 beta (2026-12-20): #266 PoE 2: wanted mods in the price check (Must / One of), NEW SEARCH from nothing; crafter: choice groups, one more slot, Bloodmarks, GUIDE, skip a step.

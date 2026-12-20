@@ -130,6 +130,14 @@ function run(EE2, host, items, log, done) {
                 if (!/^https:\/\/web\.poecdn\.com\/gen\/image\//.test(m["Ruby"]) || !m["Exalted Orb"] || !m["Omen of Whittling"] || m["No Such Item"] !== "") failed.push("icons: " + JSON.stringify(m))
             })
         }).then(function () {
+            // A base only the crafting data knows (added to the items at build
+            // time): read with its kind, and its Energy Shield can be searched.
+            return EE2.check("Item Class: Boots\nRarity: Rare\nDusk Spur\nElaborate Sandals\n--------\nEnergy Shield: 128 (augmented)\n--------\nItem Level: 83\n--------\n{ Prefix Modifier \"Unassailable\" (Tier: 1) \u2014 Defences }\n100(92-100)% increased Energy Shield\n", "Standard")
+        }).then(function (v) {
+            var es = v.error ? null : v.stats.filter(function (x) { return x.group === "properties" && /Energy Shield/.test(x.text) })[0]
+            log("added base: " + (v.error || v.base + " · " + v.category + " · " + (es ? es.text + " " + es.value : "no value line")))
+            if (v.error || v.category !== "Boots" || !es || es.hidden || !(es.value >= 128)) failed.push("added base: Elaborate Sandals without its Energy Shield")
+        }).then(function () {
             // The rarity searched: a click walks Not unique, Normal, Magic, Rare.
             return EE2.check(items.MagicItem, "Standard")
         }).then(function (v) {
