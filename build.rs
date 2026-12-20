@@ -95,6 +95,8 @@ fn main() {
         QmlFile::from("qml/poe2/CraftWindow.qml"),
         QmlFile::from("qml/poe2/CraftRow.qml"),
         QmlFile::from("qml/poe2/CraftGuide.qml"),
+        QmlFile::from("qml/poe2/WaystoneStore.qml"),
+        QmlFile::from("qml/poe2/WaystoneWindow.qml"),
         QmlFile::from("qml/poe2/PlannerStore.qml"),
         QmlFile::from("qml/poe2/PlannerWindow.qml"),
         QmlFile::from("qml/poe2/PassiveTree.qml"),
@@ -173,6 +175,7 @@ fn main() {
             "qml/aion2/buildkit.js",
             "qml/poe2/sessionkit.js",
             "qml/poe2/craftkit.js",
+            "qml/poe2/waystonekit.js",
             "qml/poe2/guide.js",
         ]);
     // SAFETY: only adds include paths and a define to the C++ build.

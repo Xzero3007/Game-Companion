@@ -613,3 +613,40 @@ on disk; a new base or Clear starts afresh). Demos `craft,skip`,
 `craft,chaos`.
 
 **The search from nothing** (MN, 2026-12-20, step 5 of the item search; `qml/poe2/BasePicker.qml`): NEW SEARCH in the price check's league row opens the list of bases: kind, its sorts (Armour, Energy Shield …), a name filter, each base with the game's picture (a `ListView`, so only rows in sight ask for theirs), item level and sockets "from", and the corruption (not, corrupted, twice corrupted, either). "Search this base" calls the kit's `blank(spec, league)`: it writes the text of a Rare of that base without mods and reads it like a copied item, so everything after is the price check as it is (the base's possible mods, MUST / ONE OF, SEARCH, Trade site). Nothing is asked of the trade site before SEARCH (`atOnce` is false for it). `blankFilters` puts the corruption into the request itself (EE2 only knows the copied item's own): `misc_filters.corrupted` true/false or `twice_corrupted` true (the filter id is EE2's, `pathofexile-trade.ts`; not tried against the real site from the sandbox), and `type` = the base, or none with "Any <kind>" (`setExact`). The list holds only bases EE2's data knows (`bases(names)`, one pass over the items: a lookup per name took 20 s in QuickJS): 1512 of craft.json's 1797 with EE2 0.16.5; the game's 1.0 bases (claws, traps …) come with newer EE2 data. Demos: `GC_DEMO=price,new` (the list), `price,blank` (a Vile Robe with wanted mods).
+
+## Waystone checker (MN, 2026-12-20, "ja bau")
+
+Plan: project folder `poe2-waystones/plan.md`. Plugin `poe2.waystones`, bar
+button MAPS while PoE 2 runs. Click a waystone mod: want (gold), again: avoid
+(red), again: neither. Out comes the stash search text (COPY; MN pastes it
+with Ctrl+V into the waystone stash). Tier from/to, at least pack size, item
+rarity, waystone drops, magic and rare monsters, corrupted any/yes/no, the
+search box limit (250 by the guides of May 2026; no official note found).
+Starts: "Stormweaver (energy shield)" (MN plays one), "Safe for any build",
+"Juiced"; own presets saved by name (settings.poe2 `waystones`).
+
+- Data: `tools/poe2-waystones/build.py <saved poe2db.tw/us/Waystones page>`
+  makes `data/poe2/waystones.json` (tables "Waystones Mods" and "Desecrated
+  Waystone Mods"; tiers with the same text are one mod; the grey bonus lines
+  poe2db adds, which the game folds into the waystone's own values, are
+  `bonus`). The app opens no connection for it. Credit in the window.
+- Rules in `qml/poe2/waystonekit.js` (`node tools/poe2-waystones-test.js`):
+  each mod's piece is its shortest text (4 letters at least) that no other
+  waystone line and no fixed waystone text holds; a piece across a space
+  costs 3 more and needs 2 letters each side ("ed c" was found in the random
+  name "Blasted Control"). "Area contains # additional Abysses" is wholly a
+  line of another mod: its piece finds that one too (`alsoIn`). Avoid =
+  one `"!a|b"` term, want all = one term each, want any = `"a|b"`; values
+  as `"ze: \+(…)%"` (`atLeast`), tier as `"tier (15|16)\)"`. The stash
+  search ignores case. Unchecked in the game: whether `\)` and `\d` are
+  taken (the guides use `\d`).
+- Ctrl+C on a waystone while the window shows: the price check stays shut
+  (`PriceStore.waystones.takes`), the checker runs the same terms over the
+  copy's shown text (advanced headers and ranges taken out) and marks each
+  line.
+- "Doesn't fit": `advice` from traits (energy shield, elemental damage,
+  crit, curses, regen, mana, cooldown, minions). With a build in the planner
+  the traits come from `settings.poe2.plannerBrief` (stats and gem names,
+  written by `PlannerStore.keepBrief` when the build or skills change; no
+  engine start for the checker), else the person ticks them.
+  `GC_DEMO=waystones`.
