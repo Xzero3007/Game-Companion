@@ -7343,6 +7343,7 @@ var EE2 = (() => {
     setFilter: () => setFilter,
     setPrefs: () => setPrefs,
     setPreset: () => setPreset,
+    setRarity: () => setRarity,
     setStat: () => setStat,
     setTrade: () => setTrade,
     setup: () => setup,
@@ -17973,7 +17974,8 @@ var EE2 = (() => {
       value: null,
       max: null,
       disabled: false,
-      fixed: true
+      fixed: true,
+      cycle: RARITIES.indexOf(f.rarity.value) >= 0
     });
     return {
       name: it.info.name,
@@ -18528,6 +18530,14 @@ var EE2 = (() => {
       if ("disabled" in v || typeof v.value === "number") v.disabled = disabled;
       if (typeof value === "number" && typeof v.value === "number") v.value = value;
     }
+    return view();
+  }
+  var RARITIES = ["nonunique", "normal", "magic", "rare"];
+  function setRarity(value) {
+    if (!current) return view();
+    const r = preset(current).filters.rarity;
+    if (!r || RARITIES.indexOf(r.value) < 0) return view();
+    if (value === "next") r.value = RARITIES[(RARITIES.indexOf(r.value) + 1) % RARITIES.length];else if (RARITIES.indexOf(value) >= 0) r.value = value;
     return view();
   }
   function setPreset(id) {

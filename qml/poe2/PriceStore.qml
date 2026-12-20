@@ -76,9 +76,12 @@ QtObject {
     /// Bloodmarks), or null: not a base with mods, or no data.
     readonly property var possible: {
         if (!view || !view.base || !craft || view.rarity === "Unique") return null
-        if (!craft.data && !craft.load()) return null
+        if (!craft.data) return null
         return CK.pool(craft.data, view.base, view.itemLevel > 0 ? view.itemLevel : 100, { blood: true })
     }
+    // The crafting data is read outside the binding (reading it inside set
+    // what the binding reads: a binding loop on every first check).
+    onViewChanged: if (view && craft && !craft.data) craft.load()
     /// Adds a wanted mod from `possible` (a group and one of its tiers) to
     /// the search: as a must-have, or into "at least N of these" (`any`).
     function want(group, tier, any) {
@@ -268,6 +271,8 @@ QtObject {
     }
     function toggleFilter(key) {
         const f = view && view.filters.find(function (x) { return x.key === key })
+        // The rarity walks Not unique, Normal, Magic, Rare.
+        if (f && f.cycle) { result = null; kit("setRarity", ["next"]).then(function (v) { if (v) view = v }, function () { }); return }
         if (!f || f.fixed) return
         result = null
         kit("setFilter", [key, !f.disabled]).then(function (v) { if (v) view = v }, function () { })

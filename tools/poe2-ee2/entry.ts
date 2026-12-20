@@ -280,7 +280,8 @@ export function view(): any {
   }
   if (f.corrupted && !c.blank) filters.push({ key: "corrupted", label: f.corrupted.value ? "Corrupted" : "Not corrupted", value: null, max: null, disabled: false, fixed: true });
   if (f.unidentified) filters.push({ key: "unidentified", label: "Unidentified", value: null, max: null, disabled: !!f.unidentified.disabled });
-  if (f.rarity && f.rarity.value) filters.push({ key: "rarity", label: RARITY[f.rarity.value] || f.rarity.value, value: null, max: null, disabled: false, fixed: true });
+  // The rarity can be chosen for all but uniques (`cycle`: a click takes the next).
+  if (f.rarity && f.rarity.value) filters.push({ key: "rarity", label: RARITY[f.rarity.value] || f.rarity.value, value: null, max: null, disabled: false, fixed: true, cycle: RARITIES.indexOf(f.rarity.value) >= 0 });
   return {
     name: it.info.name,
     refName: it.info.refName,
@@ -702,6 +703,25 @@ export function setFilter(key: string, disabled: boolean, value?: number) {
     if ("disabled" in v || typeof v.value === "number") v.disabled = disabled;
     if (typeof value === "number" && typeof v.value === "number") v.value = value;
   }
+  return view();
+}
+
+// The rarities a search can ask for where the item is no unique, in the
+// order a click on the chip walks them.
+const RARITIES = ["nonunique", "normal", "magic", "rare"];
+
+/**
+ * Which rarity is searched (MN, 2026-12-20: a Magic item found Rares; "I
+ * must be able to set which one I look for", to sell crafting bases):
+ * "nonunique", "normal", "magic" or "rare"; "next" takes the one after the
+ * current. Uniques keep theirs.
+ */
+export function setRarity(value: string) {
+  if (!current) return view();
+  const r = preset(current).filters.rarity as any;
+  if (!r || RARITIES.indexOf(r.value) < 0) return view();
+  if (value === "next") r.value = RARITIES[(RARITIES.indexOf(r.value) + 1) % RARITIES.length];
+  else if (RARITIES.indexOf(value) >= 0) r.value = value;
   return view();
 }
 
