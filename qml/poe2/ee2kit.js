@@ -7322,6 +7322,8 @@ var EE2 = (() => {
   var entry_exports = {};
   __export(entry_exports, {
     addStat: () => addStat,
+    bases: () => bases,
+    blank: () => blank,
     check: () => check,
     clear: () => clear2,
     icons: () => icons,
@@ -7336,6 +7338,8 @@ var EE2 = (() => {
     search: () => search,
     setAny: () => setAny,
     setAnyMin: () => setAnyMin,
+    setCorrupt: () => setCorrupt,
+    setExact: () => setExact,
     setFilter: () => setFilter,
     setPrefs: () => setPrefs,
     setPreset: () => setPreset,
@@ -10475,12 +10479,12 @@ var EE2 = (() => {
     } else if ((_e = lookup2.all) == null ? void 0 : _e.length) {
       refNames = lookup2.all;
     }
-    const bases = refNames.map(refName => {
+    const bases2 = refNames.map(refName => {
       var _a3, _b2;
       if (!refName) return null;
       return (_b2 = (_a3 = ITEM_BY_REF("ITEM", refName)) == null ? void 0 : _a3.at(0)) != null ? _b2 : null;
     });
-    return bases;
+    return bases2;
   }
 
   // ../../../tmp/ee2b/renderer/src/web/price-check/item-editor/augment.ts
@@ -17948,7 +17952,7 @@ var EE2 = (() => {
         });
       }
     }
-    if (f.corrupted) filters.push({
+    if (f.corrupted && !c.blank) filters.push({
       key: "corrupted",
       label: f.corrupted.value ? "Corrupted" : "Not corrupted",
       value: null,
@@ -17983,6 +17987,10 @@ var EE2 = (() => {
       category: it.category || "",
       itemLevel: it.itemLevel || 0,
       corrupted: !!it.isCorrupted,
+      // The search from nothing: its own switches for corruption and the base.
+      blank: !!c.blank,
+      corrupt: c.blank ? c.corrupt || "no" : "",
+      exact: c.blank ? c.exact !== false : false,
       unidentified: !!it.isUnidentified,
       searchName: f.searchExact ? f.searchExact.name || f.searchExact.baseType || "" : "",
       presets: c.presets.presets.map(x => ({
@@ -17991,7 +17999,7 @@ var EE2 = (() => {
       })),
       api: api(c),
       league: p.filters.trade.league,
-      atOnce: searchesAtOnce(it) && !unchosen(c),
+      atOnce: searchesAtOnce(it) && !unchosen(c) && !c.blank,
       // An unidentified unique's possible names (several uniques share a
       // base); `chosen` is the one picked, "" while none is.
       choices: c.choices.length > 1 ? c.choices.map(u => ({
@@ -18405,9 +18413,86 @@ var EE2 = (() => {
       return !!a && a.any && !s.disabled;
     });
   }
+  function blankFilters(c, req) {
+    const q = req && req.query;
+    if (!q) return;
+    if (!q.filters) q.filters = {};
+    const misc = q.filters.misc_filters || (q.filters.misc_filters = {
+      filters: {}
+    });
+    if (!misc.filters) misc.filters = {};
+    const mode = c.corrupt || "no";
+    delete misc.filters.corrupted;
+    delete misc.filters.twice_corrupted;
+    if (mode === "no") misc.filters.corrupted = {
+      option: "false"
+    };else if (mode === "yes") misc.filters.corrupted = {
+      option: "true"
+    };else if (mode === "twice") misc.filters.twice_corrupted = {
+      option: "true"
+    };
+    if (!Object.keys(misc.filters).length) delete q.filters.misc_filters;
+    if (c.exact === false) delete q.type;else if (!q.type) q.type = c.item.info.refName;
+  }
+  function bases(names) {
+    return __async(this, null, function* () {
+      if (!loaded) yield load2("en");
+      const wanted = {};
+      for (let i = 0; i < (names || []).length; i++) wanted[String(names[i])] = true;
+      const out = {};
+      const found = Array.from(ITEMS_ITERATOR('"namespace": "ITEM"'));
+      for (let k = 0; k < found.length; k++) {
+        const m = found[k];
+        if (m.namespace === "ITEM" && wanted[m.refName] && out[m.refName] === void 0) out[m.refName] = pictureOf(m.icon);
+      }
+      return out;
+    });
+  }
+  function blank(spec, league) {
+    return __async(this, null, function* () {
+      yield load2("en");
+      const lg = yield leagues(league);
+      if (!lg.selected) return {
+        error: "leagues",
+        detail: lg.error
+      };
+      const base = String(spec.base || "").replace(/[\r\n]/g, " ");
+      const level = Math.max(0, Math.min(100, Math.floor(Number(spec.itemLevel) || 0)));
+      const sockets = Math.max(0, Math.min(6, Math.floor(Number(spec.sockets) || 0)));
+      let text = "Item Class: Search\nRarity: Rare\nNew Search\n" + base + "\n--------\n";
+      if (sockets > 0) text += "Sockets: " + new Array(sockets + 1).join("S ") + "\n--------\n";
+      text += "Item Level: " + (level || 100) + "\n";
+      const parsed = parseClipboard(text);
+      if (parsed.isErr()) return {
+        error: parsed.error
+      };
+      open(parsed.value, lg.selected, []);
+      const c = current;
+      c.blank = true;
+      c.corrupt = ["no", "any", "yes", "twice"].indexOf(String(spec.corrupt)) >= 0 ? String(spec.corrupt) : "no";
+      c.exact = spec.exact !== false;
+      const il = preset(c).filters.itemLevel;
+      if (il && typeof il.value === "number") {
+        il.value = level || il.value;
+        il.disabled = level === 0;
+      }
+      const so = preset(c).filters.augmentSockets;
+      if (so && sockets > 0) so.disabled = false;
+      return view();
+    });
+  }
+  function setCorrupt(mode) {
+    if (current && current.blank && ["no", "any", "yes", "twice"].indexOf(mode) >= 0) current.corrupt = mode;
+    return view();
+  }
+  function setExact(on) {
+    if (current && current.blank) current.exact = !!on;
+    return view();
+  }
   function request(c) {
     const p = preset(c);
     const req = createTradeRequest(p.filters, p.stats, c.item);
+    if (c.blank) blankFilters(c, req);
     const any = anyStats(c);
     const groups = req && req.query && req.query.stats;
     if (!any.length || !groups || !groups.length) return req;

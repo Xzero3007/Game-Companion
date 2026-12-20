@@ -53,6 +53,14 @@ Panel {
     // GC_DEMO=price,...,pick: the list open.
     readonly property bool listOpen: picking || (store !== null && store.demo.indexOf("pick") >= 0)
     onVChanged: if (!v) { showHidden = false; picking = false }
+    /// The search from nothing: the list of bases is open.
+    property bool choosing: false
+    // GC_DEMO=price,new: the list open.
+    readonly property bool baseOpen: (choosing || (store !== null && store.demo.indexOf("new") >= 0 && store.demo.indexOf("price") >= 0)) && !showSettings
+    onBaseOpenChanged: if (baseOpen && store) store.loadBases()
+    Component.onCompleted: if (baseOpen && store) store.loadBases()
+    readonly property var corruptNames: ({ no: "Not corrupted", yes: "Corrupted", twice: "Twice corrupted", any: "Corrupted or not" })
+    readonly property var corruptNext: ({ no: "yes", yes: "twice", twice: "any", any: "no" })
     readonly property bool tiersShown: store && store.showTiers && v !== null && ((v.mods || []).some(function (m) { return m.tier !== null }) || v.stats.some(function (s) { return s.tier !== null || s.low !== null }))
 
     // The stat lines in the game's order, in groups with their headers.
@@ -159,7 +167,7 @@ Panel {
         Row {
             width: parent.width
             spacing: headPicture.ready ? 10 : 0
-            visible: win.v !== null
+            visible: win.v !== null && !win.baseOpen
             ItemPicture { id: headPicture; store: win.store; url: win.v && win.v.icon ? win.v.icon : ""; box: 44 }
         Column {
             width: parent.width - headPicture.width - parent.spacing
@@ -167,7 +175,7 @@ Panel {
             Text {
                 width: parent.width
                 elide: Text.ElideRight
-                text: win.v ? win.v.name : ""
+                text: win.v ? (win.v.blank ? win.v.base : win.v.name) : ""
                 color: win.rarityColour(win.v ? win.v.rarity : "")
                 font.family: Theme.display
                 font.pixelSize: 19
@@ -179,6 +187,7 @@ Panel {
                 elide: Text.ElideRight
                 text: {
                     if (!win.v) return ""
+                    if (win.v.blank) return "New search · add the mods you want, then SEARCH"
                     const parts = [win.v.rarity]
                     if (win.v.baseType) parts.push(win.v.baseType)
                     if (win.v.itemLevel) parts.push("Item level " + win.v.itemLevel)
@@ -206,9 +215,9 @@ Panel {
         }
         Text {
             width: parent.width
-            visible: !win.v && win.store && !win.store.busy && win.store.error.length === 0
+            visible: !win.v && !win.baseOpen && win.store && !win.store.busy && win.store.error.length === 0
             wrapMode: Text.WordWrap
-            text: "Hover an item in Path of Exile 2 and press Ctrl+C: its price shows here."
+            text: "Hover an item in Path of Exile 2 and press Ctrl+C: its price shows here. Or start a search from nothing with NEW SEARCH."
             color: Theme.textSoft()
             font.family: Theme.body
             font.pixelSize: 12
@@ -239,7 +248,7 @@ Panel {
             visible: win.store !== null
             Text {
                 anchors.left: parent.left
-                anchors.right: gear.left
+                anchors.right: fresh.left
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
@@ -250,6 +259,17 @@ Panel {
                 font.weight: Font.Bold
                 font.letterSpacing: 1
                 style: Theme.textStyle(); styleColor: Theme.shadow
+            }
+            // The search from nothing: choose a base instead of copying an item.
+            Chip {
+                id: fresh
+                anchors.right: gear.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !win.showSettings
+                text: win.baseOpen ? "Back" : "New search"
+                on: win.baseOpen
+                onClicked: win.choosing = !win.baseOpen
             }
             IconButton {
                 id: gear
@@ -324,11 +344,24 @@ Panel {
             }
         }
 
+        // The search from nothing: kind, base, item level, sockets, corruption.
+        Loader {
+            width: parent.width
+            active: win.baseOpen
+            visible: active
+            sourceComponent: BasePicker {
+                width: win.width > 0 ? parent.width : 0
+                store: win.store
+                listHeight: Math.max(160, 250 + win.grow + win.demoTall)
+                onPicked: win.choosing = false
+            }
+        }
+
         // The item filters, then what kind of listings and which currency.
         Flow {
             width: parent.width
             spacing: 6
-            visible: win.v !== null && !win.showSettings
+            visible: win.v !== null && !win.showSettings && !win.baseOpen
             Chip {
                 visible: win.v !== null && win.v.api !== "bulk"
                 readonly property var kinds: ({ securable: "Instant buyout", available: "In person", any: "Any listing", online: "Online" })
@@ -344,6 +377,19 @@ Panel {
                     const next = { "": "exalted", exalted: "divine", divine: "chaos", chaos: "" }
                     win.store.setTrade("currency", next[win.v.currency] !== undefined ? next[win.v.currency] : "")
                 }
+            }
+            // A search from nothing: which corruption, and this base or its kind.
+            Chip {
+                visible: win.v !== null && win.v.blank === true
+                text: win.v && win.v.blank ? win.corruptNames[win.v.corrupt] : ""
+                on: win.v !== null && win.v.corrupt !== "any"
+                onClicked: win.store.setCorrupt(win.corruptNext[win.v.corrupt])
+            }
+            Chip {
+                visible: win.v !== null && win.v.blank === true
+                text: win.v && win.v.blank ? (win.v.exact ? "Only " + win.v.base : "Any " + win.v.category) : ""
+                on: win.v !== null && win.v.exact === true
+                onClicked: win.store.setExact(!win.v.exact)
             }
             Repeater {
                 model: win.v ? win.v.filters : []
@@ -361,7 +407,7 @@ Panel {
         Item {
             width: parent.width
             height: Math.max(80, Math.min(pageColumn.implicitHeight, 380 + win.grow + win.demoTall))
-            visible: win.v !== null
+            visible: win.v !== null && !win.baseOpen
             WheelScroll {
                 flick: page
                 step: 90

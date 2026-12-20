@@ -164,6 +164,44 @@ QtObject {
         }, function (e) { Companion.log("poe2", "check: failed: " + e); if (e.message === "gone") return; busy = false; view = null; error = String(e.message || e) })
     }
 
+    /// The bases the search knows: name -> its picture's address (asked
+    /// once, when the search from nothing first opens).
+    property var knownBases: null
+    property bool basesAsked: false
+    function loadBases() {
+        if (basesAsked || !craft || (!craft.data && !craft.load())) return
+        basesAsked = true
+        kit("bases", [Object.keys(craft.data.bases)]).then(function (v) {
+            if (v) knownBases = v; else basesAsked = false
+            Companion.log("poe2", "new search: " + (v ? Object.keys(v).length : 0) + " bases known")
+        }, function (e) { basesAsked = false; Companion.log("poe2", "new search: no list of bases: " + e) })
+    }
+    /// Starts a search from nothing: a Rare of the base without mods
+    /// ({ base, itemLevel, sockets, corrupt, exact }); nothing is asked of
+    /// the trade site until SEARCH is pressed.
+    function startBlank(spec) {
+        checkedText = ""
+        error = ""
+        result = null
+        busy = true
+        shown = true
+        Companion.log("poe2", "new search: start")
+        kit("setPrefs", [kitPrefs()]).then(function () { }, function () { })
+        kit("blank", [spec, league]).then(function (v) {
+            busy = false
+            if (!v || v.error) { Companion.log("poe2", "new search: " + (v ? v.error : "no result")); view = null; error = why(v ? v.error : "", v ? v.detail : ""); return }
+            view = v
+            if (v.league && v.league !== league) Poe2.setPref("league", JSON.stringify(v.league))
+            // GC_DEMO=price,blank: two wanted mods from the base's pool.
+            if (demo.indexOf("blank") >= 0 && possible) {
+                const gs = possible.groups.filter(function (g) { return g.tiers.length > 0 && g.tiers[0].h.length > 0 })
+                if (gs.length > 4) { want(gs[0], gs[0].tiers[0], false); want(gs[gs.length - 1], gs[gs.length - 1].tiers[0], true); want(gs[gs.length - 2], gs[gs.length - 2].tiers[0], true) }
+            }
+        }, function (e) { Companion.log("poe2", "new search: failed: " + e); if (e.message === "gone") return; busy = false; view = null; error = String(e.message || e) })
+    }
+    function setCorrupt(mode) { result = null; kit("setCorrupt", [mode]).then(function (v) { if (v) view = v }, function () { }) }
+    function setExact(on) { result = null; kit("setExact", [on]).then(function (v) { if (v) view = v }, function () { }) }
+
     /// Says which unique an unidentified one is (several share a base, the
     /// game names only that): its filters are made anew and it is searched.
     function identify(refName) {
@@ -266,5 +304,9 @@ QtObject {
     readonly property string demoCurrency: "Item Class: Stackable Currency\nRarity: Currency\nOrb of Annulment\n--------\nStack Size: 3/20\n--------\nRemoves a random modifier from an item\n--------\nRight click this item then left click a magic or rare item to apply it.\n"
     // GC_DEMO=price,unid[,chosen]: an unidentified unique whose base several uniques share.
     readonly property string demoUnid: "Item Class: Jewels\nRarity: Unique\nDiamond\n--------\nItem Level: 76\n--------\nUnidentified\n--------\nCorrupted\n--------\nPlace into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.\n"
-    function showDemo() { check(demo.indexOf("unid") >= 0 ? demoUnid : demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demoItem) }
+    function showDemo() {
+        if (demo.indexOf("blank") >= 0) { shown = true; startBlank({ base: "Vile Robe", itemLevel: 80, sockets: 2, corrupt: "no", exact: true }); return }
+        if (demo.indexOf("new") >= 0) { shown = true; return }
+        check(demo.indexOf("unid") >= 0 ? demoUnid : demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demoItem)
+    }
 }

@@ -130,6 +130,30 @@ function run(EE2, host, items, log, done) {
                 if (!/^https:\/\/web\.poecdn\.com\/gen\/image\//.test(m["Ruby"]) || !m["Exalted Orb"] || !m["Omen of Whittling"] || m["No Such Item"] !== "") failed.push("icons: " + JSON.stringify(m))
             })
         }).then(function () {
+            // The search from nothing: the bases the search knows, a Rare of
+            // one without mods, and its corruption and base in the request.
+            return EE2.bases(["Rider Bow", "Sapphire", "No Such Base", "Exalted Orb"])
+        }).then(function (b) {
+            if (!/^https:\/\/web\.poecdn\.com\/gen\/image\//.test(b["Rider Bow"]) || b["Sapphire"] === undefined || "No Such Base" in b) failed.push("new search: bases " + JSON.stringify(Object.keys(b)))
+            return EE2.blank({ base: "Rider Bow", itemLevel: 82, sockets: 2, corrupt: "twice" }, "Standard")
+        }).then(function (v) {
+            var q = function () { return JSON.parse(decodeURIComponent(EE2.tradeLink().split("?q=")[1])).query }
+            var a = q()
+            log("new search: " + (v.error || v.base + " · " + v.corrupt + " · " + v.filters.map(function (f) { return f.key + (f.disabled ? " off" : "") }).join(",") + " · type " + a.type))
+            if (v.error || !v.blank || v.atOnce || v.stats.length !== 0 || v.rarity !== "Rare") failed.push("new search: not an empty Rare")
+            if (a.type !== "Rider Bow" || a.filters.type_filters.filters.ilvl.min !== 82) failed.push("new search: base or item level missing")
+            if (a.filters.misc_filters.filters.twice_corrupted.option !== "true" || a.filters.misc_filters.filters.corrupted) failed.push("new search: twice corrupted")
+            if (v.filters.some(function (f) { return f.key === "augmentSockets" && f.disabled })) failed.push("new search: sockets off")
+            EE2.setExact(false); EE2.setCorrupt("any")
+            a = q()
+            if (a.type !== undefined || (a.filters.misc_filters && (a.filters.misc_filters.filters.corrupted || a.filters.misc_filters.filters.twice_corrupted))) failed.push("new search: any base, corrupted or not")
+            EE2.setCorrupt("yes")
+            if (q().filters.misc_filters.filters.corrupted.option !== "true") failed.push("new search: corrupted")
+            var w = EE2.setCorrupt("no")
+            if (q().filters.misc_filters.filters.corrupted.option !== "false" || w.corrupt !== "no") failed.push("new search: not corrupted")
+            w = EE2.addStat({ hash: 3299347043, text: "# to maximum Life", min: 80, max: null, any: false, side: "prefix" })
+            if (w.stats.length !== 1 || q().stats[0].filters.length !== 1) failed.push("new search: a wanted mod")
+        }).then(function () {
             // Wanted mods added to a scanned item: must-haves and "at least N of these".
             return EE2.check(items.RareItem, "Standard")
         }).then(function (v) {

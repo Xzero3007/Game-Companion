@@ -141,6 +141,12 @@ interface Checked {
   anyMin: number;
   /** The uniques an unidentified unique can be (empty when it is known). */
   choices: Data.BaseType[];
+  /** Made from a chosen base instead of a copied item (the search from nothing). */
+  blank?: boolean;
+  /** Which corruption is asked for: "no", "any", "yes" or "twice". */
+  corrupt?: string;
+  /** Only this base ("exact") or any base of its kind. */
+  exact?: boolean;
 }
 let current: Checked | null = null;
 
@@ -272,7 +278,7 @@ export function view(): any {
     const v = f[key] as any;
     if (v && typeof v.value === "number") filters.push({ key, label, value: v.value, max: v.max === undefined ? null : v.max, disabled: !!v.disabled });
   }
-  if (f.corrupted) filters.push({ key: "corrupted", label: f.corrupted.value ? "Corrupted" : "Not corrupted", value: null, max: null, disabled: false, fixed: true });
+  if (f.corrupted && !c.blank) filters.push({ key: "corrupted", label: f.corrupted.value ? "Corrupted" : "Not corrupted", value: null, max: null, disabled: false, fixed: true });
   if (f.unidentified) filters.push({ key: "unidentified", label: "Unidentified", value: null, max: null, disabled: !!f.unidentified.disabled });
   if (f.rarity && f.rarity.value) filters.push({ key: "rarity", label: RARITY[f.rarity.value] || f.rarity.value, value: null, max: null, disabled: false, fixed: true });
   return {
@@ -287,12 +293,16 @@ export function view(): any {
     category: it.category || "",
     itemLevel: it.itemLevel || 0,
     corrupted: !!it.isCorrupted,
+    // The search from nothing: its own switches for corruption and the base.
+    blank: !!c.blank,
+    corrupt: c.blank ? c.corrupt || "no" : "",
+    exact: c.blank ? c.exact !== false : false,
     unidentified: !!it.isUnidentified,
     searchName: f.searchExact ? (f.searchExact.name || f.searchExact.baseType || "") : "",
     presets: c.presets.presets.map((x) => ({ id: x.id, active: x.id === c.presets.active })),
     api: api(c),
     league: p.filters.trade.league,
-    atOnce: searchesAtOnce(it) && !unchosen(c),
+    atOnce: searchesAtOnce(it) && !unchosen(c) && !c.blank,
     // An unidentified unique's possible names (several uniques share a
     // base); `chosen` is the one picked, "" while none is.
     choices: c.choices.length > 1 ? c.choices.map((u) => ({ refName: u.refName, name: u.name, icon: pictureOf(u.icon) })) : [],
@@ -576,12 +586,94 @@ function anyStats(c: Checked): StatFilter[] {
 }
 
 /**
+ * A search from nothing: the corruption asked for (EE2 only knows the
+ * copied item's own) and, where any base of the kind will do, no base name.
+ */
+function blankFilters(c: Checked, req: any) {
+  const q = req && req.query;
+  if (!q) return;
+  if (!q.filters) q.filters = {};
+  const misc = q.filters.misc_filters || (q.filters.misc_filters = { filters: {} });
+  if (!misc.filters) misc.filters = {};
+  const mode = c.corrupt || "no";
+  delete misc.filters.corrupted;
+  delete misc.filters.twice_corrupted;
+  if (mode === "no") misc.filters.corrupted = { option: "false" };
+  else if (mode === "yes") misc.filters.corrupted = { option: "true" };
+  else if (mode === "twice") misc.filters.twice_corrupted = { option: "true" };
+  if (!Object.keys(misc.filters).length) delete q.filters.misc_filters;
+  if (c.exact === false) delete q.type;
+  else if (!q.type) q.type = c.item.info.refName;
+}
+
+/**
+ * The bases the search knows, of those named: name -> its picture's
+ * address ("" when the data has none). A base newer than EE2's data is
+ * left out.
+ */
+export async function bases(names: string[]): Promise<Record<string, string>> {
+  if (!loaded) await load("en");
+  // One pass over the items (a lookup per name took 20 s for 1800 names).
+  const wanted: Record<string, boolean> = {};
+  for (let i = 0; i < (names || []).length; i++) wanted[String(names[i])] = true;
+  const out: Record<string, string> = {};
+  const found = Array.from(Data.ITEMS_ITERATOR('"namespace": "ITEM"'));
+  for (let k = 0; k < found.length; k++) {
+    const m = found[k];
+    if (m.namespace === "ITEM" && wanted[m.refName] && out[m.refName] === undefined) out[m.refName] = pictureOf(m.icon);
+  }
+  return out;
+}
+
+/**
+ * Starts a search from nothing: a Rare of the chosen base with no mods, as
+ * if it had been copied in the game. The wanted mods are added to it.
+ */
+export async function blank(spec: { base: string; itemLevel?: number; sockets?: number; corrupt?: string; exact?: boolean }, league: string): Promise<any> {
+  await load("en");
+  const lg = await leagues(league);
+  if (!lg.selected) return { error: "leagues", detail: lg.error };
+  const base = String(spec.base || "").replace(/[\r\n]/g, " ");
+  const level = Math.max(0, Math.min(100, Math.floor(Number(spec.itemLevel) || 0)));
+  const sockets = Math.max(0, Math.min(6, Math.floor(Number(spec.sockets) || 0)));
+  let text = "Item Class: Search\nRarity: Rare\nNew Search\n" + base + "\n--------\n";
+  if (sockets > 0) text += "Sockets: " + new Array(sockets + 1).join("S ") + "\n--------\n";
+  // The parser wants an item level; 100 lets every tier into the list.
+  text += "Item Level: " + (level || 100) + "\n";
+  const parsed = parseClipboard(text);
+  if (parsed.isErr()) return { error: parsed.error };
+  open(parsed.value, lg.selected, []);
+  const c = current!;
+  c.blank = true;
+  c.corrupt = ["no", "any", "yes", "twice"].indexOf(String(spec.corrupt)) >= 0 ? String(spec.corrupt) : "no";
+  c.exact = spec.exact !== false;
+  const il = preset(c).filters.itemLevel as any;
+  if (il && typeof il.value === "number") { il.value = level || il.value; il.disabled = level === 0; }
+  const so = preset(c).filters.augmentSockets as any;
+  if (so && sockets > 0) so.disabled = false;
+  return view();
+}
+
+/** A search from nothing: which corruption is asked for. */
+export function setCorrupt(mode: string) {
+  if (current && current.blank && ["no", "any", "yes", "twice"].indexOf(mode) >= 0) current.corrupt = mode;
+  return view();
+}
+
+/** A search from nothing: only this base, or any base of its kind. */
+export function setExact(on: boolean) {
+  if (current && current.blank) current.exact = !!on;
+  return view();
+}
+
+/**
  * EE2's trade request with the "at least N of these" mods taken out of the
  * must-haves and put into a group of the trade site's kind "count".
  */
 function request(c: Checked): any {
   const p = preset(c);
   const req: any = createTradeRequest(p.filters, p.stats, c.item);
+  if (c.blank) blankFilters(c, req);
   const any = anyStats(c);
   const groups = req && req.query && req.query.stats;
   if (!any.length || !groups || !groups.length) return req;
