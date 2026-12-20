@@ -15,6 +15,8 @@ Item {
     property var row: null
     signal toggled
     signal tierPicked(int tier)
+    /// A wanted mod becomes a must or one of the choice ("at least N of these").
+    signal anyPicked(bool on)
 
     readonly property bool has: !!row && row.status === "has"
     readonly property bool want: !!row && row.status === "want"
@@ -44,10 +46,12 @@ Item {
     readonly property string subText: {
         if (!row) return ""
         if (has) return row.hasTier === 1 ? "The best tier" : (row.top > 1 ? "T" + row.top + " (best at this item level): " : "T1: ") + values(row.best.lines)
+        if (want && row.blood) return "by Bloodvial and the Reforging Bench · " + row.blood
         if (want && row.lord) return "by desecration · " + row.lord
         if (want) return row.min > 0 && row.minTier ? "min T" + row.min + ": " + values(row.minTier.lines) : "any tier"
         if (out) return "Item level too low (needs " + row.best.level + ")"
         if (row.fit && row.fit.why) return String(row.fit.why)
+        if (row.blood) return "only by Bloodvial and the Reforging Bench · " + row.blood
         if (row.lord) return "only by desecration · " + row.lord
         if (row.ess) return (row.only ? "only from " : "also from ") + row.ess[row.ess.length - 1].name
         return row.tags.slice(0, 3).join(" · ").replace(/_/g, " ")
@@ -55,9 +59,9 @@ Item {
     readonly property string tierLabel: {
         if (!row) return ""
         if (has) return row.hasTier !== null ? "T" + row.hasTier : "ON"
-        if (want) return row.lord ? "DES" : row.only ? "ESS" : row.min > 0 ? (row.top === row.min ? "T" + row.min : "T" + row.top + "–" + row.min) : "ANY"
+        if (want) return row.blood ? "BLD" : row.lord ? "DES" : row.only ? "ESS" : row.min > 0 ? (row.top === row.min ? "T" + row.min : "T" + row.top + "–" + row.min) : "ANY"
         if (out) return "ILVL"
-        if (row.only) return row.lord ? "DES" : "ESS"
+        if (row.only) return row.blood ? "BLD" : row.lord ? "DES" : "ESS"
         return row.top === row.tiers ? "T" + row.top : "T" + row.top + "–" + row.tiers
     }
 
@@ -138,7 +142,7 @@ Item {
             // An essence gives this mod for sure, or only desecration
             // gives it (a mod of the Abyssal Lords).
             Rectangle {
-                visible: !!r.row && (!!r.row.ess || !!r.row.lord) && !r.has
+                visible: !!r.row && (!!r.row.ess || !!r.row.lord || !!r.row.blood) && !r.has
                 width: essText.implicitWidth + 10
                 height: 15
                 color: "transparent"
@@ -146,12 +150,36 @@ Item {
                 Text {
                     id: essText
                     anchors.centerIn: parent
-                    text: r.row && r.row.lord ? "DESECRATED" : "ESSENCE"
+                    text: r.row && r.row.blood ? "BLOODMARK" : r.row && r.row.lord ? "DESECRATED" : "ESSENCE"
                     color: Theme.textSoft()
                     font.family: Theme.display
                     font.pixelSize: 10
                     font.weight: Font.Bold
                     font.letterSpacing: 1.3
+                }
+            }
+            // Wanted: a must, or one of the choice. A click changes it.
+            Rectangle {
+                visible: !!r.row && r.row.min !== null
+                width: anyText.implicitWidth + 10
+                height: 15
+                color: r.row && r.row.any ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.25) : "transparent"
+                border.color: Theme.accent
+                Text {
+                    id: anyText
+                    anchors.centerIn: parent
+                    text: r.row && r.row.any ? "ONE OF" : "MUST"
+                    color: Theme.accent
+                    font.family: Theme.display
+                    font.pixelSize: 10
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1.3
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -3
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: r.anyPicked(!r.row.any)
                 }
             }
             Rectangle {

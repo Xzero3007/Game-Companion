@@ -93,6 +93,26 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   count and size and removes them. The sandbox cannot reach the host: for
   screenshots put PNGs under those names into the cache folder. Not yet
   shown: pictures in the crafting helper and the planner.
+  Wanted mods (MN 2026-12-20; plan in the project folder
+  poe2-search/plan.md): "+ Add a mod this base can have" opens
+  `ModPicker.qml`, the base's pool from the crafting data
+  (`PriceStore.possible` = craftkit's `pool(data, view.base, ilvl,
+  { blood: true })`: the pool, essence-only mods, the Abyssal Lords' and
+  the Bloodmarks; neither the game nor the trade site narrows mods down
+  to a base). A row adds its mod as a must-have (group WANTED) or into "AT
+  LEAST N OF THESE" (`PriceStore.want` → the kit's `addStat` with the
+  trade site's stat number from PoB's `tradeHashes`, `h` in craft.json;
+  kind "desecrated" for a lord's mod; `removeStat`, `setAny`,
+  `setAnyMin`). The kit's `request()` takes the "any" mods out of EE2's
+  "and" group into a trade group of type "count" (min N). A mod of two
+  lines adds both stats as must-haves, only its first as a choice. The
+  start value is the lowest of the tier two under the best the item level
+  reaches (`ModPicker.startTier`, `craftkit.searchLine`). craft.json now
+  also holds the jewels' pool (ModJewel.lua), `blood`, `corrupted` and
+  `sockets` (tools/poe2-craft/build.py). `GC_DEMO=price,gloves,want`
+  (`,pick` the list open, `,tall` a tall window for screenshots). Not yet
+  checked against the real trade site: that Bloodmarks are "explicit"
+  there. Uniques get no list.
   PoE 2 session tracker (MN 2026-11-15, plugin `poe2.session`; no network):
   `src/poe2_log.rs` reads the game's own `logs/Client.txt` while PoE 2
   runs (from its end; only area, level-up, own death and AFK lines, never
@@ -546,3 +566,50 @@ The last things Path of Building was still needed for (MN, 2026-12-13:
   edit view has its buttons now (0, −, +, 20).
 - Demos: `planner-config`, `planner-sets`, `planner-itemtext`,
   `planner-edit`. Test: `pob_engine_settings_and_weapon_sets` (9 s).
+
+**Crafter: choice groups, one more slot, Bloodmarks, GUIDE** (MN,
+2026-12-20). A wanted mod is a must or "one of" (the chip on its row,
+`CraftStore.setAny`; prefs `craftAny`: `{ base: { keys, min } }`):
+`craftkit.state(p, item, wants, fits, any)` counts the choice in
+`target.any` (`of`, `want`, `done`), and `sidesOf` puts one stand-in per
+owed mod into `missing` with the side's other open ones as `alts` (an
+essence's mod first), so the route's steps and odds stay as they were;
+`names` words them "2 of A, B or C". `short` (no room beside the musts)
+makes the verdict bad. Four wanted suffixes on a weapon or armour are no
+dead end: the route adds "Socket Serle's Triumph" (one more suffix; `caps`
+per side); on a jewel Potent Liquid Contempt gives one more prefix or
+suffix for a slot of the other side. `parseItem` reads "+1 Prefix/Suffix
+Modifier allowed" from the copy (`item.plus`). The pool carries the
+league's Bloodmarks (`pool(…, { blood: true })`, rows `blood` = the
+people): the route takes them out of the fill and ends with a "Bloodmark"
+step (the people's Bloodvial, `VIALS`, on a spare suffix, then the
+Reforging Bench; odds: the wanted tiers among that people's mods of
+Blood). The GUIDE (chips Craft / Guide, `CraftGuide.qml`, content
+`guide.js`: 14 topics, blocks h / p / note / recipe / rows) shows every
+crafting system in plain words with the game's pictures: the names go to
+the kit's `icons(names)` once, the pictures through `Poe2.icon` (kept on
+disk, no new host). The six league materials have no picture in EE2
+0.16.5's data and show their names. Demos: `GC_DEMO=craft,group`,
+`craft,guide`, `craft,guide=bench` (pictures need a first run that fetches
+them, then `GC_SCREENSHOT_DELAY=9000`). German illustrated versions for
+MN: project folder `poe2-guides/`. Not confirmed anywhere: what
+Sanctification does, corruption odds, what Greater and Perfect Forgemarks
+do better, whether one reforge takes several Bloodmarks.
+
+**Crafter: the route is a proposal** (MN, 2026-12-20: "dein Weg ist ein
+Weg, aber ich möchte anders weiter machen", removing a mod can be too
+dear and the helper was a dead end then). `route(…, choice)`: `choice.skip`
+{ step id: true } leaves a step out (state "skipped", the next open step
+leads), `choice.way` { step id: way } takes another way. Every open step
+has an `id` (magic, augment, rare, extra, undes, remove-p, remove-s, fill,
+bone, blood, finish) and "Skip this step"; a skipped one shows "Take this
+step again". Skipping remove-p / remove-s keeps that side's mods and gives
+up the wanted ones that do not fit beside them (the step says which); the
+route goes on with the rest. The remove step has the ways Annulment
+(default), Chaos Orb (with the Erasure omen of the side) and, where an
+essence gives a wanted mod of that side, Essence (with the Crystallisation
+omen). `CraftStore.choice` holds it for the item in the window (not kept
+on disk; a new base or Clear starts afresh). Demos `craft,skip`,
+`craft,chaos`.
+
+**The search from nothing** (MN, 2026-12-20, step 5 of the item search; `qml/poe2/BasePicker.qml`): NEW SEARCH in the price check's league row opens the list of bases: kind, its sorts (Armour, Energy Shield …), a name filter, each base with the game's picture (a `ListView`, so only rows in sight ask for theirs), item level and sockets "from", and the corruption (not, corrupted, twice corrupted, either). "Search this base" calls the kit's `blank(spec, league)`: it writes the text of a Rare of that base without mods and reads it like a copied item, so everything after is the price check as it is (the base's possible mods, MUST / ONE OF, SEARCH, Trade site). Nothing is asked of the trade site before SEARCH (`atOnce` is false for it). `blankFilters` puts the corruption into the request itself (EE2 only knows the copied item's own): `misc_filters.corrupted` true/false or `twice_corrupted` true (the filter id is EE2's, `pathofexile-trade.ts`; not tried against the real site from the sandbox), and `type` = the base, or none with "Any <kind>" (`setExact`). The list holds only bases EE2's data knows (`bases(names)`, one pass over the items: a lookup per name took 20 s in QuickJS): 1512 of craft.json's 1797 with EE2 0.16.5; the game's 1.0 bases (claws, traps …) come with newer EE2 data. Demos: `GC_DEMO=price,new` (the list), `price,blank` (a Vile Robe with wanted mods).

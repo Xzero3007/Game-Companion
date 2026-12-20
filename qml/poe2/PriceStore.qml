@@ -1,4 +1,5 @@
 import QtQuick
+import "craftkit.js" as CK
 import GameCompanion
 
 // The PoE 2 price check's brain (in Main, lives with the app). Exiled
@@ -69,6 +70,34 @@ QtObject {
             }
         })
     }
+    /// The crafting helper's store: its data knows which mods a base can have.
+    property var craft: null
+    /// The mods the checked item's base can have (craftkit's pool with the
+    /// Bloodmarks), or null: not a base with mods, or no data.
+    readonly property var possible: {
+        if (!view || !view.base || !craft || view.rarity === "Unique") return null
+        if (!craft.data && !craft.load()) return null
+        return CK.pool(craft.data, view.base, view.itemLevel > 0 ? view.itemLevel : 100, { blood: true })
+    }
+    /// Adds a wanted mod from `possible` (a group and one of its tiers) to
+    /// the search: as a must-have, or into "at least N of these" (`any`).
+    function want(group, tier, any) {
+        if (!view || !group || !tier) return
+        const kind = group.lord ? "desecrated" : "explicit"
+        const note = group.lord ? group.lord : group.blood ? "Bloodmark · " + group.blood : group.only ? "Essence" : ""
+        const side = group.t === "p" ? "prefix" : "suffix"
+        // A mod of two lines is two stats on the trade site; in the group
+        // of choices only its first line counts (the group counts lines).
+        const n = any ? 1 : Math.min(tier.lines.length, tier.h.length)
+        for (let i = 0; i < n; i++) {
+            const line = CK.searchLine(tier.lines[i])
+            kit("addStat", [{ hash: tier.h[i], text: line.text, min: line.low, max: null, any: any, side: side, kind: kind, note: note }]).then(function (v) { if (v) view = v }, function () { })
+        }
+    }
+    function unwant(i) { kit("removeStat", [i]).then(function (v) { if (v) view = v }, function () { }) }
+    function setAny(i, any) { kit("setAny", [i, any]).then(function (v) { if (v) view = v }, function () { }) }
+    function setAnyMin(n) { kit("setAnyMin", [n]).then(function (v) { if (v) view = v }, function () { }) }
+
     /// Rises when a picture arrives: `iconUrl` is asked again then.
     property int iconsRevision: 0
     /// An item picture's file URL once it is kept on disk, else "" (it is
@@ -125,10 +154,53 @@ QtObject {
             view = v
             if (v.league && v.league !== league) Poe2.setPref("league", JSON.stringify(v.league))
             if (v.atOnce || demo.indexOf("results") >= 0) search()
+            // GC_DEMO=price,gloves,want: wanted mods added from the base's pool.
+            if (demo.indexOf("want") >= 0 && possible) {
+                const gs = possible.groups.filter(function (g) { return g.tiers.length > 0 && g.tiers[0].h.length > 0 })
+                if (gs.length > 4) { want(gs[0], gs[0].tiers[0], false); want(gs[gs.length - 1], gs[gs.length - 1].tiers[0], true); want(gs[gs.length - 2], gs[gs.length - 2].tiers[0], true) }
+            }
             // GC_DEMO=price,unid,chosen: the unidentified unique named.
             if (demo.indexOf("chosen") >= 0 && v.choices && v.choices.length > 1) identify(v.choices[v.choices.length - 1].refName)
         }, function (e) { Companion.log("poe2", "check: failed: " + e); if (e.message === "gone") return; busy = false; view = null; error = String(e.message || e) })
     }
+
+    /// The bases the search knows: name -> its picture's address (asked
+    /// once, when the search from nothing first opens).
+    property var knownBases: null
+    property bool basesAsked: false
+    function loadBases() {
+        if (basesAsked || !craft || (!craft.data && !craft.load())) return
+        basesAsked = true
+        kit("bases", [Object.keys(craft.data.bases)]).then(function (v) {
+            if (v) knownBases = v; else basesAsked = false
+            Companion.log("poe2", "new search: " + (v ? Object.keys(v).length : 0) + " bases known")
+        }, function (e) { basesAsked = false; Companion.log("poe2", "new search: no list of bases: " + e) })
+    }
+    /// Starts a search from nothing: a Rare of the base without mods
+    /// ({ base, itemLevel, sockets, corrupt, exact }); nothing is asked of
+    /// the trade site until SEARCH is pressed.
+    function startBlank(spec) {
+        checkedText = ""
+        error = ""
+        result = null
+        busy = true
+        shown = true
+        Companion.log("poe2", "new search: start")
+        kit("setPrefs", [kitPrefs()]).then(function () { }, function () { })
+        kit("blank", [spec, league]).then(function (v) {
+            busy = false
+            if (!v || v.error) { Companion.log("poe2", "new search: " + (v ? v.error : "no result")); view = null; error = why(v ? v.error : "", v ? v.detail : ""); return }
+            view = v
+            if (v.league && v.league !== league) Poe2.setPref("league", JSON.stringify(v.league))
+            // GC_DEMO=price,blank: two wanted mods from the base's pool.
+            if (demo.indexOf("blank") >= 0 && possible) {
+                const gs = possible.groups.filter(function (g) { return g.tiers.length > 0 && g.tiers[0].h.length > 0 })
+                if (gs.length > 4) { want(gs[0], gs[0].tiers[0], false); want(gs[gs.length - 1], gs[gs.length - 1].tiers[0], true); want(gs[gs.length - 2], gs[gs.length - 2].tiers[0], true) }
+            }
+        }, function (e) { Companion.log("poe2", "new search: failed: " + e); if (e.message === "gone") return; busy = false; view = null; error = String(e.message || e) })
+    }
+    function setCorrupt(mode) { result = null; kit("setCorrupt", [mode]).then(function (v) { if (v) view = v }, function () { }) }
+    function setExact(on) { result = null; kit("setExact", [on]).then(function (v) { if (v) view = v }, function () { }) }
 
     /// Says which unique an unidentified one is (several share a base, the
     /// game names only that): its filters are made anew and it is searched.
@@ -232,5 +304,9 @@ QtObject {
     readonly property string demoCurrency: "Item Class: Stackable Currency\nRarity: Currency\nOrb of Annulment\n--------\nStack Size: 3/20\n--------\nRemoves a random modifier from an item\n--------\nRight click this item then left click a magic or rare item to apply it.\n"
     // GC_DEMO=price,unid[,chosen]: an unidentified unique whose base several uniques share.
     readonly property string demoUnid: "Item Class: Jewels\nRarity: Unique\nDiamond\n--------\nItem Level: 76\n--------\nUnidentified\n--------\nCorrupted\n--------\nPlace into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.\n"
-    function showDemo() { check(demo.indexOf("unid") >= 0 ? demoUnid : demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demoItem) }
+    function showDemo() {
+        if (demo.indexOf("blank") >= 0) { shown = true; startBlank({ base: "Vile Robe", itemLevel: 80, sockets: 2, corrupt: "no", exact: true }); return }
+        if (demo.indexOf("new") >= 0) { shown = true; return }
+        check(demo.indexOf("unid") >= 0 ? demoUnid : demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demoItem)
+    }
 }

@@ -137,8 +137,16 @@ interface Checked {
   presets: { active: string; presets: FilterPreset[] };
   run: number;
   league: string;
+  /** How many of the "at least N of these" mods are asked for. */
+  anyMin: number;
   /** The uniques an unidentified unique can be (empty when it is known). */
   choices: Data.BaseType[];
+  /** Made from a chosen base instead of a copied item (the search from nothing). */
+  blank?: boolean;
+  /** Which corruption is asked for: "no", "any", "yes" or "twice". */
+  corrupt?: string;
+  /** Only this base ("exact") or any base of its kind. */
+  exact?: boolean;
 }
 let current: Checked | null = null;
 
@@ -210,7 +218,7 @@ function open(item: ParsedItem, league: string, choices: Data.BaseType[]): any {
     useEn: true,
     defaultAllSelected: prefs.defaultAllSelected,
   });
-  current = { item, presets, run: 0, league, choices };
+  current = { item, presets, run: 0, league, choices, anyMin: 1 };
   // poe.ninja's prices, asked in the background (the search waits for them).
   if (prefs.ninja) Ninja.load(league);
   const f = preset(current).filters;
@@ -270,12 +278,14 @@ export function view(): any {
     const v = f[key] as any;
     if (v && typeof v.value === "number") filters.push({ key, label, value: v.value, max: v.max === undefined ? null : v.max, disabled: !!v.disabled });
   }
-  if (f.corrupted) filters.push({ key: "corrupted", label: f.corrupted.value ? "Corrupted" : "Not corrupted", value: null, max: null, disabled: false, fixed: true });
+  if (f.corrupted && !c.blank) filters.push({ key: "corrupted", label: f.corrupted.value ? "Corrupted" : "Not corrupted", value: null, max: null, disabled: false, fixed: true });
   if (f.unidentified) filters.push({ key: "unidentified", label: "Unidentified", value: null, max: null, disabled: !!f.unidentified.disabled });
   if (f.rarity && f.rarity.value) filters.push({ key: "rarity", label: RARITY[f.rarity.value] || f.rarity.value, value: null, max: null, disabled: false, fixed: true });
   return {
     name: it.info.name,
     refName: it.info.refName,
+    // The base's English name (the crafting data's key for the mods it can have).
+    base: it.info.unique ? it.info.unique.base : it.info.namespace === "ITEM" ? it.info.refName : "",
     // The game's picture of it (kept on disk by the app once fetched).
     icon: pictureOf(it.info.icon),
     baseType: it.info.namespace === "UNIQUE" ? (it.info.unique ? it.info.unique.base : "") : "",
@@ -283,12 +293,16 @@ export function view(): any {
     category: it.category || "",
     itemLevel: it.itemLevel || 0,
     corrupted: !!it.isCorrupted,
+    // The search from nothing: its own switches for corruption and the base.
+    blank: !!c.blank,
+    corrupt: c.blank ? c.corrupt || "no" : "",
+    exact: c.blank ? c.exact !== false : false,
     unidentified: !!it.isUnidentified,
     searchName: f.searchExact ? (f.searchExact.name || f.searchExact.baseType || "") : "",
     presets: c.presets.presets.map((x) => ({ id: x.id, active: x.id === c.presets.active })),
     api: api(c),
     league: p.filters.trade.league,
-    atOnce: searchesAtOnce(it) && !unchosen(c),
+    atOnce: searchesAtOnce(it) && !unchosen(c) && !c.blank,
     // An unidentified unique's possible names (several uniques share a
     // base); `chosen` is the one picked, "" while none is.
     choices: c.choices.length > 1 ? c.choices.map((u) => ({ refName: u.refName, name: u.name, icon: pictureOf(u.icon) })) : [],
@@ -307,7 +321,11 @@ export function view(): any {
       option: s.option ? s.option.value : null,
       dp: !!(s.roll && s.roll.dp),
       ...placeOf(s),
+      ...wantedOf(s),
     })),
+    // The "at least N of these" group: N and how many mods are in it.
+    anyMin: Math.min(c.anyMin, Math.max(1, anyStats(c).length)),
+    anyCount: anyStats(c).length,
     listingType: f.trade.listingType,
     currency: f.trade.currency || "",
     advanced: hasModInfo(it),
@@ -413,6 +431,13 @@ function sameLine(template: string, text: string) {
 // lines (implicit, enchant, runes), prefixes, suffixes, EE2's totals. The
 // prefix/suffix split, the tier and its range come only with the game's
 // advanced copy (Ctrl+C with Alt held); without it explicit lines are "lines".
+/** A wanted mod's own place in the window: its group and side. */
+function wantedOf(s: StatFilter): { added: boolean; any?: boolean; side?: string; note?: string; group?: string } {
+  const a = added.get(s);
+  if (!a) return { added: false };
+  return { added: true, any: a.any, side: a.side, note: a.note, group: a.any ? "anyof" : "wanted" };
+}
+
 function placeOf(s: StatFilter): { group: string; tier: number | null; low: number | null; high: number | null } {
   const src = s.sources && s.sources.length ? s.sources : [];
   const types = src.map((x) => x.modifier.info.type as string);
@@ -476,6 +501,198 @@ export function setStat(index: number, disabled: boolean, min?: number | null | 
   return view();
 }
 
+// A wanted mod the person added from the list of mods the base can have
+// (MN, 2026-12-20: change the mods of a scanned item and search, or give
+// a choice of mods and search for "some of these").
+interface Added { any: boolean; side: string; note: string }
+const added = new WeakMap<object, Added>();
+
+/** The trade site's stat with this number: EE2's own entry for it, if it has one. */
+function knownStat(id: string): any {
+  const found = Array.from(Data.STATS_ITERATOR(JSON.stringify(id)));
+  for (let i = 0; i < found.length; i++) {
+    const ids = (found[i] as any).trade && (found[i] as any).trade.ids;
+    if (!ids) continue;
+    const kinds = Object.keys(ids);
+    for (let k = 0; k < kinds.length; k++) if (ids[kinds[k]].indexOf(id) >= 0) return found[i];
+  }
+  return null;
+}
+
+/**
+ * Adds a wanted mod to the search: `hash` is the trade site's stat number
+ * (Path of Building's tradeHashes), `text` its line with # for the value,
+ * `min`/`max` the wanted values (null for none), `any` puts it into the
+ * "at least N of these" group instead of the must-haves, `side` "prefix" or
+ * "suffix", `kind` the trade site's kind of mod ("explicit", "desecrated").
+ */
+export function addStat(spec: { hash: number; text: string; min: number | null; max: number | null; any: boolean; side: string; kind?: string; note?: string }) {
+  if (!current || !spec || !(spec.hash > 0)) return view();
+  const stats = preset(current).stats;
+  const id = (spec.kind || "explicit") + ".stat_" + Math.floor(spec.hash);
+  for (let i = 0; i < stats.length; i++) if (added.has(stats[i]) && stats[i].tradeId[0] === id) return view();
+  const known = knownStat(id);
+  const has = typeof spec.min === "number" || typeof spec.max === "number";
+  const value = typeof spec.min === "number" ? spec.min : typeof spec.max === "number" ? spec.max : 0;
+  const filter: StatFilter = {
+    tradeId: [id],
+    statRef: known ? known.ref : spec.text,
+    text: spec.text,
+    tag: (spec.kind === "desecrated" ? "desecrated" : "explicit") as any,
+    sources: [],
+    disabled: false,
+  };
+  // A line without a number ("Cannot be Frozen") has no roll.
+  if (has || spec.text.indexOf("#") >= 0) {
+    filter.roll = {
+      value,
+      min: typeof spec.min === "number" ? spec.min : "",
+      max: typeof spec.max === "number" ? spec.max : "",
+      default: { min: value, max: value },
+      dp: !!(known && known.dp) || value % 1 !== 0,
+      isNegated: false,
+      tradeInvert: !!(known && known.trade && known.trade.inverted),
+    };
+  }
+  added.set(filter, { any: !!spec.any, side: spec.side === "suffix" ? "suffix" : "prefix", note: spec.note || "" });
+  stats.push(filter);
+  return view();
+}
+
+/** Takes a wanted mod (one `addStat` added) out again. */
+export function removeStat(index: number) {
+  if (!current) return view();
+  const stats = preset(current).stats;
+  if (stats[index] && added.has(stats[index])) stats.splice(index, 1);
+  return view();
+}
+
+/** Moves a wanted mod between the must-haves and the "at least N of these" group. */
+export function setAny(index: number, any: boolean) {
+  if (!current) return view();
+  const a = added.get(preset(current).stats[index]);
+  if (a) a.any = !!any;
+  return view();
+}
+
+/** How many of the "at least N of these" mods an item must have. */
+export function setAnyMin(n: number) {
+  if (current) current.anyMin = Math.max(1, Math.floor(n) || 1);
+  return view();
+}
+
+function anyStats(c: Checked): StatFilter[] {
+  return preset(c).stats.filter((s) => { const a = added.get(s); return !!a && a.any && !s.disabled; });
+}
+
+/**
+ * A search from nothing: the corruption asked for (EE2 only knows the
+ * copied item's own) and, where any base of the kind will do, no base name.
+ */
+function blankFilters(c: Checked, req: any) {
+  const q = req && req.query;
+  if (!q) return;
+  if (!q.filters) q.filters = {};
+  const misc = q.filters.misc_filters || (q.filters.misc_filters = { filters: {} });
+  if (!misc.filters) misc.filters = {};
+  const mode = c.corrupt || "no";
+  delete misc.filters.corrupted;
+  delete misc.filters.twice_corrupted;
+  if (mode === "no") misc.filters.corrupted = { option: "false" };
+  else if (mode === "yes") misc.filters.corrupted = { option: "true" };
+  else if (mode === "twice") misc.filters.twice_corrupted = { option: "true" };
+  if (!Object.keys(misc.filters).length) delete q.filters.misc_filters;
+  if (c.exact === false) delete q.type;
+  else if (!q.type) q.type = c.item.info.refName;
+}
+
+/**
+ * The bases the search knows, of those named: name -> its picture's
+ * address ("" when the data has none). A base newer than EE2's data is
+ * left out.
+ */
+export async function bases(names: string[]): Promise<Record<string, string>> {
+  if (!loaded) await load("en");
+  // One pass over the items (a lookup per name took 20 s for 1800 names).
+  const wanted: Record<string, boolean> = {};
+  for (let i = 0; i < (names || []).length; i++) wanted[String(names[i])] = true;
+  const out: Record<string, string> = {};
+  const found = Array.from(Data.ITEMS_ITERATOR('"namespace": "ITEM"'));
+  for (let k = 0; k < found.length; k++) {
+    const m = found[k];
+    if (m.namespace === "ITEM" && wanted[m.refName] && out[m.refName] === undefined) out[m.refName] = pictureOf(m.icon);
+  }
+  return out;
+}
+
+/**
+ * Starts a search from nothing: a Rare of the chosen base with no mods, as
+ * if it had been copied in the game. The wanted mods are added to it.
+ */
+export async function blank(spec: { base: string; itemLevel?: number; sockets?: number; corrupt?: string; exact?: boolean }, league: string): Promise<any> {
+  await load("en");
+  const lg = await leagues(league);
+  if (!lg.selected) return { error: "leagues", detail: lg.error };
+  const base = String(spec.base || "").replace(/[\r\n]/g, " ");
+  const level = Math.max(0, Math.min(100, Math.floor(Number(spec.itemLevel) || 0)));
+  const sockets = Math.max(0, Math.min(6, Math.floor(Number(spec.sockets) || 0)));
+  let text = "Item Class: Search\nRarity: Rare\nNew Search\n" + base + "\n--------\n";
+  if (sockets > 0) text += "Sockets: " + new Array(sockets + 1).join("S ") + "\n--------\n";
+  // The parser wants an item level; 100 lets every tier into the list.
+  text += "Item Level: " + (level || 100) + "\n";
+  const parsed = parseClipboard(text);
+  if (parsed.isErr()) return { error: parsed.error };
+  open(parsed.value, lg.selected, []);
+  const c = current!;
+  c.blank = true;
+  c.corrupt = ["no", "any", "yes", "twice"].indexOf(String(spec.corrupt)) >= 0 ? String(spec.corrupt) : "no";
+  c.exact = spec.exact !== false;
+  const il = preset(c).filters.itemLevel as any;
+  if (il && typeof il.value === "number") { il.value = level || il.value; il.disabled = level === 0; }
+  const so = preset(c).filters.augmentSockets as any;
+  if (so && sockets > 0) so.disabled = false;
+  return view();
+}
+
+/** A search from nothing: which corruption is asked for. */
+export function setCorrupt(mode: string) {
+  if (current && current.blank && ["no", "any", "yes", "twice"].indexOf(mode) >= 0) current.corrupt = mode;
+  return view();
+}
+
+/** A search from nothing: only this base, or any base of its kind. */
+export function setExact(on: boolean) {
+  if (current && current.blank) current.exact = !!on;
+  return view();
+}
+
+/**
+ * EE2's trade request with the "at least N of these" mods taken out of the
+ * must-haves and put into a group of the trade site's kind "count".
+ */
+function request(c: Checked): any {
+  const p = preset(c);
+  const req: any = createTradeRequest(p.filters, p.stats, c.item);
+  if (c.blank) blankFilters(c, req);
+  const any = anyStats(c);
+  const groups = req && req.query && req.query.stats;
+  if (!any.length || !groups || !groups.length) return req;
+  const ids: Record<string, boolean> = {};
+  for (let i = 0; i < any.length; i++) ids[any[i].tradeId[0]] = true;
+  const moved: any[] = [];
+  for (let g = 0; g < groups.length; g++) {
+    if (groups[g].type !== "and" || !groups[g].filters) continue;
+    const keep: any[] = [];
+    for (let i = 0; i < groups[g].filters.length; i++) {
+      const f = groups[g].filters[i];
+      if (ids[f.id]) { moved.push(f); delete ids[f.id]; } else keep.push(f);
+    }
+    groups[g].filters = keep;
+  }
+  if (moved.length) groups.push({ type: "count", value: { min: Math.min(c.anyMin, moved.length) }, filters: moved });
+  return req;
+}
+
 /** Switches an item filter (item level, quality …) on or off, or sets its value. */
 export function setFilter(key: string, disabled: boolean, value?: number) {
   if (!current) return view();
@@ -506,6 +723,24 @@ const LINE_COLOURS: Record<number, string> = {
  * granted skills, enchants, runes, implicits, fractured, explicits …),
  * each line's text with its tier where the site gave one.
  */
+/**
+ * The pictures of items by their English names (the crafting helper's
+ * guide): name -> address, "" where the data has none.
+ */
+export async function icons(names: string[]): Promise<Record<string, string>> {
+  // The English data holds every item; a check may have loaded another language.
+  if (!loaded) await load("en");
+  const out: Record<string, string> = {};
+  for (let i = 0; i < (names || []).length; i++) {
+    const name = String(names[i]);
+    const found = Array.from(Data.ITEMS_ITERATOR(JSON.stringify(name)));
+    let url = "";
+    for (let k = 0; k < found.length && !url; k++) if (found[k].refName === name) url = pictureOf(found[k].icon);
+    out[name] = url;
+  }
+  return out;
+}
+
 /** An item's picture address ("" when the data has none). */
 function pictureOf(icon: any): string {
   return typeof icon === "string" && icon.indexOf("https://") === 0 ? icon : "";
@@ -620,7 +855,7 @@ export async function search(update: (r: any) => void): Promise<any> {
   let total = 0;
   const snapshot = (done: boolean, error = "") => ({ kind, done, error, total, ninja, listed: grouped(fetched).map(trade) });
   try {
-    const result = await requestTradeResultList(createTradeRequest(p.filters, p.stats, c.item), p.filters.trade.league);
+    const result = await requestTradeResultList(request(c), p.filters.trade.league);
     if (run !== c.run || current !== c) return null;
     total = result.total;
     update(snapshot(false));
@@ -697,7 +932,7 @@ export function tradeLink(): string {
       ? `https://www.pathofexile.com/trade2/exchange/poe2/${league}/${encodeURIComponent(lastBulk.id)}`
       : `https://www.pathofexile.com/trade2/exchange/poe2/${league}`;
   }
-  const req: any = createTradeRequest(p.filters, p.stats, c.item);
+  const req: any = request(c);
   // The trade site's page shows a filter group without "disabled": false
   // unticked (MN, 0.8.55: Evasion Rating's max under Equipment Filters).
   const groups = (req && req.query && req.query.filters) || {};
