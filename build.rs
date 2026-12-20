@@ -84,6 +84,8 @@ fn main() {
         QmlFile::from("qml/poe2/PriceSettings.qml"),
         QmlFile::from("qml/poe2/PriceChoices.qml"),
         QmlFile::from("qml/poe2/ItemPicture.qml"),
+        QmlFile::from("qml/poe2/ModPicker.qml"),
+        QmlFile::from("qml/poe2/BasePicker.qml"),
         QmlFile::from("qml/poe2/RangeField.qml"),
         QmlFile::from("qml/poe2/ListedItem.qml"),
         QmlFile::from("qml/poe2/SessionStore.qml"),
@@ -92,6 +94,7 @@ fn main() {
         QmlFile::from("qml/poe2/CraftStore.qml"),
         QmlFile::from("qml/poe2/CraftWindow.qml"),
         QmlFile::from("qml/poe2/CraftRow.qml"),
+        QmlFile::from("qml/poe2/CraftGuide.qml"),
         QmlFile::from("qml/poe2/PlannerStore.qml"),
         QmlFile::from("qml/poe2/PlannerWindow.qml"),
         QmlFile::from("qml/poe2/PassiveTree.qml"),
@@ -170,6 +173,7 @@ fn main() {
             "qml/aion2/buildkit.js",
             "qml/poe2/sessionkit.js",
             "qml/poe2/craftkit.js",
+            "qml/poe2/guide.js",
         ]);
     // SAFETY: only adds include paths and a define to the C++ build.
     let builder = unsafe {

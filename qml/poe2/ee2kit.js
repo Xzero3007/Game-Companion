@@ -7321,8 +7321,12 @@ var EE2 = (() => {
   // tools/poe2-ee2/entry.ts
   var entry_exports = {};
   __export(entry_exports, {
+    addStat: () => addStat,
+    bases: () => bases,
+    blank: () => blank,
     check: () => check,
     clear: () => clear2,
+    icons: () => icons,
     identify: () => identify,
     languageOf: () => languageOf,
     leagues: () => leagues,
@@ -7330,7 +7334,12 @@ var EE2 = (() => {
     ninjaNorm: () => ninjaNorm,
     ninjaRead: () => ninjaRead,
     plannerOffers: () => plannerOffers,
+    removeStat: () => removeStat,
     search: () => search,
+    setAny: () => setAny,
+    setAnyMin: () => setAnyMin,
+    setCorrupt: () => setCorrupt,
+    setExact: () => setExact,
     setFilter: () => setFilter,
     setPrefs: () => setPrefs,
     setPreset: () => setPreset,
@@ -10470,12 +10479,12 @@ var EE2 = (() => {
     } else if ((_e = lookup2.all) == null ? void 0 : _e.length) {
       refNames = lookup2.all;
     }
-    const bases = refNames.map(refName => {
+    const bases2 = refNames.map(refName => {
       var _a3, _b2;
       if (!refName) return null;
       return (_b2 = (_a3 = ITEM_BY_REF("ITEM", refName)) == null ? void 0 : _a3.at(0)) != null ? _b2 : null;
     });
-    return bases;
+    return bases2;
   }
 
   // ../../../tmp/ee2b/renderer/src/web/price-check/item-editor/augment.ts
@@ -17864,7 +17873,8 @@ var EE2 = (() => {
       presets,
       run: 0,
       league,
-      choices
+      choices,
+      anyMin: 1
     };
     if (prefs.ninja) load(league);
     const f = preset(current).filters;
@@ -17942,7 +17952,7 @@ var EE2 = (() => {
         });
       }
     }
-    if (f.corrupted) filters.push({
+    if (f.corrupted && !c.blank) filters.push({
       key: "corrupted",
       label: f.corrupted.value ? "Corrupted" : "Not corrupted",
       value: null,
@@ -17968,6 +17978,8 @@ var EE2 = (() => {
     return {
       name: it.info.name,
       refName: it.info.refName,
+      // The base's English name (the crafting data's key for the mods it can have).
+      base: it.info.unique ? it.info.unique.base : it.info.namespace === "ITEM" ? it.info.refName : "",
       // The game's picture of it (kept on disk by the app once fetched).
       icon: pictureOf(it.info.icon),
       baseType: it.info.namespace === "UNIQUE" ? it.info.unique ? it.info.unique.base : "" : "",
@@ -17975,6 +17987,10 @@ var EE2 = (() => {
       category: it.category || "",
       itemLevel: it.itemLevel || 0,
       corrupted: !!it.isCorrupted,
+      // The search from nothing: its own switches for corruption and the base.
+      blank: !!c.blank,
+      corrupt: c.blank ? c.corrupt || "no" : "",
+      exact: c.blank ? c.exact !== false : false,
       unidentified: !!it.isUnidentified,
       searchName: f.searchExact ? f.searchExact.name || f.searchExact.baseType || "" : "",
       presets: c.presets.presets.map(x => ({
@@ -17983,7 +17999,7 @@ var EE2 = (() => {
       })),
       api: api(c),
       league: p.filters.trade.league,
-      atOnce: searchesAtOnce(it) && !unchosen(c),
+      atOnce: searchesAtOnce(it) && !unchosen(c) && !c.blank,
       // An unidentified unique's possible names (several uniques share a
       // base); `chosen` is the one picked, "" while none is.
       choices: c.choices.length > 1 ? c.choices.map(u => ({
@@ -17994,7 +18010,7 @@ var EE2 = (() => {
       chosen: c.choices.length > 1 && it.info.unique ? it.info.refName : "",
       ninja: prefs.ninja ? priceOf(known(p.filters.trade.league), it.info.refName) : null,
       filters,
-      stats: p.stats.map((s, i) => __spreadValues({
+      stats: p.stats.map((s, i) => __spreadValues(__spreadValues({
         index: i,
         text: s.text,
         tag: s.tag,
@@ -18005,7 +18021,10 @@ var EE2 = (() => {
         max: s.roll && typeof s.roll.max === "number" ? s.roll.max : null,
         option: s.option ? s.option.value : null,
         dp: !!(s.roll && s.roll.dp)
-      }, placeOf(s))),
+      }, placeOf(s)), wantedOf(s))),
+      // The "at least N of these" group: N and how many mods are in it.
+      anyMin: Math.min(c.anyMin, Math.max(1, anyStats(c).length)),
+      anyCount: anyStats(c).length,
       listingType: f.trade.listingType,
       currency: f.trade.currency || "",
       advanced: hasModInfo(it),
@@ -18259,6 +18278,19 @@ var EE2 = (() => {
     const esc = template.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/#/g, "[+-]?[\\d.]+");
     return new RegExp("^\\+?" + esc + "$").test(text);
   }
+  function wantedOf(s) {
+    const a = added.get(s);
+    if (!a) return {
+      added: false
+    };
+    return {
+      added: true,
+      any: a.any,
+      side: a.side,
+      note: a.note,
+      group: a.any ? "anyof" : "wanted"
+    };
+  }
   function placeOf(s) {
     const src = s.sources && s.sources.length ? s.sources : [];
     const types = src.map(x => x.modifier.info.type);
@@ -18310,6 +18342,184 @@ var EE2 = (() => {
     if (s.roll && max !== void 0 && max !== "keep") s.roll.max = max === null ? "" : max;
     return view();
   }
+  var added = /* @__PURE__ */new WeakMap();
+  function knownStat(id) {
+    const found = Array.from(STATS_ITERATOR(JSON.stringify(id)));
+    for (let i = 0; i < found.length; i++) {
+      const ids = found[i].trade && found[i].trade.ids;
+      if (!ids) continue;
+      const kinds = Object.keys(ids);
+      for (let k = 0; k < kinds.length; k++) if (ids[kinds[k]].indexOf(id) >= 0) return found[i];
+    }
+    return null;
+  }
+  function addStat(spec) {
+    if (!current || !spec || !(spec.hash > 0)) return view();
+    const stats = preset(current).stats;
+    const id = (spec.kind || "explicit") + ".stat_" + Math.floor(spec.hash);
+    for (let i = 0; i < stats.length; i++) if (added.has(stats[i]) && stats[i].tradeId[0] === id) return view();
+    const known2 = knownStat(id);
+    const has2 = typeof spec.min === "number" || typeof spec.max === "number";
+    const value = typeof spec.min === "number" ? spec.min : typeof spec.max === "number" ? spec.max : 0;
+    const filter = {
+      tradeId: [id],
+      statRef: known2 ? known2.ref : spec.text,
+      text: spec.text,
+      tag: spec.kind === "desecrated" ? "desecrated" : "explicit",
+      sources: [],
+      disabled: false
+    };
+    if (has2 || spec.text.indexOf("#") >= 0) {
+      filter.roll = {
+        value,
+        min: typeof spec.min === "number" ? spec.min : "",
+        max: typeof spec.max === "number" ? spec.max : "",
+        default: {
+          min: value,
+          max: value
+        },
+        dp: !!(known2 && known2.dp) || value % 1 !== 0,
+        isNegated: false,
+        tradeInvert: !!(known2 && known2.trade && known2.trade.inverted)
+      };
+    }
+    added.set(filter, {
+      any: !!spec.any,
+      side: spec.side === "suffix" ? "suffix" : "prefix",
+      note: spec.note || ""
+    });
+    stats.push(filter);
+    return view();
+  }
+  function removeStat(index) {
+    if (!current) return view();
+    const stats = preset(current).stats;
+    if (stats[index] && added.has(stats[index])) stats.splice(index, 1);
+    return view();
+  }
+  function setAny(index, any) {
+    if (!current) return view();
+    const a = added.get(preset(current).stats[index]);
+    if (a) a.any = !!any;
+    return view();
+  }
+  function setAnyMin(n) {
+    if (current) current.anyMin = Math.max(1, Math.floor(n) || 1);
+    return view();
+  }
+  function anyStats(c) {
+    return preset(c).stats.filter(s => {
+      const a = added.get(s);
+      return !!a && a.any && !s.disabled;
+    });
+  }
+  function blankFilters(c, req) {
+    const q = req && req.query;
+    if (!q) return;
+    if (!q.filters) q.filters = {};
+    const misc = q.filters.misc_filters || (q.filters.misc_filters = {
+      filters: {}
+    });
+    if (!misc.filters) misc.filters = {};
+    const mode = c.corrupt || "no";
+    delete misc.filters.corrupted;
+    delete misc.filters.twice_corrupted;
+    if (mode === "no") misc.filters.corrupted = {
+      option: "false"
+    };else if (mode === "yes") misc.filters.corrupted = {
+      option: "true"
+    };else if (mode === "twice") misc.filters.twice_corrupted = {
+      option: "true"
+    };
+    if (!Object.keys(misc.filters).length) delete q.filters.misc_filters;
+    if (c.exact === false) delete q.type;else if (!q.type) q.type = c.item.info.refName;
+  }
+  function bases(names) {
+    return __async(this, null, function* () {
+      if (!loaded) yield load2("en");
+      const wanted = {};
+      for (let i = 0; i < (names || []).length; i++) wanted[String(names[i])] = true;
+      const out = {};
+      const found = Array.from(ITEMS_ITERATOR('"namespace": "ITEM"'));
+      for (let k = 0; k < found.length; k++) {
+        const m = found[k];
+        if (m.namespace === "ITEM" && wanted[m.refName] && out[m.refName] === void 0) out[m.refName] = pictureOf(m.icon);
+      }
+      return out;
+    });
+  }
+  function blank(spec, league) {
+    return __async(this, null, function* () {
+      yield load2("en");
+      const lg = yield leagues(league);
+      if (!lg.selected) return {
+        error: "leagues",
+        detail: lg.error
+      };
+      const base = String(spec.base || "").replace(/[\r\n]/g, " ");
+      const level = Math.max(0, Math.min(100, Math.floor(Number(spec.itemLevel) || 0)));
+      const sockets = Math.max(0, Math.min(6, Math.floor(Number(spec.sockets) || 0)));
+      let text = "Item Class: Search\nRarity: Rare\nNew Search\n" + base + "\n--------\n";
+      if (sockets > 0) text += "Sockets: " + new Array(sockets + 1).join("S ") + "\n--------\n";
+      text += "Item Level: " + (level || 100) + "\n";
+      const parsed = parseClipboard(text);
+      if (parsed.isErr()) return {
+        error: parsed.error
+      };
+      open(parsed.value, lg.selected, []);
+      const c = current;
+      c.blank = true;
+      c.corrupt = ["no", "any", "yes", "twice"].indexOf(String(spec.corrupt)) >= 0 ? String(spec.corrupt) : "no";
+      c.exact = spec.exact !== false;
+      const il = preset(c).filters.itemLevel;
+      if (il && typeof il.value === "number") {
+        il.value = level || il.value;
+        il.disabled = level === 0;
+      }
+      const so = preset(c).filters.augmentSockets;
+      if (so && sockets > 0) so.disabled = false;
+      return view();
+    });
+  }
+  function setCorrupt(mode) {
+    if (current && current.blank && ["no", "any", "yes", "twice"].indexOf(mode) >= 0) current.corrupt = mode;
+    return view();
+  }
+  function setExact(on) {
+    if (current && current.blank) current.exact = !!on;
+    return view();
+  }
+  function request(c) {
+    const p = preset(c);
+    const req = createTradeRequest(p.filters, p.stats, c.item);
+    if (c.blank) blankFilters(c, req);
+    const any = anyStats(c);
+    const groups = req && req.query && req.query.stats;
+    if (!any.length || !groups || !groups.length) return req;
+    const ids = {};
+    for (let i = 0; i < any.length; i++) ids[any[i].tradeId[0]] = true;
+    const moved = [];
+    for (let g = 0; g < groups.length; g++) {
+      if (groups[g].type !== "and" || !groups[g].filters) continue;
+      const keep = [];
+      for (let i = 0; i < groups[g].filters.length; i++) {
+        const f = groups[g].filters[i];
+        if (ids[f.id]) {
+          moved.push(f);
+          delete ids[f.id];
+        } else keep.push(f);
+      }
+      groups[g].filters = keep;
+    }
+    if (moved.length) groups.push({
+      type: "count",
+      value: {
+        min: Math.min(c.anyMin, moved.length)
+      },
+      filters: moved
+    });
+    return req;
+  }
   function setFilter(key, disabled, value) {
     if (!current) return view();
     const f = preset(current).filters;
@@ -18340,6 +18550,20 @@ var EE2 = (() => {
     8732: "sanctified",
     8733: "mutated"
   };
+  function icons(names) {
+    return __async(this, null, function* () {
+      if (!loaded) yield load2("en");
+      const out = {};
+      for (let i = 0; i < (names || []).length; i++) {
+        const name = String(names[i]);
+        const found = Array.from(ITEMS_ITERATOR(JSON.stringify(name)));
+        let url = "";
+        for (let k = 0; k < found.length && !url; k++) if (found[k].refName === name) url = pictureOf(found[k].icon);
+        out[name] = url;
+      }
+      return out;
+    });
+  }
   function pictureOf(icon) {
     return typeof icon === "string" && icon.indexOf("https://") === 0 ? icon : "";
   }
@@ -18468,7 +18692,7 @@ var EE2 = (() => {
         listed: grouped(fetched).map(trade)
       });
       try {
-        const result = yield requestTradeResultList(createTradeRequest(p.filters, p.stats, c.item), p.filters.trade.league);
+        const result = yield requestTradeResultList(request(c), p.filters.trade.league);
         if (run !== c.run || current !== c) return null;
         total = result.total;
         update(snapshot(false));
@@ -18521,7 +18745,7 @@ var EE2 = (() => {
           }, result));
           continue;
         }
-        const existing = out.find((added, idx) => added.accountName === result.accountName && added.priceCurrency === result.priceCurrency && added.priceAmount === result.priceAmount || added.accountName === result.accountName && out.length - idx <= 2);
+        const existing = out.find((added2, idx) => added2.accountName === result.accountName && added2.priceCurrency === result.priceCurrency && added2.priceAmount === result.priceAmount || added2.accountName === result.accountName && out.length - idx <= 2);
         if (existing) {
           if (existing.stackSize) existing.stackSize += result.stackSize;else existing.listedTimes += 1;
         } else {
@@ -18537,7 +18761,7 @@ var EE2 = (() => {
           }, result));
           continue;
         }
-        const existing = out.find((added, idx) => added.accountName === result.accountName && added.priceCurrency === result.priceCurrency && added.priceAmount === result.priceAmount || added.accountName === result.accountName && out.length - idx <= 2);
+        const existing = out.find((added2, idx) => added2.accountName === result.accountName && added2.priceCurrency === result.priceCurrency && added2.priceAmount === result.priceAmount || added2.accountName === result.accountName && out.length - idx <= 2);
         if (existing) {
           if (existing.stackSize) existing.stackSize += result.stackSize;else existing.listedTimes += 1;
         } else {
@@ -18558,7 +18782,7 @@ var EE2 = (() => {
     if (api(c) === "bulk") {
       return lastBulk && lastBulk.league === p.filters.trade.league ? `https://www.pathofexile.com/trade2/exchange/poe2/${league}/${encodeURIComponent(lastBulk.id)}` : `https://www.pathofexile.com/trade2/exchange/poe2/${league}`;
     }
-    const req = createTradeRequest(p.filters, p.stats, c.item);
+    const req = request(c);
     const groups = req && req.query && req.query.filters || {};
     {
       const _a121 = Object.keys(groups);

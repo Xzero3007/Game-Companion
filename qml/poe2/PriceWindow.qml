@@ -46,7 +46,21 @@ Panel {
         // GC_DEMO=price,results,listing: the second listing's item shown.
         if (store && store.demo.indexOf("listing") >= 0 && r && r.listed && r.listed.length > 1) openListing = r.listed[1].id
     }
-    onVChanged: if (!v) showHidden = false
+    // GC_DEMO=price,...,tall: a tall window for screenshots of long lists.
+    readonly property int demoTall: store !== null && store.demo.indexOf("tall") >= 0 ? 760 : 0
+    /// The list of mods the base can have is open.
+    property bool picking: false
+    // GC_DEMO=price,...,pick: the list open.
+    readonly property bool listOpen: picking || (store !== null && store.demo.indexOf("pick") >= 0)
+    onVChanged: if (!v) { showHidden = false; picking = false }
+    /// The search from nothing: the list of bases is open.
+    property bool choosing: false
+    // GC_DEMO=price,new: the list open.
+    readonly property bool baseOpen: (choosing || (store !== null && store.demo.indexOf("new") >= 0 && store.demo.indexOf("price") >= 0)) && !showSettings
+    onBaseOpenChanged: if (baseOpen && store) store.loadBases()
+    Component.onCompleted: if (baseOpen && store) store.loadBases()
+    readonly property var corruptNames: ({ no: "Not corrupted", yes: "Corrupted", twice: "Twice corrupted", any: "Corrupted or not" })
+    readonly property var corruptNext: ({ no: "yes", yes: "twice", twice: "any", any: "no" })
     readonly property bool tiersShown: store && store.showTiers && v !== null && ((v.mods || []).some(function (m) { return m.tier !== null }) || v.stats.some(function (s) { return s.tier !== null || s.low !== null }))
 
     // The stat lines in the game's order, in groups with their headers.
@@ -58,6 +72,9 @@ Panel {
             { key: "prefix", title: "PREFIXES" },
             { key: "suffix", title: "SUFFIXES" },
             { key: "lines", title: v.rarity === "Unique" ? "MODS" : "LINES" },
+            // Mods the person added from the base's possible ones.
+            { key: "wanted", title: "WANTED" },
+            { key: "anyof", title: "AT LEAST " + v.anyMin + " OF THESE" },
             { key: "totals", title: "TOTALS" }
         ]
         const out = []
@@ -150,7 +167,7 @@ Panel {
         Row {
             width: parent.width
             spacing: headPicture.ready ? 10 : 0
-            visible: win.v !== null
+            visible: win.v !== null && !win.baseOpen
             ItemPicture { id: headPicture; store: win.store; url: win.v && win.v.icon ? win.v.icon : ""; box: 44 }
         Column {
             width: parent.width - headPicture.width - parent.spacing
@@ -158,7 +175,7 @@ Panel {
             Text {
                 width: parent.width
                 elide: Text.ElideRight
-                text: win.v ? win.v.name : ""
+                text: win.v ? (win.v.blank ? win.v.base : win.v.name) : ""
                 color: win.rarityColour(win.v ? win.v.rarity : "")
                 font.family: Theme.display
                 font.pixelSize: 19
@@ -170,6 +187,7 @@ Panel {
                 elide: Text.ElideRight
                 text: {
                     if (!win.v) return ""
+                    if (win.v.blank) return "New search · add the mods you want, then SEARCH"
                     const parts = [win.v.rarity]
                     if (win.v.baseType) parts.push(win.v.baseType)
                     if (win.v.itemLevel) parts.push("Item level " + win.v.itemLevel)
@@ -197,9 +215,9 @@ Panel {
         }
         Text {
             width: parent.width
-            visible: !win.v && win.store && !win.store.busy && win.store.error.length === 0
+            visible: !win.v && !win.baseOpen && win.store && !win.store.busy && win.store.error.length === 0
             wrapMode: Text.WordWrap
-            text: "Hover an item in Path of Exile 2 and press Ctrl+C: its price shows here."
+            text: "Hover an item in Path of Exile 2 and press Ctrl+C: its price shows here. Or start a search from nothing with NEW SEARCH."
             color: Theme.textSoft()
             font.family: Theme.body
             font.pixelSize: 12
@@ -230,7 +248,7 @@ Panel {
             visible: win.store !== null
             Text {
                 anchors.left: parent.left
-                anchors.right: gear.left
+                anchors.right: fresh.left
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
@@ -241,6 +259,17 @@ Panel {
                 font.weight: Font.Bold
                 font.letterSpacing: 1
                 style: Theme.textStyle(); styleColor: Theme.shadow
+            }
+            // The search from nothing: choose a base instead of copying an item.
+            Chip {
+                id: fresh
+                anchors.right: gear.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !win.showSettings
+                text: win.baseOpen ? "Back" : "New search"
+                on: win.baseOpen
+                onClicked: win.choosing = !win.baseOpen
             }
             IconButton {
                 id: gear
@@ -315,11 +344,24 @@ Panel {
             }
         }
 
+        // The search from nothing: kind, base, item level, sockets, corruption.
+        Loader {
+            width: parent.width
+            active: win.baseOpen
+            visible: active
+            sourceComponent: BasePicker {
+                width: win.width > 0 ? parent.width : 0
+                store: win.store
+                listHeight: Math.max(160, 250 + win.grow + win.demoTall)
+                onPicked: win.choosing = false
+            }
+        }
+
         // The item filters, then what kind of listings and which currency.
         Flow {
             width: parent.width
             spacing: 6
-            visible: win.v !== null && !win.showSettings
+            visible: win.v !== null && !win.showSettings && !win.baseOpen
             Chip {
                 visible: win.v !== null && win.v.api !== "bulk"
                 readonly property var kinds: ({ securable: "Instant buyout", available: "In person", any: "Any listing", online: "Online" })
@@ -336,6 +378,19 @@ Panel {
                     win.store.setTrade("currency", next[win.v.currency] !== undefined ? next[win.v.currency] : "")
                 }
             }
+            // A search from nothing: which corruption, and this base or its kind.
+            Chip {
+                visible: win.v !== null && win.v.blank === true
+                text: win.v && win.v.blank ? win.corruptNames[win.v.corrupt] : ""
+                on: win.v !== null && win.v.corrupt !== "any"
+                onClicked: win.store.setCorrupt(win.corruptNext[win.v.corrupt])
+            }
+            Chip {
+                visible: win.v !== null && win.v.blank === true
+                text: win.v && win.v.blank ? (win.v.exact ? "Only " + win.v.base : "Any " + win.v.category) : ""
+                on: win.v !== null && win.v.exact === true
+                onClicked: win.store.setExact(!win.v.exact)
+            }
             Repeater {
                 model: win.v ? win.v.filters : []
                 delegate: Chip {
@@ -351,8 +406,8 @@ Panel {
         // and grows with the lower corner.
         Item {
             width: parent.width
-            height: Math.max(80, Math.min(pageColumn.implicitHeight, 380 + win.grow))
-            visible: win.v !== null
+            height: Math.max(80, Math.min(pageColumn.implicitHeight, 380 + win.grow + win.demoTall))
+            visible: win.v !== null && !win.baseOpen
             WheelScroll {
                 flick: page
                 step: 90
@@ -403,6 +458,16 @@ Panel {
                                     font.letterSpacing: 1.5
                                     style: Theme.textStyle(); styleColor: Theme.shadow
                                 }
+                                // "At least N of these": N down and up.
+                                Row {
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: 1
+                                    spacing: 4
+                                    visible: groupBox.modelData.key === "anyof" && win.v !== null
+                                    Chip { text: "−"; onClicked: if (win.v.anyMin > 1) win.store.setAnyMin(win.v.anyMin - 1) }
+                                    Chip { text: "+"; onClicked: if (win.v.anyMin < win.v.anyCount) win.store.setAnyMin(win.v.anyMin + 1) }
+                                }
                                 Text {
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
@@ -450,7 +515,7 @@ Panel {
                                         wrapMode: Text.WordWrap
                                         text: row.md
                                             ? win.modText(row.md) + (row.md.folded ? "  <font color=\"#8d8996\">(" + (row.md.folded === "totals" ? "searched under TOTALS" : "searched under VALUES") + ")</font>" : "")
-                                            : win.lineText(row.st) + (row.st.hidden ? "  <font color=\"#8d8996\">(" + row.st.hidden + ")</font>" : "")
+                                            : win.lineText(row.st) + (row.st.note ? "  <font color=\"#8d8996\">(" + row.st.note + ")</font>" : "") + (row.st.hidden ? "  <font color=\"#8d8996\">(" + row.st.hidden + ")</font>" : "")
                                         textFormat: Text.StyledText
                                         color: row.off ? Theme.muted() : Theme.text()
                                         font.family: Theme.body
@@ -463,6 +528,17 @@ Panel {
                                         anchors.rightMargin: win.tiersShown ? 10 : 0
                                         anchors.verticalCenter: parent.verticalCenter
                                         spacing: 4
+                                        // A wanted mod: into the other group, or out again.
+                                        Chip {
+                                            visible: !!row.st && row.st.added === true
+                                            text: row.st && row.st.any ? "Must" : "One of"
+                                            onClicked: win.store.setAny(row.st.index, !row.st.any)
+                                        }
+                                        Chip {
+                                            visible: !!row.st && row.st.added === true
+                                            text: "×"
+                                            onClicked: win.store.unwant(row.st.index)
+                                        }
                                         RangeField {
                                             visible: row.hasRange
                                             placeholder: "min"
@@ -522,6 +598,26 @@ Panel {
                                 }
                             }
                         }
+                    }
+
+                    // The mods this base can have, to add to the search.
+                    Item {
+                        width: pageColumn.width
+                        height: visible ? 34 : 0
+                        visible: !win.showSettings && win.store !== null && win.store.possible !== null
+                        Chip {
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 2
+                            text: win.listOpen ? "Close the list" : "+ Add a mod this base can have"
+                            on: win.listOpen
+                            onClicked: win.picking = !win.listOpen
+                        }
+                    }
+                    Loader {
+                        width: pageColumn.width
+                        active: win.listOpen && !win.showSettings && win.store !== null && win.store.possible !== null
+                        visible: active
+                        sourceComponent: ModPicker { width: pageColumn.width; store: win.store }
                     }
 
                     // The lines EE2 leaves out at first (counted elsewhere,

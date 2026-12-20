@@ -35,19 +35,42 @@ QtObject {
     // The wanted mods per base, kept in the PoE 2 choices: { base: { key: worst tier, 0 any } }.
     readonly property var prefs: { try { return JSON.parse(Poe2.prefs) } catch (e) { return {} } }
     readonly property var allWants: demoOn ? demoWants : (prefs.craft || {})
-    property var demoWants: ({ "Spiked Bracers": { "p:IncreasedLife": 3, "p:PhysicalDamage": 0, "s:IncreasedAttackSpeed": 2 },
+    property var demoWants: ({ "Spiked Bracers": { "p:IncreasedLife": 3, "p:PhysicalDamage": 0, "s:IncreasedAttackSpeed": 2, "s:FireResistance": 0, "s:LightningResistance": 0 },
                                "Gold Amulet": { "p:IncreasedLife": 0, "s:IncreasedSkillSpeed@Ulaman": 0 } })
     readonly property var wants: item && allWants[item.base] ? allWants[item.base] : ({})
+    /// The choice group per base (MN, 2026-12-20: "2 von diesen 5 Mods
+    /// reichen mir"): { base: { keys: { key: true }, min: N } }; the wanted
+    /// mods in `keys` are "one of", N of them are enough.
+    readonly property var allAny: demoOn ? demoAny : (prefs.craftAny || {})
+    property var demoAny: demo.indexOf("group") >= 0 ? ({ "Spiked Bracers": { keys: { "s:IncreasedAttackSpeed": true, "s:FireResistance": true, "s:LightningResistance": true }, min: 2 } }) : ({})
+    readonly property var any: item && allAny[item.base] ? allAny[item.base] : null
 
     /// What fits the build (the build planner, later): { group key: { score 0..1, why } } or null.
     property var fits: null
-    readonly property var st: item && pool ? CK.state(pool, item, wants, fits) : null
+    readonly property var st: item && pool ? CK.state(pool, item, wants, fits, any) : null
     /// The way to the target (craftkit's `route`): verdict, steps, cost.
     readonly property var route: {
         if (!item || !pool || !st) return null
         const r = rates ? rates.rates : null
         const more = extra
-        return CK.route(pool, item, st, function (name) { return store.priceOf(name, r, more) })
+        return CK.route(pool, item, st, function (name) { return store.priceOf(name, r, more) }, choice)
+    }
+    /// What the person does instead of the route's own way (MN,
+    /// 2026-12-20: no dead end when a step is too dear): steps left out
+    /// and other ways taken, for the item in the window. A new base or
+    /// "Clear" starts afresh; a copy of the same item keeps it.
+    property var choice: demo.indexOf("skip") >= 0 ? ({ skip: { "remove-p": true }, way: {} }) : demo.indexOf("chaos") >= 0 ? ({ skip: {}, way: { "remove-p": "chaos" } }) : ({ skip: {}, way: {} })
+    property string choiceBase: ""
+    function skipStep(id, on) {
+        const c = JSON.parse(JSON.stringify(choice))
+        if (on) c.skip[id] = true
+        else delete c.skip[id]
+        choice = c
+    }
+    function setWay(id, way) {
+        const c = JSON.parse(JSON.stringify(choice))
+        c.way[id] = way
+        choice = c
     }
     /// What the last copy changed on the same item (craftkit's `changes`), or null.
     property var lastChange: null
@@ -170,7 +193,9 @@ QtObject {
             error = it.error === "other_language" ? "This copy is not in English. The crafting helper reads the game's English item texts only: its mod data is English." : "That copy is not an item."
             return
         }
-        const p = CK.pool(data, it.base, it.ilvl || 1)
+        if (!demoOn && it.base !== choiceBase) choice = { skip: {}, way: {} }
+        choiceBase = it.base
+        const p = CK.pool(data, it.base, it.ilvl || 1, { blood: true })
         if (!p) { error = it.base + ": this base is not in the crafting data."; item = null; pool = null; return }
         error = ""
         // The same item copied again: what the last step did to it.
@@ -201,8 +226,40 @@ QtObject {
         // At most 40 bases are kept.
         const bases = Object.keys(all)
         if (bases.length > 40) delete all[bases[0] === item.base ? bases[1] : bases[0]]
+        if (tier < 0) dropAny(key)
         if (demoOn) { demoWants = all; return }
         Poe2.setPref("craft", JSON.stringify(all))
+    }
+    function saveAny(all) {
+        if (demoOn) { demoAny = all; return }
+        Poe2.setPref("craftAny", JSON.stringify(all))
+    }
+    function dropAny(key) {
+        if (!item || !any || !any.keys[key]) return
+        setAny(key, false)
+    }
+    /// A wanted mod is a must (false) or one of the choice (true).
+    function setAny(key, on) {
+        if (!item) return
+        const all = JSON.parse(JSON.stringify(allAny))
+        const mine = all[item.base] || { keys: {}, min: 1 }
+        if (on) mine.keys[key] = true
+        else delete mine.keys[key]
+        const n = Object.keys(mine.keys).length
+        mine.min = Math.max(1, Math.min(n, mine.min || 1))
+        if (n) all[item.base] = mine
+        else delete all[item.base]
+        const bases = Object.keys(all)
+        if (bases.length > 40) delete all[bases[0] === item.base ? bases[1] : bases[0]]
+        saveAny(all)
+    }
+    /// How many of the choice are enough.
+    function setAnyMin(n) {
+        if (!item || !any) return
+        const all = JSON.parse(JSON.stringify(allAny))
+        const count = Object.keys(all[item.base].keys).length
+        all[item.base].min = Math.max(1, Math.min(count, Math.round(n)))
+        saveAny(all)
     }
     function toggle(row) {
         if (!row || row.status === "has" || row.status === "out") return
@@ -212,6 +269,8 @@ QtObject {
         if (!item) return
         const all = JSON.parse(JSON.stringify(allWants))
         delete all[item.base]
+        choice = { skip: {}, way: {} }
+        if (allAny[item.base]) { const a = JSON.parse(JSON.stringify(allAny)); delete a[item.base]; saveAny(a) }
         if (demoOn) { demoWants = all; return }
         Poe2.setPref("craft", JSON.stringify(all))
     }

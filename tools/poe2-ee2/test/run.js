@@ -124,7 +124,61 @@ function run(EE2, host, items, log, done) {
         }).then(function (v) {
             log("one unique: " + (v.error || v.name + " · " + v.choices.length + " choices · at once " + v.atOnce))
             if (v.error || v.name === "Time-Lost Diamond" || v.choices.length !== 0 || !v.atOnce) failed.push("unidentified: a base with one unique")
+            // The crafting guide's pictures, by English name.
+            return EE2.icons(["Ruby", "Exalted Orb", "Omen of Whittling", "No Such Item"]).then(function (m) {
+                log("icons: " + Object.keys(m).filter(function (k) { return m[k] }).join(", "))
+                if (!/^https:\/\/web\.poecdn\.com\/gen\/image\//.test(m["Ruby"]) || !m["Exalted Orb"] || !m["Omen of Whittling"] || m["No Such Item"] !== "") failed.push("icons: " + JSON.stringify(m))
+            })
+        }).then(function () {
+            // The search from nothing: the bases the search knows, a Rare of
+            // one without mods, and its corruption and base in the request.
+            return EE2.bases(["Rider Bow", "Sapphire", "No Such Base", "Exalted Orb"])
+        }).then(function (b) {
+            if (!/^https:\/\/web\.poecdn\.com\/gen\/image\//.test(b["Rider Bow"]) || b["Sapphire"] === undefined || "No Such Base" in b) failed.push("new search: bases " + JSON.stringify(Object.keys(b)))
+            return EE2.blank({ base: "Rider Bow", itemLevel: 82, sockets: 2, corrupt: "twice" }, "Standard")
+        }).then(function (v) {
+            var q = function () { return JSON.parse(decodeURIComponent(EE2.tradeLink().split("?q=")[1])).query }
+            var a = q()
+            log("new search: " + (v.error || v.base + " · " + v.corrupt + " · " + v.filters.map(function (f) { return f.key + (f.disabled ? " off" : "") }).join(",") + " · type " + a.type))
+            if (v.error || !v.blank || v.atOnce || v.stats.length !== 0 || v.rarity !== "Rare") failed.push("new search: not an empty Rare")
+            if (a.type !== "Rider Bow" || a.filters.type_filters.filters.ilvl.min !== 82) failed.push("new search: base or item level missing")
+            if (a.filters.misc_filters.filters.twice_corrupted.option !== "true" || a.filters.misc_filters.filters.corrupted) failed.push("new search: twice corrupted")
+            if (v.filters.some(function (f) { return f.key === "augmentSockets" && f.disabled })) failed.push("new search: sockets off")
+            EE2.setExact(false); EE2.setCorrupt("any")
+            a = q()
+            if (a.type !== undefined || (a.filters.misc_filters && (a.filters.misc_filters.filters.corrupted || a.filters.misc_filters.filters.twice_corrupted))) failed.push("new search: any base, corrupted or not")
+            EE2.setCorrupt("yes")
+            if (q().filters.misc_filters.filters.corrupted.option !== "true") failed.push("new search: corrupted")
+            var w = EE2.setCorrupt("no")
+            if (q().filters.misc_filters.filters.corrupted.option !== "false" || w.corrupt !== "no") failed.push("new search: not corrupted")
+            w = EE2.addStat({ hash: 3299347043, text: "# to maximum Life", min: 80, max: null, any: false, side: "prefix" })
+            if (w.stats.length !== 1 || q().stats[0].filters.length !== 1) failed.push("new search: a wanted mod")
+        }).then(function () {
+            // Wanted mods added to a scanned item: must-haves and "at least N of these".
+            return EE2.check(items.RareItem, "Standard")
+        }).then(function (v) {
+            var before = v.stats.length
+            var w = EE2.addStat({ hash: 3299347043, text: "# to maximum Life", min: 80, max: null, any: false, side: "prefix" })
+            w = EE2.addStat({ hash: 3299347043, text: "# to maximum Life", min: 90, max: null, any: false, side: "prefix" })
+            if (w.stats.length !== before + 1) failed.push("wanted: the same mod added twice")
+            w = EE2.addStat({ hash: 1050105434, text: "# to maximum Mana", min: 50, max: null, any: true, side: "prefix" })
+            w = EE2.addStat({ hash: 3372524247, text: "#% to Fire Resistance", min: 30, max: null, any: true, side: "suffix" })
+            w = EE2.addStat({ hash: 4220027924, text: "#% to Cold Resistance", min: 30, max: null, any: true, side: "suffix" })
+            w = EE2.setAnyMin(2)
+            var life = w.stats[before]
+            log("wanted: " + w.stats.slice(before).map(function (x) { return x.group + " " + x.text + " min " + x.min }).join("; ") + " · at least " + w.anyMin + " of " + w.anyCount)
+            if (!life.added || life.group !== "wanted" || life.min !== 80 || w.anyMin !== 2 || w.anyCount !== 3) failed.push("wanted: view")
+            var q = JSON.parse(decodeURIComponent(EE2.tradeLink().split("?q=")[1])).query
+            var and = q.stats.filter(function (g) { return g.type === "and" })[0], count = q.stats.filter(function (g) { return g.type === "count" && g.value && g.value.min === 2 })[0]
+            log("wanted query: " + JSON.stringify(q.stats.filter(function (g) { return g.type === "count" })))
+            if (!and.filters.some(function (f) { return f.id === "explicit.stat_3299347043" && f.value.min === 80 })) failed.push("wanted: the must-have is not in the query")
+            if (!count || count.filters.length !== 3 || and.filters.some(function (f) { return f.id === "explicit.stat_1050105434" })) failed.push("wanted: the count group")
+            w = EE2.setAny(before + 1, false)
+            w = EE2.removeStat(before)
+            if (w.stats.length !== before + 3 || w.anyCount !== 2 || w.stats[before].group !== "wanted") failed.push("wanted: move and remove")
+            if (EE2.removeStat(0).stats.length !== before + 3) failed.push("wanted: an item's own line was removed")
             log("requests: " + answers.map(function (u) { return u.replace(/\?.*/, "").replace("https://www.pathofexile.com", "") }).join(" "))
+            if (failed.length) log("FAILED: " + failed.join(" | "))
             done(failed.length === 0)
         }).catch(function (e) { log("ERROR " + e + (e && e.stack ? "\n" + e.stack : "")); done(false) })
     }
