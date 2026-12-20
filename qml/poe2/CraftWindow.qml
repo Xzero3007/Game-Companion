@@ -35,6 +35,11 @@ Panel {
     property var pictures: null
     /// The GUIDE instead of the pool and the route (GC_DEMO=craft,guide).
     property bool guideOpen: !!store && store.demo.indexOf("guide") >= 0
+    /// The list of bases is open (GC_DEMO=craft,base).
+    property bool choosing: !!store && store.demo.indexOf("craft,base") >= 0
+    readonly property bool baseOpen: choosing && !guideOpen
+    onBaseOpenChanged: if (baseOpen && pictures) pictures.loadBases()
+    Component.onCompleted: if (baseOpen && pictures) pictures.loadBases()
     readonly property var item: store ? store.item : null
     readonly property var st: store ? store.st : null
     property string chip: ""
@@ -113,8 +118,29 @@ Panel {
         Row {
             height: 34
             spacing: 6
-            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Craft"; on: !win.guideOpen; onClicked: win.guideOpen = false }
-            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Guide"; on: win.guideOpen; onClicked: win.guideOpen = true }
+            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Craft"; on: !win.guideOpen && !win.baseOpen; onClicked: { win.guideOpen = false; win.choosing = false } }
+            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Choose a base"; on: win.baseOpen; onClicked: { win.guideOpen = false; win.choosing = true } }
+            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Guide"; on: win.guideOpen; onClicked: { win.choosing = false; win.guideOpen = true } }
+            // The same base in the price check's search, to buy one.
+            Chip {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.pictures !== null
+                text: "Find this base to buy"
+                onClicked: { win.pictures.startBlank({ base: win.item.base, itemLevel: win.item.ilvl || 0, sockets: 0, corrupt: "no", exact: true, rarity: "normal" }) }
+            }
+        }
+        // A base without a copied item: kind, base with its picture, item level.
+        Loader {
+            width: parent.width
+            active: win.baseOpen
+            visible: active
+            sourceComponent: BasePicker {
+                store: win.pictures
+                forCraft: true
+                goText: "Craft on this base"
+                listHeight: Math.max(180, 380 + win.grow)
+                onPicked: (spec) => { win.store.startOn(spec.base, spec.kind, spec.itemLevel); win.choosing = false }
+            }
         }
         CraftGuide {
             width: parent.width
@@ -129,7 +155,7 @@ Panel {
         Item {
             width: parent.width
             height: 54
-            visible: win.item !== null && !win.guideOpen
+            visible: win.item !== null && !win.guideOpen && !win.baseOpen
             Column {
                 anchors.left: parent.left
                 anchors.right: slots.left
@@ -216,7 +242,7 @@ Panel {
         }
         Text {
             width: parent.width
-            visible: !win.item && !win.guideOpen
+            visible: !win.item && !win.guideOpen && !win.baseOpen
             topPadding: 6
             bottomPadding: 8
             wrapMode: Text.WordWrap
@@ -224,7 +250,7 @@ Panel {
                 if (!win.store) return ""
                 if (Poe2.watchError.length > 0) return "Copies can't be read: " + Poe2.watchError
                 if (!win.store.on) return "Copies are read only while Path of Exile 2 runs and Game Companion sees it."
-                return "Hover an item in Path of Exile 2, press Ctrl+Alt+C (the advanced copy), then " + win.craftKey + ": its mod pool and your route show here. Nothing is sent to the game."
+                return "Hover an item in Path of Exile 2, press Ctrl+Alt+C (the advanced copy), then " + win.craftKey + ": its mod pool and your route show here. Or take a base without an item with CHOOSE A BASE. Nothing is sent to the game."
             }
             color: Poe2.watchError.length > 0 ? Theme.red : Theme.textSoft()
             font.family: Theme.body
@@ -232,13 +258,13 @@ Panel {
             style: Theme.textStyle(); styleColor: Theme.shadow
         }
 
-        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.guideOpen }
+        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.guideOpen && !win.baseOpen }
 
         // Filters and search.
         Item {
             width: parent.width
             height: 40
-            visible: win.item !== null && !win.guideOpen
+            visible: win.item !== null && !win.guideOpen && !win.baseOpen
             Row {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
@@ -292,12 +318,12 @@ Panel {
             }
         }
 
-        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.guideOpen }
+        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.guideOpen && !win.baseOpen }
 
         // Prefixes · suffixes · target and steps.
         Row {
             width: parent.width
-            visible: win.item !== null && !win.guideOpen
+            visible: win.item !== null && !win.guideOpen && !win.baseOpen
             height: Math.max(220, 560 + win.grow)
             Repeater {
                 model: [["p", "PREFIXES"], ["s", "SUFFIXES"]]

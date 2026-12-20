@@ -353,7 +353,7 @@ Panel {
                 width: win.width > 0 ? parent.width : 0
                 store: win.store
                 listHeight: Math.max(160, 250 + win.grow + win.demoTall)
-                onPicked: win.choosing = false
+                onPicked: (spec) => { win.store.startBlank(spec); win.choosing = false }
             }
         }
 
