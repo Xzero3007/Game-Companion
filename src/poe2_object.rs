@@ -4,7 +4,7 @@
 
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
@@ -95,6 +95,24 @@ pub mod qobject {
         #[qsignal]
         fn answered(self: Pin<&mut Poe2>, id: i32, status: i32, headers: QString, body: QString);
 
+        /// An item's picture as a file URL when it is kept, else "" and it
+        /// is downloaded once (`icon_ready` then). `url` is the game's own
+        /// picture address (`poe2::icon_name`).
+        #[qinvokable]
+        fn icon(self: Pin<&mut Poe2>, url: &QString) -> QString;
+
+        /// A picture is kept now.
+        #[qsignal]
+        fn icon_ready(self: Pin<&mut Poe2>, url: QString);
+
+        /// The kept pictures: `{"count": n, "bytes": n}`.
+        #[qinvokable]
+        fn icons_kept(self: &Poe2) -> QString;
+
+        /// Removes the kept pictures.
+        #[qinvokable]
+        fn icons_clear(self: &Poe2);
+
         /// An item's text, copied in the game (Ctrl+C over it).
         #[qsignal]
         fn copied(self: Pin<&mut Poe2>, text: QString);
@@ -109,12 +127,15 @@ pub struct Poe2Rust {
     watch_error: QString,
     on: Arc<AtomicBool>,
     started: bool,
+    /// When each picture was last asked for: one that did not come is
+    /// asked again only after `ICON_RETRY`.
+    icons_asked: Arc<Mutex<std::collections::HashMap<String, std::time::Instant>>>,
 }
 
 impl Default for Poe2Rust {
     fn default() -> Self {
         let prefs = Value::Object(settings::read(|s| s.poe2.clone())).to_string();
-        Self { prefs: QString::from(&prefs), watching: false, watch_error: QString::default(), on: Arc::new(AtomicBool::new(false)), started: false }
+        Self { prefs: QString::from(&prefs), watching: false, watch_error: QString::default(), on: Arc::new(AtomicBool::new(false)), started: false, icons_asked: Arc::default() }
     }
 }
 
@@ -186,6 +207,45 @@ impl qobject::Poe2 {
         QString::default()
     }
 
+    fn icon(self: Pin<&mut Self>, url: &QString) -> QString {
+        let url = url.to_string();
+        if let Some(path) = crate::poe2::icon_file(&url) {
+            return QString::from(&format!("file://{}", path.display()));
+        }
+        if crate::poe2::icon_name(&url).is_none() || std::env::var("GC_NO_ICON_DOWNLOADS").is_ok_and(|v| !v.is_empty() && v != "0") {
+            return QString::default();
+        }
+        {
+            let mut map = self.icons_asked.lock().unwrap_or_else(|p| p.into_inner());
+            let now = std::time::Instant::now();
+            if map.get(&url).is_some_and(|at| now.saturating_duration_since(*at) < ICON_RETRY) {
+                return QString::default();
+            }
+            map.insert(url.clone(), now);
+        }
+        let thread = self.qt_thread();
+        let _ = std::thread::Builder::new().name("poe2-icon".into()).spawn(move || {
+            // One at a time: the picture server is asked gently.
+            static TURN: Mutex<()> = Mutex::new(());
+            let _turn = TURN.lock().unwrap_or_else(|p| p.into_inner());
+            // Another window may have fetched it while this one waited.
+            if crate::poe2::icon_file(&url).is_some() || crate::poe2::fetch_icon(&url).is_ok() {
+                let _ = thread.queue(move |obj: Pin<&mut qobject::Poe2>| obj.icon_ready(QString::from(&url)));
+            }
+        });
+        QString::default()
+    }
+
+    fn icons_kept(&self) -> QString {
+        let (count, bytes) = crate::poe2::icons_kept();
+        QString::from(&serde_json::json!({ "count": count, "bytes": bytes }).to_string())
+    }
+
+    fn icons_clear(&self) {
+        crate::poe2::icons_clear();
+        self.icons_asked.lock().unwrap_or_else(|p| p.into_inner()).clear();
+    }
+
     fn data_file(&self, name: &QString) -> QString {
         QString::from(&crate::poe2::data_file(&name.to_string()))
     }
@@ -239,6 +299,9 @@ impl qobject::Poe2 {
 
 /// The trade site's endpoint for the log, without leagues, ids or queries:
 /// `/api/trade2/fetch/…` → `fetch`.
+/// A picture that did not come is asked again after this.
+const ICON_RETRY: std::time::Duration = std::time::Duration::from_secs(600);
+
 pub(crate) fn endpoint(url: &str) -> String {
     let path = url.split(['?', '#']).next().unwrap_or("");
     if let Some(rest) = path.strip_prefix(crate::poe2::NINJA_API) {

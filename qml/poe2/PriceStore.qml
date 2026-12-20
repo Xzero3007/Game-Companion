@@ -69,8 +69,18 @@ QtObject {
             }
         })
     }
+    /// Rises when a picture arrives: `iconUrl` is asked again then.
+    property int iconsRevision: 0
+    /// An item picture's file URL once it is kept on disk, else "" (it is
+    /// fetched once in the background; MN, 2026-12-20: "lokal abgelegt").
+    function iconUrl(url) { iconsRevision; return url ? Poe2.icon(url) : "" }
+    /// The kept pictures: { count, bytes }.
+    function iconsKept() { iconsRevision; try { return JSON.parse(Poe2.iconsKept()) } catch (e) { return { count: 0, bytes: 0 } } }
+    function iconsClear() { Poe2.iconsClear(); iconsRevision++ }
+
     property Connections answers: Connections {
         target: Poe2
+        function onIconReady(url) { store.iconsRevision++ }
         function onKitSaid(line) {
             let m
             try { m = JSON.parse(line) } catch (e) { return }

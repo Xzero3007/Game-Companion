@@ -276,6 +276,8 @@ export function view(): any {
   return {
     name: it.info.name,
     refName: it.info.refName,
+    // The game's picture of it (kept on disk by the app once fetched).
+    icon: pictureOf(it.info.icon),
     baseType: it.info.namespace === "UNIQUE" ? (it.info.unique ? it.info.unique.base : "") : "",
     rarity: it.rarity || "",
     category: it.category || "",
@@ -289,7 +291,7 @@ export function view(): any {
     atOnce: searchesAtOnce(it) && !unchosen(c),
     // An unidentified unique's possible names (several uniques share a
     // base); `chosen` is the one picked, "" while none is.
-    choices: c.choices.length > 1 ? c.choices.map((u) => ({ refName: u.refName, name: u.name })) : [],
+    choices: c.choices.length > 1 ? c.choices.map((u) => ({ refName: u.refName, name: u.name, icon: pictureOf(u.icon) })) : [],
     chosen: c.choices.length > 1 && it.info.unique ? it.info.refName : "",
     ninja: prefs.ninja ? Ninja.priceOf(Ninja.known(p.filters.trade.league), it.info.refName) : null,
     filters,
@@ -504,6 +506,11 @@ const LINE_COLOURS: Record<number, string> = {
  * granted skills, enchants, runes, implicits, fractured, explicits …),
  * each line's text with its tier where the site gave one.
  */
+/** An item's picture address ("" when the data has none). */
+function pictureOf(icon: any): string {
+  return typeof icon === "string" && icon.indexOf("https://") === 0 ? icon : "";
+}
+
 function shownItem(d: any) {
   if (!d) return null;
   const t = useI18n().t;
@@ -534,7 +541,7 @@ function shownItem(d: any) {
     }
     blocks.push({ kind: keys[k], lines });
   }
-  return { title: d.title || [], rarity: d.rarity || "", blocks };
+  return { title: d.title || [], rarity: d.rarity || "", icon: pictureOf(d.icon && d.icon.url), blocks };
 }
 
 function trade(r: any) {
