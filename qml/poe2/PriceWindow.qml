@@ -46,7 +46,13 @@ Panel {
         // GC_DEMO=price,results,listing: the second listing's item shown.
         if (store && store.demo.indexOf("listing") >= 0 && r && r.listed && r.listed.length > 1) openListing = r.listed[1].id
     }
-    onVChanged: if (!v) showHidden = false
+    // GC_DEMO=price,...,tall: a tall window for screenshots of long lists.
+    readonly property int demoTall: store !== null && store.demo.indexOf("tall") >= 0 ? 760 : 0
+    /// The list of mods the base can have is open.
+    property bool picking: false
+    // GC_DEMO=price,...,pick: the list open.
+    readonly property bool listOpen: picking || (store !== null && store.demo.indexOf("pick") >= 0)
+    onVChanged: if (!v) { showHidden = false; picking = false }
     readonly property bool tiersShown: store && store.showTiers && v !== null && ((v.mods || []).some(function (m) { return m.tier !== null }) || v.stats.some(function (s) { return s.tier !== null || s.low !== null }))
 
     // The stat lines in the game's order, in groups with their headers.
@@ -58,6 +64,9 @@ Panel {
             { key: "prefix", title: "PREFIXES" },
             { key: "suffix", title: "SUFFIXES" },
             { key: "lines", title: v.rarity === "Unique" ? "MODS" : "LINES" },
+            // Mods the person added from the base's possible ones.
+            { key: "wanted", title: "WANTED" },
+            { key: "anyof", title: "AT LEAST " + v.anyMin + " OF THESE" },
             { key: "totals", title: "TOTALS" }
         ]
         const out = []
@@ -351,7 +360,7 @@ Panel {
         // and grows with the lower corner.
         Item {
             width: parent.width
-            height: Math.max(80, Math.min(pageColumn.implicitHeight, 380 + win.grow))
+            height: Math.max(80, Math.min(pageColumn.implicitHeight, 380 + win.grow + win.demoTall))
             visible: win.v !== null
             WheelScroll {
                 flick: page
@@ -403,6 +412,16 @@ Panel {
                                     font.letterSpacing: 1.5
                                     style: Theme.textStyle(); styleColor: Theme.shadow
                                 }
+                                // "At least N of these": N down and up.
+                                Row {
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: 1
+                                    spacing: 4
+                                    visible: groupBox.modelData.key === "anyof" && win.v !== null
+                                    Chip { text: "−"; onClicked: if (win.v.anyMin > 1) win.store.setAnyMin(win.v.anyMin - 1) }
+                                    Chip { text: "+"; onClicked: if (win.v.anyMin < win.v.anyCount) win.store.setAnyMin(win.v.anyMin + 1) }
+                                }
                                 Text {
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
@@ -450,7 +469,7 @@ Panel {
                                         wrapMode: Text.WordWrap
                                         text: row.md
                                             ? win.modText(row.md) + (row.md.folded ? "  <font color=\"#8d8996\">(" + (row.md.folded === "totals" ? "searched under TOTALS" : "searched under VALUES") + ")</font>" : "")
-                                            : win.lineText(row.st) + (row.st.hidden ? "  <font color=\"#8d8996\">(" + row.st.hidden + ")</font>" : "")
+                                            : win.lineText(row.st) + (row.st.note ? "  <font color=\"#8d8996\">(" + row.st.note + ")</font>" : "") + (row.st.hidden ? "  <font color=\"#8d8996\">(" + row.st.hidden + ")</font>" : "")
                                         textFormat: Text.StyledText
                                         color: row.off ? Theme.muted() : Theme.text()
                                         font.family: Theme.body
@@ -463,6 +482,17 @@ Panel {
                                         anchors.rightMargin: win.tiersShown ? 10 : 0
                                         anchors.verticalCenter: parent.verticalCenter
                                         spacing: 4
+                                        // A wanted mod: into the other group, or out again.
+                                        Chip {
+                                            visible: !!row.st && row.st.added === true
+                                            text: row.st && row.st.any ? "Must" : "One of"
+                                            onClicked: win.store.setAny(row.st.index, !row.st.any)
+                                        }
+                                        Chip {
+                                            visible: !!row.st && row.st.added === true
+                                            text: "×"
+                                            onClicked: win.store.unwant(row.st.index)
+                                        }
                                         RangeField {
                                             visible: row.hasRange
                                             placeholder: "min"
@@ -522,6 +552,26 @@ Panel {
                                 }
                             }
                         }
+                    }
+
+                    // The mods this base can have, to add to the search.
+                    Item {
+                        width: pageColumn.width
+                        height: visible ? 34 : 0
+                        visible: !win.showSettings && win.store !== null && win.store.possible !== null
+                        Chip {
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 2
+                            text: win.listOpen ? "Close the list" : "+ Add a mod this base can have"
+                            on: win.listOpen
+                            onClicked: win.picking = !win.listOpen
+                        }
+                    }
+                    Loader {
+                        width: pageColumn.width
+                        active: win.listOpen && !win.showSettings && win.store !== null && win.store.possible !== null
+                        visible: active
+                        sourceComponent: ModPicker { width: pageColumn.width; store: win.store }
                     }
 
                     // The lines EE2 leaves out at first (counted elsewhere,

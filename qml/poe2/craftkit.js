@@ -156,7 +156,7 @@ function rollsOn(mod, tags) {
 /// The mods that can roll on a base, in groups with their tiers (T1 the
 /// best), and which tiers its item level reaches. null if the base is not
 /// known.
-function pool(data, baseName, ilvl) {
+function pool(data, baseName, ilvl, opts) {
     var b = data && data.bases ? data.bases[baseName] : null
     if (!b) return null
     var tags = b[2]
@@ -172,7 +172,7 @@ function pool(data, baseName, ilvl) {
             byKey[key] = g
             order.push(key)
         }
-        g.tiers.push({ id: m.id, affix: m.a, level: m.l, lines: m.x })
+        g.tiers.push({ id: m.id, affix: m.a, level: m.l, lines: m.x, h: m.h || [] })
         for (var k = 0; k < m.k.length; k++) if (g.tags.indexOf(m.k[k]) < 0) g.tags.push(m.k[k])
     }
     // The essences' mods for this item class: a mark on the pool's group, or
@@ -183,7 +183,7 @@ function pool(data, baseName, ilvl) {
         var id = all[e].m[eclass]
         if (!id) continue
         var em = null
-        for (var q = 0; q < data.mods.length && !em; q++) if (data.mods[q].id === id) em = { t: data.mods[q].t, g: data.mods[q].g, l: data.mods[q].l, x: data.mods[q].x, k: data.mods[q].k }
+        for (var q = 0; q < data.mods.length && !em; q++) if (data.mods[q].id === id) em = { t: data.mods[q].t, g: data.mods[q].g, l: data.mods[q].l, x: data.mods[q].x, k: data.mods[q].k, h: data.mods[q].h }
         if (!em && data.essenceMods) em = data.essenceMods[id] || null
         if (!em) continue
         var ekey = em.t + ":" + em.g
@@ -196,7 +196,7 @@ function pool(data, baseName, ilvl) {
         if (!eg.ess) eg.ess = []
         var listed = false
         for (var w = 0; w < eg.tiers.length; w++) if (eg.tiers[w].id === id) listed = true
-        if (eg.only && !listed) eg.tiers.push({ id: id, affix: "", level: em.l, lines: em.x })
+        if (eg.only && !listed) eg.tiers.push({ id: id, affix: "", level: em.l, lines: em.x, h: em.h || [] })
         eg.ess.push({ name: all[e].n, rare: !!all[e].r, id: id, level: em.l, lines: em.x, tier: null })
     }
     // The Abyssal Lords' mods (only desecration gives them): rows of their
@@ -213,8 +213,25 @@ function pool(data, baseName, ilvl) {
             byKey[lkey] = lg
             order.push(lkey)
         }
-        lg.tiers.push({ id: lm.id, affix: lm.a, level: lm.l, lines: lm.x })
+        lg.tiers.push({ id: lm.id, affix: lm.a, level: lm.l, lines: lm.x, h: lm.h || [] })
         for (var lk = 0; lk < lm.k.length; lk++) if (lg.tags.indexOf(lm.k[lk]) < 0) lg.tags.push(lm.k[lk])
+    }
+    // The Bloodmarks (league Conquerors of Wraeclast: a Bloodvial puts one
+    // in place of a suffix): rows of their own, only for the search so far
+    // (`opts.blood`); the key carries "blood".
+    var blood = opts && opts.blood ? (data.blood || []) : []
+    for (var bi = 0; bi < blood.length; bi++) {
+        var bm = blood[bi]
+        if (!rollsOn(bm, tags)) continue
+        var bkey = bm.t + ":" + bm.g + "@blood"
+        var bg = byKey[bkey]
+        if (!bg) {
+            bg = { key: bkey, t: bm.t, group: bm.g, tags: [], tiers: [], only: true, blood: bm.f }
+            byKey[bkey] = bg
+            order.push(bkey)
+        }
+        bg.tiers.push({ id: bm.id, affix: bm.a, level: bm.l, lines: bm.x, h: bm.h || [] })
+        for (var bk = 0; bk < bm.k.length; bk++) if (bg.tags.indexOf(bm.k[bk]) < 0) bg.tags.push(bm.k[bk])
     }
     var out = { base: baseName, cls: b[0], sub: b[1], eclass: eclass, ilvl: ilvl, groups: [] }
     for (var n = 0; n < order.length; n++) {
@@ -227,7 +244,7 @@ function pool(data, baseName, ilvl) {
         }
         // The best tier this item level reaches (T1 if it reaches all).
         gr.top = gr.tiers.length - gr.reach + 1
-        if (gr.only && !gr.lord) { gr.reach = gr.tiers.length; gr.top = 1 }
+        if (gr.only && !gr.lord && !gr.blood) { gr.reach = gr.tiers.length; gr.top = 1 }
         // An essence's tier in this group (null: a mod of its own, better than any pool tier or beside them).
         if (gr.ess) for (var z = 0; z < gr.ess.length; z++) for (var y = 0; y < gr.tiers.length; y++) if (gr.tiers[y].id === gr.ess[z].id) gr.ess[z].tier = gr.tiers[y].tier
         out.groups.push(gr)
@@ -239,6 +256,20 @@ function pool(data, baseName, ilvl) {
     for (var o = 0; o < out.groups.length; o++) (out.groups[o].t === "p" ? first : then).push(out.groups[o])
     out.groups = first.concat(then)
     return out
+}
+
+/// A pool line as the trade site words it ("+(10-19) to maximum Life" ->
+/// "+# to maximum Life") and the lowest value it rolls (null: no number).
+function searchLine(line) {
+    var low = null
+    // Where a line has a range, only ranges are its values ("Inflict
+    // Haunted for 6 seconds" beside "(30-40)%" keeps its 6).
+    var ranged = /\(-?[\d.]+-(-?[\d.]+)\)/.test(String(line))
+    var text = String(line).replace(ranged ? /\((-?[\d.]+)-(-?[\d.]+)\)/g : /-?\d+(?:\.\d+)?/, function (all, a) {
+        if (low === null) low = a !== undefined ? Number(a) : Number(all)
+        return "#"
+    })
+    return { text: text, low: low }
 }
 
 /// The pool group and tier of each of the item's mods: by the shape of

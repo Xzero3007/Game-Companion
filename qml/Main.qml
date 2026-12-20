@@ -621,6 +621,7 @@ Overlay {
     readonly property bool priceUsable: Plugins.loads(plugins, "poe2") && Plugins.choice(plugins, "poe2.price").on
     PriceStore {
         id: priceStore
+        craft: craftStore
         demo: nativeWindow.demo
         on: root.priceUsable && Games.runningKnown === "poe2"
         // The planner compares a copied item with the worn one while it shows.

@@ -137,6 +137,8 @@ interface Checked {
   presets: { active: string; presets: FilterPreset[] };
   run: number;
   league: string;
+  /** How many of the "at least N of these" mods are asked for. */
+  anyMin: number;
   /** The uniques an unidentified unique can be (empty when it is known). */
   choices: Data.BaseType[];
 }
@@ -210,7 +212,7 @@ function open(item: ParsedItem, league: string, choices: Data.BaseType[]): any {
     useEn: true,
     defaultAllSelected: prefs.defaultAllSelected,
   });
-  current = { item, presets, run: 0, league, choices };
+  current = { item, presets, run: 0, league, choices, anyMin: 1 };
   // poe.ninja's prices, asked in the background (the search waits for them).
   if (prefs.ninja) Ninja.load(league);
   const f = preset(current).filters;
@@ -276,6 +278,8 @@ export function view(): any {
   return {
     name: it.info.name,
     refName: it.info.refName,
+    // The base's English name (the crafting data's key for the mods it can have).
+    base: it.info.unique ? it.info.unique.base : it.info.namespace === "ITEM" ? it.info.refName : "",
     // The game's picture of it (kept on disk by the app once fetched).
     icon: pictureOf(it.info.icon),
     baseType: it.info.namespace === "UNIQUE" ? (it.info.unique ? it.info.unique.base : "") : "",
@@ -307,7 +311,11 @@ export function view(): any {
       option: s.option ? s.option.value : null,
       dp: !!(s.roll && s.roll.dp),
       ...placeOf(s),
+      ...wantedOf(s),
     })),
+    // The "at least N of these" group: N and how many mods are in it.
+    anyMin: Math.min(c.anyMin, Math.max(1, anyStats(c).length)),
+    anyCount: anyStats(c).length,
     listingType: f.trade.listingType,
     currency: f.trade.currency || "",
     advanced: hasModInfo(it),
@@ -413,6 +421,13 @@ function sameLine(template: string, text: string) {
 // lines (implicit, enchant, runes), prefixes, suffixes, EE2's totals. The
 // prefix/suffix split, the tier and its range come only with the game's
 // advanced copy (Ctrl+C with Alt held); without it explicit lines are "lines".
+/** A wanted mod's own place in the window: its group and side. */
+function wantedOf(s: StatFilter): { added: boolean; any?: boolean; side?: string; note?: string; group?: string } {
+  const a = added.get(s);
+  if (!a) return { added: false };
+  return { added: true, any: a.any, side: a.side, note: a.note, group: a.any ? "anyof" : "wanted" };
+}
+
 function placeOf(s: StatFilter): { group: string; tier: number | null; low: number | null; high: number | null } {
   const src = s.sources && s.sources.length ? s.sources : [];
   const types = src.map((x) => x.modifier.info.type as string);
@@ -474,6 +489,116 @@ export function setStat(index: number, disabled: boolean, min?: number | null | 
   if (s.roll && min !== undefined && min !== "keep") s.roll.min = min === null ? "" : min;
   if (s.roll && max !== undefined && max !== "keep") s.roll.max = max === null ? "" : max;
   return view();
+}
+
+// A wanted mod the person added from the list of mods the base can have
+// (MN, 2026-12-20: change the mods of a scanned item and search, or give
+// a choice of mods and search for "some of these").
+interface Added { any: boolean; side: string; note: string }
+const added = new WeakMap<object, Added>();
+
+/** The trade site's stat with this number: EE2's own entry for it, if it has one. */
+function knownStat(id: string): any {
+  const found = Array.from(Data.STATS_ITERATOR(JSON.stringify(id)));
+  for (let i = 0; i < found.length; i++) {
+    const ids = (found[i] as any).trade && (found[i] as any).trade.ids;
+    if (!ids) continue;
+    const kinds = Object.keys(ids);
+    for (let k = 0; k < kinds.length; k++) if (ids[kinds[k]].indexOf(id) >= 0) return found[i];
+  }
+  return null;
+}
+
+/**
+ * Adds a wanted mod to the search: `hash` is the trade site's stat number
+ * (Path of Building's tradeHashes), `text` its line with # for the value,
+ * `min`/`max` the wanted values (null for none), `any` puts it into the
+ * "at least N of these" group instead of the must-haves, `side` "prefix" or
+ * "suffix", `kind` the trade site's kind of mod ("explicit", "desecrated").
+ */
+export function addStat(spec: { hash: number; text: string; min: number | null; max: number | null; any: boolean; side: string; kind?: string; note?: string }) {
+  if (!current || !spec || !(spec.hash > 0)) return view();
+  const stats = preset(current).stats;
+  const id = (spec.kind || "explicit") + ".stat_" + Math.floor(spec.hash);
+  for (let i = 0; i < stats.length; i++) if (added.has(stats[i]) && stats[i].tradeId[0] === id) return view();
+  const known = knownStat(id);
+  const has = typeof spec.min === "number" || typeof spec.max === "number";
+  const value = typeof spec.min === "number" ? spec.min : typeof spec.max === "number" ? spec.max : 0;
+  const filter: StatFilter = {
+    tradeId: [id],
+    statRef: known ? known.ref : spec.text,
+    text: spec.text,
+    tag: (spec.kind === "desecrated" ? "desecrated" : "explicit") as any,
+    sources: [],
+    disabled: false,
+  };
+  // A line without a number ("Cannot be Frozen") has no roll.
+  if (has || spec.text.indexOf("#") >= 0) {
+    filter.roll = {
+      value,
+      min: typeof spec.min === "number" ? spec.min : "",
+      max: typeof spec.max === "number" ? spec.max : "",
+      default: { min: value, max: value },
+      dp: !!(known && known.dp) || value % 1 !== 0,
+      isNegated: false,
+      tradeInvert: !!(known && known.trade && known.trade.inverted),
+    };
+  }
+  added.set(filter, { any: !!spec.any, side: spec.side === "suffix" ? "suffix" : "prefix", note: spec.note || "" });
+  stats.push(filter);
+  return view();
+}
+
+/** Takes a wanted mod (one `addStat` added) out again. */
+export function removeStat(index: number) {
+  if (!current) return view();
+  const stats = preset(current).stats;
+  if (stats[index] && added.has(stats[index])) stats.splice(index, 1);
+  return view();
+}
+
+/** Moves a wanted mod between the must-haves and the "at least N of these" group. */
+export function setAny(index: number, any: boolean) {
+  if (!current) return view();
+  const a = added.get(preset(current).stats[index]);
+  if (a) a.any = !!any;
+  return view();
+}
+
+/** How many of the "at least N of these" mods an item must have. */
+export function setAnyMin(n: number) {
+  if (current) current.anyMin = Math.max(1, Math.floor(n) || 1);
+  return view();
+}
+
+function anyStats(c: Checked): StatFilter[] {
+  return preset(c).stats.filter((s) => { const a = added.get(s); return !!a && a.any && !s.disabled; });
+}
+
+/**
+ * EE2's trade request with the "at least N of these" mods taken out of the
+ * must-haves and put into a group of the trade site's kind "count".
+ */
+function request(c: Checked): any {
+  const p = preset(c);
+  const req: any = createTradeRequest(p.filters, p.stats, c.item);
+  const any = anyStats(c);
+  const groups = req && req.query && req.query.stats;
+  if (!any.length || !groups || !groups.length) return req;
+  const ids: Record<string, boolean> = {};
+  for (let i = 0; i < any.length; i++) ids[any[i].tradeId[0]] = true;
+  const moved: any[] = [];
+  for (let g = 0; g < groups.length; g++) {
+    if (groups[g].type !== "and" || !groups[g].filters) continue;
+    const keep: any[] = [];
+    for (let i = 0; i < groups[g].filters.length; i++) {
+      const f = groups[g].filters[i];
+      if (ids[f.id]) { moved.push(f); delete ids[f.id]; } else keep.push(f);
+    }
+    groups[g].filters = keep;
+  }
+  if (moved.length) groups.push({ type: "count", value: { min: Math.min(c.anyMin, moved.length) }, filters: moved });
+  return req;
 }
 
 /** Switches an item filter (item level, quality …) on or off, or sets its value. */
@@ -620,7 +745,7 @@ export async function search(update: (r: any) => void): Promise<any> {
   let total = 0;
   const snapshot = (done: boolean, error = "") => ({ kind, done, error, total, ninja, listed: grouped(fetched).map(trade) });
   try {
-    const result = await requestTradeResultList(createTradeRequest(p.filters, p.stats, c.item), p.filters.trade.league);
+    const result = await requestTradeResultList(request(c), p.filters.trade.league);
     if (run !== c.run || current !== c) return null;
     total = result.total;
     update(snapshot(false));
@@ -697,7 +822,7 @@ export function tradeLink(): string {
       ? `https://www.pathofexile.com/trade2/exchange/poe2/${league}/${encodeURIComponent(lastBulk.id)}`
       : `https://www.pathofexile.com/trade2/exchange/poe2/${league}`;
   }
-  const req: any = createTradeRequest(p.filters, p.stats, c.item);
+  const req: any = request(c);
   // The trade site's page shows a filter group without "disabled": false
   // unticked (MN, 0.8.55: Evasion Rating's max under Equipment Filters).
   const groups = (req && req.query && req.query.filters) || {};

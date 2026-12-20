@@ -93,6 +93,26 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   count and size and removes them. The sandbox cannot reach the host: for
   screenshots put PNGs under those names into the cache folder. Not yet
   shown: pictures in the crafting helper and the planner.
+  Wanted mods (MN 2026-12-20; plan in the project folder
+  poe2-search/plan.md): "+ Add a mod this base can have" opens
+  `ModPicker.qml`, the base's pool from the crafting data
+  (`PriceStore.possible` = craftkit's `pool(data, view.base, ilvl,
+  { blood: true })`: the pool, essence-only mods, the Abyssal Lords' and
+  the Bloodmarks; neither the game nor the trade site narrows mods down
+  to a base). A row adds its mod as a must-have (group WANTED) or into "AT
+  LEAST N OF THESE" (`PriceStore.want` → the kit's `addStat` with the
+  trade site's stat number from PoB's `tradeHashes`, `h` in craft.json;
+  kind "desecrated" for a lord's mod; `removeStat`, `setAny`,
+  `setAnyMin`). The kit's `request()` takes the "any" mods out of EE2's
+  "and" group into a trade group of type "count" (min N). A mod of two
+  lines adds both stats as must-haves, only its first as a choice. The
+  start value is the lowest of the tier two under the best the item level
+  reaches (`ModPicker.startTier`, `craftkit.searchLine`). craft.json now
+  also holds the jewels' pool (ModJewel.lua), `blood`, `corrupted` and
+  `sockets` (tools/poe2-craft/build.py). `GC_DEMO=price,gloves,want`
+  (`,pick` the list open, `,tall` a tall window for screenshots). Not yet
+  checked against the real trade site: that Bloodmarks are "explicit"
+  there. Uniques get no list.
   PoE 2 session tracker (MN 2026-11-15, plugin `poe2.session`; no network):
   `src/poe2_log.rs` reads the game's own `logs/Client.txt` while PoE 2
   runs (from its end; only area, level-up, own death and AFK lines, never

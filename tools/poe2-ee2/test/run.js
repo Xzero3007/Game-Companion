@@ -124,6 +124,29 @@ function run(EE2, host, items, log, done) {
         }).then(function (v) {
             log("one unique: " + (v.error || v.name + " · " + v.choices.length + " choices · at once " + v.atOnce))
             if (v.error || v.name === "Time-Lost Diamond" || v.choices.length !== 0 || !v.atOnce) failed.push("unidentified: a base with one unique")
+            // Wanted mods added to a scanned item: must-haves and "at least N of these".
+            return EE2.check(items.RareItem, "Standard")
+        }).then(function (v) {
+            var before = v.stats.length
+            var w = EE2.addStat({ hash: 3299347043, text: "# to maximum Life", min: 80, max: null, any: false, side: "prefix" })
+            w = EE2.addStat({ hash: 3299347043, text: "# to maximum Life", min: 90, max: null, any: false, side: "prefix" })
+            if (w.stats.length !== before + 1) failed.push("wanted: the same mod added twice")
+            w = EE2.addStat({ hash: 1050105434, text: "# to maximum Mana", min: 50, max: null, any: true, side: "prefix" })
+            w = EE2.addStat({ hash: 3372524247, text: "#% to Fire Resistance", min: 30, max: null, any: true, side: "suffix" })
+            w = EE2.addStat({ hash: 4220027924, text: "#% to Cold Resistance", min: 30, max: null, any: true, side: "suffix" })
+            w = EE2.setAnyMin(2)
+            var life = w.stats[before]
+            log("wanted: " + w.stats.slice(before).map(function (x) { return x.group + " " + x.text + " min " + x.min }).join("; ") + " · at least " + w.anyMin + " of " + w.anyCount)
+            if (!life.added || life.group !== "wanted" || life.min !== 80 || w.anyMin !== 2 || w.anyCount !== 3) failed.push("wanted: view")
+            var q = JSON.parse(decodeURIComponent(EE2.tradeLink().split("?q=")[1])).query
+            var and = q.stats.filter(function (g) { return g.type === "and" })[0], count = q.stats.filter(function (g) { return g.type === "count" && g.value && g.value.min === 2 })[0]
+            log("wanted query: " + JSON.stringify(q.stats.filter(function (g) { return g.type === "count" })))
+            if (!and.filters.some(function (f) { return f.id === "explicit.stat_3299347043" && f.value.min === 80 })) failed.push("wanted: the must-have is not in the query")
+            if (!count || count.filters.length !== 3 || and.filters.some(function (f) { return f.id === "explicit.stat_1050105434" })) failed.push("wanted: the count group")
+            w = EE2.setAny(before + 1, false)
+            w = EE2.removeStat(before)
+            if (w.stats.length !== before + 3 || w.anyCount !== 2 || w.stats[before].group !== "wanted") failed.push("wanted: move and remove")
+            if (EE2.removeStat(0).stats.length !== before + 3) failed.push("wanted: an item's own line was removed")
             log("requests: " + answers.map(function (u) { return u.replace(/\?.*/, "").replace("https://www.pathofexile.com", "") }).join(" "))
             done(failed.length === 0)
         }).catch(function (e) { log("ERROR " + e + (e && e.stack ? "\n" + e.stack : "")); done(false) })
