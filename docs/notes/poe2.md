@@ -72,6 +72,14 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   `same_client`); a copy in the game is owned by Wine's own client. Test:
   `xvfb-run cargo test --no-default-features focus_is_no_copy -- --ignored`
   (not yet seen on real KWin).
+  Unidentified uniques (MN 2026-12-20): the game's text names only the
+  base ("Diamond"), which several uniques share. As EE2's
+  UnidentifiedResolver does, `check` collects the uniques of that base
+  (`uniquesOf`, variants once); one is taken at once, several come as the
+  view's `choices` (chips "WHICH ONE IS IT?" over the filters, names only:
+  EE2's icons are on web.poecdn.com, which is not an allowed host), no
+  search at once until `identify(refName)` names it (`chosen`), then it is
+  searched by name, base and "Unidentified". `GC_DEMO=price,unid[,chosen]`.
   PoE 2 session tracker (MN 2026-11-15, plugin `poe2.session`; no network):
   `src/poe2_log.rs` reads the game's own `logs/Client.txt` while PoE 2
   runs (from its end; only area, level-up, own death and AFK lines, never

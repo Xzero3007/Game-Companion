@@ -250,6 +250,39 @@ Panel {
             }
         }
 
+        // An unidentified unique: the game names only its base, which
+        // several uniques share, so which one it is is chosen here (as in
+        // Exiled Exchange 2; MN, 2026-12-20). Until then the base is searched.
+        Column {
+            width: parent.width
+            spacing: 6
+            visible: win.v !== null && !win.showSettings && win.v.choices !== undefined && win.v.choices.length > 0
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: win.v && win.v.chosen ? "UNIDENTIFIED · PRICED AS" : "UNIDENTIFIED · WHICH ONE IS IT?"
+                color: win.v && win.v.chosen ? Theme.muted() : Theme.accent
+                font.family: Theme.display
+                font.pixelSize: 12
+                font.weight: Font.Bold
+                font.letterSpacing: 1
+                style: Theme.textStyle(); styleColor: Theme.shadow
+            }
+            Flow {
+                width: parent.width
+                spacing: 6
+                Repeater {
+                    model: win.v && win.v.choices ? win.v.choices : []
+                    delegate: Chip {
+                        required property var modelData
+                        text: modelData.name
+                        on: win.v !== null && win.v.chosen === modelData.refName
+                        onClicked: win.store.identify(modelData.refName)
+                    }
+                }
+            }
+        }
+
         // The item filters, then what kind of listings and which currency.
         Flow {
             width: parent.width

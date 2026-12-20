@@ -53,7 +53,7 @@
 
 function _slicedToArray(r, e) { return _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest(); }
 function _nonIterableRest() { throw new TypeError("Invalid attempt to destructure non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); }
-function _iterableToArrayLimit(r, t) { var e = null == r ? null : "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"]; if (Array.isArray(r) && (null == e || e === ("undefined" != typeof Symbol && [][Symbol.iterator]) || e === []["@@iterator"])) return r; if (null != e) { var l, n, i, a, u = [], o = !0, f = !1; try { if (i = (e = e.call(r)).next, 0 === t) { if (Object(e) !== e) return; o = !1; } else for (; !(o = (l = i.call(e)).done) && (u.push(l.value), u.length !== t); o = !0); } catch (r) { f = !0, n = r; } finally { try { if (!o && null != e.return && (a = e.return(), Object(a) !== a)) return; } finally { if (f) throw n; } } return u; } }
+function _iterableToArrayLimit(r, l) { var t = null == r ? null : "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"]; if (Array.isArray(r) && (null == t || t === ("undefined" != typeof Symbol && [][Symbol.iterator]) || t === []["@@iterator"])) return r; if (null != t) { var e, n, i, a, o = [], u = !0, f = !1; try { if (i = (t = t.call(r)).next, 0 === l) { if (Object(t) !== t) return; u = !1; } else for (; !(u = (e = i.call(t)).done) && (o.push(e.value), o.length !== l); u = !0); } catch (r) { f = !0, n = r; } finally { try { if (!u && null != (a = t.return) && (a = a.call(t), Object(a) !== a)) return; } finally { if (f) throw n; } } return o; } }
 function _toConsumableArray(r) { var a = _iterableToArray(r); return a === r ? _arrayLikeToArray(r) : a || _unsupportedIterableToArray(r) || _nonIterableSpread(); }
 function _nonIterableSpread() { throw new TypeError("Invalid attempt to spread non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); }
 function _unsupportedIterableToArray(r, a) { if (r) { if ("string" == typeof r) return _arrayLikeToArray(r, a); var t = {}.toString.call(r).slice(8, -1); return "Object" === t && r.constructor && (t = r.constructor.name), "Map" === t || "Set" === t ? Array.from(r) : "Arguments" === t || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(t) ? _arrayLikeToArray(r, a) : void 0; } }
@@ -407,7 +407,7 @@ var EE2 = (() => {
     }
   });
 
-  // ../work/ee2/renderer/node_modules/@vue/shared/dist/shared.esm-bundler.js
+  // ../../../tmp/ee2b/renderer/node_modules/@vue/shared/dist/shared.esm-bundler.js
   var shared_esm_bundler_exports = {};
   __export(shared_esm_bundler_exports, {
     EMPTY_ARR: () => EMPTY_ARR,
@@ -695,7 +695,7 @@ var EE2 = (() => {
   }
   var PatchFlagNames, slotFlagsText, GLOBALS_WHITE_LISTED, isGloballyWhitelisted, range, specialBooleanAttrs, isSpecialBooleanAttr, isBooleanAttr, unsafeAttrCharRE, attrValidationCache, propsToAttrMap, isNoUnitNumericStyleProp, isKnownHtmlAttr, isKnownSvgAttr, listDelimiterRE, propertyDelimiterRE, HTML_TAGS, SVG_TAGS, VOID_TAGS, isHTMLTag, isSVGTag, isVoidTag, escapeRE, commentStripRE, toDisplayString, replacer, EMPTY_OBJ, EMPTY_ARR, NOOP, NO, onRE, isOn, isModelListener, extend, remove, hasOwnProperty, hasOwn, isArray, isMap, isSet, isDate, isFunction, isString, isSymbol, isObject, isPromise, objectToString, toTypeString, toRawType, isPlainObject, isIntegerKey, isReservedProp, isBuiltInDirective, cacheStringFunction, camelizeRE, camelize, hyphenateRE, hyphenate, capitalize, toHandlerKey, hasChanged, invokeArrayFns, def, toNumber, _globalThis, getGlobalThis, identRE;
   var init_shared_esm_bundler = __esm({
-    "../work/ee2/renderer/node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
+    "../../../tmp/ee2b/renderer/node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
       init_timers();
       PatchFlagNames = {
         [1
@@ -861,7 +861,7 @@ var EE2 = (() => {
     }
   });
 
-  // ../work/ee2/renderer/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
+  // ../../../tmp/ee2b/renderer/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
   var reactivity_esm_bundler_exports = {};
   __export(reactivity_esm_bundler_exports, {
     EffectScope: () => EffectScope,
@@ -1657,7 +1657,7 @@ var EE2 = (() => {
   }
   var activeEffectScope, EffectScope, createDep, wasTracked, newTracked, initDepMarkers, finalizeDepMarkers, targetMap, effectTrackDepth, trackOpBit, maxMarkerBits, activeEffect, ITERATE_KEY, MAP_KEY_ITERATE_KEY, ReactiveEffect, shouldTrack, trackStack, isNonTrackableKeys, builtInSymbols, get, shallowGet, readonlyGet, shallowReadonlyGet, arrayInstrumentations, set, shallowSet, mutableHandlers, readonlyHandlers, shallowReactiveHandlers, shallowReadonlyHandlers, toShallow, getProto, mutableInstrumentations, readonlyInstrumentations, shallowInstrumentations, shallowReadonlyInstrumentations, mutableCollectionHandlers, shallowCollectionHandlers, readonlyCollectionHandlers, shallowReadonlyCollectionHandlers, reactiveMap, shallowReactiveMap, readonlyMap, shallowReadonlyMap, toReactive, toReadonly, RefImpl, shallowUnwrapHandlers, CustomRefImpl, ObjectRefImpl, ComputedRefImpl, _a, tick, queue, queued, scheduler, flush, DeferredComputedRefImpl;
   var init_reactivity_esm_bundler = __esm({
-    "../work/ee2/renderer/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
+    "../../../tmp/ee2b/renderer/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
       init_timers();
       init_shared_esm_bundler();
       EffectScope = class {
@@ -2058,9 +2058,9 @@ var EE2 = (() => {
     }
   });
 
-  // ../work/ee2/renderer/node_modules/@vue/runtime-core/dist/runtime-core.cjs.prod.js
+  // ../../../tmp/ee2b/renderer/node_modules/@vue/runtime-core/dist/runtime-core.cjs.prod.js
   var require_runtime_core_cjs_prod = __commonJS({
-    "../work/ee2/renderer/node_modules/@vue/runtime-core/dist/runtime-core.cjs.prod.js"(exports) {
+    "../../../tmp/ee2b/renderer/node_modules/@vue/runtime-core/dist/runtime-core.cjs.prod.js"(exports) {
       "use strict";
 
       init_timers();
@@ -2127,9 +2127,9 @@ var EE2 = (() => {
       }) {
         const postfix = recurseCount > 0 ? `... (${recurseCount} recursive calls)` : ``;
         const isRoot = vnode.component ? vnode.component.parent == null : false;
-        const open = ` at <${formatComponentName(vnode.component, vnode.type, isRoot)}`;
+        const open2 = ` at <${formatComponentName(vnode.component, vnode.type, isRoot)}`;
         const close = `>` + postfix;
-        return vnode.props ? [open].concat(_toConsumableArray(formatProps(vnode.props)), [close]) : [open + close];
+        return vnode.props ? [open2].concat(_toConsumableArray(formatProps(vnode.props)), [close]) : [open2 + close];
       }
       function formatProps(props) {
         const res = [];
@@ -7304,9 +7304,9 @@ var EE2 = (() => {
     }
   });
 
-  // ../work/ee2/renderer/node_modules/@vue/runtime-core/index.js
+  // ../../../tmp/ee2b/renderer/node_modules/@vue/runtime-core/index.js
   var require_runtime_core = __commonJS({
-    "../work/ee2/renderer/node_modules/@vue/runtime-core/index.js"(exports, module) {
+    "../../../tmp/ee2b/renderer/node_modules/@vue/runtime-core/index.js"(exports, module) {
       "use strict";
 
       init_timers();
@@ -7323,6 +7323,7 @@ var EE2 = (() => {
   __export(entry_exports, {
     check: () => check,
     clear: () => clear2,
+    identify: () => identify,
     languageOf: () => languageOf,
     leagues: () => leagues,
     looksLikeItem: () => looksLikeItem,
@@ -7391,14 +7392,14 @@ var EE2 = (() => {
     return "www.pathofexile.com";
   }
 
-  // ../work/ee2/renderer/src/assets/data/index.ts
+  // ../../../tmp/ee2b/renderer/src/assets/data/index.ts
   init_timers();
   init_fnv1a();
 
   // tools/poe2-ee2/shims/client-strings.ts
   init_timers();
 
-  // ../work/ee2/renderer/public/data/en/client_strings.js
+  // ../../../tmp/ee2b/renderer/public/data/en/client_strings.js
   init_timers();
   var client_strings_default = {
     RARITY_NORMAL: "Normal",
@@ -7580,7 +7581,7 @@ var EE2 = (() => {
     UNIDENTIFIED: new RegExp("^Unidentified(?:\\s*\\(Tier\\s*(?<tier>\\d+)\\))?$")
   };
 
-  // ../work/ee2/renderer/public/data/de/client_strings.js
+  // ../../../tmp/ee2b/renderer/public/data/de/client_strings.js
   init_timers();
   var client_strings_default2 = {
     RARITY_NORMAL: "Normal",
@@ -7773,14 +7774,14 @@ var EE2 = (() => {
     });
   }
 
-  // ../work/ee2/renderer/src/web/background/TradeData.ts
+  // ../../../tmp/ee2b/renderer/src/web/background/TradeData.ts
   init_timers();
   var import_vue2 = __toESM(require_runtime_core());
 
-  // ../work/ee2/renderer/node_modules/@vueuse/shared/index.mjs
+  // ../../../tmp/ee2b/renderer/node_modules/@vueuse/shared/index.mjs
   init_timers();
 
-  // ../work/ee2/renderer/node_modules/@vueuse/shared/node_modules/vue-demi/lib/index.mjs
+  // ../../../tmp/ee2b/renderer/node_modules/@vueuse/shared/node_modules/vue-demi/lib/index.mjs
   var lib_exports = {};
   __export(lib_exports, {
     Vue: () => Vue,
@@ -7815,7 +7816,7 @@ var EE2 = (() => {
     delete target[key];
   }
 
-  // ../work/ee2/renderer/node_modules/@vueuse/shared/index.mjs
+  // ../../../tmp/ee2b/renderer/node_modules/@vueuse/shared/index.mjs
   function createGlobalState(stateFactory) {
     let initialized = false;
     let state;
@@ -7877,7 +7878,7 @@ var EE2 = (() => {
     onEvent() {}
   };
 
-  // ../work/ee2/renderer/src/web/background/TradeData.ts
+  // ../../../tmp/ee2b/renderer/src/web/background/TradeData.ts
   var RETRY_INTERVAL_MS = 30 * 60 * 1e3;
   var UPDATE_INTERVAL_MS = 2 * 60 * 60 * 1e3;
   var INTEREST_SPAN_MS = 60 * 60 * 1e3;
@@ -8124,7 +8125,7 @@ var EE2 = (() => {
     };
   });
 
-  // ../work/ee2/renderer/src/parser/meta.ts
+  // ../../../tmp/ee2b/renderer/src/parser/meta.ts
   init_timers();
   var WEAPON_ONE_HANDED_MELEE = /* @__PURE__ */new Set(["One Hand Axe" /* OneHandedAxe */, "One Hand Mace" /* OneHandedMace */, "One Hand Sword" /* OneHandedSword */, "Claw" /* Claw */, "Dagger" /* Dagger */, "Rune Dagger" /* RuneDagger */, "Spear" /* Spear */, "Flail" /* Flail */]);
   var WEAPON_ONE_HANDED = /* @__PURE__ */new Set(["Sceptre" /* Sceptre */, "Wand" /* Wand */, "Trap" /* Trap */].concat(_toConsumableArray(WEAPON_ONE_HANDED_MELEE)));
@@ -8140,16 +8141,16 @@ var EE2 = (() => {
   var MAGIC_ONLY_OR_UNIQUE_ITEM = /* @__PURE__ */new Set(["Flask" /* Flask */, "Tincture" /* Tincture */, "Voidstone" /* Voidstone */, "Sanctum Relic" /* SanctumRelic */, "Charm" /* Charm */]);
   var CONSUMABLE_CRAFTABLE_ITEM = /* @__PURE__ */new Set(["Map" /* Map */, "TowerAugment" /* Tablet */]);
 
-  // ../work/ee2/renderer/src/parser/ParsedItem.ts
+  // ../../../tmp/ee2b/renderer/src/parser/ParsedItem.ts
   init_timers();
   function itemIsModifiable(item) {
     return item.info.craftable && !item.isCorrupted && !item.isMirrored && !item.isSanctified;
   }
 
-  // ../work/ee2/renderer/src/assets/data/interfaces.ts
+  // ../../../tmp/ee2b/renderer/src/assets/data/interfaces.ts
   init_timers();
 
-  // ../work/ee2/renderer/src/assets/data/index.ts
+  // ../../../tmp/ee2b/renderer/src/assets/data/index.ts
   var ITEM_DROP;
   var CLIENT_STRINGS;
   var CLIENT_STRINGS_REF;
@@ -8818,13 +8819,13 @@ var EE2 = (() => {
     });
   }
 
-  // ../work/ee2/renderer/src/parser/index.ts
+  // ../../../tmp/ee2b/renderer/src/parser/index.ts
   init_timers();
 
-  // ../work/ee2/renderer/src/parser/Parser.ts
+  // ../../../tmp/ee2b/renderer/src/parser/Parser.ts
   init_timers();
 
-  // ../work/ee2/renderer/node_modules/neverthrow/dist/index.es.js
+  // ../../../tmp/ee2b/renderer/node_modules/neverthrow/dist/index.es.js
   init_timers();
   var defaultErrorConfig = {
     withStackTrace: false
@@ -9340,10 +9341,10 @@ var EE2 = (() => {
   };
   var fromThrowable = Result.fromThrowable;
 
-  // ../work/ee2/renderer/src/parser/modifiers.ts
+  // ../../../tmp/ee2b/renderer/src/parser/modifiers.ts
   init_timers();
 
-  // ../work/ee2/renderer/src/parser/advanced-mod-desc.ts
+  // ../../../tmp/ee2b/renderer/src/parser/advanced-mod-desc.ts
   init_timers();
   var SCOURGE_LINE = " (scourge)";
   var AUGMENT_LINE = " (rune)";
@@ -9563,7 +9564,7 @@ var EE2 = (() => {
     return Math.trunc((res + Number.EPSILON) * rounding) / rounding;
   }
 
-  // ../work/ee2/renderer/src/parser/modifiers.ts
+  // ../../../tmp/ee2b/renderer/src/parser/modifiers.ts
   function sumStatsByModType(mods) {
     const out = [];
     {
@@ -9793,7 +9794,7 @@ var EE2 = (() => {
   var EXPLICIT_MOD_TYPES = /* @__PURE__ */new Set(["explicit" /* Explicit */, "fractured" /* Fractured */, "veiled" /* Veiled */, "desecrated" /* Desecrated */, "crafted" /* Crafted */, "sanctum" /* Sanctum */]);
   var INTERNAL_AUGMENT_TYPES = /* @__PURE__ */new Set(["rune" /* Augment */, "added-rune" /* AddedAugment */]);
 
-  // ../work/ee2/renderer/src/parser/stat-translations.ts
+  // ../../../tmp/ee2b/renderer/src/parser/stat-translations.ts
   init_timers();
   var LOCALIZED_PAREN_LEFT = /^\s*(?:\(|（)/;
   var LOCALIZED_PAREN_RIGHT = /(?:\)|）)\s*$/;
@@ -10202,7 +10203,7 @@ var EE2 = (() => {
     }
   }
 
-  // ../work/ee2/renderer/src/parser/magic-name.ts
+  // ../../../tmp/ee2b/renderer/src/parser/magic-name.ts
   init_timers();
   function magicBasetype(name) {
     let separator = " ";
@@ -10233,7 +10234,7 @@ var EE2 = (() => {
     return result.length ? result[0].name : void 0;
   }
 
-  // ../work/ee2/renderer/src/parser/calc-q20.ts
+  // ../../../tmp/ee2b/renderer/src/parser/calc-q20.ts
   init_timers();
   var QUALITY_STATS = {
     ARMOUR: {
@@ -10413,7 +10414,7 @@ var EE2 = (() => {
     return flat * (1 + incrPct / 100) * (1 + morePct / 100);
   }
 
-  // ../work/ee2/renderer/src/parser/augment-builder.ts
+  // ../../../tmp/ee2b/renderer/src/parser/augment-builder.ts
   init_timers();
   function selectAugmentEffectByItemCategory(category, rune) {
     if (!rune) return;
@@ -10477,10 +10478,10 @@ var EE2 = (() => {
     return bases;
   }
 
-  // ../work/ee2/renderer/src/web/price-check/item-editor/augment.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/item-editor/augment.ts
   init_timers();
 
-  // ../work/ee2/renderer/src/parser/calc-base.ts
+  // ../../../tmp/ee2b/renderer/src/parser/calc-base.ts
   init_timers();
   function recalculateItemProperties(newItem, oldItem) {
     if (newItem.category !== oldItem.category || !newItem.category) return;
@@ -10561,7 +10562,7 @@ var EE2 = (() => {
     return damage;
   }
 
-  // ../work/ee2/renderer/src/web/price-check/item-editor/augment.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/item-editor/augment.ts
   function useAugment(item, augment, index) {
     if (!item.augmentSockets || item.augmentSockets.augments.length < index) {
       throw new Error("Augment index out of bounds");
@@ -10601,7 +10602,7 @@ var EE2 = (() => {
     recalculateItemProperties(item, oldItem);
   }
 
-  // ../work/ee2/renderer/src/parser/utils.ts
+  // ../../../tmp/ee2b/renderer/src/parser/utils.ts
   init_timers();
   function combinations(arr) {
     return arr.reduce((acc, curr) => [].concat(_toConsumableArray(acc), _toConsumableArray(acc.map(a => [].concat(_toConsumableArray(a), [curr])))), [[]]);
@@ -10610,7 +10611,7 @@ var EE2 = (() => {
     return arr.reduce((a, b) => a + b, 0) / arr.length;
   }
 
-  // ../work/ee2/renderer/src/parser/Parser.ts
+  // ../../../tmp/ee2b/renderer/src/parser/Parser.ts
   var LANGUAGE_DETECTOR = [{
     lang: "en",
     displayLang: "English",
@@ -12651,17 +12652,17 @@ var EE2 = (() => {
     return section[0].startsWith(CLIENT_STRINGS.RARITY) && section[1] !== void 0;
   }
 
-  // ../work/ee2/renderer/src/web/price-check/filters/create-presets.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/create-presets.ts
   init_timers();
 
-  // ../work/ee2/renderer/src/web/price-check/filters/create-item-filters.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/create-item-filters.ts
   init_timers();
 
-  // ../work/ee2/renderer/src/web/price-check/trade/common.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/common.ts
   init_timers();
   var import_vue4 = __toESM(require_runtime_core());
 
-  // ../work/ee2/renderer/src/web/price-check/trade/RateLimiter.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/RateLimiter.ts
   init_timers();
   var import_vue3 = __toESM(require_runtime_core());
   var RateLimiter = class {
@@ -12804,7 +12805,7 @@ var EE2 = (() => {
     }
   };
 
-  // ../work/ee2/renderer/src/web/price-check/trade/common.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/common.ts
   function apiToSatisfySearch(item, stats, filters) {
     if (stats.some(s => !s.disabled)) {
       return "trade";
@@ -12939,10 +12940,10 @@ var EE2 = (() => {
     }
   }
 
-  // ../work/ee2/renderer/src/web/price-check/trade/pathofexile-trade.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/pathofexile-trade.ts
   init_timers();
 
-  // ../work/ee2/renderer/src/web/price-check/filters/interfaces.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/interfaces.ts
   init_timers();
   var _INTERNAL_TRADE_IDS = [
   // #region DO NOT ADD OR REMOVE
@@ -12954,7 +12955,7 @@ var EE2 = (() => {
   "item.reload_time", "item.rarity_magic", "item.map_revives", "item.map_pack_size", "item.map_drop_chance", "item.map_item_rarity", "item.map_magic_monsters", "item.map_rare_monsters", "item.map_gold", "item.runic_ward", "item.duplicates"];
   var INTERNAL_TRADE_IDS = _INTERNAL_TRADE_IDS;
 
-  // ../work/ee2/renderer/node_modules/dot-prop/index.js
+  // ../../../tmp/ee2b/renderer/node_modules/dot-prop/index.js
   init_timers();
   var isObject2 = value => {
     const type = typeof value;
@@ -13234,7 +13235,7 @@ var EE2 = (() => {
   };
   var DateTime = DT;
 
-  // ../work/ee2/renderer/src/web/price-check/trade/Cache.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/Cache.ts
   init_timers();
 
   // tools/poe2-ee2/shims/object-hash.ts
@@ -13248,7 +13249,7 @@ var EE2 = (() => {
     sha1: stable
   };
 
-  // ../work/ee2/renderer/src/web/price-check/trade/Cache.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/Cache.ts
   var CACHE_TTL = 300;
   var Cache = class {
     constructor() {
@@ -13308,7 +13309,7 @@ var EE2 = (() => {
     };
   }
 
-  // ../work/ee2/renderer/src/web/price-check/trends/getDetailsId.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/trends/getDetailsId.ts
   init_timers();
   function getCurrencyDetailsId(id) {
     if (!TRADE_TAG_TO_REF.has(id)) {
@@ -13326,7 +13327,7 @@ var EE2 = (() => {
     };
   }
 
-  // ../work/ee2/renderer/src/web/price-check/trade/pathofexile-trade.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/pathofexile-trade.ts
   var CATEGORY_TO_TRADE_ID = /* @__PURE__ */new Map([["Map" /* Map */, "map"], ["Abyss Jewel" /* AbyssJewel */, "jewel.abyss"], ["Amulet" /* Amulet */, "accessory.amulet"], ["Belt" /* Belt */, "accessory.belt"], ["Body Armour" /* BodyArmour */, "armour.chest"], ["Boots" /* Boots */, "armour.boots"], ["Bow" /* Bow */, "weapon.bow"], ["Claw" /* Claw */, "weapon.claw"], ["Dagger" /* Dagger */, "weapon.dagger"], ["Fishing Rod" /* FishingRod */, "weapon.rod"], ["Flask" /* Flask */, "flask"], ["Gloves" /* Gloves */, "armour.gloves"], ["Helmet" /* Helmet */, "armour.helmet"], ["Jewel" /* Jewel */, "jewel"], ["One Hand Axe" /* OneHandedAxe */, "weapon.oneaxe"], ["One Hand Mace" /* OneHandedMace */, "weapon.onemace"], ["One Hand Sword" /* OneHandedSword */, "weapon.onesword"], ["Quiver" /* Quiver */, "armour.quiver"], ["Ring" /* Ring */, "accessory.ring"], ["Rune Dagger" /* RuneDagger */, "weapon.runedagger"], ["Sceptre" /* Sceptre */, "weapon.sceptre"], ["Shield" /* Shield */, "armour.shield"],
   // FIXME: Check later, seems same rn
   ["Tower Shield" /* TowerShield */, "armour.shield"], ["Targe" /* Targe */, "armour.shield"], ["Crest Shield" /* CrestShield */, "armour.shield"], ["Staff" /* Staff */, "weapon.staff"], ["Trap" /* Trap */, "weapon.trap"], ["Two Hand Axe" /* TwoHandedAxe */, "weapon.twoaxe"], ["Two Hand Mace" /* TwoHandedMace */, "weapon.twomace"], ["Two Hand Sword" /* TwoHandedSword */, "weapon.twosword"], ["Wand" /* Wand */, "weapon.wand"], ["Warstaff" /* Warstaff */, "weapon.warstaff"], ["Cluster Jewel" /* ClusterJewel */, "jewel.cluster"], ["Heist Blueprint" /* HeistBlueprint */, "heistmission.blueprint"], ["Heist Contract" /* HeistContract */, "heistmission.contract"], ["Heist Tool" /* HeistTool */, "heistequipment.heisttool"], ["Heist Brooch" /* HeistBrooch */, "heistequipment.heistreward"], ["Heist Gear" /* HeistGear */, "heistequipment.heistweapon"], ["Heist Cloak" /* HeistCloak */, "heistequipment.heistutility"], ["Trinket" /* Trinket */, "accessory.trinket"], ["Sanctum Relic" /* SanctumRelic */, "sanctum.relic"], ["Tincture" /* Tincture */, "tincture"], ["Charm" /* Charm */, "flask.charm"], ["Crossbow" /* Crossbow */, "weapon.crossbow"], ["Skill Gem" /* SkillGem */, "gem.activegem"], ["Support Gem" /* SupportGem */, "gem.supportgem"], ["Meta Gem" /* MetaGem */, "gem.metagem"], ["Focus" /* Focus */, "armour.focus"], ["Spear" /* Spear */, "weapon.spear"], ["Flail" /* Flail */, "weapon.flail"], ["Buckler" /* Buckler */, "armour.buckler"], ["TowerAugment" /* Tablet */, "map.tablet"], ["MapFragment" /* MapFragment */, "map.fragment"], ["Talisman" /* Talisman */, "weapon.talisman"], ["Waystone" /* Waystone */, "map.waystone"]]);
@@ -14549,7 +14550,7 @@ var EE2 = (() => {
     return countFilter;
   }
 
-  // ../work/ee2/renderer/src/web/price-check/filters/common.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/common.ts
   init_timers();
   function maxUsefulItemLevel(category) {
     var _a2;
@@ -14600,7 +14601,7 @@ var EE2 = (() => {
     };
   }
 
-  // ../work/ee2/renderer/src/web/price-check/filters/create-item-filters.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/create-item-filters.ts
   var SPECIAL_SUPPORT_GEM = ["Empower Support", "Enlighten Support", "Enhance Support"];
   var CATEGORIES_WITH_USEFUL_QUALITY = /* @__PURE__ */new Set(["Flask" /* Flask */, "Charm" /* Charm */, "Tincture" /* Tincture */].concat(_toConsumableArray(WEAPON), _toConsumableArray(ARMOUR)));
   function createFilters(item, opts) {
@@ -15141,10 +15142,10 @@ var EE2 = (() => {
     return prev;
   }
 
-  // ../work/ee2/renderer/src/web/price-check/filters/create-stat-filters.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/create-stat-filters.ts
   init_timers();
 
-  // ../work/ee2/renderer/src/web/price-check/filters/util.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/util.ts
   init_timers();
   function decimalPlaces(value, dp) {
     if (typeof dp === "number") {
@@ -15170,10 +15171,10 @@ var EE2 = (() => {
     return method((res + Number.EPSILON) * rounding) / rounding;
   }
 
-  // ../work/ee2/renderer/src/web/price-check/filters/pseudo/index.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/pseudo/index.ts
   init_timers();
 
-  // ../work/ee2/renderer/src/web/price-check/filters/pseudo/item-property.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/pseudo/item-property.ts
   init_timers();
   function filterItemProp(ctx) {
     if (ARMOUR.has(ctx.item.category)) {
@@ -15613,7 +15614,7 @@ var EE2 = (() => {
     return filter;
   }
 
-  // ../work/ee2/renderer/src/web/price-check/filters/pseudo/index.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/pseudo/index.ts
   var RESISTANCES_INFO = [{
     ref: stat("#% to All Resistances"),
     elements: ["fire", "cold", "lightning"],
@@ -16261,7 +16262,7 @@ var EE2 = (() => {
   }
   var PSEUDO_REF_SET = /* @__PURE__ */new Set([].concat(_toConsumableArray(PSEUDO_RULES.flatMap(rule => rule.stats.map(stat2 => stat2.ref))), _toConsumableArray(PSEUDO_RULES.flatMap(rule => rule.stats.map(stat2 => stat2.ref)).map(i => i.replaceAll("+#", "#"))), _toConsumableArray(PSEUDO_RULES.flatMap(rule => rule.stats.map(stat2 => stat2.ref)).map(i => i.replaceAll("-#", "#")))));
 
-  // ../work/ee2/renderer/src/web/price-check/filters/pseudo/atzoatl-rules.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/pseudo/atzoatl-rules.ts
   init_timers();
   var RULES = [
     // { ref: stat("Has Room: Banquet Hall"), remove: true },
@@ -16462,7 +16463,7 @@ var EE2 = (() => {
     }
   }
 
-  // ../work/ee2/renderer/src/web/price-check/filters/pseudo/reflection-rules.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/pseudo/reflection-rules.ts
   init_timers();
   var RULES2 = [
     // { ref: stat("Reflection of the Breachlord (Difficulty #)") },
@@ -16505,7 +16506,7 @@ var EE2 = (() => {
     }
   }
 
-  // ../work/ee2/renderer/src/web/price-check/filters/pseudo/missing-fractured-rules.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/pseudo/missing-fractured-rules.ts
   init_timers();
   function applyRules3(filters, explicitStats) {
     if (filters.some(f => f.tag === "fractured" /* Fractured */)) return;
@@ -16515,7 +16516,7 @@ var EE2 = (() => {
     filters.push.apply(filters, _toConsumableArray(asFractured));
   }
 
-  // ../work/ee2/renderer/src/web/price-check/filters/pseudo/anointments.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/pseudo/anointments.ts
   init_timers();
   var EMOTIONS = ["Diluted Liquid Ire", "Diluted Liquid Guilt", "Diluted Liquid Greed", "Liquid Paranoia", "Liquid Envy", "Liquid Disgust", "Liquid Despair", "Concentrated Liquid Fear", "Concentrated Liquid Suffering", "Concentrated Liquid Isolation", "Potent Liquid Melancholy", "Potent Liquid Ferocity", "Potent Liquid Contempt"];
   var HARDCODED_HIGH_VALUE_OILS = /* @__PURE__ */new Set(["Concentrated Liquid Isolation", "Potent Liquid Ferocity", "Potent Liquid Contempt"]);
@@ -16551,7 +16552,7 @@ var EE2 = (() => {
     }
   }
 
-  // ../work/ee2/renderer/src/web/price-check/filters/create-stat-filters.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/create-stat-filters.ts
   function createExactStatFilters(item, statsByType, opts) {
     var _ctx$filters;
     performance.mark("create-exact-filters-start");
@@ -17241,7 +17242,7 @@ var EE2 = (() => {
     return maxAmount;
   }
 
-  // ../work/ee2/renderer/src/web/price-check/filters/create-unique-filters.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/create-unique-filters.ts
   init_timers();
   var PRESET_UNIQUES = /* @__PURE__ */new Set(["Mageblood"]);
   function createUniquePresets(item, opts) {
@@ -17331,7 +17332,7 @@ var EE2 = (() => {
     return ctx.filters;
   }
 
-  // ../work/ee2/renderer/src/web/price-check/filters/create-presets.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/create-presets.ts
   var ROMAN_NUMERALS = ["I", "II", "III", "IV", "V"];
   function createPresets(item, opts) {
     var _a2;
@@ -17388,7 +17389,7 @@ var EE2 = (() => {
     };
   }
 
-  // ../work/ee2/renderer/src/web/price-check/trade/pathofexile-bulk.ts
+  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/pathofexile-bulk.ts
   init_timers();
   var cache2 = new Cache();
   function requestTradeResultList2(body, leagueId) {
@@ -17482,7 +17483,7 @@ var EE2 = (() => {
     });
   }
 
-  // ../work/ee2/renderer/src/web/background/Leagues.ts
+  // ../../../tmp/ee2b/renderer/src/web/background/Leagues.ts
   init_timers();
   var import_vue6 = __toESM(require_runtime_core());
   var useLeagues = createGlobalState(() => {
@@ -17816,46 +17817,78 @@ var EE2 = (() => {
       if (parsed.isErr()) return {
         error: parsed.error
       };
-      const item = parsed.value;
-      const presets = createPresets(item, {
-        league: lg.selected,
-        currency: prefs.currency || void 0,
-        listingType: prefs.listingType || void 0,
-        collapseListings: prefs.collapseListings,
-        activateStockFilter: false,
-        searchStatRange: prefs.searchStatRange,
-        useEn: true,
-        defaultAllSelected: prefs.defaultAllSelected
-      });
-      current = {
-        item,
-        presets,
-        run: 0
-      };
-      if (prefs.ninja) load(lg.selected);
-      const f = preset(current).filters;
-      if (api(current) === "bulk") f.trade.listingType = "online";
-      if (prefs.fillMax) {
-        {
-          const _a112 = preset(current).stats;
-          if (Array.isArray(_a112)) for (let _i110 = 0; _i110 < _a112.length; _i110++) {
-            const st = _a112[_i110];
-            if (st.roll && typeof st.roll.min === "number") {
-              const v = st.roll.value;
-              const d = Math.abs(v) * prefs.searchStatRange / 100;
-              st.roll.max = st.roll.dp ? Math.round((v + d) * 100) / 100 : Math.ceil(v + d);
-            }
-          } else for (const st of _a112) {
-            if (st.roll && typeof st.roll.min === "number") {
-              const v = st.roll.value;
-              const d = Math.abs(v) * prefs.searchStatRange / 100;
-              st.roll.max = st.roll.dp ? Math.round((v + d) * 100) / 100 : Math.ceil(v + d);
-            }
+      const choices = uniquesOf(parsed.value);
+      const item = choices.length === 1 ? __spreadProps(__spreadValues({}, parsed.value), {
+        info: choices[0]
+      }) : parsed.value;
+      return open(item, lg.selected, choices);
+    });
+  }
+  function uniquesOf(item) {
+    if (item.rarity !== "Unique" /* Unique */ || !item.isUnidentified || item.info.unique) return [];
+    const base = item.info.refName;
+    const out = [];
+    const found = Array.from(ITEMS_ITERATOR(JSON.stringify(base)));
+    for (let i = 0; i < found.length; i++) {
+      const m = found[i];
+      if (m.namespace === "UNIQUE" && m.unique && m.unique.base === base && !out.some(u => u.refName === m.refName)) out.push(m);
+    }
+    return out;
+  }
+  function unchosen(c) {
+    return c.choices.length > 1 && !c.item.info.unique;
+  }
+  function identify(refName) {
+    const c = current;
+    if (!c) return null;
+    const info = c.choices.find(u => u.refName === refName);
+    if (!info) return view();
+    c.run++;
+    return open(__spreadProps(__spreadValues({}, c.item), {
+      info
+    }), c.league, c.choices);
+  }
+  function open(item, league, choices) {
+    const presets = createPresets(item, {
+      league,
+      currency: prefs.currency || void 0,
+      listingType: prefs.listingType || void 0,
+      collapseListings: prefs.collapseListings,
+      activateStockFilter: false,
+      searchStatRange: prefs.searchStatRange,
+      useEn: true,
+      defaultAllSelected: prefs.defaultAllSelected
+    });
+    current = {
+      item,
+      presets,
+      run: 0,
+      league,
+      choices
+    };
+    if (prefs.ninja) load(league);
+    const f = preset(current).filters;
+    if (api(current) === "bulk") f.trade.listingType = "online";
+    if (prefs.fillMax) {
+      {
+        const _a112 = preset(current).stats;
+        if (Array.isArray(_a112)) for (let _i110 = 0; _i110 < _a112.length; _i110++) {
+          const st = _a112[_i110];
+          if (st.roll && typeof st.roll.min === "number") {
+            const v = st.roll.value;
+            const d = Math.abs(v) * prefs.searchStatRange / 100;
+            st.roll.max = st.roll.dp ? Math.round((v + d) * 100) / 100 : Math.ceil(v + d);
+          }
+        } else for (const st of _a112) {
+          if (st.roll && typeof st.roll.min === "number") {
+            const v = st.roll.value;
+            const d = Math.abs(v) * prefs.searchStatRange / 100;
+            st.roll.max = st.roll.dp ? Math.round((v + d) * 100) / 100 : Math.ceil(v + d);
           }
         }
       }
-      return view();
-    });
+    }
+    return view();
   }
   function api(c) {
     const p = preset(c);
@@ -17947,8 +17980,15 @@ var EE2 = (() => {
         active: x.id === c.presets.active
       })),
       api: api(c),
-      atOnce: searchesAtOnce(it),
       league: p.filters.trade.league,
+      atOnce: searchesAtOnce(it) && !unchosen(c),
+      // An unidentified unique's possible names (several uniques share a
+      // base); `chosen` is the one picked, "" while none is.
+      choices: c.choices.length > 1 ? c.choices.map(u => ({
+        refName: u.refName,
+        name: u.name
+      })) : [],
+      chosen: c.choices.length > 1 && it.info.unique ? it.info.refName : "",
       ninja: prefs.ninja ? priceOf(known(p.filters.trade.league), it.info.refName) : null,
       filters,
       stats: p.stats.map((s, i) => __spreadValues({

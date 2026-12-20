@@ -115,7 +115,23 @@ QtObject {
             view = v
             if (v.league && v.league !== league) Poe2.setPref("league", JSON.stringify(v.league))
             if (v.atOnce || demo.indexOf("results") >= 0) search()
+            // GC_DEMO=price,unid,chosen: the unidentified unique named.
+            if (demo.indexOf("chosen") >= 0 && v.choices && v.choices.length > 1) identify(v.choices[v.choices.length - 1].refName)
         }, function (e) { Companion.log("poe2", "check: failed: " + e); if (e.message === "gone") return; busy = false; view = null; error = String(e.message || e) })
+    }
+
+    /// Says which unique an unidentified one is (several share a base, the
+    /// game names only that): its filters are made anew and it is searched.
+    function identify(refName) {
+        if (!view || view.chosen === refName) return
+        result = null
+        error = ""
+        kit("identify", [refName]).then(function (v) {
+            if (!v) return
+            Companion.log("poe2", "identify: chosen" + (v.atOnce ? ", searching at once" : ""))
+            view = v
+            if (v.atOnce) search()
+        }, function () { })
     }
 
     function why(code, detail) {
@@ -204,5 +220,7 @@ QtObject {
     readonly property string demoGloves: "Item Class: Gloves\nRarity: Rare\nGrim Grip\nSpiked Bracers\n--------\nEvasion Rating: 631 (augmented)\n--------\nRequires: Level 78, 111 Dex\n--------\nSockets: S \n--------\nItem Level: 82\n--------\n+14% to Cold and Chaos Resistances (rune)\n--------\n{ Implicit Modifier }\nGain 1 Rage on Melee Hit (implicit)\n--------\n{ Prefix Modifier \"Agile\" (Tier: 2) \u2014 Defences }\n+120(111-130) to Evasion Rating\n{ Prefix Modifier \"Smouldering\" (Tier: 4) \u2014 Damage, Elemental, Fire, Attack }\nAdds 12(10-14) to 17(15-22) Fire damage to Attacks\n{ Suffix Modifier \"of the Ice\" (Tier: 3) \u2014 Elemental, Cold, Resistance }\n+33(31-35)% to Cold Resistance\n{ Suffix Modifier \"of Order\" (Tier: 4) \u2014 Chaos, Resistance }\n+11(9-12)% to Chaos Resistance\n{ Suffix Modifier \"of Plunder\" (Tier: 2) }\n17(15-18)% increased Rarity of Items found\n"
     // GC_DEMO=price,currency: a currency item (the exchange and poe.ninja's price).
     readonly property string demoCurrency: "Item Class: Stackable Currency\nRarity: Currency\nOrb of Annulment\n--------\nStack Size: 3/20\n--------\nRemoves a random modifier from an item\n--------\nRight click this item then left click a magic or rare item to apply it.\n"
-    function showDemo() { check(demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demoItem) }
+    // GC_DEMO=price,unid[,chosen]: an unidentified unique whose base several uniques share.
+    readonly property string demoUnid: "Item Class: Jewels\nRarity: Unique\nDiamond\n--------\nItem Level: 76\n--------\nUnidentified\n--------\nCorrupted\n--------\nPlace into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.\n"
+    function showDemo() { check(demo.indexOf("unid") >= 0 ? demoUnid : demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demoItem) }
 }
