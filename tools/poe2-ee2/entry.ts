@@ -136,6 +136,9 @@ interface Checked {
   item: ParsedItem;
   presets: { active: string; presets: FilterPreset[] };
   run: number;
+  league: string;
+  /** The uniques an unidentified unique can be (empty when it is known). */
+  choices: Data.BaseType[];
 }
 let current: Checked | null = null;
 
@@ -155,9 +158,50 @@ export async function check(text: string, league: string): Promise<any> {
   if (!lg.selected) return { error: "leagues", detail: lg.error };
   const parsed = parseClipboard(text);
   if (parsed.isErr()) return { error: parsed.error };
-  const item = parsed.value;
+  const choices = uniquesOf(parsed.value);
+  // Only one unique has this base: it is that one.
+  const item = choices.length === 1 ? { ...parsed.value, info: choices[0] } : parsed.value;
+  return open(item, lg.selected, choices);
+}
+
+/**
+ * The uniques an unidentified unique can be: the game's text names only
+ * its base ("Diamond"), which several uniques share (EE2's
+ * UnidentifiedResolver; variants of one unique count once, as there).
+ */
+function uniquesOf(item: ParsedItem): Data.BaseType[] {
+  if (item.rarity !== ItemRarity.Unique || !item.isUnidentified || item.info.unique) return [];
+  const base = item.info.refName;
+  const out: Data.BaseType[] = [];
+  const found = Array.from(Data.ITEMS_ITERATOR(JSON.stringify(base)));
+  for (let i = 0; i < found.length; i++) {
+    const m = found[i];
+    if (m.namespace === "UNIQUE" && m.unique && m.unique.base === base && !out.some((u) => u.refName === m.refName)) out.push(m);
+  }
+  return out;
+}
+
+/** Whether the item is an unidentified unique that still has to be chosen. */
+function unchosen(c: Checked) {
+  return c.choices.length > 1 && !c.item.info.unique;
+}
+
+/**
+ * Says which unique an unidentified one is (one of the view's `choices`)
+ * and makes its filters anew. Resolves to the view.
+ */
+export function identify(refName: string): any {
+  const c = current;
+  if (!c) return null;
+  const info = c.choices.find((u) => u.refName === refName);
+  if (!info) return view();
+  c.run++;
+  return open({ ...c.item, info }, c.league, c.choices);
+}
+
+function open(item: ParsedItem, league: string, choices: Data.BaseType[]): any {
   const presets = createPresets(item, {
-    league: lg.selected,
+    league,
     currency: prefs.currency || undefined,
     listingType: prefs.listingType || undefined,
     collapseListings: prefs.collapseListings,
@@ -166,9 +210,9 @@ export async function check(text: string, league: string): Promise<any> {
     useEn: true,
     defaultAllSelected: prefs.defaultAllSelected,
   });
-  current = { item, presets, run: 0 };
+  current = { item, presets, run: 0, league, choices };
   // poe.ninja's prices, asked in the background (the search waits for them).
-  if (prefs.ninja) Ninja.load(lg.selected);
+  if (prefs.ninja) Ninja.load(league);
   const f = preset(current).filters;
   if (api(current) === "bulk") f.trade.listingType = "online";
   if (prefs.fillMax) {
@@ -241,8 +285,12 @@ export function view(): any {
     searchName: f.searchExact ? (f.searchExact.name || f.searchExact.baseType || "") : "",
     presets: c.presets.presets.map((x) => ({ id: x.id, active: x.id === c.presets.active })),
     api: api(c),
-    atOnce: searchesAtOnce(it),
     league: p.filters.trade.league,
+    atOnce: searchesAtOnce(it) && !unchosen(c),
+    // An unidentified unique's possible names (several uniques share a
+    // base); `chosen` is the one picked, "" while none is.
+    choices: c.choices.length > 1 ? c.choices.map((u) => ({ refName: u.refName, name: u.name })) : [],
+    chosen: c.choices.length > 1 && it.info.unique ? it.info.refName : "",
     ninja: prefs.ninja ? Ninja.priceOf(Ninja.known(p.filters.trade.league), it.info.refName) : null,
     filters,
     stats: p.stats.map((s: StatFilter, i: number) => ({

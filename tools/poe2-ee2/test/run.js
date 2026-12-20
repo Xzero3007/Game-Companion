@@ -106,6 +106,24 @@ function run(EE2, host, items, log, done) {
         }).then(function (l) {
             log("ended league: " + l.selected)
             if (l.selected !== "Rise of the Abyssal") failed.push("ended league")
+            // An unidentified unique: the game names only the base, which
+            // several uniques share; the chosen one is searched by name.
+            return EE2.check("Item Class: Jewels\nRarity: Unique\nDiamond\n--------\nItem Level: 76\n--------\nUnidentified\n--------\nCorrupted\n--------\nPlace into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.\n", "Standard")
+        }).then(function (v) {
+            log("unidentified: " + v.name + " · at once " + v.atOnce + " · " + v.choices.map(function (c) { return c.name }).join(", "))
+            if (v.choices.length < 2 || v.chosen !== "" || v.atOnce) failed.push("unidentified: no choice of uniques")
+            if (!v.choices.some(function (c) { return c.refName === "Megalomaniac" })) failed.push("unidentified: Megalomaniac not offered")
+            var w = EE2.identify("Megalomaniac")
+            log("identified: " + w.name + " · " + w.baseType + " · at once " + w.atOnce + " · " + w.filters.map(function (f) { return f.key }).join(","))
+            if (w.chosen !== "Megalomaniac" || w.name !== "Megalomaniac" || w.baseType !== "Diamond" || !w.atOnce || !w.unidentified) failed.push("unidentified: not identified")
+            var q = JSON.parse(decodeURIComponent(EE2.tradeLink().split("?q=")[1])).query
+            if (q.name !== "Megalomaniac" || q.type !== "Diamond" || q.filters.misc_filters.filters.identified.option !== "false") failed.push("unidentified: query " + JSON.stringify(q))
+            if (EE2.identify("No Such Unique").chosen !== "Megalomaniac") failed.push("unidentified: an unknown name changed the choice")
+            // A base only one unique has is that unique at once.
+            return EE2.check("Item Class: Jewels\nRarity: Unique\nTime-Lost Diamond\n--------\nItem Level: 76\n--------\nUnidentified\n", "Standard")
+        }).then(function (v) {
+            log("one unique: " + (v.error || v.name + " · " + v.choices.length + " choices · at once " + v.atOnce))
+            if (v.error || v.name === "Time-Lost Diamond" || v.choices.length !== 0 || !v.atOnce) failed.push("unidentified: a base with one unique")
             log("requests: " + answers.map(function (u) { return u.replace(/\?.*/, "").replace("https://www.pathofexile.com", "") }).join(" "))
             done(failed.length === 0)
         }).catch(function (e) { log("ERROR " + e + (e && e.stack ? "\n" + e.stack : "")); done(false) })
