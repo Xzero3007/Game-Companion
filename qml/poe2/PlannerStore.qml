@@ -953,6 +953,28 @@ QtObject {
         }, function (e) { Companion.log("poe2", "planner: fit failed: " + e.message) })
     }
 
+    /// A short brief of the build for the waystone checker (its "does not
+    /// fit"): the stats it weighs and the gems' names, kept in the PoE 2
+    /// choices when the build or its skills change. Not in the demos.
+    function keepBrief() {
+        if (demoOn || !build) return
+        const stats = {}
+        const list = build.stats || []
+        for (let i = 0; i < list.length; i++) stats[list[i].key] = list[i].value
+        const gems = []
+        const groups = skills && skills.groups ? skills.groups : []
+        for (let g = 0; g < groups.length; g++) {
+            if (!groups[g].on) continue
+            for (let k = 0; k < groups[g].gems.length; k++) if (groups[g].gems[k].on && gems.indexOf(groups[g].gems[k].name) < 0) gems.push(groups[g].gems[k].name)
+        }
+        const brief = { name: source.split("/").pop(), cls: build.class || "", ascendancy: build.ascendancy || "", stats: stats, gems: gems.slice(0, 60) }
+        const text = JSON.stringify(brief)
+        if (prefs.plannerBrief && JSON.stringify(prefs.plannerBrief) === text) return
+        Poe2.setPref("plannerBrief", text)
+    }
+    onBuildChanged: Qt.callLater(keepBrief)
+    onSkillsChanged: Qt.callLater(keepBrief)
+
     function signed(n, digits) {
         const v = digits ? Math.round(n * Math.pow(10, digits)) / Math.pow(10, digits) : Math.round(n)
         return (v > 0 ? "+" : "") + v

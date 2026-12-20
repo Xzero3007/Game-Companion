@@ -72,6 +72,8 @@ QtObject {
     }
     /// The crafting helper's store: its data knows which mods a base can have.
     property var craft: null
+    /// The waystone checker's store, or null.
+    property var waystones: null
     /// The mods the checked item's base can have (craftkit's pool with the
     /// Bloodmarks), or null: not a base with mods, or no data.
     readonly property var possible: {
@@ -132,7 +134,8 @@ QtObject {
                 store.error = "The price check stopped (" + why + ") and starts again with the next copy."
             }
         }
-        function onCopied(text) { if (store.on) store.check(text) }
+        // A waystone while the waystone checker shows is the checker's.
+        function onCopied(text) { if (store.on && !(store.waystones && store.waystones.takes(text))) store.check(text) }
     }
 
     /// Reads a copied item and opens the window.

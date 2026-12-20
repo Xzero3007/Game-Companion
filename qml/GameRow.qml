@@ -52,6 +52,10 @@ Item {
     property bool craftShown: false
     property bool craftOpen: false
     signal craftClicked
+    // PoE 2's waystone checker.
+    property bool waystonesShown: false
+    property bool waystonesOpen: false
+    signal waystonesClicked
     // PoE 2's build planner.
     property bool plannerShown: false
     property bool plannerOpen: false
@@ -64,7 +68,7 @@ Item {
     signal sessionClicked
     signal sessionRightClicked
 
-    readonly property bool active: dpsShown || mapShown || marketShown || charactersShown || scheduleShown || bossShown || lootShown || armoryShown || priceShown || craftShown || plannerShown || sessionShown
+    readonly property bool active: dpsShown || mapShown || marketShown || charactersShown || scheduleShown || bossShown || lootShown || armoryShown || priceShown || craftShown || waystonesShown || plannerShown || sessionShown
     readonly property bool pinned: Companion.pins.indexOf('"game-row"') >= 0
 
     implicitWidth: row.implicitWidth + 36
@@ -201,6 +205,14 @@ Item {
             active: strip.craftOpen
             tip: strip.gameName + ": the crafting helper (copy an item in the game with Ctrl+Alt+C, then Alt+C)"
             onClicked: strip.craftClicked()
+        }
+        GameButton {
+            visible: strip.waystonesShown
+            icon: "waystone"
+            label: "Maps"
+            active: strip.waystonesOpen
+            tip: strip.gameName + ": the waystone checker (click the mods you want and avoid, copy the stash search)"
+            onClicked: strip.waystonesClicked()
         }
         GameButton {
             visible: strip.plannerShown

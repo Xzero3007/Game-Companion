@@ -400,7 +400,7 @@ Overlay {
             readonly property bool onScreen: active && root.onScreen("game-row")
             x: Math.max(0, Math.min(root.width - width * scale, bar.x + (bar.shownWidth - width * scale) / 2))
             y: Companion.shown ? bar.height * bar.scale : 0
-            gameName: Games.runningName.length > 0 ? Games.runningName : (priceStore.shown || craftStore.shown || plannerStore.shown || sessionStore.demoOn ? "Path of Exile 2" : "AION 2")
+            gameName: Games.runningName.length > 0 ? Games.runningName : (priceStore.shown || craftStore.shown || waystoneStore.shown || plannerStore.shown || sessionStore.demoOn ? "Path of Exile 2" : "AION 2")
             dpsShown: (Aion2.active && Plugins.inBar(root.plugins, "aion2.dps")) || root.dpsOpen
             dpsOpen: root.dpsOpen
             onDpsClicked: { root.dpsOpen = root.fromRow("dps", root.dpsOpen); root.dpsClosed = !root.dpsOpen }
@@ -435,6 +435,9 @@ Overlay {
             craftShown: (Games.runningKnown === "poe2" && Plugins.inBar(root.plugins, "poe2.craft")) || craftStore.shown
             craftOpen: craftStore.shown
             onCraftClicked: craftStore.shown = !craftStore.shown
+            waystonesShown: (Games.runningKnown === "poe2" && Plugins.inBar(root.plugins, "poe2.waystones")) || waystoneStore.shown
+            waystonesOpen: waystoneStore.shown
+            onWaystonesClicked: waystoneStore.shown = !waystoneStore.shown
             plannerShown: (Games.runningKnown === "poe2" && Plugins.inBar(root.plugins, "poe2.planner")) || plannerStore.shown
             plannerOpen: plannerStore.shown
             onPlannerClicked: plannerStore.shown = !plannerStore.shown
@@ -622,10 +625,11 @@ Overlay {
     PriceStore {
         id: priceStore
         craft: craftStore
+        waystones: waystoneStore
         demo: nativeWindow.demo
         on: root.priceUsable && Games.runningKnown === "poe2"
         // The planner compares a copied item with the worn one while it shows.
-        alsoWatch: craftStore.on || (plannerStore.shown && Games.runningKnown === "poe2")
+        alsoWatch: craftStore.on || (waystoneStore.on && waystoneStore.shown) || (plannerStore.shown && Games.runningKnown === "poe2")
     }
     Surface {
         wanted: priceStore.shown
@@ -661,6 +665,26 @@ Overlay {
             defaultX: Math.max(24, (root.width - width) / 2)
             defaultY: 140
             onCloseClicked: craftStore.shown = false
+        }
+    }
+
+    // PoE 2's waystone checker: the mods to want and avoid, the stash
+    // search text, and a waystone copied in the game checked against it.
+    WaystoneStore {
+        id: waystoneStore
+        demo: nativeWindow.demo
+        on: Plugins.loads(root.plugins, "poe2") && Plugins.choice(root.plugins, "poe2.waystones").on && Games.runningKnown === "poe2"
+    }
+    Surface {
+        wanted: waystoneStore.shown
+        stack: 5
+        lockItem: waystoneWindow
+        part: WaystoneWindow {
+            id: waystoneWindow
+            store: waystoneStore
+            defaultX: Math.max(24, (root.width - width) / 2)
+            defaultY: 140
+            onCloseClicked: waystoneStore.shown = false
         }
     }
 
