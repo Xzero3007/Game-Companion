@@ -94,6 +94,10 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   kann man aber auch aus klicken"); the same exchange overview for
   essences, omens and abyssal bones (types Essences, Ritual, Abyss) once in
   30 minutes while the crafting helper shows an item (MN, 2026-12-12).
+  PoE 2 item pictures (MN, 2026-12-20: "Bilder von allen items ...
+  lokal abgelegt"): web.poecdn.com/gen/image/ only (`poe2::icon_name`),
+  each fetched once when first shown and kept in
+  ~/.cache/game-companion/poe2/icons, never asked again.
   The planner's "Find offers" (MN, 2026-12-13, "Ja, so bauen": offers of
   the trade site "nur auf Klick"): the same trade API (search and fetch)
   with Path of Building's weighted search for one slot, sent only when

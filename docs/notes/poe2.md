@@ -76,10 +76,23 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   base ("Diamond"), which several uniques share. As EE2's
   UnidentifiedResolver does, `check` collects the uniques of that base
   (`uniquesOf`, variants once); one is taken at once, several come as the
-  view's `choices` (chips "WHICH ONE IS IT?" over the filters, names only:
-  EE2's icons are on web.poecdn.com, which is not an allowed host), no
+  view's `choices` (tiles "WHICH ONE IS IT?" over the filters, two in a row), no
   search at once until `identify(refName)` names it (`chosen`), then it is
   searched by name, base and "Unidentified". `GC_DEMO=price,unid[,chosen]`.
+  Item pictures (MN 2026-12-20, "lokal abgelegt wie in aion2"): the kit's
+  view, its `choices` and a listing's `item` carry `icon`, the game's
+  picture address (EE2's items.ndjson has 2157 different ones; the trade
+  site's listings name theirs). `Poe2.icon(url)` gives the kept file's URL
+  or "" and fetches it once on a thread (`poe2::fetch_icon`: curl, PNG up
+  to 1 MB, one at a time, asked again after 10 minutes if it did not
+  come; `GC_NO_ICON_DOWNLOADS=1` fetches none), `iconReady` raises
+  `PriceStore.iconsRevision`. Kept as `<hash>-<Name>.png` in
+  ~/.cache/game-companion/poe2/icons (`icon_name` checks the address:
+  host, three plain parts, `.png`, %20 only). `ItemPicture.qml` takes no
+  room until its picture is there. Settings → PoE 2 "Item pictures" shows
+  count and size and removes them. The sandbox cannot reach the host: for
+  screenshots put PNGs under those names into the cache folder. Not yet
+  shown: pictures in the crafting helper and the planner.
   PoE 2 session tracker (MN 2026-11-15, plugin `poe2.session`; no network):
   `src/poe2_log.rs` reads the game's own `logs/Client.txt` while PoE 2
   runs (from its end; only area, level-up, own death and AFK lines, never

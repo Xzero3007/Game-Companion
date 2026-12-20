@@ -114,7 +114,7 @@ pub fn fetch_icon(name: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn is_png(bytes: &[u8]) -> bool {
+pub(crate) fn is_png(bytes: &[u8]) -> bool {
     bytes.len() <= 1 << 20 && bytes.starts_with(b"\x89PNG\r\n\x1a\n")
 }
 

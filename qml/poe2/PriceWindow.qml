@@ -146,11 +146,15 @@ Panel {
         width: parent.width
         spacing: 10
 
-        // The item.
-        Column {
+        // The item: its picture, name and kind.
+        Row {
             width: parent.width
-            spacing: 2
+            spacing: headPicture.ready ? 10 : 0
             visible: win.v !== null
+            ItemPicture { id: headPicture; store: win.store; url: win.v && win.v.icon ? win.v.icon : ""; box: 44 }
+        Column {
+            width: parent.width - headPicture.width - parent.spacing
+            spacing: 2
             Text {
                 width: parent.width
                 elide: Text.ElideRight
@@ -178,6 +182,7 @@ Panel {
                 font.pixelSize: 11
                 style: Theme.textStyle(); styleColor: Theme.shadow
             }
+        }
         }
 
         Text {
@@ -268,16 +273,43 @@ Panel {
                 font.letterSpacing: 1
                 style: Theme.textStyle(); styleColor: Theme.shadow
             }
-            Flow {
+            // Two in a row, each with its picture (as Exiled Exchange 2 shows them).
+            Grid {
+                id: choiceGrid
                 width: parent.width
+                columns: 2
                 spacing: 6
                 Repeater {
                     model: win.v && win.v.choices ? win.v.choices : []
-                    delegate: Chip {
+                    delegate: Rectangle {
+                        id: choice
                         required property var modelData
-                        text: modelData.name
-                        on: win.v !== null && win.v.chosen === modelData.refName
-                        onClicked: win.store.identify(modelData.refName)
+                        readonly property bool on: win.v !== null && win.v.chosen === modelData.refName
+                        width: (choiceGrid.width - choiceGrid.spacing) / 2
+                        height: 40
+                        color: on ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.14) : (choiceMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
+                        border.color: on ? Theme.accent : "#3a3842"
+                        Row {
+                            x: 6
+                            width: parent.width - 12
+                            height: parent.height
+                            spacing: choicePicture.ready ? 8 : 0
+                            ItemPicture { id: choicePicture; anchors.verticalCenter: parent.verticalCenter; store: win.store; url: choice.modelData.icon || ""; box: 32 }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - choicePicture.width - parent.spacing
+                                elide: Text.ElideRight
+                                maximumLineCount: 2
+                                wrapMode: Text.WordWrap
+                                lineHeight: 0.9
+                                text: choice.modelData.name
+                                color: choice.on ? Theme.accent : (choiceMouse.containsMouse ? Theme.text() : Theme.textSoft())
+                                font.family: Theme.body
+                                font.pixelSize: 12
+                                style: Theme.textStyle(); styleColor: Theme.shadow
+                            }
+                        }
+                        MouseArea { id: choiceMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.store.identify(choice.modelData.refName) }
                     }
                 }
             }
@@ -715,7 +747,7 @@ Panel {
                                 active: listing.open && !!listing.modelData.item
                                 width: parent.width
                                 visible: active
-                                sourceComponent: ListedItem { item: listing.modelData.item; note: listing.modelData.corrupted ? "Corrupted" : "" }
+                                sourceComponent: ListedItem { item: listing.modelData.item; note: listing.modelData.corrupted ? "Corrupted" : ""; store: win.store }
                             }
                         }
                     }

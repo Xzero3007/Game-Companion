@@ -164,4 +164,43 @@ Column {
             style: Theme.textStyle(); styleColor: Theme.shadow
         }
     }
+
+    // The item pictures kept on disk (fetched once each from the game's
+    // picture server, then never again; MN, 2026-12-20).
+    Column {
+        id: pictures
+        width: ps.width
+        spacing: 4
+        readonly property var kept: ps.store && ps.visible ? ps.store.iconsKept() : ({ count: 0, bytes: 0 })
+        Text {
+            text: "ITEM PICTURES"
+            color: Theme.dim()
+            font.family: Theme.display
+            font.pixelSize: 11
+            font.weight: Font.Bold
+            font.letterSpacing: 1.5
+            style: Theme.textStyle(); styleColor: Theme.shadow
+        }
+        Row {
+            spacing: 10
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: pictures.kept.count + " kept · " + (Math.round(pictures.kept.bytes / 104857.6) / 10) + " MB"
+                color: Theme.textSoft()
+                font.family: Theme.body
+                font.pixelSize: 12
+                style: Theme.textStyle(); styleColor: Theme.shadow
+            }
+            Chip { visible: pictures.kept.count > 0; text: "Remove"; onClicked: ps.store.iconsClear() }
+        }
+        Text {
+            width: ps.width
+            wrapMode: Text.WordWrap
+            text: "Each picture is fetched once from Path of Exile's picture server (web.poecdn.com) when it is first shown and kept in ~/.cache/game-companion/poe2/icons."
+            color: Theme.dim()
+            font.family: Theme.body
+            font.pixelSize: 11
+            style: Theme.textStyle(); styleColor: Theme.shadow
+        }
+    }
 }
