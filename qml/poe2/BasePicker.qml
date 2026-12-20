@@ -10,8 +10,12 @@ import "../theme.js" as Theme
 // Only bases the search knows are listed (PriceStore.knownBases).
 Column {
     id: picker
-    /// The price store (`knownBases`, `craft`, `startBlank`).
+    /// The price store (`knownBases`, `craft`, `iconUrl`).
     property var store: null
+    /// For the crafting helper: every base of the crafting data (also those
+    /// the search does not know yet), and no sockets or corruption to choose.
+    property bool forCraft: false
+    property string goText: "Search this base"
     /// The room the list of bases may take.
     property int listHeight: 300
     property string kind: "Body Armour"
@@ -21,10 +25,17 @@ Column {
     property var itemLevel: null
     property var sockets: null
     property string corrupt: "no"
-    signal picked
+    /// The choice: { base, kind, itemLevel, sockets, corrupt, exact }.
+    signal picked(var spec)
     spacing: 8
 
-    readonly property var known: store && store.knownBases ? store.knownBases : null
+    readonly property var known: {
+        const k = store && store.knownBases ? store.knownBases : null
+        if (!forCraft || !k || !all) return k
+        const out = {}
+        for (const n in all) if (all[n][2].indexOf("not_for_sale") < 0) out[n] = k[n] || ""
+        return out
+    }
     readonly property var all: store && store.craft && store.craft.data ? store.craft.data.bases : null
     readonly property var kinds: {
         if (!known || !all) return []
@@ -62,7 +73,7 @@ Column {
     Text {
         width: parent.width
         wrapMode: Text.WordWrap
-        text: !picker.known ? "Reading the list of bases…" : "Choose what you look for. The mods it can have come after."
+        text: !picker.known ? "Reading the list of bases…" : picker.forCraft ? "Choose the base you want to craft on." : "Choose what you look for. The mods it can have come after."
         color: Theme.textSoft()
         font.family: Theme.body
         font.pixelSize: 12
@@ -232,7 +243,7 @@ Column {
         Row {
             spacing: 6
             height: 24
-            visible: picker.kind !== "Jewel" || picker.query.length > 0
+            visible: !picker.forCraft && (picker.kind !== "Jewel" || picker.query.length > 0)
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "SOCKETS FROM"
@@ -249,6 +260,7 @@ Column {
             }
         }
         Chip {
+            visible: !picker.forCraft
             text: picker.corruptNames[picker.corrupt]
             on: picker.corrupt !== "any"
             onClicked: picker.corrupt = picker.corruptNext[picker.corrupt]
@@ -273,15 +285,14 @@ Column {
             id: go
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: "Search this base"
+            text: picker.goText
             on: picker.chosen !== ""
             opacity: picker.chosen !== "" ? 1 : 0.45
             onClicked: picker.start()
         }
     }
     function start() {
-        if (chosen === "" || !store) return
-        store.startBlank({ base: chosen, itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: true })
-        picked()
+        if (chosen === "" || !all || !all[chosen]) return
+        picked({ base: chosen, kind: all[chosen][0], itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: true })
     }
 }

@@ -630,7 +630,7 @@ export async function bases(names: string[]): Promise<Record<string, string>> {
  * Starts a search from nothing: a Rare of the chosen base with no mods, as
  * if it had been copied in the game. The wanted mods are added to it.
  */
-export async function blank(spec: { base: string; itemLevel?: number; sockets?: number; corrupt?: string; exact?: boolean }, league: string): Promise<any> {
+export async function blank(spec: { base: string; itemLevel?: number; sockets?: number; corrupt?: string; exact?: boolean; rarity?: string }, league: string): Promise<any> {
   await load("en");
   const lg = await leagues(league);
   if (!lg.selected) return { error: "leagues", detail: lg.error };
@@ -650,6 +650,9 @@ export async function blank(spec: { base: string; itemLevel?: number; sockets?: 
   c.exact = spec.exact !== false;
   const il = preset(c).filters.itemLevel as any;
   if (il && typeof il.value === "number") { il.value = level || il.value; il.disabled = level === 0; }
+  // A crafting base: Normal, Magic or Rare only.
+  const ra = preset(c).filters.rarity as any;
+  if (ra && spec.rarity && RARITIES.indexOf(String(spec.rarity)) >= 0) ra.value = String(spec.rarity);
   const so = preset(c).filters.augmentSockets as any;
   if (so && sockets > 0) so.disabled = false;
   return view();

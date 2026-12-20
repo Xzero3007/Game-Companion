@@ -178,6 +178,14 @@ QtObject {
         return true
     }
 
+    /// Starts on a chosen base without a copied item (MN, 2026-12-20: "wie
+    /// kann ich beim Craft eine Base suchen, auf der ich craften will"): a
+    /// Normal item of that base, as the game would copy it.
+    function startOn(base, kind, itemLevel) {
+        shown = true
+        read("Item Class: " + kind + "\nRarity: Normal\n" + String(base).replace(/[\r\n]/g, " ") + "\n--------\nItem Level: " + Math.max(1, Math.min(100, itemLevel || 82)) + "\n")
+    }
+
     /// Reads a copied item.
     function read(text) {
         if (!load()) return
@@ -296,6 +304,9 @@ QtObject {
             store.read("Item Class: Amulets\nRarity: Rare\nDoom Charm\nGold Amulet\n--------\nItem Level: 80\n--------\n{ Prefix Modifier \"Robust\" (Tier: 3) \u2014 Life }\n+112(100-119) to maximum Life\n{ Suffix Modifier \"of the Ice\" (Tier: 3) \u2014 Elemental, Cold, Resistance }\n+33(31-35)% to Cold Resistance\n")
             return
         }
+        // GC_DEMO=craft,base: the list of bases; craft,onbase: a chosen base.
+        if (demo.indexOf("craft,base") >= 0) return
+        if (demo.indexOf("onbase") >= 0) { store.startOn("Vile Robe", "Body Armour", 82); return }
         store.read(store.demoItem)
         if (demo.indexOf("step") >= 0) store.read(store.demoItem.replace("{ Suffix Modifier \"of the Ice\"", "{ Prefix Modifier \"Robust\" (Tier: 3) \u2014 Life }\n+112(100-119) to maximum Life\n{ Suffix Modifier \"of the Ice\""))
     })

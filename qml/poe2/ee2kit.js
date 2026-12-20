@@ -18478,6 +18478,8 @@ var EE2 = (() => {
         il.value = level || il.value;
         il.disabled = level === 0;
       }
+      const ra = preset(c).filters.rarity;
+      if (ra && spec.rarity && RARITIES.indexOf(String(spec.rarity)) >= 0) ra.value = String(spec.rarity);
       const so = preset(c).filters.augmentSockets;
       if (so && sockets > 0) so.disabled = false;
       return view();
