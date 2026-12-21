@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.121 beta (2026-12-21): #276 PoE 2 waystones: MUST, SHOULD and keep out per mod, IN SEARCH list.
 - 0.8.120 beta (2026-12-21): #274 PoE 2: every price in chaos, exalted and divine with the currencies' pictures, RATES page, pictures in the crafter.
 - 0.8.119 beta (2026-12-20): #272 PoE 2 price check: the game's 1.0 bases EE2 lacks (value lines for Elaborate Sandals and 283 more).
 - 0.8.118 beta (2026-12-20): #268 PoE 2: rarity chip in the price check, CHOOSE A BASE and FIND THIS BASE TO BUY in the crafter.
