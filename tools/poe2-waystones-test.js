@@ -10,7 +10,7 @@ const src = fs.readFileSync(path.join(root, 'qml', 'poe2', 'waystonekit.js'), 'u
 assert.ok(!/\bfor\s*\(\s*(?:const|let|var)\s+\w+\s+of\b/.test(src), 'waystonekit.js uses for…of')
 assert.ok(!/\.\.\.\w/.test(src), 'waystonekit.js spreads an array')
 const K = {}
-new Function('K', src + '\nfor (const n of ["prepare","atLeast","valuePiece","regex","shownText","termMatches","parseWaystone","check","advice","badIds","traitsOf","starters","modOf","FIXED","VALUES","LIMIT"]) K[n]=eval(n);')(K)
+new Function('K', src + '\nfor (const n of ["prepare","atLeast","valuePiece","regex","shownText","termMatches","parseWaystone","check","advice","badIds","traitsOf","starters","modOf","describe","normal","stateOf","FIXED","VALUES","LIMIT"]) K[n]=eval(n);')(K)
 const data = K.prepare(JSON.parse(fs.readFileSync(path.join(root, 'data', 'poe2', 'waystones.json'), 'utf8')))
 assert.ok(data.mods.length >= 40, 'mods: ' + data.mods.length)
 
@@ -68,11 +68,11 @@ const finds = (sel, item) => K.regex(data, sel).terms.every((t) => K.termMatches
 let sel = { avoid: { [temporal]: true } }
 assert.ok(finds(sel, w1) && !finds(sel, w2))
 assert.ok(/^"!/.test(K.regex(data, sel).text))
-sel = { want: { [shock]: true, [crit]: true }, wantAll: true }
+sel = { must: { [shock]: true, [crit]: true } }
 assert.ok(finds(sel, w1) && !finds(sel, w2))
-sel = { want: { [shock]: true, [armoured]: true }, wantAll: false }
+sel = { should: { [shock]: true, [armoured]: true } }
 assert.ok(finds(sel, w1) && finds(sel, w2))
-sel = { want: { [dmg]: true, [proj]: true }, wantAll: true }
+sel = { must: { [dmg]: true, [proj]: true } }
 assert.ok(finds(sel, w1) && !finds(sel, w2))
 sel = { corrupted: 'no' }
 assert.ok(finds(sel, w1) && !finds(sel, w2))
@@ -98,12 +98,44 @@ console.log('avoid all: ' + big.length + ' characters')
 const r = K.regex(data, { avoid: { [temporal]: true, [recovery]: true, [flask]: true } })
 assert.ok(!r.over && r.length < 40, r.text)
 
+// Plain words for what the search asks (MN, 2026-12-21: wanted mods with
+// "all of them" hid a waystone and he could not see why).
+const chaos = idOf(/Extra Chaos/)
+const said = K.describe(data, { must: { [chaos]: true, [shock]: true }, should: { [crit]: true, [proj]: true }, avoid: { [temporal]: true }, min: { pack: 20 } })
+assert.equal(said.length, 4)
+assert.ok(said[0].kind === 'avoid' && said[0].text.includes('Temporal Chains'))
+assert.ok(said[1].kind === 'must' && said[1].text.includes('all of') && said[1].text.includes('Extra Chaos') && said[1].text.includes('Shocked Ground'))
+assert.ok(said[2].kind === 'should' && said[2].text.includes('At least one of') && said[2].text.includes('Projectiles'))
+assert.ok(said[3].text.includes('Pack size at least 20%'))
+// The old choice (one switch for every wanted mod) comes over.
+assert.deepEqual(K.normal({ want: { a: true, b: true }, wantAll: true, avoid: { c: true } }), { must: { a: true, b: true }, should: {}, avoid: { c: true } })
+assert.deepEqual(K.normal({ want: { a: true }, wantAll: false }), { must: {}, should: { a: true } })
+assert.ok(K.describe(data, { want: { [chaos]: true, [shock]: true } })[0].text.includes('At least one of'))
+assert.equal(K.stateOf({ should: { x: true } }, 'x'), 'should')
+assert.equal(K.describe(data, {}).length, 0)
+// MN's waystone of 2026-12-21 (as the game showed it): no avoided mod, so
+// with only the avoid list it shows; with chaos and shock wanted it hides.
+const bleak = K.parseWaystone('Item Class: Waystones\nRarity: Rare\nBleak Compass\nWaystone (Tier 15)\n--------\nRevives Available: 2 (augmented)\nItem Rarity: +23% (augmented)\nMonster Rarity: +18% (augmented)\nMonster Effectiveness: +13% (augmented)\nWaystone Drop Chance: +55% (augmented)\n--------\nItem Level: 79\n--------\nArea has patches of Chilled Ground\nMonsters take 27% reduced Extra Damage from Critical Hits\nMonster have 103% increased Elemental Ailment Application\nMonsters have 90% increased Stun Buildup\n--------\nCan be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.\n')
+const avoidMN = { [crit]: true, [idOf(/Enfeeble/)]: true, [temporal]: true, [idOf(/Elemental Weakness/)]: true }
+assert.ok(finds({ avoid: avoidMN }, bleak))
+assert.ok(!finds({ avoid: avoidMN, must: { [chaos]: true, [shock]: true } }, bleak))
+// Must and should together: MN's Bleak Compass has Chilled Ground and the stun buildup.
+const chill = idOf(/Chilled Ground/), stun = idOf(/Stun Buildup/)
+assert.ok(finds({ avoid: avoidMN, must: { [chill]: true }, should: { [chaos]: true, [stun]: true } }, bleak))
+assert.ok(!finds({ avoid: avoidMN, must: { [chill]: true }, should: { [chaos]: true, [shock]: true } }, bleak))
+assert.equal(K.regex(data, { must: { [chill]: true }, should: { [chaos]: true, [stun]: true } }).text, '"chil" "chao|buil"')
+assert.equal(K.regex(data, { avoid: avoidMN, want: { [chaos]: true, [shock]: true }, wantAll: true }).text, '"!ed cr|enfe|temp|weak" "chao" "shoc"') // the old shape still reads
+
+// A should mod is missing only when none of them is there.
+assert.deepEqual(K.check(data, { should: { [crit]: true, [ailment]: true } }, w2, null).missing, [])
+assert.equal(K.check(data, { should: { [crit]: true, [proj]: true } }, w2, null).missing.length, 2)
+
 // Check a copied waystone.
-const c = K.check(data, { want: { [crit]: true, [ailment]: true }, wantAll: true, avoid: { [temporal]: true } }, w2, null)
+const c = K.check(data, { must: { [crit]: true, [ailment]: true }, avoid: { [temporal]: true } }, w2, null)
 assert.ok(!c.fits)
 assert.deepEqual(c.missing, [crit])
 assert.ok(c.rows.some((x) => x.id === temporal && x.state === 'avoid'))
-assert.ok(c.rows.some((x) => x.id === ailment && x.state === 'want'))
+assert.ok(c.rows.some((x) => x.id === ailment && x.state === 'must'))
 assert.equal(c.failed.length, 2, JSON.stringify(c.failed))
 
 // The build's advice.
