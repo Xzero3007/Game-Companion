@@ -160,27 +160,52 @@ function valuePiece(label) {
     return whole
 }
 
+/// A choice in today's shape: { must: { id: true }, should: { id: true },
+/// avoid: { id: true }, … }. Until 0.8.120 wanted mods were `want` with
+/// one switch `wantAll` (MN, 2026-12-21: "ich muss einstellen können was
+/// must und was should ist"); those become must (all) or should (one of).
+function normal(sel) {
+    sel = sel || {}
+    if (!sel.want) return sel
+    const out = JSON.parse(JSON.stringify(sel))
+    const into = sel.wantAll ? "must" : "should"
+    out.must = out.must || {}
+    out.should = out.should || {}
+    for (const id in sel.want) if (sel.want[id]) out[into][id] = true
+    delete out.want
+    delete out.wantAll
+    return out
+}
+
+/// A mod's state in a choice: "must", "should", "avoid" or "".
+function stateOf(sel, id) {
+    return sel.must && sel.must[id] ? "must" : sel.should && sel.should[id] ? "should" : sel.avoid && sel.avoid[id] ? "avoid" : ""
+}
+
 /// The stash search text for a choice:
-/// sel = { want: { id: true }, avoid: { id: true }, wantAll: bool,
+/// sel = { must: { id: true }, should: { id: true }, avoid: { id: true },
 ///         tierMin, tierMax, min: { pack: N, … }, corrupted: "any"|"yes"|"no" }.
+/// Every must mod is a term of its own; the should mods are one "a|b"
+/// term (one of them is enough); the avoided ones one "!a|b" term.
 /// Returns { text, length, over, terms: [{ text, why }] }.
 function regex(data, sel, limit) {
-    sel = sel || {}
+    sel = normal(sel)
     const terms = []
-    const want = []
+    const must = []
+    const should = []
     const avoid = []
     for (let i = 0; i < data.mods.length; i++) {
         const m = data.mods[i]
         if (!m.piece) continue
-        if (sel.want && sel.want[m.id]) want.push(m.piece)
-        else if (sel.avoid && sel.avoid[m.id]) avoid.push(m.piece)
+        const st = stateOf(sel, m.id)
+        if (st === "must") must.push(m.piece)
+        else if (st === "should") should.push(m.piece)
+        else if (st === "avoid") avoid.push(m.piece)
     }
     if (sel.corrupted === "no") avoid.push("corrupted")
     if (avoid.length) terms.push({ text: "\"!" + avoid.join("|") + "\"", why: "none of " + avoid.length })
-    if (want.length) {
-        if (sel.wantAll) for (let i = 0; i < want.length; i++) terms.push({ text: "\"" + want[i] + "\"", why: "has" })
-        else terms.push({ text: "\"" + want.join("|") + "\"", why: "one of " + want.length })
-    }
+    for (let i = 0; i < must.length; i++) terms.push({ text: "\"" + must[i] + "\"", why: "has" })
+    if (should.length) terms.push({ text: "\"" + should.join("|") + "\"", why: "one of " + should.length })
     if (sel.corrupted === "yes") terms.push({ text: "\"corrupted\"", why: "corrupted" })
     const lo = Math.max(1, Math.floor(sel.tierMin || 1))
     const hi = Math.min(16, Math.floor(sel.tierMax || 16))
@@ -199,6 +224,36 @@ function regex(data, sel, limit) {
     const text = list.join(" ")
     const max = limit > 0 ? limit : LIMIT
     return { text: text, length: text.length, over: text.length > max, limit: max, terms: terms }
+}
+
+/// A mod's short name for plain words: its first line, numbers as "x".
+function nameOf(m) { return m.lines[0].replace(/[+]?#/g, "x") }
+
+/// What a choice asks of a waystone, in plain words (MN, 2026-12-21:
+/// a waystone without a wanted mod was hidden and he could not see why):
+/// [{ kind: "avoid"|"want"|"other", text }].
+function describe(data, sel) {
+    sel = normal(sel)
+    const lists = { must: [], should: [], avoid: [] }
+    for (let i = 0; i < data.mods.length; i++) {
+        const st = stateOf(sel, data.mods[i].id)
+        if (st) lists[st].push(nameOf(data.mods[i]))
+    }
+    const out = []
+    if (lists.avoid.length) out.push({ kind: "avoid", text: "Hides waystones with any of: " + lists.avoid.join("; ") })
+    if (lists.must.length) out.push({ kind: "must", text: "Must have " + (lists.must.length > 1 ? "all of: " : "") + lists.must.join("; ") })
+    if (lists.should.length === 1) out.push({ kind: "should", text: "Must have (the only SHOULD): " + lists.should[0] })
+    else if (lists.should.length) out.push({ kind: "should", text: "At least one of: " + lists.should.join("; ") })
+    const lo = Math.max(1, Math.floor(sel.tierMin || 1))
+    const hi = Math.min(16, Math.floor(sel.tierMax || 16))
+    if (lo > 1 || hi < 16) out.push({ kind: "other", text: "Tier " + lo + " to " + hi })
+    for (let v = 0; v < VALUES.length; v++) {
+        const n = sel.min ? Number(sel.min[VALUES[v][0]]) || 0 : 0
+        if (n > 0) out.push({ kind: "other", text: VALUES[v][2] + " at least " + n + "%" })
+    }
+    if (sel.corrupted === "yes") out.push({ kind: "other", text: "Corrupted only" })
+    if (sel.corrupted === "no") out.push({ kind: "other", text: "Not corrupted" })
+    return out
 }
 
 /// The text the stash search sees of a copied waystone: without the
@@ -274,17 +329,23 @@ function modOf(data, line) {
 /// failed: [the search terms it fails, with why] }. `advice` marks what
 /// does not fit the build.
 function check(data, sel, item, advice, limit) {
+    sel = normal(sel)
     const rows = []
     const there = {}
     for (let i = 0; i < item.lines.length; i++) {
         const m = modOf(data, item.lines[i])
         if (m) there[m.id] = true
         rows.push({ line: item.lines[i], id: m ? m.id : "",
-                    state: m && sel.want && sel.want[m.id] ? "want" : m && sel.avoid && sel.avoid[m.id] ? "avoid" : "",
+                    state: m ? stateOf(sel, m.id) : "",
                     bad: m && advice && advice[m.id] ? advice[m.id] : null })
     }
     const missing = []
-    for (const id in (sel.want || {})) if (sel.want[id] && !there[id]) missing.push(id)
+    for (const id in (sel.must || {})) if (sel.must[id] && !there[id]) missing.push(id)
+    // The should mods: one of them is enough, so they are missing only all together.
+    let anyShould = false
+    let shouldCount = 0
+    for (const id in (sel.should || {})) if (sel.should[id]) { shouldCount++; if (there[id]) anyShould = true }
+    if (shouldCount > 0 && !anyShould) for (const id in sel.should) if (sel.should[id]) missing.push(id)
     const r = regex(data, sel, limit)
     const failed = []
     for (let i = 0; i < r.terms.length; i++) if (!termMatches(r.terms[i].text, item.text)) failed.push(r.terms[i])
@@ -377,12 +438,12 @@ function starters(data) {
     }
     return [
         { name: "Stormweaver (energy shield)", traits: { es: true, elemental: true, mana: true },
-          sel: { want: {}, wantAll: false, corrupted: "any", min: {},
+          sel: { must: {}, should: {}, corrupted: "any", min: {},
                  avoid: find(/less Recovery Rate|maximum Player Resistances|Elemental Weakness|Monster Elemental Resistances|Ailment Threshold|Mana Siphoning|deal no damage for|less Movement and Skill Speed for each/) } },
         { name: "Safe for any build", traits: {},
-          sel: { want: {}, wantAll: false, corrupted: "any", min: {},
+          sel: { must: {}, should: {}, corrupted: "any", min: {},
                  avoid: find(/less Recovery Rate|maximum Player Resistances|Elemental Weakness|deal no damage for|less Movement and Skill Speed for each/) } },
         { name: "Juiced (more loot)", traits: {},
-          sel: { want: {}, avoid: {}, wantAll: false, corrupted: "any", min: { pack: 30, rarity: 30 } } }
+          sel: { must: {}, should: {}, avoid: {}, corrupted: "any", min: { pack: 30, rarity: 30 } } }
     ]
 }

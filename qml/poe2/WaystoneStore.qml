@@ -26,7 +26,7 @@ QtObject {
     readonly property var prefs: { try { return JSON.parse(Poe2.prefs) } catch (e) { return {} } }
     readonly property var kept: demoOn ? demoKept : (prefs.waystones || {})
     property var demoKept: ({})
-    readonly property var sel: kept.sel || ({ want: {}, avoid: {}, wantAll: false, corrupted: "any", min: {}, tierMin: 1, tierMax: 16 })
+    readonly property var sel: WK.normal(kept.sel || ({ must: {}, should: {}, avoid: {}, corrupted: "any", min: {}, tierMin: 1, tierMax: 16 }))
     readonly property int limit: kept.limit > 0 ? kept.limit : WK.LIMIT
     readonly property var presets: kept.presets || []
 
@@ -40,6 +40,8 @@ QtObject {
     readonly property var traits: fromBuild ? WK.traitsOf(brief) : (kept.traits || {})
     readonly property var advice: data ? WK.advice(data, traits, fromBuild && brief ? brief.stats : {}) : ({})
     readonly property var search: data ? WK.regex(data, sel, limit) : null
+    /// What the search asks, in plain words.
+    readonly property var said: data ? WK.describe(data, sel) : []
 
     /// The last waystone copied in the game (memory only) and its check.
     property var item: null
@@ -60,33 +62,34 @@ QtObject {
     }
     function change(fn) {
         const k = JSON.parse(JSON.stringify(kept))
-        if (!k.sel) k.sel = JSON.parse(JSON.stringify(sel))
+        k.sel = JSON.parse(JSON.stringify(sel))
         fn(k)
         save(k)
     }
 
-    /// A click on a mod: nothing → want → avoid → nothing.
-    function cycle(id) {
+    /// The row's MUST, SHOULD and ✕ (MN, 2026-12-21: "ich muss einstellen
+    /// können was must und was should ist"): each switches its own state.
+    function setState(id, state) {
         change(function (k) {
             const s = k.sel
-            s.want = s.want || {}
-            s.avoid = s.avoid || {}
-            if (s.want[id]) { delete s.want[id]; s.avoid[id] = true }
-            else if (s.avoid[id]) delete s.avoid[id]
-            else s.want[id] = true
+            const was = WK.stateOf(s, id)
+            const lists = ["must", "should", "avoid"]
+            for (let i = 0; i < lists.length; i++) { s[lists[i]] = s[lists[i]] || {}; delete s[lists[i]][id] }
+            if (state && state !== was) s[state][id] = true
         })
     }
     function setSel(key, value) { change(function (k) { k.sel[key] = value }) }
     function setMin(key, value) { change(function (k) { k.sel.min = k.sel.min || {}; if (value > 0) k.sel.min[key] = value; else delete k.sel.min[key] }) }
     function setLimit(n) { change(function (k) { k.limit = Math.max(20, Math.min(1000, Math.round(n))) }) }
-    function clear() { change(function (k) { k.sel = { want: {}, avoid: {}, wantAll: false, corrupted: "any", min: {}, tierMin: 1, tierMax: 16 } }) }
+    function clear() { change(function (k) { k.sel = { must: {}, should: {}, avoid: {}, corrupted: "any", min: {}, tierMin: 1, tierMax: 16 } }) }
     /// Avoids every mod that does not fit the build ("bad"), keeping the rest.
     function avoidBad() {
         const bad = WK.badIds(advice)
         change(function (k) {
             k.sel.avoid = k.sel.avoid || {}
-            k.sel.want = k.sel.want || {}
-            for (const id in bad) { k.sel.avoid[id] = true; delete k.sel.want[id] }
+            k.sel.must = k.sel.must || {}
+            k.sel.should = k.sel.should || {}
+            for (const id in bad) { k.sel.avoid[id] = true; delete k.sel.must[id]; delete k.sel.should[id] }
         })
     }
     function setFromBuild(on) { change(function (k) { k.fromBuild = on }) }
@@ -102,7 +105,7 @@ QtObject {
     readonly property var starters: data ? WK.starters(data) : []
     function usePreset(p) {
         change(function (k) {
-            k.sel = JSON.parse(JSON.stringify(p.sel))
+            k.sel = WK.normal(JSON.parse(JSON.stringify(p.sel)))
             if (p.traits && !store.fromBuild) k.traits = JSON.parse(JSON.stringify(p.traits))
         })
     }
@@ -143,7 +146,9 @@ QtObject {
         const p = store.starters[0]
         store.demoKept = { sel: JSON.parse(JSON.stringify(p.sel)) }
         store.setMin("pack", 20)
-        store.cycle(store.data.mods.filter(function (m) { return /Shocked Ground/.test(m.text) })[0].id)
+        store.setState(store.data.mods.filter(function (m) { return /Shocked Ground/.test(m.text) })[0].id, "must")
+        store.setState(store.data.mods.filter(function (m) { return /Extra Cold/.test(m.text) })[0].id, "should")
+        store.setState(store.data.mods.filter(function (m) { return /Monsters are Armoured/.test(m.text) })[0].id, "should")
         store.read("Item Class: Waystones\nRarity: Rare\nBlasted Control\nWaystone (Tier 16)\n--------\nRevives Available: 0 (augmented)\nPack Size: +20% (augmented)\nMagic Monsters: +30% (augmented)\nRare Monsters: +71% (augmented)\nWaystone Drop Chance: +90% (augmented)\nItem Rarity: +17% (augmented)\nMonster Effectiveness: +45% (augmented)\n--------\nItem Level: 79\n--------\n{ Prefix Modifier \"Painful\" (Tier: 1) }\n30(26-30)% increased Monster Damage\n{ Prefix Modifier \"Enduring\" (Tier: 1) }\nMonsters are Armoured\n{ Prefix Modifier \"Slowing\" (Tier: 1) }\nPlayers are periodically Cursed with Temporal Chains \u2014 Unscalable Value\n{ Suffix Modifier \"of the Unwavering\" (Tier: 1) }\nMonsters have 71(70-79)% increased Ailment Threshold\nMonsters have 72(70-79)% increased Stun Threshold\n{ Suffix Modifier \"of Drought\" (Tier: 1) }\nPlayers gain 33(35-30)% reduced Flask Charges\n--------\nCan be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.\n")
     })
 }

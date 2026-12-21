@@ -617,8 +617,16 @@ on disk; a new base or Clear starts afresh). Demos `craft,skip`,
 ## Waystone checker (MN, 2026-12-20, "ja bau")
 
 Plan: project folder `poe2-waystones/plan.md`. Plugin `poe2.waystones`, bar
-button MAPS while PoE 2 runs. Click a waystone mod: want (gold), again: avoid
-(red), again: neither. Out comes the stash search text (COPY; MN pastes it
+button MAPS while PoE 2 runs. Each mod row has MUST (gold: a term of its
+own), SHOULD (light gold: all SHOULD mods are one `"a|b"` term, one is
+enough) and ✕ (red: in the `"!a|b"` term); only the buttons change a mod
+(MN, 2026-12-21: the old click cycle want → avoid with one switch "All of
+them / At least one" made wanted mods by mistake and his waystone vanished;
+"ich muss einstellen können was must und was should ist"). Old choices
+(`want` + `wantAll`) are read as must or should (`normal`). The chip IN
+SEARCH lists every mod in the search; under the search text the window says
+in plain words what it asks (`describe`). A pure "nice to have" cannot be
+in a stash search (it only highlights or not). Out comes the stash search text (COPY; MN pastes it
 with Ctrl+V into the waystone stash). Tier from/to, at least pack size, item
 rarity, waystone drops, magic and rare monsters, corrupted any/yes/no, the
 search box limit (250 by the guides of May 2026; no official note found).
