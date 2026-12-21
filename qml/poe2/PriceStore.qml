@@ -208,6 +208,24 @@ QtObject {
     function setCorrupt(mode) { result = null; kit("setCorrupt", [mode]).then(function (v) { if (v) view = v }, function () { }) }
     function setExact(on) { result = null; kit("setExact", [on]).then(function (v) { if (v) view = v }, function () { }) }
 
+    /// The pictures of the currencies prices are in: trade id -> address
+    /// (asked of the kit's data once, with the first item or rates page).
+    property var coins: ({})
+    property bool coinsAsked: false
+    readonly property var coinNames: ({ chaos: "Chaos Orb", exalted: "Exalted Orb", divine: "Divine Orb", annul: "Orb of Annulment", regal: "Regal Orb", vaal: "Vaal Orb", alch: "Orb of Alchemy", mirror: "Mirror of Kalandra" })
+    function coin(id) { return coins[id] || "" }
+    function loadCoins() {
+        if (coinsAsked) return
+        coinsAsked = true
+        const ids = Object.keys(coinNames)
+        kit("icons", [ids.map(function (i) { return coinNames[i] })]).then(function (m) {
+            if (!m) { coinsAsked = false; return }
+            const out = {}
+            for (let i = 0; i < ids.length; i++) out[ids[i]] = m[coinNames[ids[i]]] || ""
+            coins = out
+        }, function () { coinsAsked = false })
+    }
+
     /// The currency rates page: poe.ninja's overview ({ league, at, exalted,
     /// chaos, list }), null until it is there; asked when the page opens
     /// (the kit keeps it 30 minutes).
@@ -316,7 +334,7 @@ QtObject {
             if (l.selected && l.selected !== league) Poe2.setPref("league", JSON.stringify(l.selected))
         }, function () { })
     }
-    onShownChanged: if (shown && leagues.length === 0) loadLeagues()
+    onShownChanged: { if (shown) loadCoins(); if (shown && leagues.length === 0) loadLeagues() }
 
     // GC_DEMO=price: a made-up check; the kit's process answers with
     // made-up listings (src/poe2_kit.rs DEMO, no network).

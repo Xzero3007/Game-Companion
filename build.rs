@@ -87,6 +87,7 @@ fn main() {
         QmlFile::from("qml/poe2/ModPicker.qml"),
         QmlFile::from("qml/poe2/BasePicker.qml"),
         QmlFile::from("qml/poe2/RatesView.qml"),
+        QmlFile::from("qml/poe2/Money.qml"),
         QmlFile::from("qml/poe2/RangeField.qml"),
         QmlFile::from("qml/poe2/ListedItem.qml"),
         QmlFile::from("qml/poe2/SessionStore.qml"),

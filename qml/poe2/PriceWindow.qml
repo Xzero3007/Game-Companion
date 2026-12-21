@@ -792,20 +792,16 @@ Panel {
                                 height: 24
                                 Rectangle { anchors.fill: parent; color: Theme.accent; opacity: listing.open ? 0.08 : rowMouse.containsMouse ? 0.05 : 0 }
                                 Rectangle { x: 0; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: win.statusColour(listing.modelData.status) }
-                                Text {
+                                Money {
                                     x: 14
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: 88
-                                    elide: Text.ElideRight
-                                    text: win.amount(listing.modelData.amount) + " " + win.currencyName(listing.modelData.currency)
+                                    store: win.store
+                                    amount: win.amount(listing.modelData.amount)
+                                    currency: listing.modelData.currency
                                     color: listing.modelData.currency === "divine" ? Theme.accentLight : Theme.text()
-                                    font.family: Theme.display
-                                    font.pixelSize: 14
-                                    font.weight: Font.Bold
-                                    style: Theme.textStyle(); styleColor: Theme.shadow
                                 }
                                 Text {
-                                    x: 104
+                                    x: 126
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 28
                                     text: listing.modelData.times > 1 ? "×" + listing.modelData.times : (listing.modelData.stack > 1 ? listing.modelData.stack + "×" : "")
@@ -815,9 +811,9 @@ Panel {
                                     style: Theme.textStyle(); styleColor: Theme.shadow
                                 }
                                 Text {
-                                    x: 138
+                                    x: 158
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - 138 - 96
+                                    width: parent.width - 158 - 96
                                     elide: Text.ElideRight
                                     text: listing.modelData.account + (listing.modelData.itemLevel ? " · ilvl " + listing.modelData.itemLevel : "")
                                     color: listing.modelData.mine ? Theme.accent : Theme.textSoft()
@@ -861,18 +857,28 @@ Panel {
                             // (poe.ninja's rates; MN, 2026-12-21).
                             Item {
                                 width: parent.width
-                                height: convLine.text !== "" ? 16 : 0
+                                id: convLine
+                                readonly property string text: win.convText(listing.modelData.conv)
+                                height: text !== "" ? 18 : 0
                                 visible: height > 0
-                                Text {
-                                    id: convLine
+                                Row {
                                     x: 14
-                                    width: parent.width - 14
-                                    elide: Text.ElideRight
-                                    text: win.convText(listing.modelData.conv)
-                                    color: Theme.muted()
-                                    font.family: Theme.body
-                                    font.pixelSize: 11
-                                    style: Theme.textStyle(); styleColor: Theme.shadow
+                                    spacing: 8
+                                    Repeater {
+                                        model: listing.modelData.conv || []
+                                        delegate: Money {
+                                            required property var modelData
+                                            required property int index
+                                            store: win.store
+                                            before: index === 0 ? "≈ " : "· "
+                                            amount: win.small(modelData.amount)
+                                            currency: modelData.currency
+                                            color: Theme.muted()
+                                            size: 11
+                                            bold: false
+                                            family: Theme.body
+                                        }
+                                    }
                                 }
                                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine; visible: !listing.open }
                             }
@@ -914,26 +920,34 @@ Panel {
                                     width: pageColumn.width
                                     height: 24
                                     Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: win.statusColour(modelData.status) }
-                                    Text {
+                                    Money {
                                         x: 14
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: win.amount(modelData.rate) + " " + win.currencyName(group.have)
-                                        color: Theme.text()
-                                        font.family: Theme.display
-                                        font.pixelSize: 14
-                                        font.weight: Font.Bold
-                                        style: Theme.textStyle(); styleColor: Theme.shadow
+                                        store: win.store
+                                        amount: win.amount(modelData.rate)
+                                        currency: group.have
                                     }
-                                    Text {
+                                    Row {
                                         x: 104
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: 128
-                                        elide: Text.ElideRight
-                                        text: win.convText(modelData.conv)
-                                        color: Theme.muted()
-                                        font.family: Theme.body
-                                        font.pixelSize: 11
-                                        style: Theme.textStyle(); styleColor: Theme.shadow
+                                        clip: true
+                                        spacing: 6
+                                        Repeater {
+                                            model: modelData.conv || []
+                                            delegate: Money {
+                                                required property var modelData
+                                                required property int index
+                                                store: win.store
+                                                before: index === 0 ? "≈ " : "· "
+                                                amount: win.small(modelData.amount)
+                                                currency: modelData.currency
+                                                color: Theme.muted()
+                                                size: 11
+                                                bold: false
+                                                family: Theme.body
+                                            }
+                                        }
                                     }
                                     Text {
                                         x: 238

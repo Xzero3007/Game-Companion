@@ -58,24 +58,35 @@ Column {
             required property string modelData
             spacing: 6
             height: 22
-            Text {
+            Item {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 64
-                text: "1 " + view.names[line.modelData]
-                color: line.modelData === "divine" ? Theme.accentLight : Theme.text()
-                font.family: Theme.display; font.pixelSize: 15; font.weight: Font.Bold
-                style: Theme.textStyle(); styleColor: Theme.shadow
+                width: 88; height: 22
+                Money {
+                    anchors.verticalCenter: parent.verticalCenter
+                    store: view.store
+                    amount: "1"
+                    currency: line.modelData
+                    color: line.modelData === "divine" ? Theme.accentLight : Theme.text()
+                    size: 15
+                }
             }
             Repeater {
                 model: ["divine", "exalted", "chaos"].filter(function (c) { return c !== line.modelData })
-                delegate: Text {
+                delegate: Item {
                     required property string modelData
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 120
-                    text: "= " + view.show(view.convert(1, line.modelData, modelData)) + " " + view.names[modelData]
-                    color: Theme.textSoft()
-                    font.family: Theme.body; font.pixelSize: 13
-                    style: Theme.textStyle(); styleColor: Theme.shadow
+                    width: 112; height: 22
+                    Money {
+                        anchors.verticalCenter: parent.verticalCenter
+                        store: view.store
+                        before: "= "
+                        amount: view.show(view.convert(1, line.modelData, parent.modelData))
+                        currency: parent.modelData
+                        color: Theme.textSoft()
+                        size: 13
+                        bold: false
+                        family: Theme.body
+                    }
                 }
             }
         }
@@ -103,13 +114,22 @@ Column {
                 onClicked: view.from = modelData
             }
         }
-        Text {
+        Row {
             height: 24
-            verticalAlignment: Text.AlignVCenter
-            text: "= " + ["divine", "exalted", "chaos"].filter(function (c) { return c !== view.from }).map(function (c) { return view.show(view.convert(view.amount || 0, view.from, c)) + " " + view.names[c] }).join("  ·  ")
-            color: Theme.accent
-            font.family: Theme.display; font.pixelSize: 14; font.weight: Font.Bold
-            style: Theme.textStyle(); styleColor: Theme.shadow
+            spacing: 8
+            Repeater {
+                model: ["divine", "exalted", "chaos"].filter(function (c) { return c !== view.from })
+                delegate: Money {
+                    required property string modelData
+                    required property int index
+                    anchors.verticalCenter: parent.verticalCenter
+                    store: view.store
+                    before: index === 0 ? "= " : "· "
+                    amount: view.show(view.convert(view.amount || 0, view.from, modelData))
+                    currency: modelData
+                    color: Theme.accent
+                }
+            }
         }
     }
     Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: view.t !== null }
