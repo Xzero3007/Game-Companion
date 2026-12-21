@@ -93,7 +93,10 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   Plugins → PoE 2 "poe.ninja prices" (MN, 2026-11-15: "standartmäßig an
   kann man aber auch aus klicken"); the same exchange overview for
   essences, omens and abyssal bones (types Essences, Ritual, Abyss) once in
-  30 minutes while the crafting helper shows an item (MN, 2026-12-12).
+  30 minutes while the crafting helper shows an item (MN, 2026-12-12);
+  the same currency overview, within the same 30 minutes, when the price
+  check's RATES page is opened (MN, 2026-12-21: "einen Reiter mit
+  Währungsumrechnungen und Verläufen").
   PoE 2 item pictures (MN, 2026-12-20: "Bilder von allen items ...
   lokal abgelegt"): web.poecdn.com/gen/image/ only (`poe2::icon_name`),
   each fetched once when first shown and kept in
