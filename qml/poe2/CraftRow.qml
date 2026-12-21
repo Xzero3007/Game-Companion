@@ -13,6 +13,9 @@ import "../theme.js" as Theme
 Item {
     id: r
     property var row: null
+    /// The price store, and the picture of the essence the mod comes from ("" none).
+    property var pictures: null
+    property string sourceIcon: ""
     signal toggled
     signal tierPicked(int tier)
     /// A wanted mod becomes a must or one of the choice ("at least N of these").
@@ -200,14 +203,20 @@ Item {
                 }
             }
         }
-        Text {
+        Row {
             width: parent.width
-            elide: Text.ElideRight
-            text: r.subText
-            color: Theme.dim()
-            font.family: Theme.body
-            font.pixelSize: 11
-            style: Theme.textStyle(); styleColor: Theme.shadow
+            spacing: sourcePicture.ready ? 4 : 0
+            ItemPicture { id: sourcePicture; anchors.verticalCenter: parent.verticalCenter; store: r.pictures; url: r.has ? "" : r.sourceIcon; box: 18 }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - sourcePicture.width - parent.spacing
+                elide: Text.ElideRight
+                text: r.subText
+                color: Theme.dim()
+                font.family: Theme.body
+                font.pixelSize: 11
+                style: Theme.textStyle(); styleColor: Theme.shadow
+            }
         }
     }
 

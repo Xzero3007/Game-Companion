@@ -73,6 +73,34 @@ Panel {
     function joinLines(lines) { return (lines || []).join(", ").replace(/-/g, "–").replace(/–(?=\d+ to)/g, "-") }
     function amount(n) { return n === null ? "—" : n < 10 ? String(Math.round(n * 100) / 100) + " ex" : String(Math.round(n)) + " ex" }
     readonly property var route: store ? store.route : null
+    // The pictures of what the steps use and of the essences in the pool
+    // (MN, 2026-12-21: "überall auch die Bilder nutzen"): name -> address,
+    // asked of the kit's data by name, each picture kept on disk once.
+    property var useIcons: ({})
+    property var askedIcons: ({})
+    function needIcons(names) {
+        if (!pictures) return
+        const ask = []
+        for (let i = 0; i < names.length; i++) if (names[i] && !askedIcons[names[i]]) { askedIcons[names[i]] = true; ask.push(names[i]) }
+        if (ask.length === 0) return
+        pictures.kit("icons", [ask]).then(function (m) {
+            if (!m) return
+            const out = {}
+            for (const k in win.useIcons) out[k] = win.useIcons[k]
+            for (const n in m) out[n] = m[n]
+            win.useIcons = out
+        }, function () { for (let i = 0; i < ask.length; i++) delete win.askedIcons[ask[i]] })
+    }
+    function iconOf(name) { return useIcons[name] || "" }
+    onRouteChanged: {
+        if (!route || !pictures) return
+        pictures.loadCoins()
+        const names = []
+        for (let i = 0; i < route.steps.length; i++) { const u = route.steps[i].use || []; for (let k = 0; k < u.length; k++) names.push(u[k].name) }
+        const e = store && store.data ? store.data.essences : []
+        for (let i = 0; i < e.length; i++) names.push(e[i].n)
+        needIcons(names)
+    }
     /// The Craft key as KDE bound it ("Alt+C").
     readonly property string craftKey: {
         let list = []
@@ -385,6 +413,8 @@ Panel {
                                 delegate: CraftRow {
                                     width: listColumn.width
                                     row: modelData
+                                    pictures: win.pictures
+                                    sourceIcon: modelData.ess ? win.iconOf(modelData.ess[modelData.ess.length - 1].name) : ""
                                     onToggled: win.store.toggle(modelData)
                                     onTierPicked: (tier) => win.store.setWant(modelData.key, tier)
                                     onAnyPicked: (on) => win.store.setAny(modelData.key, on)
@@ -577,13 +607,31 @@ Panel {
                                             font.pixelSize: step.now ? 14 : 13
                                             font.weight: Font.DemiBold
                                         }
-                                        Text {
+                                        Money {
                                             id: laterCost
                                             visible: !step.now && !step.done && step.modelData.cost !== null && step.modelData.cost > 0
-                                            text: "~" + win.amount(step.modelData.cost)
+                                            store: win.pictures
+                                            before: "~"
+                                            amount: win.amount(step.modelData.cost).replace(" ex", "")
+                                            currency: "exalted"
                                             color: Theme.muted()
-                                            font.family: Theme.body
-                                            font.pixelSize: 12
+                                            size: 12
+                                            bold: false
+                                            family: Theme.body
+                                        }
+                                    }
+                                    // A later step's items, small.
+                                    Row {
+                                        spacing: 4
+                                        visible: !step.now && !step.done && !step.skipped && (step.modelData.use || []).length > 0
+                                        Repeater {
+                                            model: !step.now && !step.done && !step.skipped ? (step.modelData.use || []) : []
+                                            delegate: ItemPicture {
+                                                required property var modelData
+                                                store: win.pictures
+                                                url: win.iconOf(modelData.name)
+                                                box: 20
+                                            }
                                         }
                                     }
                                     Text {
@@ -602,14 +650,21 @@ Panel {
                                             required property var modelData
                                             required property int index
                                             width: stepColumn.width
-                                            height: 28
+                                            height: 34
                                             color: Qt.rgba(0, 0, 0, 0.35)
-                                            Rectangle {
+                                            // The item's picture; a dot in its kind's colour until it is there.
+                                            Item {
                                                 id: dot
-                                                x: 8
+                                                x: 6
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                width: 8; height: 8
-                                                color: modelData.kind === "omen" ? Theme.purple : modelData.kind === "essence" ? Theme.red : modelData.kind === "bone" ? Theme.textSoft() : Theme.accent
+                                                width: 28; height: 28
+                                                ItemPicture { id: usePicture; anchors.centerIn: parent; store: win.pictures; url: win.iconOf(modelData.name); box: 28 }
+                                                Rectangle {
+                                                    anchors.centerIn: parent
+                                                    visible: !usePicture.ready
+                                                    width: 8; height: 8
+                                                    color: modelData.kind === "omen" ? Theme.purple : modelData.kind === "essence" ? Theme.red : modelData.kind === "bone" ? Theme.textSoft() : Theme.accent
+                                                }
                                             }
                                             Text {
                                                 anchors.left: dot.right
@@ -624,15 +679,18 @@ Panel {
                                                 font.pixelSize: 13
                                                 font.weight: Font.DemiBold
                                             }
-                                            Text {
+                                            Money {
                                                 id: usePrice
                                                 anchors.right: parent.right
                                                 anchors.rightMargin: 8
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                text: win.amount(modelData.price)
+                                                store: win.pictures
+                                                amount: win.amount(modelData.price).replace(" ex", "")
+                                                currency: modelData.price === null ? "" : "exalted"
                                                 color: Theme.textSoft()
-                                                font.family: Theme.body
-                                                font.pixelSize: 12
+                                                size: 12
+                                                bold: false
+                                                family: Theme.body
                                             }
                                         }
                                     }
