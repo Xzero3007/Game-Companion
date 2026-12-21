@@ -737,7 +737,8 @@ mod tests {
     /// `node tools/poe2-waystones-test.js`).
     #[test]
     fn the_waystone_data_is_there() {
-        let text = data_file("waystones.json");
+        // The repo's own file: an installed package's (data_dir prefers it) may be older.
+        let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("data/poe2/waystones.json")).expect("waystones.json");
         let data: serde_json::Value = serde_json::from_str(&text).expect("waystones.json");
         assert!(data["source"].as_str().unwrap_or("").contains("poe2db.tw"));
         let mods = data["mods"].as_array().expect("mods");

@@ -31,14 +31,14 @@ Panel {
     readonly property var sel: store ? store.sel : ({})
     readonly property var advice: store ? store.advice : ({})
     property string query: ""
-    /// "" all, "want", "avoid", "bad" (does not fit).
+    /// "" all, "must", "should", "avoid", "search" (all in the search), "bad" (does not fit).
     property string show: ""
     property bool copied: false
     property string presetName: ""
 
     readonly property color redSoft: "#e88a84"
 
-    function stateOf(id) { return sel.want && sel.want[id] ? "want" : sel.avoid && sel.avoid[id] ? "avoid" : "" }
+    function stateOf(id) { return WK.stateOf(sel, id) }
     function rowsOf(side) {
         if (!data) return []
         const out = []
@@ -46,7 +46,9 @@ Panel {
             const m = data.mods[i]
             if (m.side !== side) continue
             const st = stateOf(m.id)
-            if (win.show === "want" && st !== "want") continue
+            if ((win.show === "must" || win.show === "should") && st !== win.show) continue
+            // Everything the search holds now (MN, 2026-12-21).
+            if (win.show === "search" && !st) continue
             if (win.show === "avoid" && st !== "avoid") continue
             if (win.show === "bad" && !advice[m.id]) continue
             if (win.query && m.text.toLowerCase().indexOf(win.query.toLowerCase()) < 0) continue
@@ -85,6 +87,15 @@ Panel {
         return b.join(" · ")
     }
     readonly property var check: store ? store.checked : null
+    /// How many mods the search holds now.
+    readonly property int inSearch: {
+        let n = 0
+        const lists = [sel.must, sel.should, sel.avoid]
+        for (let i = 0; i < lists.length; i++) for (const id in (lists[i] || {})) if (lists[i][id]) n++
+        return n
+    }
+    function tintOf(state) { return state === "avoid" ? Theme.red : state === "should" ? win.shouldTint : Theme.accent }
+    readonly property color shouldTint: "#f2c46b"
     readonly property var traitNames: WK.TRAITS
 
     component Stepper: Row {
@@ -275,8 +286,10 @@ Panel {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 6
                         Chip { text: "All"; on: win.show === ""; onClicked: win.show = "" }
-                        Chip { text: "Wanted"; on: win.show === "want"; onClicked: win.show = win.show === "want" ? "" : "want" }
+                        Chip { text: "Must"; on: win.show === "must"; onClicked: win.show = win.show === "must" ? "" : "must" }
+                        Chip { text: "Should"; on: win.show === "should"; onClicked: win.show = win.show === "should" ? "" : "should" }
                         Chip { text: "Avoided"; on: win.show === "avoid"; onClicked: win.show = win.show === "avoid" ? "" : "avoid" }
+                        Chip { text: "In search " + win.inSearch; on: win.show === "search"; onClicked: win.show = win.show === "search" ? "" : "search" }
                         Chip { text: "Doesn't fit"; dot: Theme.red; on: win.show === "bad"; onClicked: win.show = win.show === "bad" ? "" : "bad" }
                     }
                     Rectangle {
@@ -361,7 +374,7 @@ Panel {
                                             height: texts.implicitHeight + 10
                                             Rectangle {
                                                 anchors.fill: parent
-                                                color: row.state === "want" ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.10) : row.state === "avoid" ? Qt.rgba(0.85, 0.3, 0.27, 0.10) : rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+                                                color: row.state === "must" ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : row.state === "should" ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.06) : row.state === "avoid" ? Qt.rgba(0.85, 0.3, 0.27, 0.10) : "transparent"
                                             }
                                             Rectangle {
                                                 id: box
@@ -369,11 +382,11 @@ Panel {
                                                 y: 7
                                                 width: 14
                                                 height: 14
-                                                color: row.state === "want" ? Theme.accent : row.state === "avoid" ? Theme.red : "transparent"
-                                                border.color: row.state === "want" ? Theme.accent : row.state === "avoid" ? Theme.red : Theme.muted()
+                                                color: row.state ? win.tintOf(row.state) : "transparent"
+                                                border.color: row.state ? win.tintOf(row.state) : Theme.muted()
                                                 Text {
                                                     anchors.centerIn: parent
-                                                    text: row.state === "want" ? "✓" : row.state === "avoid" ? "✕" : ""
+                                                    text: row.state === "must" ? "!" : row.state === "should" ? "?" : row.state === "avoid" ? "✕" : ""
                                                     color: "#0c0c0f"
                                                     font.pixelSize: 11
                                                     font.bold: true
@@ -383,7 +396,7 @@ Panel {
                                                 id: texts
                                                 x: 26
                                                 y: 5
-                                                width: parent.width - x - 50
+                                                width: parent.width - x - 128
                                                 spacing: 2
                                                 Text {
                                                     width: parent.width
@@ -397,7 +410,7 @@ Panel {
                                                     width: parent.width
                                                     visible: text.length > 0
                                                     wrapMode: Text.WordWrap
-                                                    text: (row.modelData.kind === "abyss" ? "Abyss · " : "") + win.bonusOf(row.modelData)
+                                                    text: (row.modelData.kind === "abyss" ? "Abyss · " : "") + win.bonusOf(row.modelData) + "   \"" + row.modelData.piece + "\""
                                                     color: Theme.dim()
                                                     font.family: Theme.body
                                                     font.pixelSize: 11
@@ -412,21 +425,45 @@ Panel {
                                                     font.pixelSize: 11
                                                 }
                                             }
-                                            Text {
+                                            // Only the buttons change a mod: a click on the row
+                                            // made mods wanted by mistake (MN, 2026-12-21).
+                                            Row {
                                                 anchors.right: parent.right
                                                 anchors.rightMargin: 4
-                                                y: 7
-                                                text: "\"" + row.modelData.piece + "\""
-                                                color: Theme.dim()
-                                                font.family: "monospace"
-                                                font.pixelSize: 10
-                                            }
-                                            MouseArea {
-                                                id: rowMouse
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: win.store.cycle(row.modelData.id)
+                                                y: 4
+                                                spacing: 4
+                                                Repeater {
+                                                    model: [["must", "MUST", "Must have it"], ["should", "SHOULD", "One of the should mods"], ["avoid", "✕", "Keep it out"]]
+                                                    delegate: Rectangle {
+                                                        id: pick
+                                                        required property var modelData
+                                                        readonly property bool on: row.state === modelData[0]
+                                                        readonly property color tint: win.tintOf(modelData[0])
+                                                        width: modelData[0] === "avoid" ? 20 : pickText.implicitWidth + 10
+                                                        height: 20
+                                                        color: on ? tint : pickMouse.containsMouse ? Qt.rgba(tint.r, tint.g, tint.b, 0.2) : "transparent"
+                                                        border.color: on || pickMouse.containsMouse ? tint : "#3a3842"
+                                                        Text {
+                                                            id: pickText
+                                                            anchors.centerIn: parent
+                                                            text: pick.modelData[1]
+                                                            color: pick.on ? "#0c0c0f" : pick.tint
+                                                            font.family: Theme.display
+                                                            font.pixelSize: pick.modelData[0] === "avoid" ? 12 : 10
+                                                            font.weight: Font.Bold
+                                                            font.letterSpacing: 1
+                                                        }
+                                                        MouseArea {
+                                                            id: pickMouse
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: win.store.setState(row.modelData.id, pick.modelData[0])
+                                                        }
+                                                        Accessible.role: Accessible.Button
+                                                        Accessible.name: pick.modelData[2] + ": " + row.modelData.text
+                                                    }
+                                                }
                                             }
                                             Accessible.role: Accessible.CheckBox
                                             Accessible.name: row.modelData.text + (row.state ? ", " + row.state : "")
@@ -504,7 +541,7 @@ Panel {
                                 visible: regexText.text.length === 0
                                 width: parent.width - 16
                                 wrapMode: Text.WordWrap
-                                text: "Click mods on the left: once to want, twice to avoid."
+                                text: "On each mod: MUST (it has to be there), SHOULD (one of the SHOULD mods is enough) or ✕ (keep it out)."
                                 color: Theme.dim()
                                 font.family: Theme.body
                                 font.pixelSize: 12
@@ -526,6 +563,15 @@ Panel {
                             TextButton { text: "Clear"; height: 28; pad: 10; pixelSize: 11; danger: true; onClicked: win.store.clear() }
                         }
                         Timer { id: copiedTimer; interval: 2000; onTriggered: win.copied = false }
+                        Repeater {
+                            model: win.store ? win.store.said : []
+                            delegate: Note {
+                                required property var modelData
+                                width: sideColumn.width
+                                text: (modelData.kind === "avoid" ? "✕ " : modelData.kind === "other" ? "· " : "✓ ") + modelData.text
+                                color: modelData.kind === "avoid" ? win.redSoft : modelData.kind === "other" ? Theme.textSoft() : win.tintOf(modelData.kind)
+                            }
+                        }
                         Note {
                             width: parent.width
                             text: win.store && win.store.search && win.store.search.over
@@ -584,9 +630,9 @@ Panel {
                                     required property var modelData
                                     width: parent.width
                                     wrapMode: Text.WordWrap
-                                    text: (modelData.state === "want" ? "✓ " : modelData.state === "avoid" ? "✕ " : "· ") + modelData.line
+                                    text: (modelData.state === "must" ? "MUST ✓ " : modelData.state === "should" ? "SHOULD ✓ " : modelData.state === "avoid" ? "✕ " : "· ") + modelData.line
                                           + (modelData.bad ? "  — " + modelData.bad.why : "")
-                                    color: modelData.state === "want" ? Theme.accent : modelData.state === "avoid" || (modelData.bad && modelData.bad.level === "bad") ? Theme.red : modelData.bad ? win.redSoft : Theme.textSoft()
+                                    color: modelData.state === "must" || modelData.state === "should" ? win.tintOf(modelData.state) : modelData.state === "avoid" || (modelData.bad && modelData.bad.level === "bad") ? Theme.red : modelData.bad ? win.redSoft : Theme.textSoft()
                                     font.family: Theme.body
                                     font.pixelSize: 12
                                 }
@@ -603,7 +649,8 @@ Panel {
                                     }
                                     for (let i = 0; i < win.check.failed.length; i++) {
                                         const f = win.check.failed[i]
-                                        if (/^(has|one of)/.test(f.why)) continue
+                                        if (/^has/.test(f.why)) continue
+                                        if (/^one of/.test(f.why)) { out.push("None of the SHOULD mods"); continue }
                                         out.push(/^none of/.test(f.why) ? "Has a mod you avoid" : "Not met: " + f.why)
                                     }
                                     return out.join("\n")
@@ -612,12 +659,6 @@ Panel {
                             }
                         }
                         Rectangle { width: parent.width; height: 1; color: Theme.divider }
-                        Head { text: "WANTED MODS" }
-                        Row {
-                            spacing: 6
-                            Chip { text: "All of them"; on: !!win.sel.wantAll; onClicked: win.store.setSel("wantAll", true) }
-                            Chip { text: "At least one"; on: !win.sel.wantAll; onClicked: win.store.setSel("wantAll", false) }
-                        }
                         Head { text: "TIER" }
                         Row {
                             spacing: 8
