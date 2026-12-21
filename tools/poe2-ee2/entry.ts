@@ -76,6 +76,7 @@ let leaguesLoaded = false;
 /** poe.ninja's answer read as the kit does (for the tests). */
 export const ninjaRead = Ninja.readOverview;
 export const ninjaNorm = Ninja.normalised;
+export const ninjaAll = Ninja.inAll;
 
 export function setup(h: HostApi) {
   setHost(h);
@@ -728,6 +729,28 @@ export function setRarity(value: string) {
   return view();
 }
 
+/**
+ * The rates page (MN, 2026-12-21: "einen Reiter mit Währungsumrechnungen
+ * und Verläufen"): poe.ninja's currency overview of the league, the same
+ * one request in 30 minutes the price check makes. { off: true } when
+ * poe.ninja's prices are switched off.
+ */
+export async function rates(league: string): Promise<any> {
+  if (!prefs.ninja) return { off: true };
+  const lg = await leagues(league);
+  if (!lg.selected) return { error: "The trade site gave no leagues" + (lg.error ? ": " + lg.error : "") };
+  const t = await Ninja.load(lg.selected);
+  const out = Ninja.rows(t);
+  if (!out) return { error: Ninja.lastError || "poe.ninja gave no prices" };
+  // Their pictures, by name (one pass over the items).
+  if (!loaded) await load("en");
+  const icon: Record<string, string> = {};
+  const found = Array.from(Data.ITEMS_ITERATOR('"namespace": "ITEM"'));
+  for (let k = 0; k < found.length; k++) if (icon[found[k].refName] === undefined) icon[found[k].refName] = pictureOf(found[k].icon);
+  for (let i = 0; i < out.list.length; i++) out.list[i].icon = icon[out.list[i].name] || "";
+  return out;
+}
+
 export function setPreset(id: string) {
   if (current && current.presets.presets.some((p) => p.id === id)) current.presets.active = id;
   return view();
@@ -807,6 +830,8 @@ function trade(r: any) {
   return {
     id: r.id,
     norm,
+    // The price in the other two of chaos, exalted and divine.
+    conv: Ninja.inAll(ninjaNow, r.priceAmount, r.priceCurrency),
     item: shownItem(r.displayItem),
     amount: r.priceAmount,
     currency: r.priceCurrency,
@@ -854,6 +879,7 @@ export async function search(update: (r: any) => void): Promise<any> {
           listed: g!.listed.map((r) => ({
             rate: r.itemAmount ? r.exchangeAmount / r.itemAmount : 0,
             norm: Ninja.normalised(ninjaNow, r.itemAmount ? r.exchangeAmount / r.itemAmount : 0, g!.haveTag),
+            conv: Ninja.inAll(ninjaNow, r.itemAmount ? r.exchangeAmount / r.itemAmount : 0, g!.haveTag),
             exchangeAmount: r.exchangeAmount,
             itemAmount: r.itemAmount,
             stock: r.stock,

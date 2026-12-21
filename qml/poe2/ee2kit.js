@@ -244,10 +244,10 @@ var EE2 = (() => {
   });
 
   // tools/poe2-ee2/shims/indexes.ts
-  function table(rows) {
-    rows.sort((a, b) => a[0] - b[0]);
-    const out = new Uint32Array(rows.length * 2);
-    rows.forEach((r, i) => {
+  function table(rows2) {
+    rows2.sort((a, b) => a[0] - b[0]);
+    const out = new Uint32Array(rows2.length * 2);
+    rows2.forEach((r, i) => {
       out[i * 2] = r[0];
       out[i * 2 + 1] = r[1];
     });
@@ -263,7 +263,7 @@ var EE2 = (() => {
     }
   }
   function makeIndex(name, ndjson) {
-    const rows = [];
+    const rows2 = [];
     const statsOf = rec => "stats" in rec ? rec.stats : [rec];
     if (name === "stats-ref.index.bin") {
       lines(ndjson, (rec, start) => {
@@ -271,8 +271,8 @@ var EE2 = (() => {
           const _a7 = statsOf(rec);
           if (Array.isArray(_a7)) for (let _i5 = 0; _i5 < _a7.length; _i5++) {
             const s = _a7[_i5];
-            rows.push([fnv1a(s.ref), start]);
-          } else for (const s of _a7) rows.push([fnv1a(s.ref), start]);
+            rows2.push([fnv1a(s.ref), start]);
+          } else for (const s of _a7) rows2.push([fnv1a(s.ref), start]);
         }
       });
     } else if (name === "stats-matcher.index.bin") {
@@ -285,16 +285,16 @@ var EE2 = (() => {
               const _a9 = s.matchers;
               if (Array.isArray(_a9)) for (let _i7 = 0; _i7 < _a9.length; _i7++) {
                 const m = _a9[_i7];
-                rows.push([fnv1a(m.advanced || m.string), start]);
-              } else for (const m of _a9) rows.push([fnv1a(m.advanced || m.string), start]);
+                rows2.push([fnv1a(m.advanced || m.string), start]);
+              } else for (const m of _a9) rows2.push([fnv1a(m.advanced || m.string), start]);
             }
           } else for (const s of _a8) {
             {
               const _a0 = s.matchers;
               if (Array.isArray(_a0)) for (let _i8 = 0; _i8 < _a0.length; _i8++) {
                 const m = _a0[_i8];
-                rows.push([fnv1a(m.advanced || m.string), start]);
-              } else for (const m of _a0) rows.push([fnv1a(m.advanced || m.string), start]);
+                rows2.push([fnv1a(m.advanced || m.string), start]);
+              } else for (const m of _a0) rows2.push([fnv1a(m.advanced || m.string), start]);
             }
           }
         }
@@ -306,10 +306,10 @@ var EE2 = (() => {
         const key = it.namespace + "::" + it.refName;
         if (seen[key]) return;
         seen[key] = true;
-        rows.push([fnv1a(it.namespace + "::" + (byRef ? it.refName : it.name)), start]);
+        rows2.push([fnv1a(it.namespace + "::" + (byRef ? it.refName : it.name)), start]);
       });
     }
-    return table(rows);
+    return table(rows2);
   }
   var init_indexes = __esm({
     "tools/poe2-ee2/shims/indexes.ts"() {
@@ -7331,9 +7331,11 @@ var EE2 = (() => {
     languageOf: () => languageOf,
     leagues: () => leagues,
     looksLikeItem: () => looksLikeItem,
+    ninjaAll: () => ninjaAll,
     ninjaNorm: () => ninjaNorm,
     ninjaRead: () => ninjaRead,
     plannerOffers: () => plannerOffers,
+    rates: () => rates,
     removeStat: () => removeStat,
     search: () => search,
     setAny: () => setAny,
@@ -17618,12 +17620,12 @@ var EE2 = (() => {
   var lastError = "";
   function readOverview(league, text) {
     const d = JSON.parse(text);
-    const rates = d && d.core && d.core.rates || {};
+    const rates2 = d && d.core && d.core.rates || {};
     const t3 = {
       league,
       at: Date.now(),
-      exalted: Number(rates.exalted) || 0,
-      chaos: Number(rates.chaos) || 0,
+      exalted: Number(rates2.exalted) || 0,
+      chaos: Number(rates2.chaos) || 0,
       byId: {},
       byName: {}
     };
@@ -17635,17 +17637,22 @@ var EE2 = (() => {
       const l = lines2[i];
       if (!l || !l.id || typeof l.primaryValue !== "number") continue;
       const change = l.sparkline && typeof l.sparkline.totalChange === "number" ? l.sparkline.totalChange : null;
+      const spark = [];
+      const data = l.sparkline && Array.isArray(l.sparkline.data) ? l.sparkline.data : [];
+      for (let k = 0; k < data.length && k < 30; k++) if (typeof data[k] === "number" && isFinite(data[k])) spark.push(data[k]);
       t3.byId[l.id] = {
         div: l.primaryValue,
         change,
-        name: names[l.id] || ""
+        name: names[l.id] || "",
+        spark
       };
       if (names[l.id]) t3.byName[names[l.id]] = l.id;
     }
     if (!t3.byId.divine) t3.byId.divine = {
       div: 1,
       change: null,
-      name: "Divine Orb"
+      name: "Divine Orb",
+      spark: []
     };
     if (!t3.exalted || !Object.keys(t3.byId).length) throw new Error("poe.ninja sent no prices");
     return t3;
@@ -17704,6 +17711,46 @@ var EE2 = (() => {
       league: t3.league
     };
   }
+  function inAll(t3, amount, currency) {
+    if (!t3 || !(amount > 0)) return [];
+    const v = t3.byId[currency];
+    if (!v) return [];
+    const div = amount * v.div;
+    const all = [{
+      amount: div * t3.chaos,
+      currency: "chaos"
+    }, {
+      amount: div * t3.exalted,
+      currency: "exalted"
+    }, {
+      amount: div,
+      currency: "divine"
+    }];
+    return all.filter(x => x.currency !== currency && x.amount > 0);
+  }
+  function rows(t3) {
+    if (!t3) return null;
+    const list = Object.keys(t3.byId).map(id => {
+      const v = t3.byId[id];
+      return {
+        id,
+        name: v.name || id,
+        divine: v.div,
+        exalted: v.div * t3.exalted,
+        chaos: v.div * t3.chaos,
+        change: v.change,
+        spark: v.spark
+      };
+    });
+    list.sort((a, b) => b.divine - a.divine);
+    return {
+      league: t3.league,
+      at: t3.at,
+      exalted: t3.exalted,
+      chaos: t3.chaos,
+      list
+    };
+  }
 
   // tools/poe2-ee2/entry.ts
   var LANGUAGES = [{
@@ -17741,6 +17788,7 @@ var EE2 = (() => {
   var leaguesLoaded = false;
   var ninjaRead = readOverview;
   var ninjaNorm = normalised;
+  var ninjaAll = inAll;
   function setup(h) {
     setHost(h);
   }
@@ -18059,10 +18107,10 @@ var EE2 = (() => {
       const _a114 = sections;
       if (Array.isArray(_a114)) for (let _i112 = 0; _i112 < _a114.length; _i112++) {
         const section = _a114[_i112];
-        const rows = section.split(/\r?\n/).filter(l => l.length > 0);
-        if (!rows.some(l => /^\{.*\}$/.test(l))) {
+        const rows2 = section.split(/\r?\n/).filter(l => l.length > 0);
+        if (!rows2.some(l => /^\{.*\}$/.test(l))) {
           {
-            const _a115 = rows;
+            const _a115 = rows2;
             if (Array.isArray(_a115)) for (let _i113 = 0; _i113 < _a115.length; _i113++) {
               const l = _a115[_i113];
               const m = l.match(/^(.*\S) \(([^()]+)\)$/);
@@ -18090,7 +18138,7 @@ var EE2 = (() => {
         }
         let row = null;
         {
-          const _a116 = rows;
+          const _a116 = rows2;
           if (Array.isArray(_a116)) for (let _i114 = 0; _i114 < _a116.length; _i114++) {
             const l = _a116[_i114];
             if (/^\{.*\}$/.test(l)) {
@@ -18145,10 +18193,10 @@ var EE2 = (() => {
           }
         }
       } else for (const section of _a114) {
-        const rows = section.split(/\r?\n/).filter(l => l.length > 0);
-        if (!rows.some(l => /^\{.*\}$/.test(l))) {
+        const rows2 = section.split(/\r?\n/).filter(l => l.length > 0);
+        if (!rows2.some(l => /^\{.*\}$/.test(l))) {
           {
-            const _a117 = rows;
+            const _a117 = rows2;
             if (Array.isArray(_a117)) for (let _i115 = 0; _i115 < _a117.length; _i115++) {
               const l = _a117[_i115];
               const m = l.match(/^(.*\S) \(([^()]+)\)$/);
@@ -18176,7 +18224,7 @@ var EE2 = (() => {
         }
         let row = null;
         {
-          const _a118 = rows;
+          const _a118 = rows2;
           if (Array.isArray(_a118)) for (let _i116 = 0; _i116 < _a118.length; _i116++) {
             const l = _a118[_i116];
             if (/^\{.*\}$/.test(l)) {
@@ -18542,6 +18590,28 @@ var EE2 = (() => {
     if (value === "next") r.value = RARITIES[(RARITIES.indexOf(r.value) + 1) % RARITIES.length];else if (RARITIES.indexOf(value) >= 0) r.value = value;
     return view();
   }
+  function rates(league) {
+    return __async(this, null, function* () {
+      if (!prefs.ninja) return {
+        off: true
+      };
+      const lg = yield leagues(league);
+      if (!lg.selected) return {
+        error: "The trade site gave no leagues" + (lg.error ? ": " + lg.error : "")
+      };
+      const t3 = yield load(lg.selected);
+      const out = rows(t3);
+      if (!out) return {
+        error: lastError || "poe.ninja gave no prices"
+      };
+      if (!loaded) yield load2("en");
+      const icon = {};
+      const found = Array.from(ITEMS_ITERATOR('"namespace": "ITEM"'));
+      for (let k = 0; k < found.length; k++) if (icon[found[k].refName] === void 0) icon[found[k].refName] = pictureOf(found[k].icon);
+      for (let i = 0; i < out.list.length; i++) out.list[i].icon = icon[out.list[i].name] || "";
+      return out;
+    });
+  }
   function setPreset(id) {
     if (current && current.presets.presets.some(p => p.id === id)) current.presets.active = id;
     return view();
@@ -18621,6 +18691,8 @@ var EE2 = (() => {
     return {
       id: r.id,
       norm,
+      // The price in the other two of chaos, exalted and divine.
+      conv: inAll(ninjaNow, r.priceAmount, r.priceCurrency),
       item: shownItem(r.displayItem),
       amount: r.priceAmount,
       currency: r.priceCurrency,
@@ -18671,6 +18743,7 @@ var EE2 = (() => {
               listed: g.listed.map(r => ({
                 rate: r.itemAmount ? r.exchangeAmount / r.itemAmount : 0,
                 norm: normalised(ninjaNow, r.itemAmount ? r.exchangeAmount / r.itemAmount : 0, g.haveTag),
+                conv: inAll(ninjaNow, r.itemAmount ? r.exchangeAmount / r.itemAmount : 0, g.haveTag),
                 exchangeAmount: r.exchangeAmount,
                 itemAmount: r.itemAmount,
                 stock: r.stock,

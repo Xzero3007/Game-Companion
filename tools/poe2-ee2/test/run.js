@@ -16,7 +16,7 @@ function run(EE2, host, items, log, done) {
     // poe.ninja's currency overview, shaped as its answer (made-up prices).
     var ninja = { core: { items: [], rates: { exalted: 500, chaos: 7 }, primary: "divine", secondary: "chaos" },
         lines: [{ id: "divine", primaryValue: 1 }, { id: "exalted", primaryValue: 0.002, sparkline: { totalChange: 5.5, data: [] } },
-            { id: "chaos", primaryValue: 0.14, sparkline: { totalChange: 30, data: [] } }, { id: "annul", primaryValue: 0.4, sparkline: { totalChange: -2.5, data: [] } }],
+            { id: "chaos", primaryValue: 0.14, sparkline: { totalChange: 30, data: [0, 10, 20, null, 30] } }, { id: "annul", primaryValue: 0.4, sparkline: { totalChange: -2.5, data: [] } }],
         items: [{ id: "divine", name: "Divine Orb" }, { id: "exalted", name: "Exalted Orb" }, { id: "chaos", name: "Chaos Orb" }, { id: "annul", name: "Orb of Annulment" }] }
     host.request = function (url, method, body) {
         answers.push(url)
@@ -129,6 +129,15 @@ function run(EE2, host, items, log, done) {
                 log("icons: " + Object.keys(m).filter(function (k) { return m[k] }).join(", "))
                 if (!/^https:\/\/web\.poecdn\.com\/gen\/image\//.test(m["Ruby"]) || !m["Exalted Orb"] || !m["Omen of Whittling"] || m["No Such Item"] !== "") failed.push("icons: " + JSON.stringify(m))
             })
+        }).then(function () {
+            // The rates page: every currency in chaos, exalted and divine, with its days.
+            return EE2.rates("Standard")
+        }).then(function (t) {
+            var c = t && t.list ? t.list.filter(function (x) { return x.id === "chaos" })[0] : null
+            log("rates: " + (t.error || t.list.map(function (x) { return x.id }).join(",") + " · 1 div = " + t.exalted + " ex = " + t.chaos + " chaos"))
+            if (!c || t.list[0].id !== "divine" || Math.abs(c.exalted - 70) > 0.001 || Math.abs(c.chaos - 0.98) > 0.001 || c.spark.join(",") !== "0,10,20,30" || c.name !== "Chaos Orb" || !/^https:/.test(c.icon)) failed.push("rates: " + JSON.stringify(c))
+            var all = EE2.ninjaAll(EE2.ninjaRead("Standard", JSON.stringify(ninja)), 15, "chaos")
+            if (all.length !== 2 || all[0].currency !== "exalted" || Math.abs(all[0].amount - 1050) > 0.01 || all[1].currency !== "divine" || Math.abs(all[1].amount - 2.1) > 0.001) failed.push("rates: 15 chaos in the other two " + JSON.stringify(all))
         }).then(function () {
             // A base only the crafting data knows (added to the items at build
             // time): read with its kind, and its Energy Shield can be searched.
