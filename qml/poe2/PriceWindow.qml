@@ -53,10 +53,20 @@ Panel {
     // GC_DEMO=price,...,pick: the list open.
     readonly property bool listOpen: picking || (store !== null && store.demo.indexOf("pick") >= 0)
     onVChanged: if (!v) { showHidden = false; picking = false }
+    /// The currency rates page is open (GC_DEMO=price,rates).
+    property bool ratesChosen: store !== null && store.demo.indexOf("price") >= 0 && store.demo.indexOf("rates") >= 0
+    readonly property bool ratesOpen: ratesChosen && !showSettings
+    onRatesOpenChanged: if (ratesOpen && store && store.demo.indexOf("rates") < 0) store.loadRates()
+    // A price's other two of chaos, exalted and divine: "≈ 199 ex · 0.41 div".
+    function convText(list) {
+        if (!list || list.length === 0) return ""
+        return "≈ " + list.map(function (c) { return win.small(c.amount) + " " + win.currencyName(c.currency) }).join(" · ")
+    }
+    function small(n) { return n >= 1 ? win.amount(n) : String(Number(n.toPrecision(2))) }
     /// The search from nothing: the list of bases is open.
     property bool choosing: false
     // GC_DEMO=price,new: the list open.
-    readonly property bool baseOpen: (choosing || (store !== null && store.demo.indexOf("new") >= 0 && store.demo.indexOf("price") >= 0)) && !showSettings
+    readonly property bool baseOpen: !ratesChosen && (choosing || (store !== null && store.demo.indexOf("new") >= 0 && store.demo.indexOf("price") >= 0)) && !showSettings
     onBaseOpenChanged: if (baseOpen && store) store.loadBases()
     Component.onCompleted: if (baseOpen && store) store.loadBases()
     readonly property var corruptNames: ({ no: "Not corrupted", yes: "Corrupted", twice: "Twice corrupted", any: "Corrupted or not" })
@@ -68,7 +78,7 @@ Panel {
         if (!v) return []
         const order = [
             // The trade site compares defences and damage as with 20% quality.
-            { key: "properties", title: "VALUES · DEFENCES AND DAMAGE AS AT 20% QUALITY" },
+            { key: "properties", title: "VALUES · AT 20% QUALITY" },
             { key: "fixed", title: "IMPLICIT · ENCHANT · RUNES" },
             { key: "prefix", title: "PREFIXES" },
             { key: "suffix", title: "SUFFIXES" },
@@ -168,7 +178,7 @@ Panel {
         Row {
             width: parent.width
             spacing: headPicture.ready ? 10 : 0
-            visible: win.v !== null && !win.baseOpen
+            visible: win.v !== null && !win.baseOpen && !win.ratesOpen
             ItemPicture { id: headPicture; store: win.store; url: win.v && win.v.icon ? win.v.icon : ""; box: 44 }
         Column {
             width: parent.width - headPicture.width - parent.spacing
@@ -216,7 +226,7 @@ Panel {
         }
         Text {
             width: parent.width
-            visible: !win.v && !win.baseOpen && win.store && !win.store.busy && win.store.error.length === 0
+            visible: !win.v && !win.baseOpen && !win.ratesOpen && win.store && !win.store.busy && win.store.error.length === 0
             wrapMode: Text.WordWrap
             text: "Hover an item in Path of Exile 2 and press Ctrl+C: its price shows here. Or start a search from nothing with NEW SEARCH."
             color: Theme.textSoft()
@@ -249,7 +259,7 @@ Panel {
             visible: win.store !== null
             Text {
                 anchors.left: parent.left
-                anchors.right: fresh.left
+                anchors.right: ratesChip.left
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
@@ -261,6 +271,17 @@ Panel {
                 font.letterSpacing: 1
                 style: Theme.textStyle(); styleColor: Theme.shadow
             }
+            // What the currencies are worth in each other, and their last days.
+            Chip {
+                id: ratesChip
+                anchors.right: fresh.left
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !win.showSettings
+                text: "Rates"
+                on: win.ratesOpen
+                onClicked: { win.choosing = false; win.ratesChosen = !win.ratesChosen }
+            }
             // The search from nothing: choose a base instead of copying an item.
             Chip {
                 id: fresh
@@ -270,7 +291,7 @@ Panel {
                 visible: !win.showSettings
                 text: win.baseOpen ? "Back" : "New search"
                 on: win.baseOpen
-                onClicked: win.choosing = !win.baseOpen
+                onClicked: { const open = win.baseOpen; win.ratesChosen = false; win.choosing = !open }
             }
             IconButton {
                 id: gear
@@ -345,6 +366,16 @@ Panel {
             }
         }
 
+        // The currency rates.
+        Loader {
+            width: parent.width
+            active: win.ratesOpen
+            visible: active
+            sourceComponent: RatesView {
+                store: win.store
+                listHeight: Math.max(150, 250 + win.grow + win.demoTall)
+            }
+        }
         // The search from nothing: kind, base, item level, sockets, corruption.
         Loader {
             width: parent.width
@@ -362,7 +393,7 @@ Panel {
         Flow {
             width: parent.width
             spacing: 6
-            visible: win.v !== null && !win.showSettings && !win.baseOpen
+            visible: win.v !== null && !win.showSettings && !win.baseOpen && !win.ratesOpen
             Chip {
                 visible: win.v !== null && win.v.api !== "bulk"
                 readonly property var kinds: ({ securable: "Instant buyout", available: "In person", any: "Any listing", online: "Online" })
@@ -408,7 +439,7 @@ Panel {
         Item {
             width: parent.width
             height: Math.max(80, Math.min(pageColumn.implicitHeight, 380 + win.grow + win.demoTall))
-            visible: win.v !== null && !win.baseOpen
+            visible: win.v !== null && !win.baseOpen && !win.ratesOpen
             WheelScroll {
                 flick: page
                 step: 90
@@ -773,20 +804,8 @@ Panel {
                                     font.weight: Font.Bold
                                     style: Theme.textStyle(); styleColor: Theme.shadow
                                 }
-                                // The price in exalted or divine orbs by poe.ninja's rates.
                                 Text {
                                     x: 104
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 62
-                                    elide: Text.ElideRight
-                                    text: listing.modelData.norm ? "≈ " + win.amount(listing.modelData.norm.amount) + " " + win.currencyName(listing.modelData.norm.currency) : ""
-                                    color: Theme.muted()
-                                    font.family: Theme.body
-                                    font.pixelSize: 11
-                                    style: Theme.textStyle(); styleColor: Theme.shadow
-                                }
-                                Text {
-                                    x: 168
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 28
                                     text: listing.modelData.times > 1 ? "×" + listing.modelData.times : (listing.modelData.stack > 1 ? listing.modelData.stack + "×" : "")
@@ -796,9 +815,9 @@ Panel {
                                     style: Theme.textStyle(); styleColor: Theme.shadow
                                 }
                                 Text {
-                                    x: 198
+                                    x: 138
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - 198 - 96
+                                    width: parent.width - 138 - 96
                                     elide: Text.ElideRight
                                     text: listing.modelData.account + (listing.modelData.itemLevel ? " · ilvl " + listing.modelData.itemLevel : "")
                                     color: listing.modelData.mine ? Theme.accent : Theme.textSoft()
@@ -828,7 +847,7 @@ Panel {
                                     font.pixelSize: 10
                                     style: Theme.textStyle(); styleColor: Theme.shadow
                                 }
-                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine; visible: !listing.open }
+                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine; visible: !listing.open && convLine.text === "" }
                                 MouseArea {
                                     id: rowMouse
                                     anchors.fill: parent
@@ -837,6 +856,25 @@ Panel {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: win.openListing = listing.open ? "" : (listing.modelData.id || String(listing.index))
                                 }
+                            }
+                            // The price in the other two of chaos, exalted and divine
+                            // (poe.ninja's rates; MN, 2026-12-21).
+                            Item {
+                                width: parent.width
+                                height: convLine.text !== "" ? 16 : 0
+                                visible: height > 0
+                                Text {
+                                    id: convLine
+                                    x: 14
+                                    width: parent.width - 14
+                                    elide: Text.ElideRight
+                                    text: win.convText(listing.modelData.conv)
+                                    color: Theme.muted()
+                                    font.family: Theme.body
+                                    font.pixelSize: 11
+                                    style: Theme.textStyle(); styleColor: Theme.shadow
+                                }
+                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine; visible: !listing.open }
                             }
                             // The listed item: name, values, requirements, then its mods
                             // block by block, each mod's tier on the right.
@@ -889,18 +927,18 @@ Panel {
                                     Text {
                                         x: 104
                                         anchors.verticalCenter: parent.verticalCenter
-                                        width: 62
+                                        width: 128
                                         elide: Text.ElideRight
-                                        text: modelData.norm ? "≈ " + win.amount(modelData.norm.amount) + " " + win.currencyName(modelData.norm.currency) : ""
+                                        text: win.convText(modelData.conv)
                                         color: Theme.muted()
                                         font.family: Theme.body
                                         font.pixelSize: 11
                                         style: Theme.textStyle(); styleColor: Theme.shadow
                                     }
                                     Text {
-                                        x: 172
+                                        x: 238
                                         anchors.verticalCenter: parent.verticalCenter
-                                        width: parent.width - 172 - 84
+                                        width: parent.width - 238 - 84
                                         elide: Text.ElideRight
                                         text: modelData.stock + " in stock · " + modelData.account
                                         color: modelData.mine ? Theme.accent : Theme.textSoft()

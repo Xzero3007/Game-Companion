@@ -16,7 +16,8 @@ interface Table {
   at: number;
   exalted: number; // exalted orbs per divine
   chaos: number;
-  byId: Record<string, { div: number; change: number | null; name: string }>;
+  // `spark`: poe.ninja's last days, each the change in percent since the first.
+  byId: Record<string, { div: number; change: number | null; name: string; spark: number[] }>;
   byName: Record<string, string>;
 }
 
@@ -39,10 +40,13 @@ export function readOverview(league: string, text: string): Table {
     const l = lines[i];
     if (!l || !l.id || typeof l.primaryValue !== "number") continue;
     const change = l.sparkline && typeof l.sparkline.totalChange === "number" ? l.sparkline.totalChange : null;
-    t.byId[l.id] = { div: l.primaryValue, change, name: names[l.id] || "" };
+    const spark: number[] = [];
+    const data = l.sparkline && Array.isArray(l.sparkline.data) ? l.sparkline.data : [];
+    for (let k = 0; k < data.length && k < 30; k++) if (typeof data[k] === "number" && isFinite(data[k])) spark.push(data[k]);
+    t.byId[l.id] = { div: l.primaryValue, change, name: names[l.id] || "", spark };
     if (names[l.id]) t.byName[names[l.id]] = l.id;
   }
-  if (!t.byId.divine) t.byId.divine = { div: 1, change: null, name: "Divine Orb" };
+  if (!t.byId.divine) t.byId.divine = { div: 1, change: null, name: "Divine Orb", spark: [] };
   if (!t.exalted || !Object.keys(t.byId).length) throw new Error("poe.ninja sent no prices");
   return t;
 }
@@ -94,4 +98,36 @@ export function priceOf(t: Table | null, name: string): any {
   const v = id ? t.byId[id] : null;
   if (!v) return null;
   return { id, div: v.div, exalted: v.div * t.exalted, chaos: v.div * t.chaos, change: v.change, league: t.league };
+}
+
+/**
+ * A price in the three currencies people count in (MN, 2026-12-21: "bei
+ * allen drei Werten die jeweiligen anderen Umrechnungen daneben"): chaos,
+ * exalted and divine orbs, without the one it is in. Empty when unknown.
+ */
+export function inAll(t: Table | null, amount: number, currency: string): Array<{ amount: number; currency: string }> {
+  if (!t || !(amount > 0)) return [];
+  const v = t.byId[currency];
+  if (!v) return [];
+  const div = amount * v.div;
+  const all = [
+    { amount: div * t.chaos, currency: "chaos" },
+    { amount: div * t.exalted, currency: "exalted" },
+    { amount: div, currency: "divine" },
+  ];
+  return all.filter((x) => x.currency !== currency && x.amount > 0);
+}
+
+/**
+ * The whole table for the rates page: every currency with its worth in
+ * the three, its change and its last days, dearest first.
+ */
+export function rows(t: Table | null): any {
+  if (!t) return null;
+  const list = Object.keys(t.byId).map((id) => {
+    const v = t.byId[id];
+    return { id, name: v.name || id, divine: v.div, exalted: v.div * t.exalted, chaos: v.div * t.chaos, change: v.change, spark: v.spark };
+  });
+  list.sort((a, b) => b.divine - a.divine);
+  return { league: t.league, at: t.at, exalted: t.exalted, chaos: t.chaos, list };
 }

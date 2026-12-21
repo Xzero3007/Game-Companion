@@ -208,6 +208,22 @@ QtObject {
     function setCorrupt(mode) { result = null; kit("setCorrupt", [mode]).then(function (v) { if (v) view = v }, function () { }) }
     function setExact(on) { result = null; kit("setExact", [on]).then(function (v) { if (v) view = v }, function () { }) }
 
+    /// The currency rates page: poe.ninja's overview ({ league, at, exalted,
+    /// chaos, list }), null until it is there; asked when the page opens
+    /// (the kit keeps it 30 minutes).
+    property var rates: null
+    property string ratesError: ""
+    property bool ratesOff: false
+    function loadRates() {
+        ratesError = ""
+        kit("setPrefs", [kitPrefs()]).then(function () { }, function () { })
+        kit("rates", [league]).then(function (v) {
+            ratesOff = !!(v && v.off)
+            if (v && v.list) rates = v
+            else if (v && v.error) ratesError = v.error
+        }, function (e) { if (e.message !== "gone") ratesError = String(e.message || e) })
+    }
+
     /// Says which unique an unidentified one is (several share a base, the
     /// game names only that): its filters are made anew and it is searched.
     function identify(refName) {
@@ -312,9 +328,18 @@ QtObject {
     readonly property string demoCurrency: "Item Class: Stackable Currency\nRarity: Currency\nOrb of Annulment\n--------\nStack Size: 3/20\n--------\nRemoves a random modifier from an item\n--------\nRight click this item then left click a magic or rare item to apply it.\n"
     // GC_DEMO=price,unid[,chosen]: an unidentified unique whose base several uniques share.
     readonly property string demoUnid: "Item Class: Jewels\nRarity: Unique\nDiamond\n--------\nItem Level: 76\n--------\nUnidentified\n--------\nCorrupted\n--------\nPlace into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.\n"
+    readonly property var demoRates: ({ league: "Standard", at: Date.now(), exalted: 480, chaos: 36, list: [
+        { id: "mirror", name: "Mirror of Kalandra", divine: 620, exalted: 297600, chaos: 22320, change: 4, spark: [0, 1, 1.5, 2.4, 3, 3.6, 4], icon: "" },
+        { id: "divine", name: "Divine Orb", divine: 1, exalted: 480, chaos: 36, change: 12, spark: [0, 2, 5, 4, 8, 10, 12], icon: "" },
+        { id: "annul", name: "Orb of Annulment", divine: 0.21, exalted: 100.8, chaos: 7.56, change: -9, spark: [0, -2, -1, -5, -6, -8, -9], icon: "" },
+        { id: "chaos", name: "Chaos Orb", divine: 0.0278, exalted: 13.3, chaos: 1, change: 30, spark: [0, 6, 9, 15, 22, 26, 30], icon: "" },
+        { id: "exalted", name: "Exalted Orb", divine: 0.00208, exalted: 1, chaos: 0.075, change: -3, spark: [0, 1, -1, -2, -2, -3, -3], icon: "" },
+        { id: "regal", name: "Regal Orb", divine: 0.0009, exalted: 0.43, chaos: 0.032, change: 0, spark: [0, 0, 1, 0, -1, 0, 0], icon: "" }] })
     function showDemo() {
         if (demo.indexOf("blank") >= 0) { shown = true; startBlank({ base: "Vile Robe", itemLevel: 80, sockets: 2, corrupt: "no", exact: true }); return }
         if (demo.indexOf("new") >= 0) { shown = true; return }
+        // GC_DEMO=price,rates: the rates page with made-up numbers.
+        if (demo.indexOf("rates") >= 0) { shown = true; rates = demoRates; return }
         check(demo.indexOf("unid") >= 0 ? demoUnid : demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demoItem)
     }
 }
