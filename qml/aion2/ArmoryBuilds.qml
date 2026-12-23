@@ -166,7 +166,7 @@ Column {
                 width: parent.width
                 height: 54
                 color: "#121116"
-                border.color: "#3a3842"
+                border.color: Theme.edge
                 clip: true
                 TextEdit {
                     id: bmText
@@ -194,7 +194,7 @@ Column {
                 width: parent.width
                 height: 60
                 color: "#121116"
-                border.color: pasteText.activeFocus ? Theme.accent() : "#3a3842"
+                border.color: pasteText.activeFocus ? Theme.accent() : Theme.edge
                 clip: true
                 TextEdit {
                     id: pasteText

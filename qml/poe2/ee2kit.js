@@ -18024,12 +18024,21 @@ var EE2 = (() => {
   function looksLikeItem(text) {
     return languageOf(text) !== "" && String(text).indexOf("--------") > 0;
   }
+  var loading = null;
   function load2(lang) {
     return __async(this, null, function* () {
+      while (loading) yield loading;
       if (loaded === lang) return;
-      setLanguage(lang);
-      if (!loaded) yield init(lang);else yield loadForLang(lang);
-      loaded = lang;
+      loading = (() => __async(this, null, function* () {
+        setLanguage(lang);
+        if (!loaded) yield init(lang);else yield loadForLang(lang);
+        loaded = lang;
+      }))();
+      try {
+        yield loading;
+      } finally {
+        loading = null;
+      }
     });
   }
   function leagues(chosen) {
@@ -18962,12 +18971,15 @@ var EE2 = (() => {
     return __async(this, null, function* () {
       if (!loaded) yield load2("en");
       const out = {};
+      const wanted = {};
       for (let i = 0; i < (names || []).length; i++) {
-        const name = String(names[i]);
-        const found2 = Array.from(ITEMS_ITERATOR(JSON.stringify(name)));
-        let url = "";
-        for (let k = 0; k < found2.length && !url; k++) if (found2[k].refName === name) url = pictureOf(found2[k].icon);
-        out[name] = url;
+        wanted[String(names[i])] = true;
+        out[String(names[i])] = "";
+      }
+      const found2 = Array.from(ITEMS_ITERATOR('"refName"'));
+      for (let k = 0; k < found2.length; k++) {
+        const m = found2[k];
+        if (wanted[m.refName] && !out[m.refName]) out[m.refName] = pictureOf(m.icon);
       }
       return out;
     });

@@ -1,6 +1,6 @@
 [package]
 name = "game-companion"
-version = "0.8.123"
+version = "0.8.124"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "An overlay for every game on Linux (KDE Plasma, Wayland)"
@@ -36,6 +36,10 @@ rquickjs = "0.9"
 # PoE 2 build planner: Path of Building's own engine (Lua) in a child process,
 # in a LuaJIT of its own (PoB needs a current one: `x += 1`).
 mlua = { version = "0.12", features = ["luajit", "vendored"] }
+# PoE 2 passive tree: Path of Building keeps the pictures as zstd-packed
+# textures (both pure Rust).
+ruzstd = { version = "0.8", default-features = false, features = ["std"] }
+texture2ddecoder = "0.1"
 
 [workspace]
 members = [".", "crates/aion2", "crates/tv-sync"]

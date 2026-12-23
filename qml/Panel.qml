@@ -125,7 +125,7 @@ Item {
         visible: !panel.bare
         width: parent.width
         height: panel.bare ? 0 : panel.compact ? 30 : 40
-        color: Theme.headerTint
+        color: Theme.headerTint()
 
         MoveArea {
             anchors.fill: parent

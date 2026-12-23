@@ -60,7 +60,7 @@ Column {
                 readonly property real cy: height / 2
                 readonly property real r: 118
                 Rectangle { x: wheel.cx - wheel.r - 22; y: wheel.cy - wheel.r - 22; width: 2 * (wheel.r + 22); height: width; radius: width / 2; color: "transparent"; border.color: Qt.rgba(1, 1, 1, 0.08) }
-                Rectangle { x: wheel.cx - 72; y: wheel.cy - 72; width: 144; height: 144; radius: 72; color: Qt.rgba(1, 1, 1, 0.03); border.color: Qt.rgba(1, 1, 1, 0.08) }
+                Rectangle { x: wheel.cx - 72; y: wheel.cy - 72; width: 144; height: 144; radius: 72; color: Theme.card(); border.color: Qt.rgba(1, 1, 1, 0.08) }
                 Repeater {
                     model: tab.deity
                     delegate: Column {

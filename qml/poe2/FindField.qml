@@ -12,7 +12,7 @@ Rectangle {
     signal accepted(string text)
     height: 30
     color: "transparent"
-    border.color: input.activeFocus ? Theme.accent() : "#3a3842"
+    border.color: input.activeFocus ? Theme.accent() : Theme.edge
     TextInput {
         id: input
         anchors.fill: parent

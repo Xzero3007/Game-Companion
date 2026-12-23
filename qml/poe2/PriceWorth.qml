@@ -98,7 +98,7 @@ Column {
         height: boxColumn.implicitHeight + 20
         visible: worth.judged !== "" && (!!j || waiting)
         color: sell || !j ? Qt.rgba(1, 1, 1, 0.04) : Theme.tint(0.1)
-        border.color: sell || !j || j.word === "even" ? "#3a3842" : Theme.accent()
+        border.color: sell || !j || j.word === "even" ? Theme.edge : Theme.accent()
         Column {
             id: boxColumn
             x: 12; y: 10

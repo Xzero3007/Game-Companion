@@ -102,12 +102,23 @@ export function looksLikeItem(text: string): boolean {
   return languageOf(text) !== "" && String(text).indexOf("--------") > 0;
 }
 
+let loading: Promise<void> | null = null;
 async function load(lang: string) {
+  // Calls that come while the data is being read wait for it: each used to
+  // read it all again (twenty pictures asked at once took 40 s).
+  while (loading) await loading;
   if (loaded === lang) return;
-  setLanguage(lang);
-  if (!loaded) await Data.init(lang);
-  else await Data.loadForLang(lang);
-  loaded = lang;
+  loading = (async () => {
+    setLanguage(lang);
+    if (!loaded) await Data.init(lang);
+    else await Data.loadForLang(lang);
+    loaded = lang;
+  })();
+  try {
+    await loading;
+  } finally {
+    loading = null;
+  }
 }
 
 /** The trade site's leagues (asked once), and the chosen one. */
@@ -891,13 +902,15 @@ const LINE_COLOURS: Record<number, string> = {
 export async function icons(names: string[]): Promise<Record<string, string>> {
   // The English data holds every item; a check may have loaded another language.
   if (!loaded) await load("en");
+  // One pass over the data for all of them (a lookup per name reads it
+  // through every time; the planner asks for a whole build at once).
   const out: Record<string, string> = {};
-  for (let i = 0; i < (names || []).length; i++) {
-    const name = String(names[i]);
-    const found = Array.from(Data.ITEMS_ITERATOR(JSON.stringify(name)));
-    let url = "";
-    for (let k = 0; k < found.length && !url; k++) if (found[k].refName === name) url = pictureOf(found[k].icon);
-    out[name] = url;
+  const wanted: Record<string, boolean> = {};
+  for (let i = 0; i < (names || []).length; i++) { wanted[String(names[i])] = true; out[String(names[i])] = ""; }
+  const found = Array.from(Data.ITEMS_ITERATOR('"refName"'));
+  for (let k = 0; k < found.length; k++) {
+    const m = found[k];
+    if (wanted[m.refName] && !out[m.refName]) out[m.refName] = pictureOf(m.icon);
   }
   return out;
 }

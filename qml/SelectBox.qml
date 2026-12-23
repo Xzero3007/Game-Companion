@@ -22,7 +22,7 @@ Rectangle {
         anchors.bottom: parent.bottom
         width: parent.width
         height: 1
-        color: select.changed || selectMouse.containsMouse ? Theme.accent() : "#3a3842"
+        color: select.changed || selectMouse.containsMouse ? Theme.accent() : Theme.edge
     }
     Text { style: Theme.textStyle(); styleColor: Theme.shadow
         anchors.left: parent.left

@@ -145,7 +145,7 @@ Column {
             anchors.rightMargin: 8
             height: 24
             color: "transparent"
-            border.color: find.activeFocus ? Theme.accent() : "#3a3842"
+            border.color: find.activeFocus ? Theme.accent() : Theme.edge
             TextInput {
                 id: find
                 anchors.fill: parent

@@ -23,6 +23,9 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
 
 const GLUE: &str = include_str!("pob_engine.lua");
+/// The judgement of the open build (MY BUILD, whether a point works, the
+/// advice under CONFIG), loaded after the glue.
+const JUDGE: &str = include_str!("pob_judge.lua");
 
 /// PoB's folder (with `src/` and `runtime/lua/`).
 pub fn data_dir() -> Option<PathBuf> {
@@ -301,7 +304,15 @@ fn start_lua(send: impl Fn(&str) + Clone + Send + 'static) -> Result<mlua::Lua, 
     g.set("gc_delete_build", lua.create_function(|_, rel: String| {
         Ok(builds_dir().is_some_and(|dir| delete_build(&dir, &rel)))
     }).map_err(e)?).map_err(e)?;
-    lua.load(GLUE).set_name("pob_engine.lua").exec().map_err(e)?;
+    for (name, text) in [("pob_engine.lua", GLUE), ("pob_judge.lua", JUDGE)] {
+        // A debug build can try these files without being built again.
+        #[cfg(debug_assertions)]
+        if let Some(text) = std::env::var_os("GC_LUA_DIR").and_then(|d| std::fs::read_to_string(PathBuf::from(d).join(name)).ok()) {
+            lua.load(text).set_name(name).exec().map_err(e)?;
+            continue;
+        }
+        lua.load(text).set_name(name).exec().map_err(e)?;
+    }
     Ok(lua)
 }
 
@@ -986,6 +997,8 @@ pub(crate) mod tests {
         let shade = value(3);
         let shadowstep = named(&shade["skills"], "Shadowstep");
         assert!(shadowstep["role"] == "makes" && shadowstep["blocked"] == false && shadowstep["lines"][0].as_str().unwrap().contains("Shade"), "{shadowstep}");
+        // Since PoB 0.27 it is a unique's skill, not a gem: said so.
+        assert!(shadowstep["limits"].as_array().unwrap().iter().any(|l| l["kind"] == "item" && l["text"].as_str().unwrap().contains("Nightwalker")), "{shadowstep}");
         let shroud = named(&shade["skills"], "Shroud");
         assert!(shroud["role"] == "makes" && shroud["blocked"] == true, "{shroud}");
         assert!(shroud["limits"].as_array().unwrap().iter().any(|l| l["kind"] == "weapon" && l["text"].as_str().unwrap().contains("Dagger")), "{shroud}");
@@ -1058,6 +1071,127 @@ pub(crate) mod tests {
         let oath = named(&stealth["nodes"], "Oath of the Brotherhood");
         assert!(oath["role"] == "uses" && oath["ties"][0]["id"] == "remnant" && oath["ties"][0]["with"].as_str().unwrap().contains("Orb of Storms"), "{oath}");
         assert!(named(&stealth["skills"], "Shadowstep")["ties"].as_array().unwrap().is_empty(), "{stealth}");
+    }
+
+    /// Another saved build read without opening it, what each setting is
+    /// worth, the campaign's rewards, Chaos Inoculation, and the free points
+    /// a better tree spends.
+    #[test]
+    fn pob_engine_compares_and_explains() {
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        *BUILDS.lock().unwrap() = Some(test_builds());
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 2, "fn": "peek", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 3, "fn": "summary" }),
+            serde_json::json!({ "id": 4, "fn": "config" }),
+            serde_json::json!({ "id": 5, "fn": "configworth", "args": { "section": "When In Combat" } }),
+            serde_json::json!({ "id": 6, "fn": "tree" }),
+            serde_json::json!({ "id": 7, "fn": "peek", "args": { "file": "no such build" } }),
+            serde_json::json!({ "id": 8, "fn": "summary" }),
+        ]);
+        let value = |id: u64| {
+            let r = reply(&out, id);
+            assert_eq!(r["kind"], "reply", "{id}: {r}");
+            r["value"].clone()
+        };
+        let (open, seen) = (value(1), value(2));
+        assert!(seen["ascendancy"] == "Stormweaver" && seen["level"] == 72, "{seen}");
+        let ids: std::collections::HashSet<u64> = seen["nodes"].as_array().unwrap().iter().filter_map(|n| n["id"].as_u64()).collect();
+        let taken: std::collections::HashSet<u64> = open["alloc"].as_array().unwrap().iter().filter_map(|n| n.as_u64()).collect();
+        assert!(ids.len() > 60 && ids.is_subset(&taken), "{ids:?} {taken:?}");
+        let arc = seen["skills"].as_array().unwrap().iter().find(|s| s["name"] == "Arc").unwrap();
+        assert!(arc["main"] == true && arc["supports"].as_array().unwrap().iter().any(|g| g["name"] == "Controlled Destruction"), "{arc}");
+        assert!(seen["gear"].as_array().unwrap().iter().any(|g| g["item"]["title"] == "Storm Call" && g["text"].as_str().unwrap().contains("Attuned Wand")), "{seen}");
+        assert_eq!(reply(&out, 7)["kind"], "error");
+        // Looking changed nothing.
+        assert_eq!(value(3)["stats"], value(8)["stats"]);
+
+        // Each setting: what it asks, and what it would bring.
+        let config = value(4).to_string();
+        assert!(config.contains("Quest Rewards") && config.contains("buffOnslaught"), "{config}");
+        let worth = value(5);
+        assert!(worth["worth"]["buffOnslaught"]["dps"].as_f64().unwrap() > 0.0, "{worth}");
+
+        // The tree's pictures, bends and emotions.
+        let tree = value(6);
+        let nodes = tree["nodes"].as_array().unwrap();
+        assert!(tree["links"].as_array().unwrap().iter().any(|l| l.as_array().unwrap().len() == 5));
+        assert!(nodes.iter().any(|n| n["recipe"].as_array().is_some_and(|r| r.len() == 3)) && nodes.iter().filter(|n| n["at"].is_array()).count() > 1000);
+        let inoculation = nodes.iter().find(|n| n["name"] == "Chaos Inoculation").unwrap()["id"].clone();
+        let stat = |v: &serde_json::Value, key: &str| v["stats"].as_array().unwrap().iter().find(|s| s["key"] == key).and_then(|s| s["value"].as_f64());
+
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 2, "fn": "level", "args": { "level": 100 } }),
+            serde_json::json!({ "id": 3, "fn": "take", "args": { "id": inoculation, "attribute": "Intelligence" } }),
+        ]);
+        *BUILDS.lock().unwrap() = None;
+        let immune = reply(&out, 3)["value"].clone();
+        assert!(immune["inoculated"] == true && stat(&immune, "ChaosResist") == Some(100.0), "{immune}");
+    }
+
+    /// The build judged (src/pob_judge.lua; MN, 2026-12-23): points for a
+    /// mana flask do nothing beside Lavianga's Spirits, the settings are
+    /// advised from the build and from what the person said, another build
+    /// is measured without touching the open one, and a better tree keeps
+    /// what must stay.
+    #[test]
+    fn pob_engine_judges_the_build() {
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        *BUILDS.lock().unwrap() = Some(test_builds());
+        let spirits = "Rarity: UNIQUE\nLavianga's Spirits\nGargantuan Mana Flask\nThis Flask cannot be Used but applies its Effect constantly\n75% reduced Amount Recovered";
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 2, "fn": "node", "args": { "id": 46972 } }),
+            serde_json::json!({ "id": 3, "fn": "wear", "args": { "slot": "Flask 2", "item": spirits, "replace": true } }),
+            serde_json::json!({ "id": 4, "fn": "node", "args": { "id": 46972 } }),
+            serde_json::json!({ "id": 5, "fn": "config" }),
+            serde_json::json!({ "id": 6, "fn": "summary" }),
+            serde_json::json!({ "id": 7, "fn": "measure", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 8, "fn": "summary" }),
+            serde_json::json!({ "id": 9, "fn": "asif", "args": { "take": [{ "id": 61338, "set": 0 }], "give": [41905] } }),
+            serde_json::json!({ "id": 10, "fn": "summary" }),
+            serde_json::json!({ "id": 11, "fn": "profile", "args": { "profile": { "crit": "yes" } } }),
+            serde_json::json!({ "id": 12, "fn": "config" }),
+            serde_json::json!({ "id": 13, "fn": "setconfig", "args": { "on": ["conditionEnemyChilled"] } }),
+            serde_json::json!({ "id": 14, "fn": "undo", "args": {} }),
+            serde_json::json!({ "id": 15, "fn": "retree", "args": { "goal": "damage", "points": 1, "attribute": "Intelligence", "notables": true, "resists": true, "keep": [41905] } }),
+        ]);
+        *BUILDS.lock().unwrap() = None;
+        let value = |id: u64| {
+            let r = reply(&out, id);
+            assert_eq!(r["kind"], "reply", "{id}: {r}");
+            r["value"].clone()
+        };
+        // The same point: it works with a flask one uses, not with this one.
+        assert_eq!(value(2)["judged"]["says"], "yes", "{}", value(2));
+        assert!(value(2)["own"].is_object(), "what the point itself is worth");
+        let judged = value(4)["judged"].clone();
+        assert!(judged["says"] == "no" && judged["why"].as_str().unwrap().contains("Lavianga's Spirits"), "{judged}");
+        assert!(value(4)["now"]["Mana"].as_f64().unwrap() > 0.0);
+
+        let advice = |config: &serde_json::Value, var: &str| {
+            let sections = config["sections"].as_array().unwrap();
+            let options = sections.iter().flat_map(|s| s["options"].as_array().unwrap());
+            options.clone().find(|o| o["var"] == var).unwrap()["advice"].clone()
+        };
+        let crit = advice(&value(5), "conditionCritRecently");
+        assert!(crit["says"] == "off" && crit["why"].as_str().unwrap().contains("Controlled Destruction"), "{crit}");
+        assert_eq!(advice(&value(12), "conditionCritRecently")["says"], "on");
+
+        // Another build measured, other points tried: the open one stays.
+        assert!(value(7)["dps"].as_f64().unwrap() > 0.0 && value(7)["about"]["skill"] == "Arc", "{}", value(7));
+        assert_eq!(value(6), value(8));
+        assert!(value(9)["delta"]["dps"].as_f64().unwrap() > 0.0);
+        assert_eq!(value(6), value(10));
+        // Several settings at once are one step back.
+        assert!(value(13)["undo"] == true);
+        assert_eq!(value(14)["stats"], value(10)["stats"]);
+        // Gravedigger does nothing here, and is kept all the same.
+        for step in value(15)["steps"].as_array().unwrap() {
+            assert!(step["out"].as_array().unwrap().iter().all(|p| p["id"] != 41905), "{step}");
+        }
     }
 
     /// The build changed in the planner: points taken and given back, undo,

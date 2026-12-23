@@ -319,7 +319,7 @@ Panel {
                 width: 200
                 height: 26
                 color: "transparent"
-                border.color: search.activeFocus ? Theme.accent() : "#3a3842"
+                border.color: search.activeFocus ? Theme.accent() : Theme.edge
                 TextInput {
                     id: search
                     anchors.fill: parent
@@ -515,7 +515,7 @@ Panel {
                             visible: !!v && v.level !== "good"
                             width: parent.width
                             height: verdictText.implicitHeight + 14
-                            color: red ? Qt.rgba(214 / 255, 69 / 255, 61 / 255, 0.12) : Qt.rgba(1, 1, 1, 0.03)
+                            color: red ? Qt.rgba(214 / 255, 69 / 255, 61 / 255, 0.12) : Theme.card()
                             Rectangle { width: 2; height: parent.height; color: parent.red ? Theme.red : Theme.muted() }
                             Text {
                                 id: verdictText

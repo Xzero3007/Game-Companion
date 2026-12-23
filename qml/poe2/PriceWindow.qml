@@ -366,7 +366,7 @@ Panel {
                         width: (choiceGrid.width - choiceGrid.spacing) / 2
                         height: 40
                         color: on ? Theme.tint(0.14) : (choiceMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
-                        border.color: on ? Theme.accent() : "#3a3842"
+                        border.color: on ? Theme.accent() : Theme.edge
                         Row {
                             x: 6
                             width: parent.width - 12

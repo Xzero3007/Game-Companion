@@ -107,7 +107,7 @@ Panel {
             visible: !!win.it
             width: parent.width
             height: itemColumn.height + 20
-            color: Qt.rgba(1, 1, 1, 0.03)
+            color: Theme.card()
             Column {
                 id: itemColumn
                 x: 12

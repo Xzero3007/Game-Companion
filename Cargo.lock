@@ -28,7 +28,7 @@ dependencies = [
  "libloading",
  "lz4_flex",
  "parking_lot",
- "ruzstd",
+ "ruzstd 0.7.3",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -796,7 +796,7 @@ dependencies = [
 
 [[package]]
 name = "game-companion"
-version = "0.8.123"
+version = "0.8.124"
 dependencies = [
  "aion2",
  "cxx",
@@ -809,9 +809,11 @@ dependencies = [
  "mlua",
  "rquickjs",
  "rusqlite",
+ "ruzstd 0.8.3",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "texture2ddecoder",
  "tv-sync",
  "x11rb",
  "zbus",
@@ -1184,6 +1186,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "paste"
+version = "1.0.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
+
+[[package]]
 name = "pastey"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1372,6 +1380,12 @@ checksum = "fad02996bfc73da3e301efe90b1837be9ed8f4a462b6ed410aa35d00381de89f"
 dependencies = [
  "twox-hash 1.6.3",
 ]
+
+[[package]]
+name = "ruzstd"
+version = "0.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7c1c839d570d835527c9a5e4db7cb2198683a988cb9d7293fc8674e6bd58fc8"
 
 [[package]]
 name = "scopeguard"
@@ -1576,6 +1590,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "06794f8f6c5c898b3275aebefa6b8a1cb24cd2c6c79397ab15774837a0bc5755"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "texture2ddecoder"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "427ae8ec7f2f0fdd3146b77cfa44bea880caf066f7e55398a8467afe2645c832"
+dependencies = [
+ "paste",
 ]
 
 [[package]]

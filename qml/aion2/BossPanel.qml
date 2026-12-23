@@ -71,7 +71,7 @@ Panel {
         signal edited(string text)
         height: wrap ? Math.max(28, input.contentHeight + 12) : 26
         color: "#1b1a20"
-        border.color: input.activeFocus ? Theme.accent() : "#3a3842"
+        border.color: input.activeFocus ? Theme.accent() : Theme.edge
         TextInput {
             id: input
             anchors.fill: parent
@@ -628,7 +628,7 @@ Panel {
                         width: fCol.width + 18
                         height: 36
                         color: current ? Theme.tint(0.12) : "transparent"
-                        border.color: current ? Theme.accent() : "#3a3842"
+                        border.color: current ? Theme.accent() : Theme.edge
                         Column {
                             id: fCol
                             x: 9; anchors.verticalCenter: parent.verticalCenter

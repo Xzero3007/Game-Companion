@@ -246,6 +246,11 @@ to the game.
   are changed beside it. "Points go to" makes the next clicks take points
   of one weapon set (ringed in the tree; they count only while that set is
   held), and a taken passive that has a choice shows its choices there.
+  The tree looks as in the game, with a tooltip at each point, a search by
+  words, and on request the points that would bring the most. Your saved
+  builds are tabs at the top: tick others to lay their trees over yours in
+  their colours, and COMPARE puts skills, gems, gear and notable passives
+  side by side, each to take over with a click.
   CONFIG has what Path of Building assumes about the fight: the enemy (a
   boss or not, its resistances), what is up in combat (charges, a shocked
   or frozen enemy, your buffs), each skill's own switches and the
