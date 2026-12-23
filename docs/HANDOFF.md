@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.125 beta (2026-12-23): #284 Price check: the wheel over a number field scrolls the list, values are typed only.
 - 0.8.124 beta (2026-12-23): #282 PoE 2 planner rework: tree as in the game, builds compared, STRONGER, CONFIG, window colours.
 - 0.8.123 beta (2026-12-23): #280 Ring in every game and on the desktop, game keys per game, Update my character.
 - 0.8.122 beta (2026-12-23): #278 PoE 2: price check at a glance, Reference, roadmap, sheets, ring, loot filter helper, builds to follow, class look.
