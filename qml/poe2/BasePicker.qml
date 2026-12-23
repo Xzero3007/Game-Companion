@@ -83,7 +83,7 @@ Column {
         width: parent.width
         height: 26
         color: "transparent"
-        border.color: find.activeFocus ? Theme.accent : "#3a3842"
+        border.color: find.activeFocus ? Theme.accent() : "#3a3842"
         TextInput {
             id: find
             anchors.fill: parent
@@ -91,7 +91,7 @@ Column {
             anchors.rightMargin: 9
             verticalAlignment: TextInput.AlignVCenter
             color: Theme.text()
-            selectionColor: Theme.accent
+            selectionColor: Theme.accent()
             selectedTextColor: "#0c0c0f"
             font.family: Theme.body
             font.pixelSize: 12
@@ -160,9 +160,9 @@ Column {
                 height: 40
                 Rectangle {
                     anchors.fill: parent
-                    color: row.on ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.14) : (over.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
+                    color: row.on ? Theme.tint(0.14) : (over.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
                 }
-                Rectangle { visible: row.on; width: 2; height: parent.height; color: Theme.accent }
+                Rectangle { visible: row.on; width: 2; height: parent.height; color: Theme.accent() }
                 Item {
                     id: slot
                     anchors.left: parent.left
@@ -179,7 +179,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideRight
                     text: row.modelData.name
-                    color: row.on ? Theme.accent : Theme.text()
+                    color: row.on ? Theme.accent() : Theme.text()
                     font.family: Theme.body
                     font.pixelSize: 13
                     style: Theme.textStyle(); styleColor: Theme.shadow

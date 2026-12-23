@@ -31,6 +31,11 @@ Panel {
     property var store: null
     /// The PoE 2 session tracker (its "+ Session" button), or null.
     property var session: null
+    /// The build planner's store ("wear it or sell it"), or null.
+    property var planner: null
+    /// The followed build (FollowStore) and the class look, or null.
+    property var follow: null
+    property var look: null
     /// The view last put into the session (the button says so until the next item).
     property var addedFor: null
     readonly property var v: store ? store.view : null
@@ -39,6 +44,14 @@ Panel {
     /// The item's own mods are listed (advanced copy): ranges sit in the text.
     readonly property bool modsShown: v !== null && (v.mods || []).length > 0
     property bool showSettings: false
+    /// The searched lines fold away once a search is in (a click on their
+    /// header opens them; they stay open until the next item).
+    property bool linesOpen: store !== null && store.demo.indexOf("lines") >= 0
+    readonly property bool linesShown: !showSettings && (linesOpen || !r || r.kind !== "trade")
+    readonly property int linesOn: v ? v.stats.filter(function (s) { return !s.disabled }).length : 0
+    readonly property int linesAll: v ? v.stats.filter(function (s) { return !s.hidden || !s.disabled }).length : 0
+    /// All sellers are listed, not only the cheapest six.
+    property bool allSellers: false
     /// The listing whose item is shown (its id), "" for none.
     property string openListing: ""
     onRChanged: {
@@ -52,7 +65,7 @@ Panel {
     property bool picking: false
     // GC_DEMO=price,...,pick: the list open.
     readonly property bool listOpen: picking || (store !== null && store.demo.indexOf("pick") >= 0)
-    onVChanged: if (!v) { showHidden = false; picking = false }
+    onVChanged: if (!v) { showHidden = false; picking = false; allSellers = false; linesOpen = false }
     /// The currency rates page is open (GC_DEMO=price,rates).
     property bool ratesChosen: store !== null && store.demo.indexOf("price") >= 0 && store.demo.indexOf("rates") >= 0
     readonly property bool ratesOpen: ratesChosen && !showSettings
@@ -168,11 +181,80 @@ Panel {
     // A stat's value as the game shows it (18.8 stays 18.8).
     function statAmount(n) { return String(Math.round(n * 100) / 100) }
     function amount(n) { return Math.abs(n) < 10 ? String(Math.round(n * 100) / 100) : String(Math.round(n)) }
-    function statusColour(s) { return s === "online" ? Theme.accent : s === "afk" ? Theme.muted() : "#5b5862" }
+    function statusColour(s) { return s === "online" ? Theme.accent() : s === "afk" ? Theme.muted() : "#5b5862" }
 
     Column {
         width: parent.width
         spacing: 10
+
+        // Edge to edge under the title: the class's picture.
+        Item {
+            width: parent.width
+            height: lookHead.height - 12
+            visible: lookHead.shown
+            LookHeader {
+                id: lookHead
+                x: -14
+                y: -12
+                width: win.width
+                look: win.look
+                following: win.follow && win.follow.follow && win.follow.follow.plan.ascendancy === (win.look ? win.look.ascendancy : "") ? win.follow.follow.name : ""
+            }
+        }
+        // The league the trade site is asked for (chosen in the settings, ⚙;
+        // MN, 0.8.55: the dropdown here opened under the chips), and ⚙.
+        Item {
+            width: parent.width
+            height: 30
+            visible: win.store !== null
+            Text {
+                anchors.left: parent.left
+                anchors.right: ratesChip.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                elide: Text.ElideRight
+                text: win.store && win.store.league ? "LEAGUE  " + win.store.league : ""
+                color: Theme.muted()
+                font.family: Theme.display
+                font.pixelSize: 11
+                font.weight: Font.Bold
+                font.letterSpacing: 1
+                style: Theme.textStyle(); styleColor: Theme.shadow
+            }
+            // What the currencies are worth in each other, and their last days.
+            Chip {
+                id: ratesChip
+                anchors.right: fresh.left
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !win.showSettings
+                text: "Rates"
+                on: win.ratesOpen
+                onClicked: { win.choosing = false; win.ratesChosen = !win.ratesChosen }
+            }
+            // The search from nothing: choose a base instead of copying an item.
+            Chip {
+                id: fresh
+                anchors.right: gear.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !win.showSettings
+                text: win.baseOpen ? "Back" : "New search"
+                on: win.baseOpen
+                onClicked: { const open = win.baseOpen; win.ratesChosen = false; win.choosing = !open }
+            }
+            IconButton {
+                id: gear
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: 30; height: 30
+                icon: "settings"
+                framed: true
+                color: win.showSettings ? Theme.accent() : Theme.text()
+                tip: win.showSettings ? "Back to the item" : "Price check settings"
+                onClicked: win.showSettings = !win.showSettings
+            }
+        }
 
         // The item: its picture, name and kind.
         Row {
@@ -251,61 +333,6 @@ Panel {
             style: Theme.textStyle(); styleColor: Theme.shadow
         }
 
-        // The league the trade site is asked for (chosen in the settings, ⚙;
-        // MN, 0.8.55: the dropdown here opened under the chips), and ⚙.
-        Item {
-            width: parent.width
-            height: 30
-            visible: win.store !== null
-            Text {
-                anchors.left: parent.left
-                anchors.right: ratesChip.left
-                anchors.rightMargin: 8
-                anchors.verticalCenter: parent.verticalCenter
-                elide: Text.ElideRight
-                text: win.store && win.store.league ? "LEAGUE  " + win.store.league : ""
-                color: Theme.muted()
-                font.family: Theme.display
-                font.pixelSize: 11
-                font.weight: Font.Bold
-                font.letterSpacing: 1
-                style: Theme.textStyle(); styleColor: Theme.shadow
-            }
-            // What the currencies are worth in each other, and their last days.
-            Chip {
-                id: ratesChip
-                anchors.right: fresh.left
-                anchors.rightMargin: 6
-                anchors.verticalCenter: parent.verticalCenter
-                visible: !win.showSettings
-                text: "Rates"
-                on: win.ratesOpen
-                onClicked: { win.choosing = false; win.ratesChosen = !win.ratesChosen }
-            }
-            // The search from nothing: choose a base instead of copying an item.
-            Chip {
-                id: fresh
-                anchors.right: gear.left
-                anchors.rightMargin: 8
-                anchors.verticalCenter: parent.verticalCenter
-                visible: !win.showSettings
-                text: win.baseOpen ? "Back" : "New search"
-                on: win.baseOpen
-                onClicked: { const open = win.baseOpen; win.ratesChosen = false; win.choosing = !open }
-            }
-            IconButton {
-                id: gear
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                width: 30; height: 30
-                icon: "settings"
-                framed: true
-                color: win.showSettings ? Theme.accent : Theme.text()
-                tip: win.showSettings ? "Back to the item" : "Price check settings"
-                onClicked: win.showSettings = !win.showSettings
-            }
-        }
-
         // An unidentified unique: the game names only its base, which
         // several uniques share, so which one it is is chosen here (as in
         // Exiled Exchange 2; MN, 2026-12-20). Until then the base is searched.
@@ -317,7 +344,7 @@ Panel {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: win.v && win.v.chosen ? "UNIDENTIFIED · PRICED AS" : "UNIDENTIFIED · WHICH ONE IS IT?"
-                color: win.v && win.v.chosen ? Theme.muted() : Theme.accent
+                color: win.v && win.v.chosen ? Theme.muted() : Theme.accent()
                 font.family: Theme.display
                 font.pixelSize: 12
                 font.weight: Font.Bold
@@ -338,8 +365,8 @@ Panel {
                         readonly property bool on: win.v !== null && win.v.chosen === modelData.refName
                         width: (choiceGrid.width - choiceGrid.spacing) / 2
                         height: 40
-                        color: on ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.14) : (choiceMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
-                        border.color: on ? Theme.accent : "#3a3842"
+                        color: on ? Theme.tint(0.14) : (choiceMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
+                        border.color: on ? Theme.accent() : "#3a3842"
                         Row {
                             x: 6
                             width: parent.width - 12
@@ -354,7 +381,7 @@ Panel {
                                 wrapMode: Text.WordWrap
                                 lineHeight: 0.9
                                 text: choice.modelData.name
-                                color: choice.on ? Theme.accent : (choiceMouse.containsMouse ? Theme.text() : Theme.textSoft())
+                                color: choice.on ? Theme.accent() : (choiceMouse.containsMouse ? Theme.text() : Theme.textSoft())
                                 font.family: Theme.body
                                 font.pixelSize: 12
                                 style: Theme.textStyle(); styleColor: Theme.shadow
@@ -371,9 +398,24 @@ Panel {
             width: parent.width
             active: win.ratesOpen
             visible: active
-            sourceComponent: RatesView {
-                store: win.store
-                listHeight: Math.max(150, 250 + win.grow + win.demoTall)
+            sourceComponent: Column {
+                id: ratesPage
+                property string tab: win.store && win.store.demo.indexOf("holding") >= 0 ? "hold" : "rates"
+                spacing: 10
+                WindowTabs { tabs: [["rates", "Rates"], ["hold", "Worth holding"]]; current: ratesPage.tab; onPicked: (id) => ratesPage.tab = id }
+                RatesView {
+                    width: parent.width
+                    visible: ratesPage.tab === "rates"
+                    store: win.store
+                    listHeight: Math.max(150, 250 + win.grow + win.demoTall)
+                }
+                HoldingView {
+                    width: parent.width
+                    visible: open
+                    open: ratesPage.tab === "hold"
+                    store: win.store
+                    listHeight: Math.max(200, 360 + win.grow + win.demoTall)
+                }
             }
         }
         // The search from nothing: kind, base, item level, sockets, corruption.
@@ -393,7 +435,7 @@ Panel {
         Flow {
             width: parent.width
             spacing: 6
-            visible: win.v !== null && !win.showSettings && !win.baseOpen && !win.ratesOpen
+            visible: win.v !== null && win.linesShown && !win.baseOpen && !win.ratesOpen
             Chip {
                 visible: win.v !== null && win.v.api !== "bulk"
                 readonly property var kinds: ({ securable: "Instant buyout", available: "In person", any: "Any listing", online: "Online" })
@@ -438,7 +480,7 @@ Panel {
         // and grows with the lower corner.
         Item {
             width: parent.width
-            height: Math.max(80, Math.min(pageColumn.implicitHeight, 380 + win.grow + win.demoTall))
+            height: Math.max(80, Math.min(pageColumn.implicitHeight, 470 + win.grow + win.demoTall))
             visible: win.v !== null && !win.baseOpen && !win.ratesOpen
             WheelScroll {
                 flick: page
@@ -464,12 +506,313 @@ Panel {
                         store: win.store
                     }
 
+                    // Wear or sell, a unique's rolls, a weapon's damage, the estimate.
+                    PriceWorth {
+                        id: worthBox
+                        follow: win.follow
+                        width: pageColumn.width
+                        visible: !win.showSettings && win.v !== null && implicitHeight > 0
+                        store: win.store
+                        planner: win.planner
+                    }
+                    // An uncut gem: which of the build's skills it raises.
+                    GemWorth {
+                        id: gemBox
+                        width: pageColumn.width
+                        visible: !win.showSettings && win.v !== null && gem !== null
+                        store: win.store
+                        planner: win.planner
+                    }
+                    Item { width: 1; height: worthBox.visible || gemBox.visible ? 12 : 0 }
+
+                    // poe.ninja's price of a currency item (MN, 2026-11-15: on by
+                    // default, Settings → Plugins → PoE 2 "poe.ninja prices").
+                    Item {
+                        readonly property var n: win.r && win.r.ninja ? win.r.ninja : (win.v ? win.v.ninja : null)
+                        visible: !!n && !win.showSettings
+                        width: pageColumn.width
+                        height: visible ? 26 : 0
+                        Text {
+                            id: ninjaLabel
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "POE.NINJA"
+                            color: Theme.dim()
+                            font.family: Theme.display
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            font.letterSpacing: 1.5
+                            style: Theme.textStyle(); styleColor: Theme.shadow
+                        }
+                        Text {
+                            anchors.left: ninjaLabel.right
+                            anchors.leftMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: parent.n ? (parent.n.div >= 1 ? win.amount(parent.n.div) + " div" : win.amount(parent.n.exalted) + " ex") + (parent.n.div >= 1 ? " · " + win.amount(parent.n.exalted) + " ex" : (parent.n.div >= 0.01 ? " · " + win.amount(parent.n.div) + " div" : "")) : ""
+                            color: Theme.text()
+                            font.family: Theme.display
+                            font.pixelSize: 14
+                            font.weight: Font.Bold
+                            style: Theme.textStyle(); styleColor: Theme.shadow
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: !!parent.n && parent.n.change !== null
+                            text: parent.n && parent.n.change !== null ? "7 days " + (parent.n.change > 0 ? "+" : "") + win.amount(parent.n.change) + " %" : ""
+                            color: Theme.muted()
+                            font.family: Theme.body
+                            font.pixelSize: 11
+                            style: Theme.textStyle(); styleColor: Theme.shadow
+                        }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine }
+                    }
+
+                    // Listings: the price, how often, the seller's state, how old.
+                    // A click shows the listed item as the trade site does (MN,
+                    // 2026-11-15: "anklicken können und dann sehen ... die werte").
+                    Text {
+                        visible: !win.showSettings && win.r !== null && win.r.kind === "trade" && win.r.listed.length > 0
+                        text: "CHEAPEST SELLERS"
+                        color: Theme.muted()
+                        font.family: Theme.display
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                        font.letterSpacing: 1.6
+                        bottomPadding: 3
+                        style: Theme.textStyle(); styleColor: Theme.shadow
+                    }
+                    Repeater {
+                        model: win.r && win.r.kind === "trade" && !win.showSettings ? (win.allSellers ? win.r.listed : win.r.listed.slice(0, 6)) : []
+                        delegate: Column {
+                            id: listing
+                            required property var modelData
+                            required property int index
+                            readonly property bool open: win.openListing !== "" && win.openListing === (modelData.id || String(index))
+                            width: pageColumn.width
+                            Item {
+                                width: parent.width
+                                height: 24
+                                Rectangle { anchors.fill: parent; color: Theme.accent(); opacity: listing.open ? 0.08 : rowMouse.containsMouse ? 0.05 : 0 }
+                                Rectangle { x: 0; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: win.statusColour(listing.modelData.status) }
+                                Money {
+                                    x: 14
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    store: win.store
+                                    amount: win.amount(listing.modelData.amount)
+                                    currency: listing.modelData.currency
+                                    color: listing.modelData.currency === "divine" ? Theme.accentLight() : Theme.text()
+                                }
+                                Text {
+                                    x: 126
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 28
+                                    text: listing.modelData.times > 1 ? "×" + listing.modelData.times : (listing.modelData.stack > 1 ? listing.modelData.stack + "×" : "")
+                                    color: Theme.muted()
+                                    font.family: Theme.body
+                                    font.pixelSize: 11
+                                    style: Theme.textStyle(); styleColor: Theme.shadow
+                                }
+                                Text {
+                                    x: 158
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 158 - 96
+                                    elide: Text.ElideRight
+                                    text: listing.modelData.bait ? "not counted: bait" : listing.modelData.account + (listing.modelData.itemLevel ? " · ilvl " + listing.modelData.itemLevel : "")
+                                    color: listing.modelData.bait ? "#ee6a62" : listing.modelData.mine ? Theme.accent() : Theme.textSoft()
+                                    font.family: Theme.body
+                                    font.pixelSize: 11
+                                    style: Theme.textStyle(); styleColor: Theme.shadow
+                                }
+                                Text {
+                                    anchors.right: openMark.left
+                                    anchors.rightMargin: 6
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: listing.modelData.age
+                                    color: Theme.dim()
+                                    font.family: Theme.body
+                                    font.pixelSize: 11
+                                    style: Theme.textStyle(); styleColor: Theme.shadow
+                                }
+                                Text {
+                                    id: openMark
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 10
+                                    horizontalAlignment: Text.AlignRight
+                                    text: listing.modelData.item ? (listing.open ? "▴" : "▾") : ""
+                                    color: listing.open ? Theme.accent() : Theme.dim()
+                                    font.family: Theme.body
+                                    font.pixelSize: 10
+                                    style: Theme.textStyle(); styleColor: Theme.shadow
+                                }
+                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine; visible: !listing.open && convLine.text === "" }
+                                MouseArea {
+                                    id: rowMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    enabled: !!listing.modelData.item
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.openListing = listing.open ? "" : (listing.modelData.id || String(listing.index))
+                                }
+                            }
+                            // The price in the other two of chaos, exalted and divine
+                            // (poe.ninja's rates; MN, 2026-12-21).
+                            Item {
+                                width: parent.width
+                                id: convLine
+                                readonly property string text: win.convText(listing.modelData.conv)
+                                height: text !== "" ? 18 : 0
+                                visible: height > 0
+                                Row {
+                                    x: 14
+                                    spacing: 8
+                                    Repeater {
+                                        model: listing.modelData.conv || []
+                                        delegate: Money {
+                                            required property var modelData
+                                            required property int index
+                                            store: win.store
+                                            before: index === 0 ? "≈ " : "· "
+                                            amount: win.small(modelData.amount)
+                                            currency: modelData.currency
+                                            color: Theme.muted()
+                                            size: 11
+                                            bold: false
+                                            family: Theme.body
+                                        }
+                                    }
+                                }
+                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine; visible: !listing.open }
+                            }
+                            // The listed item: name, values, requirements, then its mods
+                            // block by block, each mod's tier on the right.
+                            Loader {
+                                active: listing.open && !!listing.modelData.item
+                                width: parent.width
+                                visible: active
+                                sourceComponent: ListedItem { item: listing.modelData.item; note: listing.modelData.corrupted ? "Corrupted" : ""; store: win.store }
+                            }
+                        }
+                    }
+
+                    Item {
+                        width: pageColumn.width
+                        height: visible ? 32 : 0
+                        visible: !win.showSettings && win.r !== null && win.r.kind === "trade" && win.r.listed.length > 6
+                        Chip {
+                            anchors.bottom: parent.bottom
+                            text: win.allSellers ? "Only the cheapest six" : win.r && win.r.listed ? "All " + win.r.listed.length + " sellers" : ""
+                            on: win.allSellers
+                            onClicked: win.allSellers = !win.allSellers
+                        }
+                    }
+
+                    // The currency exchange: what one costs, per currency asked.
+                    Repeater {
+                        model: win.r && win.r.kind === "bulk" && !win.showSettings ? win.r.groups : []
+                        delegate: Column {
+                            id: group
+                            required property var modelData
+                            readonly property string have: modelData.have
+                            width: pageColumn.width
+                            spacing: 0
+                            Text {
+                                text: ("Paid in " + win.currencyName(modelData.have) + " · " + modelData.total + " offers").toUpperCase()
+                                color: Theme.dim()
+                                font.family: Theme.display
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                font.letterSpacing: 1.5
+                                topPadding: 6
+                                bottomPadding: 4
+                                style: Theme.textStyle(); styleColor: Theme.shadow
+                            }
+                            Repeater {
+                                model: modelData.listed
+                                delegate: Item {
+                                    required property var modelData
+                                    width: pageColumn.width
+                                    height: 24
+                                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: win.statusColour(modelData.status) }
+                                    Money {
+                                        x: 14
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        store: win.store
+                                        amount: win.amount(modelData.rate)
+                                        currency: group.have
+                                    }
+                                    Row {
+                                        x: 104
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 128
+                                        clip: true
+                                        spacing: 6
+                                        Repeater {
+                                            model: modelData.conv || []
+                                            delegate: Money {
+                                                required property var modelData
+                                                required property int index
+                                                store: win.store
+                                                before: index === 0 ? "≈ " : "· "
+                                                amount: win.small(modelData.amount)
+                                                currency: modelData.currency
+                                                color: Theme.muted()
+                                                size: 11
+                                                bold: false
+                                                family: Theme.body
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        x: 238
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width - 238 - 84
+                                        elide: Text.ElideRight
+                                        text: modelData.stock + " in stock · " + modelData.account
+                                        color: modelData.mine ? Theme.accent() : Theme.textSoft()
+                                        font.family: Theme.body
+                                        font.pixelSize: 11
+                                        style: Theme.textStyle(); styleColor: Theme.shadow
+                                    }
+                                    Text {
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: modelData.age
+                                        color: Theme.dim()
+                                        font.family: Theme.body
+                                        font.pixelSize: 11
+                                        style: Theme.textStyle(); styleColor: Theme.shadow
+                                    }
+                                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine }
+                                }
+                            }
+                        }
+                    }
+                    // The searched lines' own header, once a search is in.
+                    Item {
+                        width: pageColumn.width
+                        height: visible ? 38 : 0
+                        visible: !win.showSettings && win.r !== null && win.r.kind === "trade" && win.v !== null && win.v.stats.length > 0
+                        Text {
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 7
+                            text: (win.linesOpen ? "▾  " : "▸  ") + "SEARCHED LINES · " + win.linesOn + " OF " + win.linesAll
+                            color: foldMouse.containsMouse ? Theme.text() : Theme.textSoft()
+                            font.family: Theme.display
+                            font.pixelSize: 12
+                            font.weight: Font.Bold
+                            font.letterSpacing: 1.5
+                            style: Theme.textStyle(); styleColor: Theme.shadow
+                        }
+                        MouseArea { id: foldMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.linesOpen = !win.linesOpen }
+                    }
+
                     // The lines as the game's tooltip orders them: the
                     // weapon's or armour's values, fixed lines (implicit,
                     // enchant, runes), prefixes, suffixes, then EE2's totals.
                     // Without the advanced copy explicit lines are one group.
                     Repeater {
-                        model: win.showSettings ? [] : win.groups
+                        model: win.linesShown ? win.groups : []
                         delegate: Column {
                             id: groupBox
                             required property var modelData
@@ -534,8 +877,8 @@ Panel {
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: 12; height: 12
                                         visible: !!row.st
-                                        color: row.off ? "transparent" : Theme.accent
-                                        border.color: row.off ? "#5b5862" : Theme.accent
+                                        color: row.off ? "transparent" : Theme.accent()
+                                        border.color: row.off ? "#5b5862" : Theme.accent()
                                     }
                                     Text {
                                         id: statText
@@ -618,7 +961,7 @@ Panel {
                                                 horizontalAlignment: Text.AlignRight
                                                 readonly property var tier: row.md ? row.md.tier : row.st ? row.st.tier : null
                                                 text: tier !== null && tier !== undefined ? "T" + tier : ""
-                                                color: tier === 1 ? Theme.accent : Theme.textSoft()
+                                                color: tier === 1 ? Theme.accent() : Theme.textSoft()
                                                 font.family: Theme.display
                                                 font.pixelSize: 13
                                                 font.weight: Font.Bold
@@ -636,7 +979,7 @@ Panel {
                     Item {
                         width: pageColumn.width
                         height: visible ? 34 : 0
-                        visible: !win.showSettings && win.store !== null && win.store.possible !== null
+                        visible: win.linesShown && win.store !== null && win.store.possible !== null
                         Chip {
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 2
@@ -647,7 +990,7 @@ Panel {
                     }
                     Loader {
                         width: pageColumn.width
-                        active: win.listOpen && !win.showSettings && win.store !== null && win.store.possible !== null
+                        active: win.listOpen && win.linesShown && win.store !== null && win.store.possible !== null
                         visible: active
                         sourceComponent: ModPicker { width: pageColumn.width; store: win.store }
                     }
@@ -656,8 +999,8 @@ Panel {
                     // always the same …), on request.
                     Item {
                         width: pageColumn.width
-                        height: hiddenCount > 0 && !win.showSettings ? 32 : 0
-                        visible: hiddenCount > 0 && !win.showSettings
+                        height: hiddenCount > 0 && win.linesShown ? 32 : 0
+                        visible: hiddenCount > 0 && win.linesShown
                         readonly property int hiddenCount: win.v ? win.v.stats.filter(function (s) { return !!s.hidden }).length : 0
                         Chip {
                             anchors.bottom: parent.bottom
@@ -669,7 +1012,7 @@ Panel {
                     Text {
                         width: pageColumn.width
                         // Only where mods can be: not for currency and the like.
-                        visible: win.v !== null && !win.v.advanced && !win.showSettings && win.v.api !== "bulk" && win.v.stats.length > 0
+                        visible: win.v !== null && !win.v.advanced && win.linesShown && win.v.api !== "bulk" && win.v.stats.length > 0
                         topPadding: 8
                         wrapMode: Text.WordWrap
                         text: "For prefixes, suffixes and tiers hold Alt (the game's advanced mod key) while pressing Ctrl+C."
@@ -679,304 +1022,60 @@ Panel {
                         style: Theme.textStyle(); styleColor: Theme.shadow
                     }
 
-                    Item { width: 1; height: 10 }
 
-                    // SEARCH and what came back.
-                    Item {
-                        width: pageColumn.width
-                        height: win.showSettings ? 0 : 34
-                        visible: !win.showSettings
-                        TextButton {
-                            id: searchButton
-                            anchors.left: parent.left
-                            text: win.store && win.store.busy ? "Searching" : "Search"
-                            onClicked: win.store.search()
-                        }
-                        // The same search on the trade site, in the browser (only on a click).
-                        TextButton {
-                            id: siteButton
-                            anchors.left: searchButton.right
-                            anchors.leftMargin: 6
-                            text: "Trade site ↗"
-                            onClicked: win.store.openTrade()
-                        }
-                        // Into the PoE 2 session's loot (a currency stack or the item with its price).
-                        TextButton {
-                            id: sessionButton
-                            anchors.left: siteButton.right
-                            anchors.leftMargin: 6
-                            visible: !!win.session && (win.session.on || win.session.demoOn) && !!win.v
-                            width: visible ? implicitWidth : 0
-                            text: win.addedFor && win.addedFor === win.v ? "In session ✓" : "+ Session"
-                            onClicked: {
-                                if (win.addedFor === win.v) return
-                                win.session.addFromPrice(win.v, win.r, win.store.checkedText)
-                                win.addedFor = win.v
-                            }
-                        }
-                        Text {
-                            anchors.left: sessionButton.right
-                            anchors.leftMargin: 12
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            elide: Text.ElideRight
-                            text: {
-                                if (!win.r) return win.v && win.v.api === "bulk" ? "Currency exchange" : ""
-                                if (win.r.kind === "bulk") return "Currency exchange" + (win.r.done ? "" : " …")
-                                return win.r.listed.length + " shown · " + win.r.total + " listed" + (win.r.done ? "" : " …")
-                            }
-                            color: Theme.muted()
-                            font.family: Theme.body
-                            font.pixelSize: 11
-                            style: Theme.textStyle(); styleColor: Theme.shadow
-                        }
-                    }
-
-                    Item { width: 1; height: 8 }
-
-                    // poe.ninja's price of a currency item (MN, 2026-11-15: on by
-                    // default, Settings → Plugins → PoE 2 "poe.ninja prices").
-                    Item {
-                        readonly property var n: win.r && win.r.ninja ? win.r.ninja : (win.v ? win.v.ninja : null)
-                        visible: !!n && !win.showSettings
-                        width: pageColumn.width
-                        height: visible ? 26 : 0
-                        Text {
-                            id: ninjaLabel
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "POE.NINJA"
-                            color: Theme.dim()
-                            font.family: Theme.display
-                            font.pixelSize: 11
-                            font.weight: Font.Bold
-                            font.letterSpacing: 1.5
-                            style: Theme.textStyle(); styleColor: Theme.shadow
-                        }
-                        Text {
-                            anchors.left: ninjaLabel.right
-                            anchors.leftMargin: 10
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: parent.n ? (parent.n.div >= 1 ? win.amount(parent.n.div) + " div" : win.amount(parent.n.exalted) + " ex") + (parent.n.div >= 1 ? " · " + win.amount(parent.n.exalted) + " ex" : (parent.n.div >= 0.01 ? " · " + win.amount(parent.n.div) + " div" : "")) : ""
-                            color: Theme.text()
-                            font.family: Theme.display
-                            font.pixelSize: 14
-                            font.weight: Font.Bold
-                            style: Theme.textStyle(); styleColor: Theme.shadow
-                        }
-                        Text {
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: !!parent.n && parent.n.change !== null
-                            text: parent.n && parent.n.change !== null ? "7 days " + (parent.n.change > 0 ? "+" : "") + win.amount(parent.n.change) + " %" : ""
-                            color: Theme.muted()
-                            font.family: Theme.body
-                            font.pixelSize: 11
-                            style: Theme.textStyle(); styleColor: Theme.shadow
-                        }
-                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine }
-                    }
-
-                    // Listings: the price, how often, the seller's state, how old.
-                    // A click shows the listed item as the trade site does (MN,
-                    // 2026-11-15: "anklicken können und dann sehen ... die werte").
-                    Repeater {
-                        model: win.r && win.r.kind === "trade" && !win.showSettings ? win.r.listed : []
-                        delegate: Column {
-                            id: listing
-                            required property var modelData
-                            required property int index
-                            readonly property bool open: win.openListing !== "" && win.openListing === (modelData.id || String(index))
-                            width: pageColumn.width
-                            Item {
-                                width: parent.width
-                                height: 24
-                                Rectangle { anchors.fill: parent; color: Theme.accent; opacity: listing.open ? 0.08 : rowMouse.containsMouse ? 0.05 : 0 }
-                                Rectangle { x: 0; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: win.statusColour(listing.modelData.status) }
-                                Money {
-                                    x: 14
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    store: win.store
-                                    amount: win.amount(listing.modelData.amount)
-                                    currency: listing.modelData.currency
-                                    color: listing.modelData.currency === "divine" ? Theme.accentLight : Theme.text()
-                                }
-                                Text {
-                                    x: 126
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 28
-                                    text: listing.modelData.times > 1 ? "×" + listing.modelData.times : (listing.modelData.stack > 1 ? listing.modelData.stack + "×" : "")
-                                    color: Theme.muted()
-                                    font.family: Theme.body
-                                    font.pixelSize: 11
-                                    style: Theme.textStyle(); styleColor: Theme.shadow
-                                }
-                                Text {
-                                    x: 158
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - 158 - 96
-                                    elide: Text.ElideRight
-                                    text: listing.modelData.account + (listing.modelData.itemLevel ? " · ilvl " + listing.modelData.itemLevel : "")
-                                    color: listing.modelData.mine ? Theme.accent : Theme.textSoft()
-                                    font.family: Theme.body
-                                    font.pixelSize: 11
-                                    style: Theme.textStyle(); styleColor: Theme.shadow
-                                }
-                                Text {
-                                    anchors.right: openMark.left
-                                    anchors.rightMargin: 6
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: listing.modelData.age
-                                    color: Theme.dim()
-                                    font.family: Theme.body
-                                    font.pixelSize: 11
-                                    style: Theme.textStyle(); styleColor: Theme.shadow
-                                }
-                                Text {
-                                    id: openMark
-                                    anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 10
-                                    horizontalAlignment: Text.AlignRight
-                                    text: listing.modelData.item ? (listing.open ? "▴" : "▾") : ""
-                                    color: listing.open ? Theme.accent : Theme.dim()
-                                    font.family: Theme.body
-                                    font.pixelSize: 10
-                                    style: Theme.textStyle(); styleColor: Theme.shadow
-                                }
-                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine; visible: !listing.open && convLine.text === "" }
-                                MouseArea {
-                                    id: rowMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    enabled: !!listing.modelData.item
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: win.openListing = listing.open ? "" : (listing.modelData.id || String(listing.index))
-                                }
-                            }
-                            // The price in the other two of chaos, exalted and divine
-                            // (poe.ninja's rates; MN, 2026-12-21).
-                            Item {
-                                width: parent.width
-                                id: convLine
-                                readonly property string text: win.convText(listing.modelData.conv)
-                                height: text !== "" ? 18 : 0
-                                visible: height > 0
-                                Row {
-                                    x: 14
-                                    spacing: 8
-                                    Repeater {
-                                        model: listing.modelData.conv || []
-                                        delegate: Money {
-                                            required property var modelData
-                                            required property int index
-                                            store: win.store
-                                            before: index === 0 ? "≈ " : "· "
-                                            amount: win.small(modelData.amount)
-                                            currency: modelData.currency
-                                            color: Theme.muted()
-                                            size: 11
-                                            bold: false
-                                            family: Theme.body
-                                        }
-                                    }
-                                }
-                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine; visible: !listing.open }
-                            }
-                            // The listed item: name, values, requirements, then its mods
-                            // block by block, each mod's tier on the right.
-                            Loader {
-                                active: listing.open && !!listing.modelData.item
-                                width: parent.width
-                                visible: active
-                                sourceComponent: ListedItem { item: listing.modelData.item; note: listing.modelData.corrupted ? "Corrupted" : ""; store: win.store }
-                            }
-                        }
-                    }
-
-                    // The currency exchange: what one costs, per currency asked.
-                    Repeater {
-                        model: win.r && win.r.kind === "bulk" && !win.showSettings ? win.r.groups : []
-                        delegate: Column {
-                            id: group
-                            required property var modelData
-                            readonly property string have: modelData.have
-                            width: pageColumn.width
-                            spacing: 0
-                            Text {
-                                text: ("Paid in " + win.currencyName(modelData.have) + " · " + modelData.total + " offers").toUpperCase()
-                                color: Theme.dim()
-                                font.family: Theme.display
-                                font.pixelSize: 11
-                                font.weight: Font.Bold
-                                font.letterSpacing: 1.5
-                                topPadding: 6
-                                bottomPadding: 4
-                                style: Theme.textStyle(); styleColor: Theme.shadow
-                            }
-                            Repeater {
-                                model: modelData.listed
-                                delegate: Item {
-                                    required property var modelData
-                                    width: pageColumn.width
-                                    height: 24
-                                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: win.statusColour(modelData.status) }
-                                    Money {
-                                        x: 14
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        store: win.store
-                                        amount: win.amount(modelData.rate)
-                                        currency: group.have
-                                    }
-                                    Row {
-                                        x: 104
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 128
-                                        clip: true
-                                        spacing: 6
-                                        Repeater {
-                                            model: modelData.conv || []
-                                            delegate: Money {
-                                                required property var modelData
-                                                required property int index
-                                                store: win.store
-                                                before: index === 0 ? "≈ " : "· "
-                                                amount: win.small(modelData.amount)
-                                                currency: modelData.currency
-                                                color: Theme.muted()
-                                                size: 11
-                                                bold: false
-                                                family: Theme.body
-                                            }
-                                        }
-                                    }
-                                    Text {
-                                        x: 238
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: parent.width - 238 - 84
-                                        elide: Text.ElideRight
-                                        text: modelData.stock + " in stock · " + modelData.account
-                                        color: modelData.mine ? Theme.accent : Theme.textSoft()
-                                        font.family: Theme.body
-                                        font.pixelSize: 11
-                                        style: Theme.textStyle(); styleColor: Theme.shadow
-                                    }
-                                    Text {
-                                        anchors.right: parent.right
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: modelData.age
-                                        color: Theme.dim()
-                                        font.family: Theme.body
-                                        font.pixelSize: 11
-                                        style: Theme.textStyle(); styleColor: Theme.shadow
-                                    }
-                                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine }
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }
 
+        // SEARCH and what came back: under the list, always in sight.
+        Item {
+            width: parent.width
+            height: 34
+            visible: !win.showSettings && win.v !== null && !win.baseOpen && !win.ratesOpen
+            TextButton {
+                id: searchButton
+                anchors.left: parent.left
+                text: win.store && win.store.busy ? "Searching" : "Search"
+                onClicked: win.store.search()
+            }
+            // The same search on the trade site, in the browser (only on a click).
+            TextButton {
+                id: siteButton
+                anchors.left: searchButton.right
+                anchors.leftMargin: 6
+                text: "Trade site ↗"
+                onClicked: win.store.openTrade()
+            }
+            // Into the PoE 2 session's loot (a currency stack or the item with its price).
+            TextButton {
+                id: sessionButton
+                anchors.left: siteButton.right
+                anchors.leftMargin: 6
+                visible: !!win.session && (win.session.on || win.session.demoOn) && !!win.v
+                width: visible ? implicitWidth : 0
+                text: win.addedFor && win.addedFor === win.v ? "In session ✓" : "+ Session"
+                onClicked: {
+                    if (win.addedFor === win.v) return
+                    win.session.addFromPrice(win.v, win.r, win.store.checkedText)
+                    win.addedFor = win.v
+                }
+            }
+            Text {
+                anchors.left: sessionButton.right
+                anchors.leftMargin: 12
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                elide: Text.ElideRight
+                text: {
+                    if (!win.r) return win.v && win.v.api === "bulk" ? "Currency exchange" : ""
+                    if (win.r.kind === "bulk") return "Currency exchange" + (win.r.done ? "" : " …")
+                    return win.r.listed.length + " shown · " + win.r.total + " listed" + (win.r.done ? "" : " …")
+                }
+                color: Theme.muted()
+                font.family: Theme.body
+                font.pixelSize: 11
+                style: Theme.textStyle(); styleColor: Theme.shadow
+            }
+        }
     }
 }

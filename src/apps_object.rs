@@ -86,6 +86,16 @@ pub mod qobject {
         /// where and how it was.
         #[qinvokable]
         fn game_stopped(self: Pin<&mut Apps>);
+
+        /// Asks KWin once where the mouse is on the screen `output`
+        /// (`pointer` answers); false without KWin.
+        #[qinvokable]
+        fn ask_pointer(self: &Apps, output: &QString) -> bool;
+
+        /// The mouse's place on the asked screen; -1, -1 when it is on
+        /// another one.
+        #[qsignal]
+        fn pointer(self: Pin<&mut Apps>, x: i32, y: i32);
     }
 
     impl cxx_qt::Threading for Apps {}
@@ -297,6 +307,17 @@ impl qobject::Apps {
             .ok();
     }
 
+    fn ask_pointer(&self, output: &QString) -> bool {
+        if !self.rust().available || self.rust().demo {
+            return false;
+        }
+        let body = apps::pointer_body(&output.to_string());
+        self.kwin(move |k| {
+            let _ = k.run(&body);
+        });
+        true
+    }
+
     fn on_event(mut self: Pin<&mut Self>, event: Event) {
         match event {
             Event::Window(win) => {
@@ -411,6 +432,11 @@ impl qobject::Apps {
             }
             Event::Shot(on) => {
                 self.as_mut().set_screenshot(on);
+                return;
+            }
+            Event::Pointer(at) => {
+                let (x, y) = at.unwrap_or((-1, -1));
+                self.as_mut().pointer(x, y);
                 return;
             }
             Event::Active(None) | Event::Ready => {}

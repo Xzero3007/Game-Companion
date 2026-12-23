@@ -163,7 +163,7 @@ Panel {
                 width: Math.min(300, parent.width - addButton.width - refreshButton.width - protonButton.width - installedSwitch.width - 66)
                 height: 32
                 color: "#1b1a20"
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent : "#3a3842" }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent() : "#3a3842" }
                 HudIcon {
                     id: searchIcon
                     anchors.left: parent.left
@@ -182,7 +182,7 @@ Panel {
                     anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
                     color: Theme.text()
-                    selectionColor: Theme.accent
+                    selectionColor: Theme.accent()
                     selectedTextColor: "#0c0c0f"
                     font.family: Theme.body
                     font.pixelSize: 13
@@ -213,8 +213,8 @@ Panel {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 14
                         height: 14
-                        color: Games.installedOnly ? Theme.accent : "transparent"
-                        border.color: Games.installedOnly ? Theme.accent : (switchMouse.containsMouse ? Theme.textSoft() : Theme.track)
+                        color: Games.installedOnly ? Theme.accent() : "transparent"
+                        border.color: Games.installedOnly ? Theme.accent() : (switchMouse.containsMouse ? Theme.textSoft() : Theme.track)
                         HudIcon {
                             anchors.centerIn: parent
                             visible: Games.installedOnly
@@ -227,7 +227,7 @@ Panel {
                     Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                         anchors.verticalCenter: parent.verticalCenter
                         text: "INSTALLED ONLY"
-                        color: Games.installedOnly ? Theme.accent : (switchMouse.containsMouse ? Theme.text() : Theme.muted())
+                        color: Games.installedOnly ? Theme.accent() : (switchMouse.containsMouse ? Theme.text() : Theme.muted())
                         font.family: Theme.display
                         font.pixelSize: 12
                         font.weight: Font.Bold
@@ -254,7 +254,7 @@ Panel {
                 height: 32
                 icon: "refresh"
                 tip: Games.scanning ? "Reading the launchers…" : "Read the launchers again"
-                color: Games.scanning ? Theme.accent : Theme.muted()
+                color: Games.scanning ? Theme.accent() : Theme.muted()
                 onClicked: Games.refresh()
             }
             TextButton {
@@ -303,8 +303,8 @@ Panel {
             visible: panel.notice.length > 0
             width: parent.width
             height: visible ? noticeText.implicitHeight + 20 : 0
-            color: Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.08)
-            Rectangle { width: parent.width; height: 2; color: Theme.accent }
+            color: Theme.tint(0.08)
+            Rectangle { width: parent.width; height: 2; color: Theme.accent() }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                 id: noticeText
                 x: 12
@@ -372,7 +372,7 @@ Panel {
             width: parent.width
             height: 40
             Rectangle { x: -14; width: parent.width + 28; height: 1; color: Qt.rgba(1, 1, 1, 0.07) }
-            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: Theme.accent }
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: Theme.accent() }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                 anchors.left: parent.left
                 anchors.leftMargin: 14
@@ -450,7 +450,7 @@ Panel {
             }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                 text: parent.parent.label.toUpperCase()
-                color: parent.parent.current ? Theme.accent : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
+                color: parent.parent.current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
                 font.family: Theme.display
                 font.pixelSize: 13
                 font.weight: Font.Bold
@@ -462,7 +462,7 @@ Panel {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 2
-            color: Theme.accent
+            color: Theme.accent()
         }
         MouseArea {
             id: tabMouse
@@ -490,13 +490,13 @@ Panel {
             anchors.fill: parent
             anchors.rightMargin: 14
             anchors.bottomMargin: 14
-            color: card.running ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.10)
+            color: card.running ? Theme.tint(0.10)
                 : faceHover.hovered ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03)
             Rectangle {
                 width: parent.width
                 height: 2
                 z: 2
-                color: card.running ? Theme.accent : card.module ? Theme.purple : "transparent"
+                color: card.running ? Theme.accent() : card.module ? Theme.purple : "transparent"
             }
             HoverHandler { id: faceHover }
             MouseArea {
@@ -569,7 +569,7 @@ Panel {
                     visible: card.g.fav || faceHover.hovered
                     icon: "star"
                     filled: card.g.fav
-                    color: card.g.fav ? Theme.accent : Theme.textSoft()
+                    color: card.g.fav ? Theme.accent() : Theme.textSoft()
                     tip: card.g.fav ? "Remove from favorites" : "Add to favorites"
                     onClicked: Games.favorite(card.g.id, !card.g.fav)
                 }
@@ -606,7 +606,7 @@ Panel {
                             : !card.installed && faceHover.hovered && card.g.note ? card.g.note
                             : !card.installed ? "Not installed"
                             : panel.launcherName(card.g.launcher) + " · " + panel.ago(card.g.lastPlayed)
-                        color: card.running ? Theme.accent : Theme.dim()
+                        color: card.running ? Theme.accent() : Theme.dim()
                         font.family: Theme.body
                         font.pixelSize: 11
                     }
@@ -632,8 +632,8 @@ Panel {
                     width: playText.implicitWidth + 20
                     height: 28
                     // INSTALL is grey until pointed at, like the card.
-                    readonly property color tint: card.installed || playMouse.containsMouse ? Theme.accent : Theme.muted()
-                    color: card.running ? Theme.accent : playMouse.containsMouse ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : "transparent"
+                    readonly property color tint: card.installed || playMouse.containsMouse ? Theme.accent() : Theme.muted()
+                    color: card.running ? Theme.accent() : playMouse.containsMouse ? Theme.tint(0.12) : "transparent"
                     border.color: tint
                     Text {
                         id: playText
@@ -833,13 +833,13 @@ Panel {
                         readonly property bool on: layoutChoice.picked === modelData
                         width: chipText.implicitWidth + 20
                         height: 28
-                        color: chipMouse.containsMouse ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : "transparent"
-                        border.color: on ? Theme.accent : Theme.track
+                        color: chipMouse.containsMouse ? Theme.tint(0.12) : "transparent"
+                        border.color: on ? Theme.accent() : Theme.track
                         Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                             id: chipText
                             anchors.centerIn: parent
                             text: modelData.length > 0 ? modelData : "None"
-                            color: parent.on ? Theme.accent : Theme.textSoft()
+                            color: parent.on ? Theme.accent() : Theme.textSoft()
                             font.family: Theme.body
                             font.pixelSize: 12
                         }
@@ -1022,7 +1022,7 @@ Panel {
                 anchors.bottom: parent.bottom
                 height: 34
                 spacing: 8
-                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: Theme.accent }
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: Theme.accent() }
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 14
@@ -1050,8 +1050,8 @@ Panel {
                     readonly property bool ready: !form.saving
                         && (form.generalDirty || (form.launchDirty && !form.launchBlocked))
                         && (!form.own || (nameField.text.trim().length > 0 && commandField.text.trim().length > 0))
-                    color: ready ? (saveMouse.containsMouse ? Theme.accentLight : Theme.accent) : "transparent"
-                    border.color: ready ? Theme.accent : "#3a3842"
+                    color: ready ? (saveMouse.containsMouse ? Theme.accentLight() : Theme.accent()) : "transparent"
+                    border.color: ready ? Theme.accent() : "#3a3842"
                     Text {
                         style: parent.ready ? Text.Normal : Theme.textStyle(); styleColor: Theme.shadow
                         id: saveText
@@ -1182,7 +1182,7 @@ Panel {
             id: formTabText
             anchors.verticalCenter: parent.verticalCenter
             text: parent.label.toUpperCase()
-            color: parent.current ? Theme.accent : (formTabMouse.containsMouse ? Theme.text() : Theme.muted())
+            color: parent.current ? Theme.accent() : (formTabMouse.containsMouse ? Theme.text() : Theme.muted())
             font.family: Theme.display
             font.pixelSize: 13
             font.weight: Font.Bold
@@ -1193,7 +1193,7 @@ Panel {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 2
-            color: Theme.accent
+            color: Theme.accent()
         }
         MouseArea {
             id: formTabMouse
@@ -1248,8 +1248,8 @@ Panel {
             anchors.verticalCenter: parent.verticalCenter
             width: 16
             height: 16
-            color: check.checked ? Theme.accent : "transparent"
-            border.color: check.checked ? Theme.accent : Theme.track
+            color: check.checked ? Theme.accent() : "transparent"
+            border.color: check.checked ? Theme.accent() : Theme.track
             HudIcon {
                 anchors.centerIn: parent
                 visible: check.checked
@@ -1283,7 +1283,7 @@ Panel {
         property string placeholder
         height: 34
         color: "#1b1a20"
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent : "#3a3842" }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : "#3a3842" }
         TextInput {
             id: input
             anchors.fill: parent
@@ -1291,7 +1291,7 @@ Panel {
             anchors.rightMargin: 10
             verticalAlignment: TextInput.AlignVCenter
             color: Theme.text()
-            selectionColor: Theme.accent
+            selectionColor: Theme.accent()
             selectedTextColor: "#0c0c0f"
             font.family: Theme.body
             font.pixelSize: 13

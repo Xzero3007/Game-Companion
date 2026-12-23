@@ -36,7 +36,7 @@ Item {
     Rectangle {
         id: box
         color: "#16151b"
-        border.color: Theme.accent
+        border.color: Theme.accent()
         Flickable {
             id: flick
             anchors.fill: parent
@@ -62,7 +62,7 @@ Item {
                             visible: parent.chosenNow
                             width: 2
                             height: parent.height
-                            color: Theme.accent
+                            color: Theme.accent()
                         }
                         Text { style: Theme.textStyle(); styleColor: Theme.shadow
                             anchors.left: parent.left
@@ -72,7 +72,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             elide: Text.ElideRight
                             text: modelData.name
-                            color: parent.chosenNow ? Theme.accent : Theme.textSoft()
+                            color: parent.chosenNow ? Theme.accent() : Theme.textSoft()
                             font.family: Theme.body
                             font.pixelSize: 13
                         }

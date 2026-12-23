@@ -12,7 +12,7 @@ Item {
     property real pixelSize: 13
     property int pad: 14
     signal clicked
-    readonly property color tint: danger ? Theme.red : Theme.accent
+    readonly property color tint: danger ? Theme.red : Theme.accent()
 
     implicitWidth: label.implicitWidth + 2 * pad
     implicitHeight: 34

@@ -331,7 +331,7 @@ Column {
             anchors.bottom: parent.bottom
             height: 34
             spacing: 8
-            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: Theme.accent }
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: Theme.accent() }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - 14
@@ -355,8 +355,8 @@ Column {
                     && !(view.steamRunning && view.changedIds.some((id) => id.indexOf("steam:") === 0))
                 width: saveText.implicitWidth + 32
                 height: 34
-                color: ready ? (saveMouse.containsMouse ? Theme.accentLight : Theme.accent) : "transparent"
-                border.color: ready ? Theme.accent : "#3a3842"
+                color: ready ? (saveMouse.containsMouse ? Theme.accentLight() : Theme.accent()) : "transparent"
+                border.color: ready ? Theme.accent() : "#3a3842"
                 Text {
                     id: saveText
                     anchors.centerIn: parent
@@ -399,7 +399,7 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             width: 6
             height: 6
-            color: version.users.length > 0 ? Theme.accent : "#5a5764"
+            color: version.users.length > 0 ? Theme.accent() : "#5a5764"
         }
         Text { style: Theme.textStyle(); styleColor: Theme.shadow
             id: versionName

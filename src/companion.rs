@@ -49,6 +49,10 @@ pub mod qobject {
         #[qproperty(f64, text_level)]
         /// How bright the bar's and the player row's gold is, 0.4 to 1.
         #[qproperty(f64, accent_level)]
+        /// The class look's colours while PoE 2 runs ("" = gold): the
+        /// accent and its lighter partner.
+        #[qproperty(QString, class_accent)]
+        #[qproperty(QString, class_accent_light)]
         /// How far a wheel notch scrolls, in percent (50 to 500).
         #[qproperty(i32, wheel_speed)]
         /// The gold brightness presets P1 to P3, as a JSON list.
@@ -189,6 +193,10 @@ pub mod qobject {
         fn save_text_level(self: Pin<&mut Companion>, level: f64);
 
         /// Sets and keeps how bright the bar's gold is.
+        /// The class look (qml/poe2/ClassLook.qml); "" for gold.
+        #[qinvokable]
+        fn set_class_colours(self: Pin<&mut Companion>, accent: &QString, light: &QString);
+
         #[qinvokable]
         fn save_accent_level(self: Pin<&mut Companion>, level: f64);
 
@@ -293,6 +301,8 @@ pub struct CompanionRust {
     alpha: f64,
     text_level: f64,
     accent_level: f64,
+    class_accent: QString,
+    class_accent_light: QString,
     wheel_speed: i32,
     accent_presets: QString,
     alpha_presets: QString,
@@ -340,6 +350,8 @@ impl Default for CompanionRust {
             alpha,
             text_level,
             accent_level,
+            class_accent: QString::default(),
+            class_accent_light: QString::default(),
             wheel_speed,
             accent_presets: QString::from(&accent_presets),
             alpha_presets: QString::from(&alpha_presets),
@@ -762,6 +774,11 @@ impl qobject::Companion {
         let level = settings::clamp_text_level(level);
         settings::change(|s| s.text_level = level);
         self.set_text_level(level);
+    }
+
+    fn set_class_colours(mut self: Pin<&mut Self>, accent: &QString, light: &QString) {
+        self.as_mut().set_class_accent(accent.clone());
+        self.set_class_accent_light(light.clone());
     }
 
     fn save_accent_level(self: Pin<&mut Self>, level: f64) {

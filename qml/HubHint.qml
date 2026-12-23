@@ -10,12 +10,12 @@ Rectangle {
     height: 28
     color: Theme.panel(0.9)
     opacity: 0
-    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.accent }
+    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.accent() }
     Text { style: Theme.textStyle(); styleColor: Theme.shadow;
         id: label
         anchors.centerIn: parent
         text: "HUB HIDDEN" + (hint.key.length > 0 ? " · " + hint.key.toUpperCase() + " BRINGS IT BACK" : "")
-        color: Theme.accent
+        color: Theme.accent()
         font.family: Theme.display
         font.pixelSize: 12
         font.weight: Font.Bold

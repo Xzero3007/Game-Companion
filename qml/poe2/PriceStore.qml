@@ -33,6 +33,12 @@ QtObject {
     readonly property string league: prefs.league || ""
     readonly property bool autoOpen: prefs.autoOpen !== false
 
+    /// "Wear it or sell it" by the planner's kept build (Settings).
+    readonly property bool verdicts: prefs.verdict !== false
+    /// The text the planner compares with what is worn: the checked item
+    /// while it is gear in an English client's words, else "".
+    readonly property string wearText: shown && verdicts && view && view.wearable && /^Item Class: /.test(checkedText) ? checkedText : ""
+
     readonly property bool showTiers: prefs.tiers !== false
     onWatchingChanged: Poe2.watch(watching)
     onPrefsChanged: kit("setPrefs", [kitPrefs()]).then(function () { }, function () { })
@@ -72,6 +78,8 @@ QtObject {
     }
     /// The crafting helper's store: its data knows which mods a base can have.
     property var craft: null
+    /// The planner reads the worn gear: nothing is checked meanwhile.
+    property bool quiet: false
     /// The waystone checker's store, or null.
     property var waystones: null
     /// The mods the checked item's base can have (craftkit's pool with the
@@ -138,7 +146,8 @@ QtObject {
             }
         }
         // A waystone while the waystone checker shows is the checker's.
-        function onCopied(text) { if (store.on && !(store.waystones && store.waystones.takes(text))) store.check(text) }
+        // While the planner reads the worn gear, every copy is the planner's.
+        function onCopied(text) { if (store.on && !store.quiet && !(store.waystones && store.waystones.takes(text))) store.check(text) }
     }
 
     /// Reads a copied item and opens the window.
@@ -242,6 +251,13 @@ QtObject {
         }, function (e) { if (e.message !== "gone") ratesError = String(e.message || e) })
     }
 
+    /// Other lists of poe.ninja's overview (Runes, Delirium, UncutGems …),
+    /// each asked at most every 30 minutes; a promise of the kit's `market`.
+    function market(types) {
+        kit("setPrefs", [kitPrefs()]).then(function () { }, function () { })
+        return kit("market", [league, types])
+    }
+
     /// Says which unique an unidentified one is (several share a base, the
     /// game names only that): its filters are made anew and it is searched.
     function identify(refName) {
@@ -275,6 +291,12 @@ QtObject {
             Companion.log("poe2", "search: done" + (r && r.error ? ", " + r.error : ""))
             if (r && r.error) error = r.error
         }, function (e) { Companion.log("poe2", "search: failed: " + e); if (e.message === "gone") return; busy = false; error = String(e.message || e) })
+    }
+
+    /// Every ticked line's bound 15% lower, and searched again.
+    function searchLower() {
+        if (!view || busy) return
+        kit("lowerAll").then(function (v) { if (v) { view = v; result = null; search() } }, function () { })
     }
 
     /// Opens this search on the trade site in the person's browser (only on
@@ -346,6 +368,8 @@ QtObject {
     readonly property string demoCurrency: "Item Class: Stackable Currency\nRarity: Currency\nOrb of Annulment\n--------\nStack Size: 3/20\n--------\nRemoves a random modifier from an item\n--------\nRight click this item then left click a magic or rare item to apply it.\n"
     // GC_DEMO=price,unid[,chosen]: an unidentified unique whose base several uniques share.
     readonly property string demoUnid: "Item Class: Jewels\nRarity: Unique\nDiamond\n--------\nItem Level: 76\n--------\nUnidentified\n--------\nCorrupted\n--------\nPlace into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.\n"
+    // GC_DEMO=price,unique: a unique with its rolls (EE2's own test item).
+    readonly property string demoUnique: "Item Class: Foci\nRarity: Unique\nThe Eternal Spark\nCrystal Focus\n--------\nEnergy Shield: 44 (augmented)\n--------\nRequires: Level 26, 43 (augmented) Int\n--------\nItem Level: 81\n--------\n{ Unique Modifier \u2014 Defences }\n66(50-70)% increased Energy Shield\n{ Unique Modifier \u2014 Mana }\n40% increased Mana Regeneration Rate while stationary\n{ Unique Modifier \u2014 Elemental, Lightning, Resistance }\n+26(20-30)% to Lightning Resistance\n{ Unique Modifier \u2014 Elemental, Lightning, Resistance }\n+5% to Maximum Lightning Resistance\n{ Unique Modifier \u2014 Mana }\n40% increased Mana Regeneration Rate\n"
     readonly property var demoRates: ({ league: "Standard", at: Date.now(), exalted: 480, chaos: 36, list: [
         { id: "mirror", name: "Mirror of Kalandra", divine: 620, exalted: 297600, chaos: 22320, change: 4, spark: [0, 1, 1.5, 2.4, 3, 3.6, 4], icon: "" },
         { id: "divine", name: "Divine Orb", divine: 1, exalted: 480, chaos: 36, change: 12, spark: [0, 2, 5, 4, 8, 10, 12], icon: "" },
@@ -358,6 +382,6 @@ QtObject {
         if (demo.indexOf("new") >= 0) { shown = true; return }
         // GC_DEMO=price,rates: the rates page with made-up numbers.
         if (demo.indexOf("rates") >= 0) { shown = true; rates = demoRates; return }
-        check(demo.indexOf("unid") >= 0 ? demoUnid : demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demoItem)
+        check(demo.indexOf("unique") >= 0 ? demoUnique : demo.indexOf("unid") >= 0 ? demoUnid : demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demoItem)
     }
 }

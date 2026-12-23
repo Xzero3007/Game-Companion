@@ -139,7 +139,7 @@ Panel {
         return { value: value, cap: "/ " + num(cap), seenW: Math.min(1, (est.left - est.gained) / cap), grownW: Math.min(1, est.gained / cap),
             note: note, tone: est.full ? (c.used ? "done" : "full") : "" }
     }
-    function toneColor(tone) { return tone === "full" ? "#ff8a7a" : tone === "done" ? Theme.accent : tone === "dim" ? Theme.dim() : Theme.text() }
+    function toneColor(tone) { return tone === "full" ? "#ff8a7a" : tone === "done" ? Theme.accent() : tone === "dim" ? Theme.dim() : Theme.text() }
 
     // ---- the table's count columns: server-wide, this character, content ----
     // Ids stay those of the old Content and Limits tabs ("c:", "o:"), so
@@ -222,8 +222,8 @@ Panel {
         visible: panel.choosing
         width: 22
         height: 22
-        Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.45); border.color: parent.on ? Theme.accent : Theme.track }
-        HudIcon { anchors.centerIn: parent; name: parent.on ? "eye" : "hide"; size: 12; color: parent.on ? Theme.accent : Theme.dim() }
+        Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.45); border.color: parent.on ? Theme.accent() : Theme.track }
+        HudIcon { anchors.centerIn: parent; name: parent.on ? "eye" : "hide"; size: 12; color: parent.on ? Theme.accent() : Theme.dim() }
         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.toggleShown(parent.entry) }
         Accessible.role: Accessible.CheckBox
         Accessible.checked: on
@@ -256,7 +256,7 @@ Panel {
     component Bar: Item {
         property real seen: 0
         property real grown: 0
-        property color colour: Theme.accent
+        property color colour: Theme.accent()
         height: 5
         Rectangle { anchors.fill: parent; color: Theme.trackDark }
         Rectangle { width: parent.width * Math.max(0, Math.min(1, parent.seen)); height: parent.height; color: parent.colour }
@@ -267,7 +267,7 @@ Panel {
             clip: true
             Repeater {
                 model: Math.ceil(parent.width / 4)
-                Rectangle { width: 4; height: 5; color: index % 2 ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.2) : Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.65) }
+                Rectangle { width: 4; height: 5; color: index % 2 ? Theme.tint(0.2) : Theme.tint(0.65) }
             }
         }
     }
@@ -335,7 +335,7 @@ Panel {
                     width: 130
                     height: 24
                     color: "#1b1a20"
-                    border.color: searchInput.activeFocus ? Theme.accent : "#3a3842"
+                    border.color: searchInput.activeFocus ? Theme.accent() : "#3a3842"
                     TextInput {
                         id: searchInput
                         anchors.fill: parent
@@ -343,7 +343,7 @@ Panel {
                         anchors.rightMargin: 8
                         verticalAlignment: TextInput.AlignVCenter
                         color: Theme.text()
-                        selectionColor: Theme.accent
+                        selectionColor: Theme.accent()
                         font.family: Theme.body
                         font.pixelSize: 12
                         clip: true
@@ -481,9 +481,9 @@ Panel {
                         height: 44
                         Rectangle {
                             anchors.fill: parent
-                            color: r.playing ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.10) : rowMouse.containsMouse ? "#222128" : "#1b1a20"
+                            color: r.playing ? Theme.tint(0.10) : rowMouse.containsMouse ? "#222128" : "#1b1a20"
                         }
-                        Rectangle { visible: rowItem.picked; width: 2; height: parent.height; color: Theme.accent }
+                        Rectangle { visible: rowItem.picked; width: 2; height: parent.height; color: Theme.accent() }
                         MouseArea {
                             id: rowMouse
                             anchors.fill: parent
@@ -506,14 +506,14 @@ Panel {
                                     text: r.ch.name
                                     font.pixelSize: 13
                                     font.weight: r.playing ? Font.Bold : Font.Medium
-                                    color: r.playing ? Theme.accent : Theme.text()
+                                    color: r.playing ? Theme.accent() : Theme.text()
                                 }
                                 Text {
                                     id: playTag
                                     visible: r.playing
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "PLAYING"
-                                    color: Theme.accent
+                                    color: Theme.accent()
                                     font.family: Theme.display
                                     font.pixelSize: 10
                                     font.weight: Font.Bold
@@ -556,7 +556,7 @@ Panel {
                                 horizontalAlignment: Text.AlignRight
                                 rightPadding: 8
                                 font.pixelSize: 10
-                                color: Theme.accent
+                                color: Theme.accent()
                                 text: parent.build ? "build " + (parent.build.p != null ? Math.round(parent.build.p * 100) + " %" : "—") : ""
                             }
                         }
@@ -591,7 +591,7 @@ Panel {
                                 // The cap: a click switches 840 and 560 (a membership ran out).
                                 Line {
                                     font.pixelSize: 11
-                                    color: capMouse.containsMouse ? Theme.accent : Theme.muted()
+                                    color: capMouse.containsMouse ? Theme.accent() : Theme.muted()
                                     text: String(r.cap)
                                     font.underline: capMouse.containsMouse
                                     MouseArea {
@@ -741,7 +741,7 @@ Panel {
                     visible: modelData.seenW !== undefined || modelData.w !== undefined
                     seen: modelData.seenW !== undefined ? modelData.seenW : modelData.w || 0
                     grown: modelData.grownW || 0
-                    colour: modelData.tone === "full" ? "#ff8a7a" : Theme.accent
+                    colour: modelData.tone === "full" ? "#ff8a7a" : Theme.accent()
                 }
                 Line { width: parent.width; font.pixelSize: 10; color: Theme.dim(); text: (modelData.scope ? modelData.scope + " · " : "") + (modelData.note || "") }
             }

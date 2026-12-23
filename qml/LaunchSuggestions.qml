@@ -265,7 +265,7 @@ Column {
                             id: toolRow
                             anchors.centerIn: parent
                             spacing: 5
-                            Rectangle { width: 6; height: 6; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+                            Rectangle { width: 6; height: 6; color: Theme.accent(); anchors.verticalCenter: parent.verticalCenter }
                             Text { style: Theme.textStyle(); styleColor: Theme.shadow
                                 text: modelData
                                 color: Theme.text()
@@ -412,7 +412,7 @@ Column {
             width: parent.width
             height: previewFlow.implicitHeight + 20
             color: "#1b1a20"
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.accent }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.accent() }
             Flow {
                 id: previewFlow
                 x: 12
@@ -425,7 +425,7 @@ Column {
                     delegate: Text { style: Theme.textStyle(); styleColor: Theme.shadow
                         required property var modelData
                         text: modelData.text
-                        color: modelData.fresh ? Theme.accentLight : Theme.textSoft()
+                        color: modelData.fresh ? Theme.accentLight() : Theme.textSoft()
                         font.family: Launch.mono
                         font.pixelSize: 13
                     }
@@ -463,7 +463,7 @@ Column {
             anchors.bottom: parent.bottom
             height: 34
             spacing: 8
-            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: Theme.accent }
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: Theme.accent() }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - 14
@@ -486,8 +486,8 @@ Column {
                 readonly property bool ready: view.preview !== null && !view.previewing && view.preview.error.length === 0
                 width: applyText.implicitWidth + 32
                 height: 34
-                color: ready ? (applyMouse.containsMouse ? Theme.accentLight : Theme.accent) : "transparent"
-                border.color: ready ? Theme.accent : "#3a3842"
+                color: ready ? (applyMouse.containsMouse ? Theme.accentLight() : Theme.accent()) : "transparent"
+                border.color: ready ? Theme.accent() : "#3a3842"
                 Text {
                     id: applyText
                     anchors.centerIn: parent
@@ -560,7 +560,7 @@ Column {
         readonly property bool usable: view.usable(s)
         width: listColumn.width
         height: Math.max(rowColumn.implicitHeight, code.height) + 20
-        color: on ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.05) : rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
+        color: on ? Theme.tint(0.05) : rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.05) }
         MouseArea {
             id: rowMouse
@@ -576,8 +576,8 @@ Column {
             width: 18
             height: 18
             opacity: row.usable ? 1 : 0.4
-            color: row.on ? Theme.accent : row.usable ? "transparent" : Theme.trackDark
-            border.color: row.on ? Theme.accent : Theme.track
+            color: row.on ? Theme.accent() : row.usable ? "transparent" : Theme.trackDark
+            border.color: row.on ? Theme.accent() : Theme.track
             HudIcon { anchors.centerIn: parent; visible: row.on; name: "check"; size: 14; lineWidth: 2.4; color: "#121116" }
         }
         Column {
@@ -708,7 +708,7 @@ Column {
         height: Math.max(34, radioColumn.implicitHeight + 10, radioCode.height + 12)
         Rectangle {
             anchors.fill: parent
-            color: radio.on && radio.label !== "Off" ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.05) : radioMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
+            color: radio.on && radio.label !== "Off" ? Theme.tint(0.05) : radioMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
         }
         MouseArea {
             id: radioMouse
@@ -726,9 +726,9 @@ Column {
             radius: 8
             opacity: radio.usable ? 1 : 0.4
             color: "transparent"
-            border.color: radio.on ? Theme.accent : Theme.track
+            border.color: radio.on ? Theme.accent() : Theme.track
             border.width: radio.on ? 2 : 1
-            Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: Theme.accent; visible: radio.on }
+            Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: Theme.accent(); visible: radio.on }
         }
         Column {
             id: radioColumn
@@ -856,7 +856,7 @@ Column {
                     width: 60
                     height: 4
                     color: Theme.trackDark
-                    Rectangle { width: parent.width * Math.min(1, parent.parent.like ? parent.parent.like.share : parent.parent.o.usage.share); height: parent.height; color: Theme.accent }
+                    Rectangle { width: parent.width * Math.min(1, parent.parent.like ? parent.parent.like.share : parent.parent.o.usage.share); height: parent.height; color: Theme.accent() }
                 }
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow
                     anchors.left: bar.right

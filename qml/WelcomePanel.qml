@@ -72,7 +72,7 @@ Panel {
             anchors.verticalCenter: parent.verticalCenter
             width: 110
             text: parent.key.toUpperCase()
-            color: Theme.accent
+            color: Theme.accent()
             font.family: Theme.display
             font.pixelSize: 15
             font.weight: Font.Bold

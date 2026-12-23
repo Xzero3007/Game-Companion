@@ -363,7 +363,7 @@ Panel {
                             id: tabText
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData[1].toUpperCase()
-                            color: parent.current ? Theme.accent : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
+                            color: parent.current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
                             font.family: Theme.display
                             font.pixelSize: 12
                             font.weight: Font.Bold
@@ -378,9 +378,9 @@ Panel {
                             y: 8
                             width: 6
                             height: 6
-                            color: Theme.accent
+                            color: Theme.accent()
                         }
-                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent : "transparent" }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
                         MouseArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.change("tab", modelData[0]) }
                         Accessible.role: Accessible.PageTab
                         Accessible.name: modelData[1]
@@ -466,7 +466,7 @@ Panel {
             Rectangle {
                 anchors.fill: parent
                 color: "#1b1a20"
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent : "#3a3842" }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent() : "#3a3842" }
             }
             HudIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; name: "search"; size: 13; lineWidth: 2; color: Theme.muted() }
             TextInput {
@@ -476,7 +476,7 @@ Panel {
                 anchors.rightMargin: 10
                 verticalAlignment: TextInput.AlignVCenter
                 color: Theme.text()
-                selectionColor: Theme.accent
+                selectionColor: Theme.accent()
                 selectedTextColor: "#0c0c0f"
                 font.family: Theme.body
                 font.pixelSize: 13
@@ -584,7 +584,7 @@ Panel {
                     height: 24
                     verticalAlignment: Text.AlignVCenter
                     text: panel.settings.focus ? "Showing " + panel.settings.focus.label : ""
-                    color: Theme.accent
+                    color: Theme.accent()
                     font.family: Theme.body
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
@@ -704,7 +704,7 @@ Panel {
                 const way = n.via
                     ? "teleport to Kibelisk " + n.via.name + ", then " + Math.round(n.via.metres) + " m (walking: " + Math.round(n.metres) + " m)"
                     : MK.M.arrow(n.bearing) + " " + Math.round(n.metres) + " m" + (n.live ? " (there now)" : n.focus ? "" : " (spawn point)")
-                return "<font color='" + Theme.accent + "'>NEXT</font> <b>" + n.name + "</b> " + way + (counts ? "<br><font color='" + Theme.dim() + "'>" + counts + "</font>" : "")
+                return "<font color='" + Theme.accent() + "'>NEXT</font> <b>" + n.name + "</b> " + way + (counts ? "<br><font color='" + Theme.dim() + "'>" + counts + "</font>" : "")
             }
             color: Theme.textSoft()
             font.family: Theme.body

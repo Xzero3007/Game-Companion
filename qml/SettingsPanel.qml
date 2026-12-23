@@ -135,14 +135,14 @@ Panel {
                                     }
                                     Text { style: Theme.textStyle(); styleColor: Theme.shadow
                                         text: modelData.name.toUpperCase()
-                                        color: parent.parent.chosen ? Theme.accent : (packMouse.containsMouse ? Theme.text() : Theme.dim())
+                                        color: parent.parent.chosen ? Theme.accent() : (packMouse.containsMouse ? Theme.text() : Theme.dim())
                                         font.family: Theme.display
                                         font.pixelSize: 12
                                         font.weight: Font.Bold
                                         font.letterSpacing: 1.5
                                     }
                                 }
-                                Rectangle { visible: parent.chosen; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent }
+                                Rectangle { visible: parent.chosen; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent() }
                                 MouseArea {
                                     id: packMouse
                                     anchors.fill: parent
@@ -166,6 +166,14 @@ Panel {
                         text: "Load with the game"
                         on: Plugins.loads(pluginsPage.all, pluginsPage.pack.id)
                         onToggled: Companion.setPackage(pluginsPage.pack.id, !Plugins.loads(pluginsPage.all, pluginsPage.pack.id))
+                    }
+                    OnOff {
+                        visible: pluginsPage.pack.id === "poe2"
+                        width: parent.width
+                        text: "Class look: your ascendancy's colour and picture while the game runs"
+                        readonly property bool chosen: { try { return JSON.parse(Poe2.prefs).classLook !== false } catch (e) { return true } }
+                        on: chosen
+                        onToggled: Poe2.setPref("classLook", JSON.stringify(!chosen))
                     }
                     Hint {
                         visible: pluginsPage.pack.plugins.length === 0
@@ -426,7 +434,7 @@ Panel {
                                 textFormat: Text.StyledText
                                 readonly property bool needsUpdate: vs.st.connected && (vs.st.ok === false || vs.st.plugin < vs.st.shipped)
                                 text: vs.st.connected
-                                    ? (needsUpdate ? "<font color='" + Theme.red + "'>NEEDS AN UPDATE</font>" : "<font color='" + Theme.accent + "'>CONNECTED</font>")
+                                    ? (needsUpdate ? "<font color='" + Theme.red + "'>NEEDS AN UPDATE</font>" : "<font color='" + Theme.accent() + "'>CONNECTED</font>")
                                       + "<font color='" + Theme.dim() + "'> · version " + vs.st.plugin + (vs.st.legcord ? " · Legcord " + vs.st.legcord : "")
                                       + (vs.st.ok === true ? " · everything found" : vs.st.ok === false ? " · missing: " + (vs.st.missing || []).join(", ") : "") + "</font>"
                                     : vs.st.installed ? "<font color='" + Theme.muted() + "'>INSTALLED</font><font color='" + Theme.dim() + "'> · not connected: switch it on in Legcord (steps below) and restart Legcord</font>"
@@ -491,7 +499,7 @@ Panel {
                                 height: 24
                                 verticalAlignment: Text.AlignVCenter
                                 text: vs.pref("background", 0) + " %" + (vs.pref("background", 0) === 0 ? " (none)" : "")
-                                color: Theme.accent
+                                color: Theme.accent()
                                 font.family: Theme.body
                                 font.pixelSize: 12
                             }
@@ -625,7 +633,7 @@ Panel {
                         visible: Updates.message.length > 0
                         text: Updates.message
                         color: Updates.state === "failed" ? Theme.red
-                            : Updates.state === "available" || Updates.state === "installing" ? Theme.accent : Theme.dim()
+                            : Updates.state === "available" || Updates.state === "installing" ? Theme.accent() : Theme.dim()
                     }
                     Row {
                         spacing: 10
@@ -822,7 +830,7 @@ Panel {
                     Hint {
                         visible: settings.layoutMessage.length > 0
                         text: settings.layoutMessage
-                        color: Theme.accent
+                        color: Theme.accent()
                     }
 
                     Item { width: 1; height: 4 }
@@ -952,14 +960,14 @@ Panel {
                                     readonly property bool on: modelData.layout === layoutEntry.modelData
                                     width: gameChip.implicitWidth + 20
                                     height: 28
-                                    color: gameMouse.containsMouse ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : "transparent"
-                                    border.color: on ? Theme.accent : Theme.track
+                                    color: gameMouse.containsMouse ? Theme.tint(0.12) : "transparent"
+                                    border.color: on ? Theme.accent() : Theme.track
                                     Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                                         id: gameChip
                                         anchors.centerIn: parent
                                         text: parent.modelData.name
                                             + (!parent.on && parent.modelData.layout.length > 0 ? "  · " + parent.modelData.layout : "")
-                                        color: parent.on ? Theme.accent : Theme.textSoft()
+                                        color: parent.on ? Theme.accent() : Theme.textSoft()
                                         font.family: Theme.body
                                         font.pixelSize: 12
                                     }
@@ -1028,13 +1036,13 @@ Panel {
                                     id: partText
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: modelData[1].toUpperCase()
-                                    color: parent.chosen ? Theme.accent : (partMouse.containsMouse ? Theme.text() : Theme.dim())
+                                    color: parent.chosen ? Theme.accent() : (partMouse.containsMouse ? Theme.text() : Theme.dim())
                                     font.family: Theme.display
                                     font.pixelSize: 12
                                     font.weight: Font.Bold
                                     font.letterSpacing: 1.5
                                 }
-                                Rectangle { visible: parent.chosen; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent }
+                                Rectangle { visible: parent.chosen; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent() }
                                 MouseArea {
                                     id: partMouse
                                     anchors.fill: parent
@@ -1085,7 +1093,7 @@ Panel {
                         Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                             anchors.verticalCenter: parent.verticalCenter
                             text: parent.parent.account.user === "…" ? "Checking with Twitch…" : "Signed in as " + parent.parent.account.user
-                            color: Theme.accent
+                            color: Theme.accent()
                             font.family: Theme.body
                             font.pixelSize: 13
                         }
@@ -1360,7 +1368,7 @@ Panel {
                             Label { text: "SponsorBlock" }
                             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                                 text: sbHead.sb.enabled ? "ON" : "OFF"
-                                color: sbHead.sb.enabled ? Theme.accent : Theme.dim()
+                                color: sbHead.sb.enabled ? Theme.accent() : Theme.dim()
                                 font.family: Theme.display
                                 font.pixelSize: 12
                                 font.weight: Font.Bold
@@ -1416,13 +1424,13 @@ Panel {
                                                 id: choiceText
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 text: modelData[1].toUpperCase()
-                                                color: parent.chosen ? Theme.accent : (choiceMouse.containsMouse ? Theme.text() : Theme.dim())
+                                                color: parent.chosen ? Theme.accent() : (choiceMouse.containsMouse ? Theme.text() : Theme.dim())
                                                 font.family: Theme.display
                                                 font.pixelSize: 12
                                                 font.weight: Font.Bold
                                                 font.letterSpacing: 1
                                             }
-                                            Rectangle { visible: parent.chosen; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent }
+                                            Rectangle { visible: parent.chosen; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent() }
                                             MouseArea {
                                                 id: choiceMouse
                                                 anchors.fill: parent
@@ -1456,7 +1464,7 @@ Panel {
                             anchors.verticalCenter: parent.verticalCenter
                             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                                 text: parent.parent.parent.jf ? "Signed in as " + parent.parent.parent.jf.user + " on " + parent.parent.parent.jf.serverName : ""
-                                color: Theme.accent
+                                color: Theme.accent()
                                 font.family: Theme.body
                                 font.pixelSize: 13
                             }
@@ -1522,7 +1530,7 @@ Panel {
                             anchors.verticalCenter: parent.verticalCenter
                             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                                 text: parent.parent.parent.acc ? "Profile " + parent.parent.parent.acc.profile + " as " + parent.parent.parent.acc.device : ""
-                                color: Theme.accent
+                                color: Theme.accent()
                                 font.family: Theme.body
                                 font.pixelSize: 13
                             }
@@ -1746,13 +1754,13 @@ Panel {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: Math.max(90, keyText.implicitWidth + 20)
                                     height: 24
-                                    color: keyMouse.containsMouse ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : "transparent"
-                                    border.color: keyRow.changing ? Theme.accent : Theme.track
+                                    color: keyMouse.containsMouse ? Theme.tint(0.12) : "transparent"
+                                    border.color: keyRow.changing ? Theme.accent() : Theme.track
                                     Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                                         id: keyText
                                         anchors.centerIn: parent
                                         text: keyRow.changing ? "PRESS A KEY…" : PK.keysOf(pk.prefs, keyRow.modelData.id).map(PK.shown).join(" / ").toUpperCase()
-                                        color: keyRow.changing || keyRow.changed ? Theme.accent : Theme.text()
+                                        color: keyRow.changing || keyRow.changed ? Theme.accent() : Theme.text()
                                         font.family: Theme.display
                                         font.pixelSize: 13
                                         font.weight: Font.Bold
@@ -1829,7 +1837,7 @@ Panel {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: modelData.key.length > 0 ? modelData.key.toUpperCase() : "—"
-                                color: Theme.accent
+                                color: Theme.accent()
                                 font.family: Theme.display
                                 font.pixelSize: 15
                                 font.weight: Font.Bold
@@ -1856,7 +1864,7 @@ Panel {
                     spacing: 8
                     Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                         text: "GAME COMPANION " + Companion.version().toUpperCase()
-                        color: Theme.accent
+                        color: Theme.accent()
                         font.family: Theme.display
                         font.pixelSize: 16
                         font.weight: Font.Bold
@@ -1882,7 +1890,7 @@ Panel {
                     width: parent.width
                     height: Math.max(30, track.height * scroller.height / Math.max(1, scroller.contentHeight))
                     y: (track.height - height) * scroller.contentY / Math.max(1, scroller.contentHeight - scroller.height)
-                    color: thumbDrag.pressed || thumbDrag.containsMouse ? Theme.accent : Theme.track
+                    color: thumbDrag.pressed || thumbDrag.containsMouse ? Theme.accent() : Theme.track
                 }
                 MouseArea {
                     id: thumbDrag
@@ -2028,7 +2036,7 @@ Panel {
             }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow
                 height: 24; verticalAlignment: Text.AlignVCenter
-                text: sch.p.volume + " %"; color: Theme.accent; font.family: Theme.body; font.pixelSize: 12 }
+                text: sch.p.volume + " %"; color: Theme.accent(); font.family: Theme.body; font.pixelSize: 12 }
         }
         OverlayLine {
             label: ""
@@ -2074,7 +2082,7 @@ Panel {
                 verticalAlignment: Text.AlignVCenter
                 textFormat: Text.StyledText
                 text: Math.round(ovs.o.opacity * 100) + " % <font color='" + Theme.dim() + "'>(marks stay solid)</font>"
-                color: Theme.accent
+                color: Theme.accent()
                 font.family: Theme.body
                 font.pixelSize: 12
             }
@@ -2146,13 +2154,13 @@ Panel {
                     property bool justKept: false
                     width: 34
                     height: 24
-                    color: current ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.14) : slotMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
-                    border.color: current || justKept ? Theme.accent : "#3a3842"
+                    color: current ? Theme.tint(0.14) : slotMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
+                    border.color: current || justKept ? Theme.accent() : "#3a3842"
                     opacity: kept || justKept ? 1 : 0.6
                     Text { style: Theme.textStyle(); styleColor: Theme.shadow
                         anchors.centerIn: parent
                         text: slotBox.justKept ? "✓" : String(slotBox.index + 1)
-                        color: slotBox.current || slotBox.justKept ? Theme.accent : Theme.muted()
+                        color: slotBox.current || slotBox.justKept ? Theme.accent() : Theme.muted()
                         font.family: Theme.display
                         font.pixelSize: 11
                         font.weight: Font.Bold
@@ -2220,12 +2228,12 @@ Panel {
         property string tip: ""
         signal clicked
         height: 26
-        color: smallMouse.containsMouse && enabled ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : "transparent"
-        border.color: on ? Theme.accent : Theme.track
+        color: smallMouse.containsMouse && enabled ? Theme.tint(0.12) : "transparent"
+        border.color: on ? Theme.accent() : Theme.track
         Text { style: Theme.textStyle(); styleColor: Theme.shadow
             anchors.centerIn: parent
             text: smallToggle.text
-            color: smallToggle.on ? Theme.accent : Theme.dim()
+            color: smallToggle.on ? Theme.accent() : Theme.dim()
             font.family: Theme.display
             font.pixelSize: 11
             font.weight: Font.Bold
@@ -2254,7 +2262,7 @@ Panel {
             id: tabText
             anchors.verticalCenter: parent.verticalCenter
             text: parent.label.toUpperCase()
-            color: parent.current ? Theme.accent : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
+            color: parent.current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
             font.family: Theme.display
             font.pixelSize: 13
             font.weight: Font.Bold
@@ -2265,7 +2273,7 @@ Panel {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 2
-            color: Theme.accent
+            color: Theme.accent()
         }
         MouseArea {
             id: tabMouse
@@ -2297,7 +2305,7 @@ Panel {
         function forceActiveFocus() { input.forceActiveFocus() }
         height: wrap ? Math.max(34, input.contentHeight + 16) : 34
         color: "#1b1a20"
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent : "#3a3842" }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : "#3a3842" }
         TextInput {
             id: input
             anchors.fill: parent
@@ -2306,7 +2314,7 @@ Panel {
             verticalAlignment: TextInput.AlignVCenter
             wrapMode: parent.wrap ? TextInput.WrapAtWordBoundaryOrAnywhere : TextInput.NoWrap
             color: Theme.text()
-            selectionColor: Theme.accent
+            selectionColor: Theme.accent()
             selectedTextColor: "#0c0c0f"
             font.family: Theme.body
             font.pixelSize: 13
@@ -2345,12 +2353,12 @@ Panel {
             anchors.verticalCenter: parent.verticalCenter
             width: 56
             height: 26
-            color: onOffMouse.containsMouse ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : "transparent"
-            border.color: onOff.on ? Theme.accent : Theme.track
+            color: onOffMouse.containsMouse ? Theme.tint(0.12) : "transparent"
+            border.color: onOff.on ? Theme.accent() : Theme.track
             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                 anchors.centerIn: parent
                 text: onOff.on ? "ON" : "OFF"
-                color: onOff.on ? Theme.accent : Theme.dim()
+                color: onOff.on ? Theme.accent() : Theme.dim()
                 font.family: Theme.display
                 font.pixelSize: 12
                 font.weight: Font.Bold
@@ -2387,7 +2395,7 @@ Panel {
         }
         Text { style: Theme.textStyle(); styleColor: Theme.shadow;
             text: Math.round(level.value * 100) + " %"
-            color: Theme.accent
+            color: Theme.accent()
             font.family: Theme.display
             font.pixelSize: 15
             font.weight: Font.Bold
@@ -2412,12 +2420,12 @@ Panel {
                 property bool kept: false
                 width: 74
                 height: 28
-                color: presetMouse.containsMouse ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : "transparent"
-                border.color: on || kept ? Theme.accent : Theme.track
+                color: presetMouse.containsMouse ? Theme.tint(0.12) : "transparent"
+                border.color: on || kept ? Theme.accent() : Theme.track
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                     anchors.centerIn: parent
                     text: preset.kept ? "KEPT" : "P" + (preset.index + 1) + "  " + Math.round(preset.value * 100) + " %"
-                    color: preset.on || preset.kept ? Theme.accent : Theme.muted()
+                    color: preset.on || preset.kept ? Theme.accent() : Theme.muted()
                     font.family: Theme.display
                     font.pixelSize: 12
                     font.weight: Font.Bold

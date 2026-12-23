@@ -259,7 +259,7 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         anchors.verticalCenter: parent.verticalCenter
                         text: appMenu.info.opacity + " %"
-                        color: Theme.accent
+                        color: Theme.accent()
                         font.family: Theme.display
                         font.pixelSize: 13
                         font.weight: Font.Bold
@@ -350,7 +350,7 @@ Item {
             width: parent.width - 80
             elide: Text.ElideRight
             text: menuRow.text
-            color: menuRow.on ? Theme.accent : (rowMouse.containsMouse ? Theme.text() : Theme.textSoft())
+            color: menuRow.on ? Theme.accent() : (rowMouse.containsMouse ? Theme.text() : Theme.textSoft())
             font.family: Theme.body
             font.pixelSize: 12
         }

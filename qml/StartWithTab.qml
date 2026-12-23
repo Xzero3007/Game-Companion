@@ -90,7 +90,7 @@ Column {
                         font.weight: Font.Bold
                         font.letterSpacing: 1.5
                     }
-                    Tag { text: starterCard.s.on ? "ON" : "OFF"; tint: starterCard.s.on ? Theme.accent : "#5a5764"; size: 10 }
+                    Tag { text: starterCard.s.on ? "ON" : "OFF"; tint: starterCard.s.on ? Theme.accent() : "#5a5764"; size: 10 }
                 }
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                     text: starterCard.s.name
@@ -120,7 +120,7 @@ Column {
                 // Its file, as it is on disk.
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                     text: (starterCard.showFile ? "▾ " : "▸ ") + "FILE  " + starterCard.s.path
-                    color: fileMouse.containsMouse ? Theme.accent : Theme.muted()
+                    color: fileMouse.containsMouse ? Theme.accent() : Theme.muted()
                     font.family: Theme.display
                     font.pixelSize: 11
                     font.weight: Font.Bold
@@ -148,7 +148,7 @@ Column {
                         wrapMode: TextEdit.WrapAnywhere
                         text: starterCard.s.content
                         color: Theme.textSoft()
-                        selectionColor: Theme.accent
+                        selectionColor: Theme.accent()
                         font.family: "monospace"
                         font.pixelSize: 11
                     }
@@ -269,7 +269,7 @@ Column {
                                 font.pixelSize: 14
                                 font.weight: Font.DemiBold
                             }
-                            Tag { visible: row.e.running; text: "RUNNING"; tint: Theme.accent; size: 9; anchors.verticalCenter: parent.verticalCenter }
+                            Tag { visible: row.e.running; text: "RUNNING"; tint: Theme.accent(); size: 9; anchors.verticalCenter: parent.verticalCenter }
                         }
                         Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                             width: parent.width
@@ -368,7 +368,7 @@ Column {
                 // From the desktop's menu.
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                     text: (tab.picking ? "▾ " : "▸ ") + "PICK FROM THE MENU"
-                    color: pickMouse.containsMouse || tab.picking ? Theme.accent : Theme.muted()
+                    color: pickMouse.containsMouse || tab.picking ? Theme.accent() : Theme.muted()
                     font.family: Theme.display
                     font.pixelSize: 11
                     font.weight: Font.Bold
@@ -403,7 +403,7 @@ Column {
                                 required property var modelData
                                 width: programList.width
                                 height: 28
-                                color: itemMouse.containsMouse ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : "transparent"
+                                color: itemMouse.containsMouse ? Theme.tint(0.12) : "transparent"
                                 Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                                     x: 8
                                     anchors.verticalCenter: parent.verticalCenter
@@ -579,7 +579,7 @@ Column {
         property bool digits: false
         height: 34
         color: "#1b1a20"
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent : "#3a3842" }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : "#3a3842" }
         TextInput {
             id: input
             anchors.fill: parent
@@ -587,7 +587,7 @@ Column {
             anchors.rightMargin: 10
             verticalAlignment: TextInput.AlignVCenter
             color: Theme.text()
-            selectionColor: Theme.accent
+            selectionColor: Theme.accent()
             selectedTextColor: "#0c0c0f"
             font.family: parent.mono ? "monospace" : Theme.body
             font.pixelSize: parent.mono ? 12 : 13
@@ -617,8 +617,8 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             width: 16
             height: 16
-            color: check.checked ? Theme.accent : "transparent"
-            border.color: check.checked ? Theme.accent : Theme.track
+            color: check.checked ? Theme.accent() : "transparent"
+            border.color: check.checked ? Theme.accent() : Theme.track
             HudIcon { anchors.centerIn: parent; visible: check.checked; name: "check"; size: 13; lineWidth: 2.4; color: "#121116" }
         }
         Text { style: Theme.textStyle(); styleColor: Theme.shadow;
@@ -645,8 +645,8 @@ Column {
         width: 34
         height: 18
         radius: 0
-        color: checked ? Theme.accent : "transparent"
-        border.color: checked ? Theme.accent : Theme.track
+        color: checked ? Theme.accent() : "transparent"
+        border.color: checked ? Theme.accent() : Theme.track
         Rectangle {
             width: 12
             height: 12

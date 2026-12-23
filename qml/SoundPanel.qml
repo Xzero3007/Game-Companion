@@ -43,7 +43,7 @@ Panel {
 
     readonly property var channelKeys: ["game", "chat", "media", "music"]
     readonly property var names: ({ game: "Game", chat: "Chat", media: "Media", music: "Music", mic: "Mic" })
-    readonly property var marks: ({ game: Theme.purple, chat: "#4fa8ff", media: "#c9c6d0", music: Theme.accentLight, mic: Theme.accent })
+    readonly property var marks: ({ game: Theme.purple, chat: "#4fa8ff", media: "#c9c6d0", music: Theme.accentLight(), mic: Theme.accent() })
     readonly property var monitors: ({ game: "Game Companion Spiel", chat: "Game Companion Chat", media: "Game Companion Medien", music: "Game Companion Musik" })
 
     function channel(key) { return (prefs.channels && prefs.channels[key]) || ({ preset: "Flat", eq: [0, 0, 0, 0, 0, 0], volume: 100 }) }
@@ -105,7 +105,7 @@ Panel {
             Row {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
-                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 7; height: 7; color: panel.st.running ? Theme.accent : (panel.st.why ? Theme.red : Theme.dim()) }
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 7; height: 7; color: panel.st.running ? Theme.accent() : (panel.st.why ? Theme.red : Theme.dim()) }
                 Small { text: panel.st.running ? "Running" : panel.on ? (panel.st.why ? "Not running" : "Starting…") : "Off" }
             }
         }
@@ -193,7 +193,7 @@ Panel {
                 text: m === 0 ? "Middle: game and chat as set above"
                     : "Game " + panel.mixPart("game") + " % · Chat " + panel.mixPart("chat") + " %  ("
                       + (m < 0 ? "toward game" : "toward chat") + ")"
-                color: m === 0 ? Theme.textSoft() : Theme.accent
+                color: m === 0 ? Theme.textSoft() : Theme.accent()
                 font.family: Theme.body; font.pixelSize: 12; font.weight: Font.DemiBold
                 style: Theme.textStyle(); styleColor: Theme.shadow
             }
@@ -224,7 +224,7 @@ Panel {
                 width: parent.width
                 height: 50
                 color: "#1b1a20"
-                HudIcon { x: 12; anchors.verticalCenter: parent.verticalCenter; name: "mic"; size: 20; color: Sound.talking ? Theme.accent : Theme.muted() }
+                HudIcon { x: 12; anchors.verticalCenter: parent.verticalCenter; name: "mic"; size: 20; color: Sound.talking ? Theme.accent() : Theme.muted() }
                 Column {
                     x: 44
                     anchors.verticalCenter: parent.verticalCenter
@@ -242,8 +242,8 @@ Panel {
                         width: talkText.implicitWidth + 16
                         height: 22
                         color: "transparent"
-                        border.color: Sound.talking ? Theme.accent : Theme.track
-                        Head { id: talkText; anchors.centerIn: parent; text: Sound.talking ? "TALKING" : "QUIET"; color: Sound.talking ? Theme.accent : Theme.muted() }
+                        border.color: Sound.talking ? Theme.accent() : Theme.track
+                        Head { id: talkText; anchors.centerIn: parent; text: Sound.talking ? "TALKING" : "QUIET"; color: Sound.talking ? Theme.accent() : Theme.muted() }
                     }
                     Switch {
                         anchors.verticalCenter: parent.verticalCenter
@@ -296,7 +296,7 @@ Panel {
                         width: parent.width
                         height: 14
                         Rectangle { anchors.fill: parent; color: Theme.trackDark }
-                        Rectangle { height: parent.height; width: parent.width * Sound.level / 100; color: Sound.talking ? Theme.accent : Theme.track }
+                        Rectangle { height: parent.height; width: parent.width * Sound.level / 100; color: Sound.talking ? Theme.accent() : Theme.track }
                         // Where the level gate opens (the bar spans -60 to 0 dBFS).
                         Rectangle {
                             readonly property real at: panel.minLevel()
@@ -391,7 +391,7 @@ Panel {
                         width: parent.width
                         height: 22
                         Line { anchors.verticalCenter: parent.verticalCenter; text: "Noise filter (rnnoise)" }
-                        Small { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: panel.st.rnnoise ? "installed" : "missing"; color: panel.st.rnnoise ? Theme.accent : Theme.red }
+                        Small { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: panel.st.rnnoise ? "installed" : "missing"; color: panel.st.rnnoise ? Theme.accent() : Theme.red }
                     }
                     Small { visible: !panel.st.rnnoise; width: parent.width; wrapMode: Text.WordWrap; color: Theme.red; text: "Install noise-suppression-for-voice: without it the mic does not open and close by itself." }
                     SwitchRow {
@@ -412,7 +412,7 @@ Panel {
                         width: parent.width
                         height: 22
                         Line { anchors.verticalCenter: parent.verticalCenter; text: "Limiter" }
-                        Small { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: panel.st.limiter ? "always on" : "needs swh-plugins"; color: panel.st.limiter ? Theme.accent : Theme.red }
+                        Small { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: panel.st.limiter ? "always on" : "needs swh-plugins"; color: panel.st.limiter ? Theme.accent() : Theme.red }
                     }
                     Small { width: parent.width; wrapMode: Text.WordWrap; text: "At the very end: never lets the mic go past full, however loud you shout. You don't hear it work." }
                     Head { text: "HEAR IT"; topPadding: 6 }
@@ -475,13 +475,13 @@ Panel {
                     Row {
                         spacing: 6
                         Rectangle {
-                            width: 110; height: 24; color: "transparent"; border.color: micName.activeFocus ? Theme.accent : "#3a3842"
+                            width: 110; height: 24; color: "transparent"; border.color: micName.activeFocus ? Theme.accent() : "#3a3842"
                             TextInput {
                                 id: micName
                                 x: 6; width: parent.width - 12
                                 anchors.verticalCenter: parent.verticalCenter
                                 color: Theme.text(); font.family: Theme.body; font.pixelSize: 11; clip: true
-                                selectionColor: Theme.accent
+                                selectionColor: Theme.accent()
                                 Small { visible: micName.text.length === 0; text: "Preset name" }
                                 Accessible.name: "Mic preset name"
                             }
@@ -529,7 +529,7 @@ Panel {
                 width: parent.width
                 height: 20
                 Head { anchors.verticalCenter: parent.verticalCenter; text: "VOICES IN LEGCORD" }
-                Small { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: panel.st.rnnoise ? "rnnoise installed" : "rnnoise missing"; color: panel.st.rnnoise ? Theme.accent : Theme.red }
+                Small { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: panel.st.rnnoise ? "rnnoise installed" : "rnnoise missing"; color: panel.st.rnnoise ? Theme.accent() : Theme.red }
             }
             Row {
                 id: voices
@@ -766,13 +766,13 @@ Panel {
             id: tabText
             anchors.verticalCenter: parent.verticalCenter
             text: parent.label.toUpperCase()
-            color: parent.current ? Theme.accent : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
+            color: parent.current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
             font.family: Theme.display
             font.pixelSize: 13
             font.weight: Font.Bold
             font.letterSpacing: 1.5
         }
-        Rectangle { visible: parent.current; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent }
+        Rectangle { visible: parent.current; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent() }
         MouseArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.tab = parent.name }
         Accessible.role: Accessible.PageTab
         Accessible.name: label
@@ -786,8 +786,8 @@ Panel {
         width: 34
         height: 18
         color: "transparent"
-        border.color: checked ? Theme.accent : Theme.track
-        Rectangle { width: 12; height: 12; y: 3; x: sw.checked ? sw.width - width - 3 : 3; color: sw.checked ? Theme.accent : Theme.muted() }
+        border.color: checked ? Theme.accent() : Theme.track
+        Rectangle { width: 12; height: 12; y: 3; x: sw.checked ? sw.width - width - 3 : 3; color: sw.checked ? Theme.accent() : Theme.muted() }
         MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: sw.toggled(!sw.checked) }
         Accessible.role: Accessible.CheckBox
         Accessible.checked: checked
@@ -856,7 +856,7 @@ Panel {
         signal pressed
         height: 28
         color: "transparent"
-        border.color: open ? Theme.accent : "#3a3842"
+        border.color: open ? Theme.accent() : "#3a3842"
         Line { id: pickText; x: 10; width: parent.width - 34; anchors.verticalCenter: parent.verticalCenter }
         HudIcon { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; name: "chevron"; size: 12; color: Theme.muted() }
         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.pressed() }
@@ -869,7 +869,7 @@ Panel {
         signal pressed
         height: 26
         color: pickRowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "#1b1a20"
-        Line { id: pickRowText; x: 10; width: parent.width - 20; anchors.verticalCenter: parent.verticalCenter; color: parent.current ? Theme.accent : Theme.textSoft() }
+        Line { id: pickRowText; x: 10; width: parent.width - 20; anchors.verticalCenter: parent.verticalCenter; color: parent.current ? Theme.accent() : Theme.textSoft() }
         MouseArea { id: pickRowMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: parent.pressed() }
         Accessible.role: Accessible.ListItem
         Accessible.name: pickRowText.text
@@ -926,7 +926,7 @@ Panel {
                     anchors.bottom: parent.bottom
                     width: 4
                     height: 4 + index * 1.3
-                    color: (panel.levels[panel.levelIndex[ch.key]] || 0) > index * 10 ? Theme.accent : Theme.track
+                    color: (panel.levels[panel.levelIndex[ch.key]] || 0) > index * 10 ? Theme.accent() : Theme.track
                 }
             }
         }
@@ -998,13 +998,13 @@ Panel {
                 Row {
                     spacing: 6
                     Rectangle {
-                        width: 110; height: 24; color: "transparent"; border.color: nameInput.activeFocus ? Theme.accent : "#3a3842"
+                        width: 110; height: 24; color: "transparent"; border.color: nameInput.activeFocus ? Theme.accent() : "#3a3842"
                         TextInput {
                             id: nameInput
                             x: 6; width: parent.width - 12
                             anchors.verticalCenter: parent.verticalCenter
                             color: Theme.text(); font.family: Theme.body; font.pixelSize: 11; clip: true
-                            selectionColor: Theme.accent
+                            selectionColor: Theme.accent()
                             Small { visible: nameInput.text.length === 0; text: "Preset name" }
                             Accessible.name: "Preset name"
                         }
@@ -1051,7 +1051,7 @@ Panel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: 18; height: 6
                 y: (12 - band.shown) / 24 * (parent.height - height)
-                color: Theme.accent
+                color: Theme.accent()
             }
             MouseArea {
                 anchors.fill: parent
@@ -1091,7 +1091,7 @@ Panel {
                 const what = app.modelData.fixed ? "your choice" : app.modelData.binary || ""
                 return n > 1 ? (what ? what + " · " : "") + n + " streams" : what
             }
-            color: app.modelData.fixed ? Theme.accent : Theme.muted() }
+            color: app.modelData.fixed ? Theme.accent() : Theme.muted() }
         }
         Row {
             id: choices

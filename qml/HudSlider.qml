@@ -49,7 +49,7 @@ Item {
             x: Math.min(a, b)
             width: Math.abs(b - a)
             height: parent.height
-            color: Theme.accent
+            color: Theme.accent()
         }
     }
     // The centre notches, above and below the track (under the handle).
@@ -69,7 +69,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: 10
         height: 18
-        color: Theme.accent
+        color: Theme.accent()
     }
     function toCentre() {
         changing(centre)

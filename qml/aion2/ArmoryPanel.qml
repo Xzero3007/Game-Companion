@@ -154,7 +154,7 @@ Panel {
                     Text {
                         id: nameText
                         text: (panel.snap && panel.snap.profile ? panel.snap.profile.name : (panel.store && panel.store.current ? panel.store.current.split("@")[0] : "No character yet")) + "  ▾"
-                        color: nameMouse.containsMouse ? Theme.accent : Theme.text()
+                        color: nameMouse.containsMouse ? Theme.accent() : Theme.text()
                         font.family: Theme.body
                         font.pixelSize: 18
                         font.weight: Font.Bold
@@ -177,7 +177,7 @@ Panel {
                         anchors.baseline: nameText.baseline
                         visible: !!panel.store && !!panel.store.playing && panel.store.playing.key === panel.store.current
                         text: "PLAYING"
-                        color: Theme.accent
+                        color: Theme.accent()
                         font.family: Theme.display
                         font.pixelSize: 10
                         font.weight: Font.Bold
@@ -195,7 +195,7 @@ Panel {
                     Text {
                         visible: !!panel.store && !!panel.store.current && !panel.store.loading
                         text: "UPDATE"
-                        color: updMouse.containsMouse ? Theme.accentLight : Theme.accent
+                        color: updMouse.containsMouse ? Theme.accentLight() : Theme.accent()
                         font.family: Theme.display
                         font.pixelSize: 11
                         font.weight: Font.Bold
@@ -227,7 +227,7 @@ Panel {
                         const gs = panel.snap && panel.ck ? BK.gsOf(panel.snap) : null
                         return [
                             ["COMBAT POWER", p ? panel.fmt(p.cp) : "—", Theme.text(), live && live.cp && p && live.cp !== p.cp ? "in the game " + panel.fmt(live.cp) : ""],
-                            ["GEAR SCORE", gs ? panel.fmt(gs) : "—", Theme.accent, live && live.gs && live.gs !== gs ? "in the game " + panel.fmt(live.gs) : ""]
+                            ["GEAR SCORE", gs ? panel.fmt(gs) : "—", Theme.accent(), live && live.gs && live.gs !== gs ? "in the game " + panel.fmt(live.gs) : ""]
                         ]
                     }
                     delegate: Column {
@@ -303,8 +303,8 @@ Panel {
         Rectangle {
             width: parent.width
             height: 40
-            color: Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.08)
-            border.color: Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.35)
+            color: Theme.tint(0.08)
+            border.color: Theme.tint(0.35)
             visible: !!panel.store && !!panel.store.current
             Row {
                 x: 12
@@ -376,14 +376,14 @@ Panel {
                             id: tabText
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData[1].toUpperCase()
-                            color: parent.current ? Theme.accent : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
+                            color: parent.current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
                             font.family: Theme.display
                             font.pixelSize: 12
                             font.weight: Font.Bold
                             font.letterSpacing: 1.5
                             style: Theme.textStyle(); styleColor: Theme.shadow
                         }
-                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent : "transparent" }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
                         MouseArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.setTab(modelData[0]) }
                         Accessible.role: Accessible.PageTab
                         Accessible.name: modelData[1]

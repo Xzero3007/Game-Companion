@@ -110,7 +110,7 @@ Panel {
             width: parent.width
             height: Math.round(18 * win.fs)
             Rectangle { anchors.fill: parent; color: "#2a2930"; opacity: 0.9 }
-            Rectangle { width: parent.width * win.share; height: parent.height; color: Qt.rgba(0.878, 0.647, 0.149, 0.6) }
+            Rectangle { width: parent.width * win.share; height: parent.height; color: Theme.tint(0.6) }
             Text {
                 anchors.left: parent.left; anchors.leftMargin: 7
                 anchors.verticalCenter: parent.verticalCenter

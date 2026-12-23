@@ -105,7 +105,7 @@ Column {
             Chip { visible: !!tab.snap && !!tab.ck.topOf(tab.cls); text: "The strongest " + tab.cls + "s' picks"; onClicked: tab.make("top") }
             Chip { enabled: !!tab.snap; text: "Empty"; onClicked: tab.make("empty") }
         }
-        AUi.Line { visible: tab.note !== ""; width: parent.width; text: tab.note; color: Theme.accentLight; font.pixelSize: 11; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        AUi.Line { visible: tab.note !== ""; width: parent.width; text: tab.note; color: Theme.accentLight(); font.pixelSize: 11; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         Flow {
             visible: tab.files.length > 0
             width: parent.width
@@ -177,7 +177,7 @@ Column {
                     wrapMode: TextEdit.WrapAnywhere
                     text: tab.bookmark
                     color: Theme.muted()
-                    selectionColor: Theme.accent
+                    selectionColor: Theme.accent()
                     font.family: "monospace"
                     font.pixelSize: 10
                 }
@@ -194,7 +194,7 @@ Column {
                 width: parent.width
                 height: 60
                 color: "#121116"
-                border.color: pasteText.activeFocus ? Theme.accent : "#3a3842"
+                border.color: pasteText.activeFocus ? Theme.accent() : "#3a3842"
                 clip: true
                 TextEdit {
                     id: pasteText
@@ -203,7 +203,7 @@ Column {
                     selectByMouse: true
                     wrapMode: TextEdit.WrapAnywhere
                     color: Theme.text()
-                    selectionColor: Theme.accent
+                    selectionColor: Theme.accent()
                     font.family: Theme.body
                     font.pixelSize: 11
                 }
@@ -224,7 +224,7 @@ Column {
             readonly property bool active: !!tab.build && tab.build.id === b.id
             readonly property var chars: { tab.ui.rev; return BK.charsOf(tab.store.state, b.id) }
             width: tab.width
-            color: active ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.08) : "#1b1a20"
+            color: active ? Theme.tint(0.08) : "#1b1a20"
             Item {
                 width: parent.width
                 height: 26
@@ -237,7 +237,7 @@ Column {
                         text: card.b.name
                         onAccepted: { tab.store.renameBuild(card.b.id, text.trim(), null); tab.renaming = "" }
                     }
-                    AUi.Title { visible: tab.renaming !== card.b.id; text: card.b.name; color: card.active ? Theme.accent : Theme.text() }
+                    AUi.Title { visible: tab.renaming !== card.b.id; text: card.b.name; color: card.active ? Theme.accent() : Theme.text() }
                     Chip {
                         text: card.b.kind
                         onClicked: tab.store.renameBuild(card.b.id, null, BK.KINDS[(BK.KINDS.indexOf(card.b.kind) + 1) % BK.KINDS.length])
@@ -253,7 +253,7 @@ Column {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 6
-                    AUi.Line { visible: card.active; anchors.verticalCenter: parent.verticalCenter; text: "ACTIVE HERE"; color: Theme.accent; font.family: Theme.display; font.bold: true; font.pixelSize: 11 }
+                    AUi.Line { visible: card.active; anchors.verticalCenter: parent.verticalCenter; text: "ACTIVE HERE"; color: Theme.accent(); font.family: Theme.display; font.bold: true; font.pixelSize: 11 }
                     Chip { visible: !card.active && !!tab.store.current; text: card.onMe ? "Make active" : "Put on " + (tab.snap && tab.snap.profile ? tab.snap.profile.name : "this character"); onClicked: card.onMe ? tab.store.setActive(card.b.id) : tab.store.putOn(tab.store.current, card.b.id) }
                     Chip { visible: card.onMe; text: "Take off"; onClicked: tab.store.takeOff(tab.store.current, card.b.id) }
                     Chip { text: tab.renaming === card.b.id ? "Done" : "Rename"; onClicked: tab.renaming = tab.renaming === card.b.id ? "" : card.b.id }

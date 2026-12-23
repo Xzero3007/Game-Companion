@@ -23,7 +23,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: "transparent"
-        border.color: dd.open ? Theme.accent : "#3a3842"
+        border.color: dd.open ? Theme.accent() : "#3a3842"
     }
     Row {
         anchors.left: parent.left
@@ -87,14 +87,14 @@ Item {
                     visible: modelData.id === dd.current
                     width: 2
                     height: parent.height
-                    color: Theme.accent
+                    color: Theme.accent()
                 }
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                     anchors.left: parent.left
                     anchors.leftMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
                     text: modelData.name
-                    color: modelData.id === dd.current ? Theme.accent : Theme.textSoft()
+                    color: modelData.id === dd.current ? Theme.accent() : Theme.textSoft()
                     font.family: Theme.body
                     font.pixelSize: 12
                 }

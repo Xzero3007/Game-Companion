@@ -76,14 +76,14 @@ Panel {
                             id: t
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData[1].toUpperCase()
-                            color: parent.current ? Theme.accent : (m.containsMouse ? Theme.text() : Theme.muted())
+                            color: parent.current ? Theme.accent() : (m.containsMouse ? Theme.text() : Theme.muted())
                             font.family: Theme.display
                             font.pixelSize: 12
                             font.weight: Font.Bold
                             font.letterSpacing: 1.5
                             style: Theme.textStyle(); styleColor: Theme.shadow
                         }
-                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent : "transparent" }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
                         MouseArea { id: m; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.store.set("windowView", modelData[0]) }
                     }
                 }
@@ -127,7 +127,7 @@ Panel {
                     wrapMode: Text.WordWrap
                     visible: win.view === "shop" && !!win.shop.advice
                     text: win.shop.advice || ""
-                    color: /^Buy/.test(win.shop.advice || "") ? Theme.accent : Theme.textSoft()
+                    color: /^Buy/.test(win.shop.advice || "") ? Theme.accent() : Theme.textSoft()
                     font.family: Theme.body
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
@@ -190,7 +190,7 @@ Panel {
                                 Text { width: parent.width; elide: Text.ElideRight; text: o.sub; color: Theme.dim(); font.family: Theme.body; font.pixelSize: 10; style: Theme.textStyle(); styleColor: Theme.shadow }
                                 // A pet's souls (held / needed for its next level) and where it comes from (MN, 0.8.13).
                                 Text { visible: !!o.souls; width: parent.width; elide: Text.ElideRight; text: o.souls || ""; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 10; style: Theme.textStyle(); styleColor: Theme.shadow }
-                                Text { visible: !!o.from; width: parent.width; elide: Text.ElideRight; text: o.from || ""; color: o.status === "buy" ? Theme.accent : Theme.dim(); font.family: Theme.body; font.pixelSize: 10; style: Theme.textStyle(); styleColor: Theme.shadow }
+                                Text { visible: !!o.from; width: parent.width; elide: Text.ElideRight; text: o.from || ""; color: o.status === "buy" ? Theme.accent() : Theme.dim(); font.family: Theme.body; font.pixelSize: 10; style: Theme.textStyle(); styleColor: Theme.shadow }
                                 Item {
                                     width: parent.width
                                     height: 16
@@ -198,7 +198,7 @@ Panel {
                                     Text {
                                         anchors.right: parent.right
                                         text: o.soldOut ? "BOUGHT" : o.status === "new" ? "NEW" : o.status === "buy" ? "BUY" : o.status === "need" ? "NEED" : o.status === "owned" ? (o.pet ? "LV 3" : "OWNED") : "?"
-                                        color: (o.status === "new" || o.status === "buy") && !o.soldOut ? Theme.accent : o.status === "need" && !o.soldOut ? Theme.text() : Theme.dim()
+                                        color: (o.status === "new" || o.status === "buy") && !o.soldOut ? Theme.accent() : o.status === "need" && !o.soldOut ? Theme.text() : Theme.dim()
                                         font.family: Theme.display
                                         font.pixelSize: 10
                                         font.weight: Font.Bold
@@ -217,7 +217,7 @@ Panel {
                     width: parent.width
                     topPadding: 4
                     text: "PETS YOU DON'T HAVE YET" + (win.pets.synced ? " · " + win.pets.rows.length : "")
-                    color: Theme.accent
+                    color: Theme.accent()
                     font.family: Theme.display
                     font.pixelSize: 11
                     font.weight: Font.Bold
@@ -273,7 +273,7 @@ Panel {
                     width: parent.width
                     topPadding: 4
                     text: "ON THE EXCHANGE"
-                    color: Theme.accent
+                    color: Theme.accent()
                     font.family: Theme.display
                     font.pixelSize: 11
                     font.weight: Font.Bold
@@ -332,7 +332,7 @@ Panel {
                             width: 34
                             horizontalAlignment: Text.AlignRight
                             text: e.good ? "BUY" : ""
-                            color: Theme.accent
+                            color: Theme.accent()
                             font.family: Theme.display
                             font.pixelSize: 10
                             font.weight: Font.Bold

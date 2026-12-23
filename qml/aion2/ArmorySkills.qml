@@ -103,7 +103,7 @@ Column {
         width: parent.width
         spacing: 14
         Repeater {
-            model: [[Qt.rgba(1, 1, 1, 0.5), "skill points", 10], [tab.purple, "Daevanion", 10], ["#f2c46b", "gear and Arcana", 10], [Theme.accent, "your target", 3], ["#ffffff", "the build's level", 3]]
+            model: [[Qt.rgba(1, 1, 1, 0.5), "skill points", 10], [tab.purple, "Daevanion", 10], ["#f2c46b", "gear and Arcana", 10], [Theme.accent(), "your target", 3], ["#ffffff", "the build's level", 3]]
             delegate: Row {
                 required property var modelData
                 spacing: 5
@@ -136,7 +136,7 @@ Column {
                 AUi.Line {
                     anchors.verticalCenter: parent.verticalCenter
                     text: (grp.openOff ? "▾ " : "▸ ") + (grp.on.length ? grp.off.length + " more without a target" : grp.off.length + " skills without a target")
-                    color: Theme.accent
+                    color: Theme.accent()
                     font.pixelSize: 11
                 }
                 MouseArea {

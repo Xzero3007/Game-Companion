@@ -219,7 +219,7 @@ Column {
             }
             Column {
                 width: 100
-                AUi.Line { text: tab.ui.fmt(e.gs); color: Theme.accentLight; font.pixelSize: 11 }
+                AUi.Line { text: tab.ui.fmt(e.gs); color: Theme.accentLight(); font.pixelSize: 11 }
                 AUi.Line {
                     visible: !!prev && e.gs !== prev.gs && e.gs != null && prev.gs != null
                     text: prev ? tab.ui.plusMinus(e.gs - prev.gs) : ""
