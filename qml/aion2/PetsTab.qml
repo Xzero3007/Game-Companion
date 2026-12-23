@@ -125,7 +125,7 @@ Column {
         width: parent.width
         height: 3
         color: "#2a2930"
-        Rectangle { height: 3; width: tab.allIds.length ? parent.width * tab.atMax / tab.allIds.length : 0; color: Theme.accent }
+        Rectangle { height: 3; width: tab.allIds.length ? parent.width * tab.atMax / tab.allIds.length : 0; color: Theme.accent() }
     }
 
     // Which pets, sorted how, a search.
@@ -190,7 +190,7 @@ Column {
         Rectangle {
             anchors.fill: parent
             color: "#1b1a20"
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: petSearch.activeFocus ? Theme.accent : "#3a3842" }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: petSearch.activeFocus ? Theme.accent() : "#3a3842" }
         }
         HudIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; name: "search"; size: 13; lineWidth: 2; color: Theme.muted() }
         TextInput {
@@ -200,7 +200,7 @@ Column {
             anchors.rightMargin: 10
             verticalAlignment: TextInput.AlignVCenter
             color: Theme.text()
-            selectionColor: Theme.accent
+            selectionColor: Theme.accent()
             selectedTextColor: "#0c0c0f"
             font.family: Theme.body
             font.pixelSize: 13
@@ -239,7 +239,7 @@ Column {
             height: tab.rowH + (expanded ? detail.height : 0)
             Rectangle {
                 anchors.fill: parent
-                color: r.farming ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.10) : rowMouse.containsMouse ? "#222128" : "#1b1a20"
+                color: r.farming ? Theme.tint(0.10) : rowMouse.containsMouse ? "#222128" : "#1b1a20"
             }
             MouseArea {
                 id: rowMouse
@@ -276,7 +276,7 @@ Column {
                         width: Math.min(implicitWidth, row.width - tab.rowH - 13 - 236 - (farmTag.visible ? farmTag.width + 6 : 0))
                         elide: Text.ElideRight
                         text: r.name
-                        color: r.farming ? Theme.accent : Theme.text()
+                        color: r.farming ? Theme.accent() : Theme.text()
                         font.family: Theme.body
                         font.pixelSize: 15
                         font.weight: Font.DemiBold
@@ -287,7 +287,7 @@ Column {
                         visible: r.farming
                         anchors.verticalCenter: parent.verticalCenter
                         text: "FARMING"
-                        color: Theme.accent
+                        color: Theme.accent()
                         font.family: Theme.display
                         font.pixelSize: 10
                         font.weight: Font.Bold
@@ -316,7 +316,7 @@ Column {
                         required property int index
                         width: 18
                         height: 8
-                        color: tab.synced && r.level > index ? Theme.accent : "#2a2930"
+                        color: tab.synced && r.level > index ? Theme.accent() : "#2a2930"
                     }
                 }
             }
@@ -353,7 +353,7 @@ Column {
                 Text {
                     anchors.centerIn: parent
                     text: r.fav ? "★" : "☆"
-                    color: r.fav ? Theme.accent : (starMouse.containsMouse ? Theme.text() : "#6e6a78")
+                    color: r.fav ? Theme.accent() : (starMouse.containsMouse ? Theme.text() : "#6e6a78")
                     font.pixelSize: 17
                     style: Theme.textStyle(); styleColor: Theme.shadow
                 }

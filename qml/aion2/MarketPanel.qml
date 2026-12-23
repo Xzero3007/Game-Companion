@@ -614,14 +614,14 @@ Panel {
                             id: tabText
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData[1].toUpperCase()
-                            color: parent.current ? Theme.accent : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
+                            color: parent.current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
                             font.family: Theme.display
                             font.pixelSize: 12
                             font.weight: Font.Bold
                             font.letterSpacing: 1.5
                             style: Theme.textStyle(); styleColor: Theme.shadow
                         }
-                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent : "transparent" }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
                         MouseArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.change("tab", modelData[0]) }
                         Accessible.role: Accessible.PageTab
                         Accessible.name: modelData[1]
@@ -703,7 +703,7 @@ Panel {
             Rectangle {
                 anchors.fill: parent
                 color: "#1b1a20"
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent : "#3a3842" }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent() : "#3a3842" }
             }
             HudIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; name: "search"; size: 13; lineWidth: 2; color: Theme.muted() }
             TextInput {
@@ -713,7 +713,7 @@ Panel {
                 anchors.rightMargin: 10
                 verticalAlignment: TextInput.AlignVCenter
                 color: Theme.text()
-                selectionColor: Theme.accent
+                selectionColor: Theme.accent()
                 selectedTextColor: "#0c0c0f"
                 font.family: Theme.body
                 font.pixelSize: 13
@@ -794,7 +794,7 @@ Panel {
                     GradientStop { position: 0; color: "transparent" }
                     GradientStop { position: 1; color: Theme.panel(Math.max(0.6, panel.ground)) }
                 }
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.5) }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.tint(0.5) }
             }
         }
 
@@ -834,7 +834,7 @@ Panel {
             Rectangle {
                 anchors.fill: parent
                 visible: r.kind === "item"
-                color: r.open ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.08) : rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+                color: r.open ? Theme.tint(0.08) : rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
             }
             Rectangle { visible: r.kind === "item"; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.05) }
 
@@ -843,7 +843,7 @@ Panel {
                 visible: r.kind === "group"
                 anchors.verticalCenter: parent.verticalCenter
                 text: r.kind === "group" ? r.title.toUpperCase() : ""
-                color: Theme.accent
+                color: Theme.accent()
                 font.family: Theme.display
                 font.pixelSize: 11
                 font.weight: Font.Bold
@@ -888,7 +888,7 @@ Panel {
                     width: 110
                     height: 24
                     color: "#1b1a20"
-                    border.color: npcInput.activeFocus ? Theme.accent : "#3a3842"
+                    border.color: npcInput.activeFocus ? Theme.accent() : "#3a3842"
                     TextInput {
                         id: npcInput
                         anchors.fill: parent
@@ -896,7 +896,7 @@ Panel {
                         anchors.rightMargin: 8
                         verticalAlignment: TextInput.AlignVCenter
                         horizontalAlignment: TextInput.AlignRight
-                        color: r.kind === "npc" && r.value !== r.base ? Theme.accent : Theme.text()
+                        color: r.kind === "npc" && r.value !== r.base ? Theme.accent() : Theme.text()
                         font.family: Theme.body
                         font.pixelSize: 12
                         validator: IntValidator { bottom: 0; top: 100000000 }
@@ -947,7 +947,7 @@ Panel {
                         size: 13
                         lineWidth: 1.6
                         filled: r.kind === "item" && panel.isFav(r.id)
-                        color: r.kind === "item" && panel.isFav(r.id) ? Theme.accent : (starMouse.containsMouse ? Theme.text() : Theme.dim())
+                        color: r.kind === "item" && panel.isFav(r.id) ? Theme.accent() : (starMouse.containsMouse ? Theme.text() : Theme.dim())
                         MouseArea { id: starMouse; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.toggleFav(r.id) }
                     }
                     Rectangle {
@@ -986,7 +986,7 @@ Panel {
                         name: "map"
                         size: 13
                         lineWidth: 1.6
-                        color: mapMouse.containsMouse ? Theme.accent : Theme.dim()
+                        color: mapMouse.containsMouse ? Theme.accent() : Theme.dim()
                         MouseArea {
                             id: mapMouse
                             anchors.fill: parent
@@ -1101,7 +1101,7 @@ Panel {
                         ctx.beginPath(); ctx.moveTo(0, y(r.usual)); ctx.lineTo(width, y(r.usual)); ctx.stroke()
                         if (ctx.setLineDash) ctx.setLineDash([])
                     }
-                    ctx.strokeStyle = Theme.accent
+                    ctx.strokeStyle = Theme.accent()
                     ctx.lineWidth = 1.6
                     ctx.beginPath()
                     pts.forEach((p, i) => { if (i === 0) ctx.moveTo(x(p[0]), y(p[1])); else ctx.lineTo(x(p[0]), y(p[1])) })

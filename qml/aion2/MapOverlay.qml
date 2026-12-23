@@ -165,7 +165,7 @@ Item {
                         id: sizeText
                         anchors.centerIn: parent
                         text: parent.modelData.toUpperCase()
-                        color: parent.chosen ? Theme.accent : sizeMouse.containsMouse ? Theme.text() : Theme.muted()
+                        color: parent.chosen ? Theme.accent() : sizeMouse.containsMouse ? Theme.text() : Theme.muted()
                         font.family: Theme.display
                         font.pixelSize: 10
                         font.weight: Font.Bold
@@ -240,7 +240,7 @@ Item {
                 const n = parent.next
                 if (!n) return ""
                 const way = n.via ? "Kibelisk " + n.via.name + ", then " + Math.round(n.via.metres) + " m" : MK.M.arrow(n.bearing) + " " + Math.round(n.metres) + " m"
-                return "<font color='" + Theme.accent + "'>Next</font> " + n.name + " · " + way
+                return "<font color='" + Theme.accent() + "'>Next</font> " + n.name + " · " + way
             }
             color: Theme.text()
             font.family: Theme.body
@@ -256,7 +256,7 @@ Item {
         width: map.width
         height: ov.farmHeight
         color: Qt.rgba(12 / 255, 12 / 255, 15 / 255, Math.max(0.7, ov.o ? ov.o.opacity : 0.75))
-        Rectangle { width: parent.width; height: 1; color: Theme.accent; opacity: 0.6 }
+        Rectangle { width: parent.width; height: 1; color: Theme.accent(); opacity: 0.6 }
         readonly property string far: {
             if (!ov.farm || !ov.source || !ov.source.world || !ov.source.world.me || ov.key.length === 0) return ""
             const d = MK.M.nearestByPet(ov.key, ov.source.world.me, new Set([ov.farm.id]))[ov.farm.id]
@@ -269,7 +269,7 @@ Item {
             text: ov.farm ? ov.farm.name.toUpperCase() : ""
             width: Math.min(implicitWidth, parent.width * 0.4)
             elide: Text.ElideRight
-            color: Theme.accent
+            color: Theme.accent()
             font.family: Theme.display
             font.pixelSize: 11
             font.weight: Font.Bold
@@ -283,7 +283,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             height: 4
             color: "#2a2930"
-            Rectangle { height: 4; width: ov.farm && ov.farm.goal > 0 ? parent.width * Math.min(1, ov.farm.souls / ov.farm.goal) : 0; color: Theme.accent }
+            Rectangle { height: 4; width: ov.farm && ov.farm.goal > 0 ? parent.width * Math.min(1, ov.farm.souls / ov.farm.goal) : 0; color: Theme.accent() }
         }
         Text { style: Theme.textStyle(); styleColor: Theme.shadow
             id: farmText
@@ -306,8 +306,8 @@ Item {
             y: map.y + (modelData[1] ? map.height - 7 : -3)
             width: 10
             height: 10
-            Rectangle { y: parent.modelData[1] ? 8 : 0; width: 10; height: 2; color: Theme.accent }
-            Rectangle { x: parent.modelData[0] ? 8 : 0; width: 2; height: 10; color: Theme.accent }
+            Rectangle { y: parent.modelData[1] ? 8 : 0; width: 10; height: 2; color: Theme.accent() }
+            Rectangle { x: parent.modelData[0] ? 8 : 0; width: 2; height: 10; color: Theme.accent() }
         }
     }
     Item {
@@ -317,8 +317,8 @@ Item {
         y: map.y + map.height - 14
         width: 17
         height: 17
-        Rectangle { x: 6; y: 14; width: 11; height: 2; color: gripMouse.containsMouse || gripMouse.pressed ? Theme.text() : Theme.accent }
-        Rectangle { x: 15; y: 6; width: 2; height: 10; color: gripMouse.containsMouse || gripMouse.pressed ? Theme.text() : Theme.accent }
+        Rectangle { x: 6; y: 14; width: 11; height: 2; color: gripMouse.containsMouse || gripMouse.pressed ? Theme.text() : Theme.accent() }
+        Rectangle { x: 15; y: 6; width: 2; height: 10; color: gripMouse.containsMouse || gripMouse.pressed ? Theme.text() : Theme.accent() }
         MouseArea {
             id: gripMouse
             anchors.fill: parent

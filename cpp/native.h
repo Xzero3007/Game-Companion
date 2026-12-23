@@ -52,6 +52,11 @@ public:
     Q_INVOKABLE void setPreferredScreen(const QString &name);
     // Puts text on the clipboard (Settings' "Copy log").
     Q_INVOKABLE void copyText(const QString &text);
+    // The clipboard's text, or its picture written to `file` as PNG: read
+    // only when a button asks for it. On Wayland only the surface with the
+    // keyboard may read it, so it is empty while the overlay is locked.
+    Q_INVOKABLE QString clipboardText() const;
+    Q_INVOKABLE bool saveClipboardPicture(const QString &file) const;
 
     /// Makes a part's window an overlay surface (before it is first shown).
     Q_INVOKABLE void attach(QQuickWindow *window);

@@ -179,7 +179,7 @@ Panel {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: "BACK TO LIVE"
-                color: backMouse.containsMouse ? Theme.accentLight : Theme.accent
+                color: backMouse.containsMouse ? Theme.accentLight() : Theme.accent()
                 font.family: Theme.display
                 font.pixelSize: 11
                 font.weight: Font.Bold
@@ -221,7 +221,7 @@ Panel {
                     anchors.leftMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
                     text: "BOSS"
-                    color: Theme.accent
+                    color: Theme.accent()
                     font.family: Theme.display
                     font.pixelSize: 10
                     font.weight: Font.Bold
@@ -278,7 +278,7 @@ Panel {
                 anchors.leftMargin: 6
                 anchors.verticalCenter: parent.verticalCenter
                 text: panel.pickedRow ? panel.pickedRow.name : ""
-                color: Theme.accent
+                color: Theme.accent()
                 font.family: Theme.body
                 font.pixelSize: 12
                 font.weight: Font.DemiBold
@@ -368,7 +368,7 @@ Panel {
                                     GradientStop { position: 1; color: panel.tint(dmgBar.base, 0.68) }
                                 }
                             }
-                            Rectangle { visible: me; width: 2; height: parent.height; color: Theme.accent }
+                            Rectangle { visible: me; width: 2; height: parent.height; color: Theme.accent() }
                             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                                 id: rank
                                 x: 4
@@ -400,7 +400,7 @@ Panel {
                                 width: Math.min(implicitWidth, perSecondText.x - x - 8 - (cpText.visible ? Math.min(cpText.implicitWidth + 6, 90) : 0))
                                 elide: Text.ElideRight
                                 text: name
-                                color: me ? Theme.accent : Theme.text()
+                                color: me ? Theme.accent() : Theme.text()
                                 font.family: Theme.body
                                 font.pixelSize: 14
                                 font.weight: Font.DemiBold
@@ -626,7 +626,7 @@ Panel {
                             height: 28
                             Rectangle {
                                 anchors.fill: parent
-                                color: current ? Qt.rgba(0.878, 0.647, 0.149, 0.18) : (fightMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.075) : Qt.rgba(1, 1, 1, 0.035))
+                                color: current ? Theme.tint(0.18) : (fightMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.075) : Qt.rgba(1, 1, 1, 0.035))
                             }
                             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                                 id: kindText
@@ -634,7 +634,7 @@ Panel {
                                 width: 36
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: modelData.train ? "TRAIN" : "BOSS"
-                                color: modelData.train ? Theme.dim() : Theme.accent
+                                color: modelData.train ? Theme.dim() : Theme.accent()
                                 font.family: Theme.display
                                 font.pixelSize: 9
                                 font.weight: Font.Bold
@@ -648,7 +648,7 @@ Panel {
                                 width: Math.min(implicitWidth, (dpsText.x - x) * 0.6)
                                 elide: Text.ElideRight
                                 text: modelData.boss.length > 0 ? modelData.boss : "Unknown target"
-                                color: current ? Theme.accent : Theme.text()
+                                color: current ? Theme.accent() : Theme.text()
                                 font.family: Theme.body
                                 font.pixelSize: 13
                                 font.weight: Font.DemiBold
@@ -754,7 +754,7 @@ Panel {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 5
                 height: 5
-                color: Aion2.state === "reading" ? Theme.accent : Aion2.state === "failed" ? Theme.red : Theme.track
+                color: Aion2.state === "reading" ? Theme.accent() : Aion2.state === "failed" ? Theme.red : Theme.track
                 Accessible.role: Accessible.StaticText
                 Accessible.name: "Listens only. Never sends anything to the game."
             }
@@ -768,7 +768,7 @@ Panel {
                 textFormat: Text.StyledText
                 text: panel.tab === "history"
                     ? panel.history.length + (panel.history.length === 1 ? " fight saved" : " fights saved")
-                    : "<b><font color='" + Theme.accent + "'>" + panel.clock(panel.fight.time) + "</font></b>"
+                    : "<b><font color='" + Theme.accent() + "'>" + panel.clock(panel.fight.time) + "</font></b>"
                       + (panel.totalAmount > 0 ? " · " + panel.brief(panel.totalDps) + "/s · " + panel.brief(panel.totalAmount) : "")
                 color: Theme.muted()
                 font.family: Theme.body
@@ -861,11 +861,11 @@ Panel {
                             width: opacityColumn.width
                             height: 20
                             Rectangle { anchors.fill: parent; color: optMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent" }
-                            Rectangle { visible: parent.modelData === panel.opacityPercent; width: 2; height: parent.height; color: Theme.accent }
+                            Rectangle { visible: parent.modelData === panel.opacityPercent; width: 2; height: parent.height; color: Theme.accent() }
                             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                                 anchors.centerIn: parent
                                 text: parent.modelData + " %"
-                                color: parent.modelData === panel.opacityPercent ? Theme.accent : Theme.textSoft()
+                                color: parent.modelData === panel.opacityPercent ? Theme.accent() : Theme.textSoft()
                                 font.family: Theme.display
                                 font.pixelSize: 11
                                 font.weight: Font.Bold
@@ -900,7 +900,7 @@ Panel {
             id: tabText
             anchors.verticalCenter: parent.verticalCenter
             text: parent.label.toUpperCase()
-            color: parent.current ? Theme.accent : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
+            color: parent.current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
             font.family: Theme.display
             font.pixelSize: 11
             font.weight: Font.Bold
@@ -910,7 +910,7 @@ Panel {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 2
-            color: parent.current ? Theme.accent : "transparent"
+            color: parent.current ? Theme.accent() : "transparent"
         }
         MouseArea {
             id: tabMouse

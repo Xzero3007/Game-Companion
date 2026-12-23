@@ -84,10 +84,32 @@ fn main() {
         QmlFile::from("qml/poe2/PriceSettings.qml"),
         QmlFile::from("qml/poe2/PriceChoices.qml"),
         QmlFile::from("qml/poe2/PriceWorth.qml"),
+        QmlFile::from("qml/poe2/GemWorth.qml"),
+        QmlFile::from("qml/poe2/GearReader.qml"),
         QmlFile::from("qml/poe2/ItemPicture.qml"),
+        QmlFile::from("qml/poe2/HeadText.qml"),
+        QmlFile::from("qml/poe2/NoteText.qml"),
+        QmlFile::from("qml/poe2/NumberText.qml"),
+        QmlFile::from("qml/poe2/WindowTabs.qml"),
+        QmlFile::from("qml/poe2/PoeRing.qml"),
+        QmlFile::from("qml/poe2/SheetsStore.qml"),
+        QmlFile::from("qml/poe2/SheetsWindow.qml"),
+        QmlFile::from("qml/poe2/FilterStore.qml"),
+        QmlFile::from("qml/poe2/FilterWindow.qml"),
+        QmlFile::from("qml/poe2/FollowStore.qml"),
+        QmlFile::from("qml/poe2/PlannerBuilds.qml"),
+        QmlFile::from("qml/poe2/ClassLook.qml"),
+        QmlFile::from("qml/poe2/LookHeader.qml"),
+        QmlFile::from("qml/poe2/FindField.qml"),
+        QmlFile::from("qml/poe2/ReferenceStore.qml"),
+        QmlFile::from("qml/poe2/ReferenceWindow.qml"),
+        QmlFile::from("qml/poe2/RoadStore.qml"),
+        QmlFile::from("qml/poe2/RoadWindow.qml"),
+        QmlFile::from("qml/poe2/RoadStrip.qml"),
         QmlFile::from("qml/poe2/ModPicker.qml"),
         QmlFile::from("qml/poe2/BasePicker.qml"),
         QmlFile::from("qml/poe2/RatesView.qml"),
+        QmlFile::from("qml/poe2/HoldingView.qml"),
         QmlFile::from("qml/poe2/Money.qml"),
         QmlFile::from("qml/poe2/RangeField.qml"),
         QmlFile::from("qml/poe2/ListedItem.qml"),
@@ -125,7 +147,7 @@ fn main() {
         .qt_module("OpenGL")
         .qt_module("Network")
         .qt_module("Svg")
-        .files(["src/companion.rs", "src/radio_object.rs", "src/updates_object.rs", "src/streams_object.rs", "src/library_object.rs", "src/tv_sync_object.rs", "src/jellyfin_object.rs", "src/games_object.rs", "src/aion2_object.rs", "src/apps_object.rs", "src/voice_object.rs", "src/poe2_object.rs", "src/poe2_log_object.rs", "src/sound_object.rs", "src/proton_object.rs", "src/native.rs"])
+        .files(["src/companion.rs", "src/radio_object.rs", "src/updates_object.rs", "src/streams_object.rs", "src/library_object.rs", "src/tv_sync_object.rs", "src/jellyfin_object.rs", "src/games_object.rs", "src/aion2_object.rs", "src/apps_object.rs", "src/voice_object.rs", "src/poe2_object.rs", "src/poe2_log_object.rs", "src/poe2_files_object.rs", "src/sound_object.rs", "src/proton_object.rs", "src/native.rs"])
         .cpp_file("cpp/native.h")
         .cpp_file("cpp/native.cpp")
         .cpp_file("cpp/mpvvideo.h")
@@ -179,6 +201,8 @@ fn main() {
             "qml/poe2/sessionkit.js",
             "qml/poe2/craftkit.js",
             "qml/poe2/verdict.js",
+            "qml/poe2/referencekit.js",
+            "qml/poe2/roadkit.js", "qml/poe2/filterkit.js",
             "qml/poe2/waystonekit.js",
             "qml/poe2/guide.js",
         ]);

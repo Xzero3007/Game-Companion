@@ -107,12 +107,12 @@ Column {
                     width: tLabel.implicitWidth + 16
                     height: 22
                     color: "transparent"
-                    border.color: on ? Theme.accent : "#3a3842"
+                    border.color: on ? Theme.accent() : "#3a3842"
                     Text { style: Theme.textStyle(); styleColor: Theme.shadow
                         id: tLabel
                         anchors.centerIn: parent
                         text: modelData.label.toUpperCase()
-                        color: parent.on ? Theme.accent : Theme.muted()
+                        color: parent.on ? Theme.accent() : Theme.muted()
                         font.family: Theme.display
                         font.pixelSize: 11
                         font.weight: Font.Bold
@@ -172,8 +172,8 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             width: 14
             height: 14
-            color: ProtonGet.restartAfter ? Theme.accent : "transparent"
-            border.color: ProtonGet.restartAfter ? Theme.accent : Theme.track
+            color: ProtonGet.restartAfter ? Theme.accent() : "transparent"
+            border.color: ProtonGet.restartAfter ? Theme.accent() : Theme.track
             HudIcon {
                 anchors.centerIn: parent
                 visible: ProtonGet.restartAfter
@@ -312,7 +312,7 @@ Column {
                 : fl.f.haveLatest ? "You have the newest."
                 : fl.f.installed.length > 0 ? "None of your games is named in its notes: you only need it if a game makes trouble."
                 : "Not installed. Only needed if a game runs better with it."
-            color: fl.f.named.length > 0 ? Theme.accent : Theme.textSoft()
+            color: fl.f.named.length > 0 ? Theme.accent() : Theme.textSoft()
             font.family: Theme.body
             font.pixelSize: 12
         }
@@ -362,7 +362,7 @@ Column {
                 width: parent.width - 32 - 90
                 height: 4
                 color: Theme.trackDark
-                Rectangle { width: parent.width * parent.parent.share; height: parent.height; color: Theme.accent }
+                Rectangle { width: parent.width * parent.parent.share; height: parent.height; color: Theme.accent() }
             }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow
                 x: 16
@@ -383,7 +383,7 @@ Column {
                     if (j.step === "failed") return "Not installed: " + j.error + "."
                     return ""
                 }
-                color: parent.j.step === "failed" ? Theme.red : parent.j.step === "done" ? Theme.accent : Theme.textSoft()
+                color: parent.j.step === "failed" ? Theme.red : parent.j.step === "done" ? Theme.accent() : Theme.textSoft()
                 font.family: Theme.body
                 font.pixelSize: 12
             }
@@ -424,7 +424,7 @@ Column {
                 text: modelData.newer
                     ? "Package " + modelData.pkg + " (pacman) " + modelData.have + ": the package list has " + modelData.repo + ". It comes with your system update."
                     : "Package " + modelData.pkg + " (pacman) " + modelData.have + ": current as far as the package list on disk knows."
-                color: modelData.newer ? Theme.accent : Theme.dim()
+                color: modelData.newer ? Theme.accent() : Theme.dim()
                 font.family: Theme.body
                 font.pixelSize: 11
             }
@@ -471,7 +471,7 @@ Column {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 6
                         height: 6
-                        color: inst.users > 0 ? Theme.accent : "#5a5764"
+                        color: inst.users > 0 ? Theme.accent() : "#5a5764"
                     }
                     Text { style: Theme.textStyle(); styleColor: Theme.shadow
                         id: nameText
@@ -494,7 +494,7 @@ Column {
                                 : (inst.users > 0 ? "used by " + inst.users + (inst.users === 1 ? " game" : " games") : "not used")
                                     + (inst.modelData.latest ? " · newest release" : ""))
                         color: inst.asked && inst.users > 0 ? Theme.red
-                            : inst.modelData.latest && !inst.asked ? Theme.accent : Theme.dim()
+                            : inst.modelData.latest && !inst.asked ? Theme.accent() : Theme.dim()
                         font.family: Theme.body
                         font.pixelSize: 11
                     }

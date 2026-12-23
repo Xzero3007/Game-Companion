@@ -136,7 +136,7 @@ Column {
             width: Math.min(ps.width, 260)
             height: 28
             color: "#1b1a20"
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: account.activeFocus ? Theme.accent : "#3a3842" }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: account.activeFocus ? Theme.accent() : "#3a3842" }
             TextInput {
                 id: account
                 anchors.fill: parent
@@ -145,7 +145,7 @@ Column {
                 verticalAlignment: TextInput.AlignVCenter
                 text: ps.p.account || ""
                 color: Theme.text()
-                selectionColor: Theme.accent
+                selectionColor: Theme.accent()
                 selectedTextColor: "#0c0c0f"
                 font.family: Theme.body
                 font.pixelSize: 12

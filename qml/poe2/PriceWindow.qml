@@ -33,6 +33,9 @@ Panel {
     property var session: null
     /// The build planner's store ("wear it or sell it"), or null.
     property var planner: null
+    /// The followed build (FollowStore) and the class look, or null.
+    property var follow: null
+    property var look: null
     /// The view last put into the session (the button says so until the next item).
     property var addedFor: null
     readonly property var v: store ? store.view : null
@@ -178,12 +181,26 @@ Panel {
     // A stat's value as the game shows it (18.8 stays 18.8).
     function statAmount(n) { return String(Math.round(n * 100) / 100) }
     function amount(n) { return Math.abs(n) < 10 ? String(Math.round(n * 100) / 100) : String(Math.round(n)) }
-    function statusColour(s) { return s === "online" ? Theme.accent : s === "afk" ? Theme.muted() : "#5b5862" }
+    function statusColour(s) { return s === "online" ? Theme.accent() : s === "afk" ? Theme.muted() : "#5b5862" }
 
     Column {
         width: parent.width
         spacing: 10
 
+        // Edge to edge under the title: the class's picture.
+        Item {
+            width: parent.width
+            height: lookHead.height - 12
+            visible: lookHead.shown
+            LookHeader {
+                id: lookHead
+                x: -14
+                y: -12
+                width: win.width
+                look: win.look
+                following: win.follow && win.follow.follow && win.follow.follow.plan.ascendancy === (win.look ? win.look.ascendancy : "") ? win.follow.follow.name : ""
+            }
+        }
         // The league the trade site is asked for (chosen in the settings, ⚙;
         // MN, 0.8.55: the dropdown here opened under the chips), and ⚙.
         Item {
@@ -233,7 +250,7 @@ Panel {
                 width: 30; height: 30
                 icon: "settings"
                 framed: true
-                color: win.showSettings ? Theme.accent : Theme.text()
+                color: win.showSettings ? Theme.accent() : Theme.text()
                 tip: win.showSettings ? "Back to the item" : "Price check settings"
                 onClicked: win.showSettings = !win.showSettings
             }
@@ -327,7 +344,7 @@ Panel {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 text: win.v && win.v.chosen ? "UNIDENTIFIED · PRICED AS" : "UNIDENTIFIED · WHICH ONE IS IT?"
-                color: win.v && win.v.chosen ? Theme.muted() : Theme.accent
+                color: win.v && win.v.chosen ? Theme.muted() : Theme.accent()
                 font.family: Theme.display
                 font.pixelSize: 12
                 font.weight: Font.Bold
@@ -348,8 +365,8 @@ Panel {
                         readonly property bool on: win.v !== null && win.v.chosen === modelData.refName
                         width: (choiceGrid.width - choiceGrid.spacing) / 2
                         height: 40
-                        color: on ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.14) : (choiceMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
-                        border.color: on ? Theme.accent : "#3a3842"
+                        color: on ? Theme.tint(0.14) : (choiceMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
+                        border.color: on ? Theme.accent() : "#3a3842"
                         Row {
                             x: 6
                             width: parent.width - 12
@@ -364,7 +381,7 @@ Panel {
                                 wrapMode: Text.WordWrap
                                 lineHeight: 0.9
                                 text: choice.modelData.name
-                                color: choice.on ? Theme.accent : (choiceMouse.containsMouse ? Theme.text() : Theme.textSoft())
+                                color: choice.on ? Theme.accent() : (choiceMouse.containsMouse ? Theme.text() : Theme.textSoft())
                                 font.family: Theme.body
                                 font.pixelSize: 12
                                 style: Theme.textStyle(); styleColor: Theme.shadow
@@ -381,9 +398,24 @@ Panel {
             width: parent.width
             active: win.ratesOpen
             visible: active
-            sourceComponent: RatesView {
-                store: win.store
-                listHeight: Math.max(150, 250 + win.grow + win.demoTall)
+            sourceComponent: Column {
+                id: ratesPage
+                property string tab: win.store && win.store.demo.indexOf("holding") >= 0 ? "hold" : "rates"
+                spacing: 10
+                WindowTabs { tabs: [["rates", "Rates"], ["hold", "Worth holding"]]; current: ratesPage.tab; onPicked: (id) => ratesPage.tab = id }
+                RatesView {
+                    width: parent.width
+                    visible: ratesPage.tab === "rates"
+                    store: win.store
+                    listHeight: Math.max(150, 250 + win.grow + win.demoTall)
+                }
+                HoldingView {
+                    width: parent.width
+                    visible: open
+                    open: ratesPage.tab === "hold"
+                    store: win.store
+                    listHeight: Math.max(200, 360 + win.grow + win.demoTall)
+                }
             }
         }
         // The search from nothing: kind, base, item level, sockets, corruption.
@@ -477,12 +509,21 @@ Panel {
                     // Wear or sell, a unique's rolls, a weapon's damage, the estimate.
                     PriceWorth {
                         id: worthBox
+                        follow: win.follow
                         width: pageColumn.width
                         visible: !win.showSettings && win.v !== null && implicitHeight > 0
                         store: win.store
                         planner: win.planner
                     }
-                    Item { width: 1; height: worthBox.visible ? 12 : 0 }
+                    // An uncut gem: which of the build's skills it raises.
+                    GemWorth {
+                        id: gemBox
+                        width: pageColumn.width
+                        visible: !win.showSettings && win.v !== null && gem !== null
+                        store: win.store
+                        planner: win.planner
+                    }
+                    Item { width: 1; height: worthBox.visible || gemBox.visible ? 12 : 0 }
 
                     // poe.ninja's price of a currency item (MN, 2026-11-15: on by
                     // default, Settings → Plugins → PoE 2 "poe.ninja prices").
@@ -551,7 +592,7 @@ Panel {
                             Item {
                                 width: parent.width
                                 height: 24
-                                Rectangle { anchors.fill: parent; color: Theme.accent; opacity: listing.open ? 0.08 : rowMouse.containsMouse ? 0.05 : 0 }
+                                Rectangle { anchors.fill: parent; color: Theme.accent(); opacity: listing.open ? 0.08 : rowMouse.containsMouse ? 0.05 : 0 }
                                 Rectangle { x: 0; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: win.statusColour(listing.modelData.status) }
                                 Money {
                                     x: 14
@@ -559,7 +600,7 @@ Panel {
                                     store: win.store
                                     amount: win.amount(listing.modelData.amount)
                                     currency: listing.modelData.currency
-                                    color: listing.modelData.currency === "divine" ? Theme.accentLight : Theme.text()
+                                    color: listing.modelData.currency === "divine" ? Theme.accentLight() : Theme.text()
                                 }
                                 Text {
                                     x: 126
@@ -577,7 +618,7 @@ Panel {
                                     width: parent.width - 158 - 96
                                     elide: Text.ElideRight
                                     text: listing.modelData.bait ? "not counted: bait" : listing.modelData.account + (listing.modelData.itemLevel ? " · ilvl " + listing.modelData.itemLevel : "")
-                                    color: listing.modelData.bait ? "#ee6a62" : listing.modelData.mine ? Theme.accent : Theme.textSoft()
+                                    color: listing.modelData.bait ? "#ee6a62" : listing.modelData.mine ? Theme.accent() : Theme.textSoft()
                                     font.family: Theme.body
                                     font.pixelSize: 11
                                     style: Theme.textStyle(); styleColor: Theme.shadow
@@ -599,7 +640,7 @@ Panel {
                                     width: 10
                                     horizontalAlignment: Text.AlignRight
                                     text: listing.modelData.item ? (listing.open ? "▴" : "▾") : ""
-                                    color: listing.open ? Theme.accent : Theme.dim()
+                                    color: listing.open ? Theme.accent() : Theme.dim()
                                     font.family: Theme.body
                                     font.pixelSize: 10
                                     style: Theme.textStyle(); styleColor: Theme.shadow
@@ -728,7 +769,7 @@ Panel {
                                         width: parent.width - 238 - 84
                                         elide: Text.ElideRight
                                         text: modelData.stock + " in stock · " + modelData.account
-                                        color: modelData.mine ? Theme.accent : Theme.textSoft()
+                                        color: modelData.mine ? Theme.accent() : Theme.textSoft()
                                         font.family: Theme.body
                                         font.pixelSize: 11
                                         style: Theme.textStyle(); styleColor: Theme.shadow
@@ -836,8 +877,8 @@ Panel {
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: 12; height: 12
                                         visible: !!row.st
-                                        color: row.off ? "transparent" : Theme.accent
-                                        border.color: row.off ? "#5b5862" : Theme.accent
+                                        color: row.off ? "transparent" : Theme.accent()
+                                        border.color: row.off ? "#5b5862" : Theme.accent()
                                     }
                                     Text {
                                         id: statText
@@ -920,7 +961,7 @@ Panel {
                                                 horizontalAlignment: Text.AlignRight
                                                 readonly property var tier: row.md ? row.md.tier : row.st ? row.st.tier : null
                                                 text: tier !== null && tier !== undefined ? "T" + tier : ""
-                                                color: tier === 1 ? Theme.accent : Theme.textSoft()
+                                                color: tier === 1 ? Theme.accent() : Theme.textSoft()
                                                 font.family: Theme.display
                                                 font.pixelSize: 13
                                                 font.weight: Font.Bold

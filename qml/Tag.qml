@@ -6,7 +6,7 @@ import "theme.js" as Theme
 Rectangle {
     id: tag
     property string text
-    property color tint: Theme.accent
+    property color tint: Theme.accent()
     property bool filled: false
     property real size: 10
     width: label.implicitWidth + 12

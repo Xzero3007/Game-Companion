@@ -71,7 +71,7 @@ Panel {
         signal edited(string text)
         height: wrap ? Math.max(28, input.contentHeight + 12) : 26
         color: "#1b1a20"
-        border.color: input.activeFocus ? Theme.accent : "#3a3842"
+        border.color: input.activeFocus ? Theme.accent() : "#3a3842"
         TextInput {
             id: input
             anchors.fill: parent
@@ -81,7 +81,7 @@ Panel {
             verticalAlignment: field.wrap ? TextInput.AlignTop : TextInput.AlignVCenter
             wrapMode: field.wrap ? TextInput.WordWrap : TextInput.NoWrap
             color: Theme.text()
-            selectionColor: Theme.accent
+            selectionColor: Theme.accent()
             font.family: Theme.body
             font.pixelSize: 12
             clip: true
@@ -103,8 +103,8 @@ Panel {
         width: 16
         height: 16
         color: "transparent"
-        border.color: on ? Theme.accent : Theme.track
-        Rectangle { anchors.centerIn: parent; width: 8; height: 8; color: Theme.accent; visible: parent.on }
+        border.color: on ? Theme.accent() : Theme.track
+        Rectangle { anchors.centerIn: parent; width: 8; height: 8; color: Theme.accent(); visible: parent.on }
         MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: parent.toggled() }
         Accessible.role: Accessible.CheckBox
         Accessible.checked: on
@@ -161,9 +161,9 @@ Panel {
                             id: tabText
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData[1].toUpperCase()
-                            color: parent.current ? Theme.accent : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
+                            color: parent.current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
                         }
-                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent : "transparent" }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
                         MouseArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.tab = modelData[0] }
                         Accessible.role: Accessible.PageTab
                         Accessible.name: modelData[1]
@@ -174,7 +174,7 @@ Panel {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 textFormat: Text.StyledText
-                text: "Callouts <b><font color='" + (panel.p.enabled !== false ? Theme.accent : Theme.dim()) + "'>" + (panel.p.enabled !== false ? "ON" : "OFF") + "</font></b>"
+                text: "Callouts <b><font color='" + (panel.p.enabled !== false ? Theme.accent() : Theme.dim()) + "'>" + (panel.p.enabled !== false ? "ON" : "OFF") + "</font></b>"
                 color: Theme.muted()
                 font.pixelSize: 11
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.brain.change("enabled", panel.p.enabled === false) }
@@ -235,8 +235,8 @@ Panel {
                     readonly property bool current: panel.st.phase && panel.st.phase.id === modelData.id
                     width: panel.width - 28
                     height: nowCol.height + 8
-                    color: current ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.10) : "#1b1a20"
-                    Rectangle { visible: parent.current; width: 3; height: parent.height; color: Theme.accent }
+                    color: current ? Theme.tint(0.10) : "#1b1a20"
+                    Rectangle { visible: parent.current; width: 3; height: parent.height; color: Theme.accent() }
                     Column {
                         id: nowCol
                         x: 12; y: 4
@@ -244,7 +244,7 @@ Panel {
                         spacing: 2
                         Row {
                             spacing: 8
-                            Caps { text: modelData.name; font.pixelSize: parent.parent.parent.current ? 18 : 13; color: parent.parent.parent.current ? Theme.accent : Theme.text() }
+                            Caps { text: modelData.name; font.pixelSize: parent.parent.parent.current ? 18 : 13; color: parent.parent.parent.current ? Theme.accent() : Theme.text() }
                             Line { anchors.bottom: parent.children[0].bottom; anchors.bottomMargin: 2; text: modelData.when + (modelData.role ? " · " + modelData.role : ""); color: Theme.dim(); font.pixelSize: 11 }
                         }
                         Line { visible: modelData.text.length > 0; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: modelData.text; color: Theme.textSoft() }
@@ -304,12 +304,12 @@ Panel {
                                         readonly property bool current: panel.bossKey === modelData
                                         width: bossCol.width
                                         height: 24
-                                        color: current ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : (bm.containsMouse ? Qt.rgba(1, 1, 1, 0.04) : "transparent")
-                                        Line { x: 8; width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter; text: panel.brain.bossName(modelData); color: parent.current ? Theme.accent : Theme.textSoft() }
+                                        color: current ? Theme.tint(0.12) : (bm.containsMouse ? Qt.rgba(1, 1, 1, 0.04) : "transparent")
+                                        Line { x: 8; width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter; text: panel.brain.bossName(modelData); color: parent.current ? Theme.accent() : Theme.textSoft() }
                                         Rectangle {
                                             visible: { panel.brain.sheetsRevision; const s = panel.brain.sheet(modelData); return !!s && ((s.entries || []).length > 0 || !!s.notes) }
                                             anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter
-                                            width: 6; height: 6; color: Theme.accent
+                                            width: 6; height: 6; color: Theme.accent()
                                         }
                                         MouseArea { id: bm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { panel.bossKey = modelData; panel.editing = "" } }
                                     }
@@ -399,7 +399,7 @@ Panel {
                         Line {
                             visible: !Aion2.systemVoice()
                             width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
-                            color: Theme.accentLight; font.pixelSize: 11
+                            color: Theme.accentLight(); font.pixelSize: 11
                             text: "Sheet entries are read by the computer's voice, which is not installed: only a beep plays. Install it with: sudo pacman -S speech-dispatcher espeak-ng"
                         }
                     }
@@ -434,7 +434,7 @@ Panel {
                                     width: parent.width
                                     wrapMode: Text.WordWrap; elide: Text.ElideNone
                                     font.weight: Font.DemiBold
-                                    color: parent.parent.c.own ? Theme.accent : parent.parent.c.act ? Theme.accentLight : Theme.text()
+                                    color: parent.parent.c.own ? Theme.accent() : parent.parent.c.act ? Theme.accentLight() : Theme.text()
                                     text: (parent.parent.c.own || parent.parent.c.act || parent.parent.c.line) + (parent.parent.c.phase ? " · " + parent.parent.c.phase : "")
                                 }
                                 Line {
@@ -478,13 +478,13 @@ Panel {
                             width: sheetCol.width
                             height: (open ? form.height : entryCol.height) + 10
                             color: "#1b1a20"
-                            border.color: open ? Theme.accent : "transparent"
+                            border.color: open ? Theme.accent() : "transparent"
                             Rectangle {
                                 visible: !entryRow.open
                                 x: 8; y: 7
                                 width: 56; height: 18
                                 color: "transparent"
-                                border.color: entryRow.modelData.kind === "alert" ? "#ff8a8e" : Theme.accent
+                                border.color: entryRow.modelData.kind === "alert" ? "#ff8a8e" : Theme.accent()
                                 Caps { anchors.centerIn: parent; text: entryRow.modelData.kind === "alert" ? "ALERT" : "PHASE"; font.pixelSize: 10; color: parent.border.color }
                             }
                             Column {
@@ -627,12 +627,12 @@ Panel {
                         readonly property bool current: parent.parent.fight && parent.parent.fight.id === modelData.id
                         width: fCol.width + 18
                         height: 36
-                        color: current ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : "transparent"
-                        border.color: current ? Theme.accent : "#3a3842"
+                        color: current ? Theme.tint(0.12) : "transparent"
+                        border.color: current ? Theme.accent() : "#3a3842"
                         Column {
                             id: fCol
                             x: 9; anchors.verticalCenter: parent.verticalCenter
-                            Line { text: modelData.name; font.weight: Font.DemiBold; color: parent.parent.current ? Theme.accent : Theme.text() }
+                            Line { text: modelData.name; font.weight: Font.DemiBold; color: parent.parent.current ? Theme.accent() : Theme.text() }
                             Line {
                                 font.pixelSize: 10; color: Theme.dim()
                                 text: new Date(modelData.start).toLocaleTimeString(Qt.locale(), "HH:mm") + " · " + BN.fmtTime(modelData.end - modelData.start) + " · " + (modelData.low !== null && modelData.low <= 0.5 ? "killed" : modelData.low !== null ? "ended at " + Math.round(modelData.low) + " %" : "")
@@ -725,7 +725,7 @@ Panel {
                                         Line {
                                             width: parent.width
                                             textFormat: Text.StyledText
-                                            readonly property string kc: ({ cast: Theme.purpleText, skill: Theme.textSoft(), buff: Theme.accent, buffEnd: Theme.dim(), hp: "#ff8a8e" })[modelData.kind]
+                                            readonly property string kc: ({ cast: Theme.purpleText, skill: Theme.textSoft(), buff: Theme.accent(), buffEnd: Theme.dim(), hp: "#ff8a8e" })[modelData.kind]
                                             text: "<font color='" + kc + "'><b>" + ({ cast: "CAST", skill: "SKILL", buff: "BUFF", buffEnd: "BUFF END", hp: "HP" })[modelData.kind] + "</b></font> "
                                                 + (modelData.kind === "hp" ? "under " + (modelData.id + 10) + " %" : (modelData.kind === "cast" || modelData.kind === "skill" ? "Skill " : "") + modelData.id + (modelData.length ? " · " + Math.round(modelData.length / 1000) + " s" : ""))
                                         }

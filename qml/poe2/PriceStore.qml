@@ -78,6 +78,8 @@ QtObject {
     }
     /// The crafting helper's store: its data knows which mods a base can have.
     property var craft: null
+    /// The planner reads the worn gear: nothing is checked meanwhile.
+    property bool quiet: false
     /// The waystone checker's store, or null.
     property var waystones: null
     /// The mods the checked item's base can have (craftkit's pool with the
@@ -144,7 +146,8 @@ QtObject {
             }
         }
         // A waystone while the waystone checker shows is the checker's.
-        function onCopied(text) { if (store.on && !(store.waystones && store.waystones.takes(text))) store.check(text) }
+        // While the planner reads the worn gear, every copy is the planner's.
+        function onCopied(text) { if (store.on && !store.quiet && !(store.waystones && store.waystones.takes(text))) store.check(text) }
     }
 
     /// Reads a copied item and opens the window.
@@ -246,6 +249,13 @@ QtObject {
             if (v && v.list) rates = v
             else if (v && v.error) ratesError = v.error
         }, function (e) { if (e.message !== "gone") ratesError = String(e.message || e) })
+    }
+
+    /// Other lists of poe.ninja's overview (Runes, Delirium, UncutGems …),
+    /// each asked at most every 30 minutes; a promise of the kit's `market`.
+    function market(types) {
+        kit("setPrefs", [kitPrefs()]).then(function () { }, function () { })
+        return kit("market", [league, types])
     }
 
     /// Says which unique an unidentified one is (several share a base, the

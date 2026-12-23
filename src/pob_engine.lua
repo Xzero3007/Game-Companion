@@ -239,13 +239,17 @@ local function summary()
 		alloc = alloc,
 		dps = dps(out),
 		stats = stats(out),
+		-- What the build's settings take off the elemental resistances.
+		penalty = -num((build.configTab.input or { }).resistancePenalty or -60),
 	}
 end
 
 -- A PoB build code (base64url of zlib'd XML) or the XML itself.
 local function decode(code)
-	code = tostring(code or ""):gsub("%s", "")
-	if code:sub(1, 1) == "<" then return code end
+	code = tostring(code or "")
+	-- The build's own XML, its spaces kept.
+	if code:match("^%s*<") then return code:find("<PathOfBuilding") and code or nil end
+	code = code:gsub("%s", "")
 	local raw = common.base64.decode(code:gsub("-", "+"):gsub("_", "/"))
 	if not raw or raw == "" then return nil end
 	local xml = Inflate(raw)
@@ -1844,6 +1848,106 @@ function commands.resupport(a, progress)
 	return { groups = groups }
 end
 
+-- What a mod's lines would bring on the piece worn in a class's slot (the
+-- Reference window's Well of Souls): { cls, lines: [{ id, x: [text] }] }.
+function commands.lines(a)
+	if not loaded then return { build = false } end
+	local name = slotOf(tostring(a.cls or ""))
+	local tab = build.itemsTab
+	local slot = name and tab.slots[name]
+	local item = slot and (slot.selItemId or 0) ~= 0 and tab.items[slot.selItemId] or nil
+	if not item then return { build = true, slot = false, gains = { } } end
+	local raw = item:BuildRaw()
+	local calcFunc = build.calcsTab:GetMiscCalculator()
+	local before = calcFunc({ repSlotName = name, repItem = new("Item"):Item(raw) })
+	local gains = { }
+	for _, mod in ipairs(a.lines or { }) do
+		local copy = new("Item"):Item(raw)
+		for _, line in ipairs(mod.x or { }) do
+			table.insert(copy.explicitModLines, { line = middle(tostring(line)) })
+		end
+		copy:BuildAndParseRaw()
+		local ok, after = pcall(calcFunc, { repSlotName = name, repItem = copy })
+		if ok and after then gains[tostring(mod.id)] = deltas(before, after) end
+	end
+	collectgarbage()
+	return { build = true, slot = name, worn = plain(item.title or item.name or ""), gains = gains }
+end
+
+-- What each notable passive would bring if the amulet were instilled with
+-- it (the Reference window's "Best for my build"): the point alone, no way
+-- to it. Points the build has already are left out.
+function commands.anoint(a, progress)
+	if not loaded then return { build = false } end
+	local wanted = { }
+	for _, n in ipairs(a.names or { }) do wanted[n] = true end
+	local nodes, seen = { }, { }
+	for _, node in pairs(build.spec.nodes) do
+		local name = node.dn
+		if node.type == "Notable" and not node.ascendancyName and name and wanted[name] and not seen[name] then
+			seen[name] = true
+			nodes[#nodes + 1] = node
+		end
+	end
+	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	local list, have = { }, { }
+	for i, node in ipairs(nodes) do
+		if node.alloc then
+			have[#have + 1] = node.dn
+		else
+			local ok, out = pcall(calcFunc, { addNodes = { [node] = true } })
+			if ok and out then
+				local d = deltas(base, out)
+				if d.dps ~= 0 or d.TotalEHP or d.Life or d.EnergyShield or d.Spirit then
+					list[#list + 1] = { n = node.dn, delta = d }
+				end
+			end
+		end
+		if i % 60 == 0 then progress({ done = math.floor(i / #nodes * 100) }) end
+	end
+	collectgarbage()
+	return { build = true, list = list, have = have }
+end
+
+-- What an uncut gem of `level` would bring: each skill gem of the build
+-- below that level raised to it ({ kind: "skill" or "spirit", level }).
+function commands.uncut(a)
+	if not loaded then return { build = false } end
+	local level = math.min(math.max(math.floor(tonumber(a.level) or 1), 1), 40)
+	local spirit = a.kind == "spirit"
+	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	local list = { }
+	for i, g in ipairs(build.skillsTab.socketGroupList or { }) do
+		if g.enabled ~= false and not (g.source or g.sourceItem or g.sourceNode) then
+			for k, gem in ipairs(g.gemList or { }) do
+				local d = gem.gemData
+				local e = d and d.grantedEffect
+				local lasting = d and d.tags and d.tags.persistent and true or false
+				if e and not e.support and gem.enabled ~= false and lasting == spirit then
+					local now = gem.level
+					local entry = { group = i, index = k, name = d.name, level = num(now), main = i == (build.mainSocketGroup or 1) }
+					local row = e.levels and e.levels[math.min(level, d.naturalMaxLevel or 20)]
+					entry.needs = row and num(row.levelRequirement) or 0
+					if num(now) < level then
+						local okBefore, own = pcall(calcFunc, { mainSocketGroup = i })
+						gem.level = level
+						local okAll, all = pcall(calcFunc, { })
+						local okOwn, with = pcall(calcFunc, { mainSocketGroup = i })
+						gem.level = now
+						if okAll and all then entry.delta = deltas(base, all) end
+						if okBefore and okOwn and own and with then
+							entry.own = { before = num(own.CombinedDPS), after = num(with.CombinedDPS) }
+						end
+					end
+					list[#list + 1] = entry
+				end
+			end
+		end
+	end
+	tidy()
+	return { build = true, level = level, character = build.characterLevel or 1, gems = list }
+end
+
 -- A support into a skill group, in place of the gem at `index` if one is named.
 function commands.swapgem(a)
 	if not loaded then error("no build") end
@@ -3077,6 +3181,292 @@ function commands.brief(a, progress)
 end
 
 -- One command line from the app: {"id": n, "fn": "...", "args": {...}}.
+-- ------------------------------------------- following somebody's build
+
+-- The taken points of the loaded build in the order they are reached from
+-- the class's start (the ascendancy's from its own start).
+local function inOrder(spec)
+	local list, seen, queue = { }, { }, { }
+	for id, node in pairs(spec.allocNodes) do
+		if node.type == "ClassStart" or node.type == "AscendClassStart" then
+			queue[#queue + 1] = node
+			seen[id] = true
+		end
+	end
+	table.sort(queue, function(x, y) return x.id < y.id end)
+	local at = 1
+	while queue[at] do
+		local node = queue[at]
+		at = at + 1
+		local near = { }
+		for _, other in ipairs(node.linked or { }) do
+			if spec.allocNodes[other.id] and not seen[other.id] then
+				seen[other.id] = true
+				near[#near + 1] = other
+			end
+		end
+		table.sort(near, function(x, y) return x.id < y.id end)
+		for _, other in ipairs(near) do
+			list[#list + 1] = other
+			queue[#queue + 1] = other
+		end
+	end
+	return list
+end
+
+-- What there is to follow in the loaded build: its points in order, its
+-- skills with their supports (the main one first) and what it wears.
+local function planOf()
+	local spec = build.spec
+	local nodes = { }
+	for _, node in ipairs(inOrder(spec)) do
+		local over = spec.hashOverrides[node.id]
+		nodes[#nodes + 1] = {
+			id = node.id, name = plain(node.dn or ""), kind = node.type or "Normal", asc = node.ascendancyName and true or nil,
+			set = (node.allocMode or 0) > 0 and node.allocMode or nil, attr = node.isAttribute and over and over.dn or nil,
+		}
+	end
+	local skills = { }
+	for i, g in ipairs(build.skillsTab.socketGroupList or { }) do
+		if g.enabled ~= false and not (g.source or g.sourceItem or g.sourceNode) then
+			local entry, supports = nil, { }
+			for _, gem in ipairs(g.gemList or { }) do
+				local d = gem.gemData
+				local e = d and d.grantedEffect
+				if e and gem.enabled ~= false then
+					local need = e.levels and e.levels[1] and num(e.levels[1].levelRequirement) or 1
+					local id = gem.gemId or d.id
+					if e.support then supports[#supports + 1] = { id = id, name = d.name, need = need }
+					elseif not entry then entry = { id = id, name = d.name, need = need, main = i == (build.mainSocketGroup or 1) or nil } end
+				end
+			end
+			if entry then
+				entry.supports = supports
+				table.insert(skills, entry.main and 1 or #skills + 1, entry)
+			end
+		end
+	end
+	local gear = { }
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do
+		local name = slot.slotName
+		local item = WORN[name] and (slot.selItemId or 0) ~= 0 and build.itemsTab.items[slot.selItemId] or nil
+		if item then
+			local v = itemView(item)
+			gear[#gear + 1] = { slot = name, label = slotLabel(slot), name = v.name, base = v.base, rarity = v.rarity }
+		end
+	end
+	return {
+		class = spec.curClassName or "", ascendancy = (spec.curAscendClassName ~= "None" and spec.curAscendClassName) or "",
+		level = build.characterLevel or 1, nodes = nodes, skills = skills, gear = gear,
+	}
+end
+
+-- The game's own build file (its Build Planner's .build, which Mobalytics
+-- offers for download): points, skills with supports, and what to wear as
+-- text. PoB only writes these; here one is read into a new build.
+local function fromGuide(text)
+	local ok, g = pcall(json.decode, text)
+	if not ok or type(g) ~= "table" or type(g.passives or g.skills) ~= "table" then error("This is not a build file.") end
+	local tree = main:LoadTree(latestTreeVersion)
+	local className, ascName
+	for _, class in pairs(tree.classes) do
+		for i = 1, #class.classes do
+			local asc = class.classes[i]
+			if asc.internalId == g.ascendancy or asc.name == g.ascendancy then className, ascName = class.name, asc.name end
+		end
+	end
+	if not className then error("The file does not say which ascendancy it is for.") end
+	commands.new({ class = className, ascendancy = ascName, level = 100 })
+	local spec = build.spec
+	local byName = { }
+	for _, node in pairs(spec.nodes) do
+		if node.stringId then byName[node.stringId] = node end
+	end
+	local wanted = { }
+	for _, p in ipairs(g.passives or { }) do
+		local node = byName[type(p) == "table" and p.id or p]
+		if node then wanted[#wanted + 1] = { node = node, set = type(p) == "table" and tonumber(p.weapon_set) or 0 } end
+	end
+	-- Each point once the one before it is there; the way to a point the
+	-- file forgot comes with it at the end.
+	local attribute = ({ Witch = "Intelligence", Sorceress = "Intelligence", Monk = "Dexterity", Shadow = "Dexterity", Ranger = "Dexterity", Huntress = "Dexterity" })[className] or "Strength"
+	local function pass(any)
+		local moved = false
+		for _, w in ipairs(wanted) do
+			local node = w.node
+			if not node.alloc and node.path and (any or #node.path == 1) then
+				spec.allocMode = node.ascendancyName and 0 or w.set or 0
+				if pcall(allocate, spec, node, attribute) and node.alloc then moved = true end
+				if any and moved then break end
+			end
+		end
+		spec.allocMode = 0
+		return moved
+	end
+	while pass(false) or pass(true) do end
+	local gems = { }
+	for id, d in pairs(build.data.gems) do
+		if d.gameId and (not gems[d.gameId] or id < gems[d.gameId]) then gems[d.gameId] = id end
+	end
+	local tab = build.skillsTab
+	for _, s in ipairs(g.skills or { }) do
+		local id = gems[type(s) == "table" and s.id or s]
+		if id then
+			local group = { label = "", enabled = true, gemList = { newGem(id, build.data.gems[id]) } }
+			for _, sup in ipairs(type(s) == "table" and s.support_skills or { }) do
+				local sid = gems[type(sup) == "table" and sup.id or sup]
+				if sid then table.insert(group.gemList, newGem(sid, build.data.gems[sid])) end
+			end
+			table.insert(tab.socketGroupList, group)
+			tab:ProcessSocketGroup(group)
+		end
+	end
+	-- As many levels as the points need.
+	local used = spec:CountAllocNodes()
+	for level = 1, 100 do
+		build.characterLevel = level
+		if pointsAllowed(build.calcsTab.mainOutput) >= used then break end
+	end
+	build.configTab:BuildModList()
+	build.modFlag, build.buildFlag = true, true
+	frame()
+	-- What to wear is words only (PoB's colour marks: "<rare>{Name}").
+	local gear = { }
+	for _, s in ipairs(g.inventory_slots or { }) do
+		local words = tostring(s.additional_text or ""):gsub("<[^>]*>", ""):gsub("[{}]", "")
+		local name = words:match("^%s*([^\n]+)")
+		if name then
+			local slot = tostring(s.inventory_id or ""):gsub("(%a)(%d)$", "%1 %2")
+			gear[#gear + 1] = { slot = slot, label = slot, name = name:sub(1, 80), base = "", rarity = tostring(s.additional_text):match("<(%a+)>") or "" }
+		end
+	end
+	return gear, tostring(g.name or "")
+end
+
+-- Looks at a build without opening it: a PoB code, or a build file's text.
+-- What it is, what there is to follow in it, and its code. The open build
+-- is put back as it was (its undo starts anew).
+function commands.look(a)
+	local before = loaded and build:SaveDB("code") or nil
+	local text = tostring(a.text or "")
+	local ok, value = pcall(function()
+		local gear, name
+		if text:match("^%s*{") then gear, name = fromGuide(text) else commands.load({ code = text }) end
+		local plan = planOf()
+		if gear and #gear > 0 then plan.gear = gear end
+		local s = summary()
+		return { plan = plan, name = name or "", skill = s.skill, points = s.points, dps = s.dps, ehp = num(build.calcsTab.mainOutput.TotalEHP), code = commands.code().code }
+	end)
+	if before then commands.load({ code = before }) else loaded = false end
+	if not ok then error(value, 0) end
+	return value
+end
+
+-- Keeps a build in the planner's folder without opening it.
+function commands.keep(a)
+	local xml = decode(a.code)
+	if not xml then error("That is not a Path of Building code.") end
+	local file, why = gc_save_build(tostring(a.name or ""), xml, false)
+	if not file then error(why or "The build could not be saved.") end
+	return { file = file }
+end
+
+-- How far the open build (the person's own character) is on the way of a
+-- followed one (`plan`, from `look`), and what comes next: the points to
+-- take now, the skills and supports it lacks, the gear that differs.
+function commands.ahead(a)
+	if not loaded then return { build = false } end
+	local plan = a.plan or { }
+	local spec = build.spec
+	local s = summary()
+	local other = plan.class ~= (spec.curClassName or "")
+	local done, total = 0, 0
+	local missing, ascMissing = { }, { }
+	for _, n in ipairs(plan.nodes or { }) do
+		total = total + 1
+		if spec.allocNodes[n.id] then done = done + 1
+		elseif spec.nodes[n.id] then table.insert(n.asc and ascMissing or missing, n) end
+	end
+	-- The next points along the build's own way, from what is taken.
+	local free = math.max(0, num(s.allowed) - num(s.points))
+	local reach = { }
+	local function near(n)
+		for _, l in ipairs(spec.nodes[n.id].linked or { }) do
+			if spec.allocNodes[l.id] or reach[l.id] then return true end
+		end
+		return false
+	end
+	local next, most = { }, math.min(free > 0 and free or 8, 20)
+	local moved = true
+	while moved and #next < most do
+		moved = false
+		for _, n in ipairs(missing) do
+			if #next >= most then break end
+			if not reach[n.id] and not other and near(n) then
+				reach[n.id] = true
+				next[#next + 1] = n
+				moved = true
+			end
+		end
+	end
+	local level = build.characterLevel or 1
+	local skills = { }
+	for _, want in ipairs(plan.skills or { }) do
+		total = total + 1
+		local at, have = 0, { }
+		for i, g in ipairs(build.skillsTab.socketGroupList or { }) do
+			for _, gem in ipairs(g.gemList or { }) do
+				if at == 0 and gem.gemData and gem.gemData.name == want.name then at = i end
+			end
+		end
+		if at == 0 then
+			skills[#skills + 1] = { skill = want.name, name = want.name, id = want.id, need = want.need, now = num(want.need) <= level, group = 0 }
+		else
+			done = done + 1
+			for _, gem in ipairs(build.skillsTab.socketGroupList[at].gemList) do
+				if gem.gemData then have[gem.gemData.name] = true end
+			end
+		end
+		for _, sup in ipairs(want.supports or { }) do
+			total = total + 1
+			if have[sup.name] then done = done + 1
+			elseif at > 0 then
+				skills[#skills + 1] = { skill = want.name, name = sup.name, id = sup.id, need = sup.need, now = num(sup.need) <= level, group = at, support = true }
+			end
+		end
+	end
+	local gear = { }
+	for _, want in ipairs(plan.gear or { }) do
+		local slot = build.itemsTab.slots[want.slot]
+		local item = slot and (slot.selItemId or 0) ~= 0 and build.itemsTab.items[slot.selItemId] or nil
+		local v = item and itemView(item)
+		local same = v and (want.rarity == "unique" and v.name == want.name or want.rarity ~= "unique" and want.base ~= "" and v.base == want.base) or false
+		gear[#gear + 1] = { slot = want.slot, label = want.label, name = want.name, base = want.base, rarity = want.rarity, have = v and v.name or "", same = same }
+	end
+	return {
+		build = true, other = other, class = s.class, ascendancy = s.ascendancy, level = level, done = done, total = total, free = free,
+		next = next, left = #missing, ascLeft = #ascMissing, skills = skills, gear = gear,
+	}
+end
+
+-- Takes several points one after the other (the followed build's next
+-- ones), each only when it hangs on the tree: [{ id, set, attr }].
+function commands.takeall(a)
+	if not loaded then error("no build") end
+	local spec = build.spec
+	local mode, count = spec.allocMode, 0
+	for _, n in ipairs(a.nodes or { }) do
+		local node = spec.nodes[tonumber(n.id) or 0]
+		if node and not node.alloc and node.path and #node.path == 1 then
+			spec.allocMode = tonumber(n.set) or 0
+			if pcall(allocate, spec, node, n.attr or a.attribute) and node.alloc then count = count + 1 end
+		end
+	end
+	spec.allocMode = mode
+	if count == 0 then error("None of these points hangs on your tree yet.") end
+	return treeChanged()
+end
+
 function gc_command(line)
 	local m = json.decode(line)
 	if type(m) ~= "table" then return end

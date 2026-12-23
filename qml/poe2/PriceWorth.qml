@@ -12,6 +12,8 @@ Column {
     property var store: null
     /// The build planner's store, or null.
     property var planner: null
+    /// The followed build's store, or null.
+    property var follow: null
     readonly property var v: store ? store.view : null
     readonly property var r: store && store.result && store.result.kind === "trade" ? store.result : null
     readonly property var value: r && r.value ? r.value : null
@@ -76,7 +78,7 @@ Column {
             spacing: 6
             Text { visible: !row3.price; text: row3.none; color: Theme.dim(); font.family: Theme.display; font.pixelSize: 15; font.weight: Font.Bold; style: Theme.textStyle(); styleColor: Theme.shadow }
             Money { visible: !!row3.price; anchors.verticalCenter: parent.verticalCenter; store: worth.store; amount: row3.price ? worth.amount(row3.price.amount) : ""; currency: row3.price ? row3.price.currency : ""; color: row3.tint; size: 15 }
-            Text { visible: row3.plus !== "" && !!row3.price; anchors.verticalCenter: parent.verticalCenter; text: row3.plus; color: Theme.accentLight; font.family: Theme.display; font.pixelSize: 17; font.weight: Font.Bold; style: Theme.textStyle(); styleColor: Theme.shadow }
+            Text { visible: row3.plus !== "" && !!row3.price; anchors.verticalCenter: parent.verticalCenter; text: row3.plus; color: Theme.accentLight(); font.family: Theme.display; font.pixelSize: 17; font.weight: Font.Bold; style: Theme.textStyle(); styleColor: Theme.shadow }
             Text { visible: !!row3.second; anchors.verticalCenter: parent.verticalCenter; text: "·"; color: Theme.muted(); font.family: Theme.display; font.pixelSize: 15; style: Theme.textStyle(); styleColor: Theme.shadow }
             Money { visible: !!row3.second; anchors.verticalCenter: parent.verticalCenter; store: worth.store; amount: row3.second ? worth.amount(row3.second.amount) : ""; currency: row3.second ? row3.second.currency : ""; color: row3.tint; size: 15 }
         }
@@ -95,8 +97,8 @@ Column {
         width: parent.width
         height: boxColumn.implicitHeight + 20
         visible: worth.judged !== "" && (!!j || waiting)
-        color: sell || !j ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.1)
-        border.color: sell || !j || j.word === "even" ? "#3a3842" : Theme.accent
+        color: sell || !j ? Qt.rgba(1, 1, 1, 0.04) : Theme.tint(0.1)
+        border.color: sell || !j || j.word === "even" ? "#3a3842" : Theme.accent()
         Column {
             id: boxColumn
             x: 12; y: 10
@@ -107,7 +109,7 @@ Column {
                 visible: !!box.j
                 width: parent.width
                 spacing: 14
-                Big { id: word; text: box.j ? (worth.selling ? "SELL IT" : box.words[box.j.word]) : ""; color: box.sell || (box.j && box.j.word === "even") ? Theme.text() : Theme.accent }
+                Big { id: word; text: box.j ? (worth.selling ? "SELL IT" : box.words[box.j.word]) : ""; color: box.sell || (box.j && box.j.word === "even") ? Theme.text() : Theme.accent() }
                 Note {
                     anchors.verticalCenter: word.verticalCenter
                     width: parent.width - word.width - parent.spacing
@@ -125,14 +127,22 @@ Column {
                     }
                 }
             }
+            // The build you follow: what it wears there.
+            Note {
+                readonly property var g: box.j && worth.follow && worth.follow.follow && !worth.follow.needsOwn ? worth.follow.gearFor(box.j.slot) : null
+                visible: g !== null
+                width: parent.width
+                color: Theme.muted()
+                text: !g ? "" : worth.v && (g.rarity === "unique" ? worth.judged.indexOf("\n" + g.name + "\n") >= 0 : g.base !== "" && worth.judged.indexOf(g.base) >= 0) ? "This is what the build you follow wears here." : "The build you follow wears here: " + g.name + (g.base && g.base !== g.name ? " (" + g.base + ")" : "") + "."
+            }
             // What to ask, once the search is in.
             Row {
                 visible: !!box.j && box.sell && !!box.ask
                 spacing: 8
                 Note { anchors.verticalCenter: parent.verticalCenter; text: "Ask" }
-                Money { anchors.verticalCenter: parent.verticalCenter; store: worth.store; amount: box.ask ? worth.amount(box.ask.quick.amount) : ""; currency: box.ask ? box.ask.quick.currency : ""; color: Theme.accentLight; size: 17 }
+                Money { anchors.verticalCenter: parent.verticalCenter; store: worth.store; amount: box.ask ? worth.amount(box.ask.quick.amount) : ""; currency: box.ask ? box.ask.quick.currency : ""; color: Theme.accentLight(); size: 17 }
                 Note { visible: !!box.ask && !!box.ask.patient; anchors.verticalCenter: parent.verticalCenter; text: "or, if you can wait," }
-                Money { visible: !!box.ask && !!box.ask.patient; anchors.verticalCenter: parent.verticalCenter; store: worth.store; amount: box.ask && box.ask.patient ? worth.amount(box.ask.patient.amount) : ""; currency: box.ask && box.ask.patient ? box.ask.patient.currency : ""; color: Theme.accentLight; size: 17 }
+                Money { visible: !!box.ask && !!box.ask.patient; anchors.verticalCenter: parent.verticalCenter; store: worth.store; amount: box.ask && box.ask.patient ? worth.amount(box.ask.patient.amount) : ""; currency: box.ask && box.ask.patient ? box.ask.patient.currency : ""; color: Theme.accentLight(); size: 17 }
             }
             Flow {
                 width: parent.width
@@ -143,7 +153,7 @@ Column {
                     delegate: Text {
                         required property var modelData
                         text: modelData.text
-                        color: modelData.up ? Theme.accentLight : "#ee6a62"
+                        color: modelData.up ? Theme.accentLight() : "#ee6a62"
                         font.family: Theme.display
                         font.pixelSize: 15
                         font.weight: Font.Bold
@@ -178,7 +188,7 @@ Column {
             width: parent.width
             spacing: 14
             bottomPadding: 4
-            Big { id: pct; text: rolls.q ? rolls.q.pct + "%" : ""; font.pixelSize: 34; color: rolls.q && rolls.q.pct >= 40 ? Theme.accentLight : "#ee6a62" }
+            Big { id: pct; text: rolls.q ? rolls.q.pct + "%" : ""; font.pixelSize: 34; color: rolls.q && rolls.q.pct >= 40 ? Theme.accentLight() : "#ee6a62" }
             Column {
                 anchors.verticalCenter: pct.verticalCenter
                 width: parent.width - pct.width - parent.spacing
@@ -206,9 +216,9 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 94; height: 6
                     color: Theme.trackDark
-                    Rectangle { width: parent.width * roll.modelData.pct / 100; height: 6; color: roll.modelData.pct >= 40 ? Theme.accent : "#ee6a62" }
+                    Rectangle { width: parent.width * roll.modelData.pct / 100; height: 6; color: roll.modelData.pct >= 40 ? Theme.accent() : "#ee6a62" }
                 }
-                Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: roll.modelData.pct + "%"; color: roll.modelData.pct >= 40 ? Theme.accentLight : "#ee6a62"; font.family: Theme.display; font.pixelSize: 14; font.weight: Font.Bold; style: Theme.textStyle(); styleColor: Theme.shadow }
+                Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: roll.modelData.pct + "%"; color: roll.modelData.pct >= 40 ? Theme.accentLight() : "#ee6a62"; font.family: Theme.display; font.pixelSize: 14; font.weight: Font.Bold; style: Theme.textStyle(); styleColor: Theme.shadow }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine }
             }
         }
@@ -267,7 +277,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 8
                     Text { text: worth.amount(low.modelData.from); color: Theme.dim(); font.family: Theme.display; font.pixelSize: 15; font.weight: Font.Bold; font.strikeout: true; style: Theme.textStyle(); styleColor: Theme.shadow }
-                    Text { text: worth.amount(low.modelData.to); color: Theme.accentLight; font.family: Theme.display; font.pixelSize: 15; font.weight: Font.Bold; style: Theme.textStyle(); styleColor: Theme.shadow }
+                    Text { text: worth.amount(low.modelData.to); color: Theme.accentLight(); font.family: Theme.display; font.pixelSize: 15; font.weight: Font.Bold; style: Theme.textStyle(); styleColor: Theme.shadow }
                 }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine }
             }
@@ -312,7 +322,7 @@ Column {
             visible: !!money.w && !!money.w.similar && !money.w.any
             price: money.w && money.w.similar ? money.w.similar.price : null
             plus: money.least ? "+" : ""
-            tint: money.least ? Theme.accentLight : Theme.text()
+            tint: money.least ? Theme.accentLight() : Theme.text()
             note: money.w && money.w.similar ? worth.sellers(money.w.similar.n) + (money.least ? ", but weaker items" : ", middle price") : ""
         }
         Row3 {
@@ -326,7 +336,7 @@ Column {
             visible: !!money.w && !!money.w.ask
             price: money.w && money.w.ask ? money.w.ask.quick : null
             second: money.w && money.w.ask ? money.w.ask.patient : null
-            tint: Theme.accentLight
+            tint: Theme.accentLight()
             note: money.w && money.w.ask ? (money.w.ask.patient ? "quick sale · if you can wait" : money.w.ask.recent ? "cheapest of the last 3 days" : "nothing new was listed lately") : ""
         }
         Note {
@@ -355,7 +365,7 @@ Column {
                     readonly property bool hit: modelData.sellers > 0
                     width: money.width
                     height: 26
-                    HudIcon { id: mark; anchors.verticalCenter: parent.verticalCenter; name: step.hit ? "check" : "close"; size: 12; lineWidth: 2.2; color: step.hit ? Theme.accent : Theme.dim() }
+                    HudIcon { id: mark; anchors.verticalCenter: parent.verticalCenter; name: step.hit ? "check" : "close"; size: 12; lineWidth: 2.2; color: step.hit ? Theme.accent() : Theme.dim() }
                     Note { anchors.verticalCenter: parent.verticalCenter; x: 22; width: parent.width - 130; elide: Text.ElideRight; maximumLineCount: 1; wrapMode: Text.NoWrap; text: step.modelData.text; color: step.hit ? Theme.textSoft() : Theme.muted() }
                     Note { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: step.modelData.sellers < 0 ? "limit reached" : worth.sellers(step.modelData.sellers); color: step.hit ? Theme.text() : Theme.dim() }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine }

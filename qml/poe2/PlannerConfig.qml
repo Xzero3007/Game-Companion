@@ -65,8 +65,8 @@ Item {
         width: 18
         height: 18
         color: boxMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
-        border.color: on ? Theme.accent : "#6a6772"
-        Rectangle { visible: box.on; anchors.centerIn: parent; width: 10; height: 10; color: Theme.accent }
+        border.color: on ? Theme.accent() : "#6a6772"
+        Rectangle { visible: box.on; anchors.centerIn: parent; width: 10; height: 10; color: Theme.accent() }
         MouseArea {
             id: boxMouse
             anchors.fill: parent
@@ -105,7 +105,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 3
                 height: 12
-                color: Theme.accent
+                color: Theme.accent()
             }
             Text {
                 id: label
@@ -141,7 +141,7 @@ Item {
                 width: row.hasTip ? 14 : 0
                 horizontalAlignment: Text.AlignHCenter
                 text: "?"
-                color: row.tipOpen ? Theme.accent : (tipMouse.containsMouse ? Theme.text() : Theme.dim())
+                color: row.tipOpen ? Theme.accent() : (tipMouse.containsMouse ? Theme.text() : Theme.dim())
                 font.family: Theme.display
                 font.pixelSize: 12
                 font.weight: Font.Bold
@@ -176,7 +176,7 @@ Item {
                     visible: !!row.entry && row.entry.kind === "number"
                     anchors.fill: parent
                     color: "transparent"
-                    border.color: numberIn.activeFocus ? Theme.accent : "#3a3842"
+                    border.color: numberIn.activeFocus ? Theme.accent() : "#3a3842"
                     // Set, not bound: typing would break a binding.
                     readonly property string shownValue: row.entry && row.entry.value !== undefined ? String(row.entry.value) : ""
                     /// What was sent last (Enter and the focus leaving both send).
@@ -199,7 +199,7 @@ Item {
                         verticalAlignment: TextInput.AlignVCenter
                         horizontalAlignment: TextInput.AlignRight
                         color: Theme.text()
-                        selectionColor: Theme.accent
+                        selectionColor: Theme.accent()
                         selectedTextColor: "#0c0c0f"
                         font.family: Theme.body
                         font.pixelSize: 12
@@ -297,14 +297,14 @@ Item {
                     readonly property bool current: !!page.section && page.section.name === modelData.name
                     width: parent.width
                     height: 30
-                    color: current ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.1) : (pickMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03))
-                    border.color: current ? Theme.accent : Theme.divider
+                    color: current ? Theme.tint(0.1) : (pickMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03))
+                    border.color: current ? Theme.accent() : Theme.divider
                     Text {
                         anchors.left: parent.left
                         anchors.leftMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
                         text: pick.modelData.name.toUpperCase()
-                        color: pick.current ? Theme.accent : (pickMouse.containsMouse ? Theme.text() : Theme.muted())
+                        color: pick.current ? Theme.accent() : (pickMouse.containsMouse ? Theme.text() : Theme.muted())
                         font.family: Theme.display
                         font.pixelSize: 11
                         font.weight: Font.Bold
@@ -315,7 +315,7 @@ Item {
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
                         text: pick.modelData.changed > 0 ? pick.modelData.changed + " set" : String(pick.modelData.options.length)
-                        color: pick.modelData.changed > 0 ? Theme.accentLight : Theme.dim()
+                        color: pick.modelData.changed > 0 ? Theme.accentLight() : Theme.dim()
                         font.family: Theme.body
                         font.pixelSize: 11
                     }

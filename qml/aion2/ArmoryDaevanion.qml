@@ -101,8 +101,8 @@ Column {
                 opacity: r.nodes ? 1 : 0.6
                 AUi.Line { width: 170; text: r.name; font.pixelSize: 11 }
                 AUi.Line { width: 70; text: r.have ? tab.val(r.have, r.pct) : "—"; color: r.have ? Theme.text() : Theme.dim(); font.pixelSize: 11 }
-                AUi.Line { visible: tab.hasRef; width: 70; text: r.ref ? tab.val(r.ref, r.pct) : "—"; color: r.ref > r.have ? Theme.accentLight : Theme.dim(); font.pixelSize: 11 }
-                AUi.Line { width: 90; text: r.nodes ? tab.val(r.closed, r.pct) : "✓ all open"; color: r.nodes ? Theme.accent : "#7fdc9a"; font.pixelSize: 11 }
+                AUi.Line { visible: tab.hasRef; width: 70; text: r.ref ? tab.val(r.ref, r.pct) : "—"; color: r.ref > r.have ? Theme.accentLight() : Theme.dim(); font.pixelSize: 11 }
+                AUi.Line { width: 90; text: r.nodes ? tab.val(r.closed, r.pct) : "✓ all open"; color: r.nodes ? Theme.accent() : "#7fdc9a"; font.pixelSize: 11 }
                 AUi.Line { width: 50; text: r.nodes || ""; font.pixelSize: 11 }
                 AUi.Line { width: 54; text: r.points || ""; font.pixelSize: 11 }
                 AUi.Line { width: 60; text: r.cheapest != null ? r.cheapest + " pt" : ""; font.pixelSize: 11 }
@@ -217,7 +217,7 @@ Column {
                         required property var modelData
                         width: parent.width
                         text: "· " + tab.nodeText(modelData) + " (" + modelData.points + " pt)"
-                        color: modelData.offensive ? Theme.accentLight : modelData.skill ? "#c39bff" : Theme.muted()
+                        color: modelData.offensive ? Theme.accentLight() : modelData.skill ? "#c39bff" : Theme.muted()
                         font.pixelSize: 11
                     }
                 }
@@ -278,8 +278,8 @@ Column {
                 readonly property var t: n.skill ? tab.targets.skills[n.skill.name] : null
                 width: nl.width
                 height: 22
-                color: tab.picked && tab.picked.id === n.id ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.15) : (m.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent")
-                AUi.Line { x: 4; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 200; text: tab.nodeText(parent.n); color: parent.n.skill ? "#c39bff" : parent.n.offensive ? Theme.accentLight : Theme.text(); font.pixelSize: 11 }
+                color: tab.picked && tab.picked.id === n.id ? Theme.tint(0.15) : (m.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent")
+                AUi.Line { x: 4; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 200; text: tab.nodeText(parent.n); color: parent.n.skill ? "#c39bff" : parent.n.offensive ? Theme.accentLight() : Theme.text(); font.pixelSize: 11 }
                 AUi.Line { x: parent.width - 192; anchors.verticalCenter: parent.verticalCenter; width: 80; text: parent.n.grade + " · " + parent.n.points + " pt"; color: Theme.dim(); font.pixelSize: 10 }
                 AUi.Line {
                     x: parent.width - 108
@@ -287,7 +287,7 @@ Column {
                     width: 104
                     horizontalAlignment: Text.AlignRight
                     text: parent.t ? "your target " + parent.t : parent.n.open ? "" : parent.n.path.length > 1 ? "way " + parent.n.cost + " pt, " + parent.n.path.length + " nodes" : "next to an open one"
-                    color: parent.t ? Theme.accentLight : Theme.dim()
+                    color: parent.t ? Theme.accentLight() : Theme.dim()
                     font.pixelSize: 10
                 }
                 MouseArea { id: m; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tab.pick = parent.n.id }
@@ -296,7 +296,7 @@ Column {
         AUi.Line {
             visible: nl.more !== "" && !nl.folded
             text: nl.more
-            color: Theme.accent
+            color: Theme.accent()
             font.pixelSize: 11
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: nl.moreClicked() }
         }

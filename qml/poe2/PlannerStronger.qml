@@ -124,7 +124,7 @@ Item {
             delegate: Text {
                 required property var modelData
                 text: modelData.text
-                color: modelData.up ? Theme.accent : Theme.red
+                color: modelData.up ? Theme.accent() : Theme.red
                 font.family: Theme.body
                 font.pixelSize: 11
                 font.weight: Font.Medium
@@ -191,7 +191,7 @@ Item {
             Note {
                 visible: !!page.store && page.store.planStale && !page.store.planBusy
                 text: "The build changed since: the numbers below are from before."
-                color: Theme.accent
+                color: Theme.accent()
             }
             Item { width: 1; height: 8 }
             Header { text: "TRADE SITE" }
@@ -290,7 +290,7 @@ Item {
                                 text: row.kind === "tree" ? page.pct(row.tree.worth)
                                     : row.kind === "skill" ? page.pct(row.idea.pct) + " " + row.group.label
                                     : row.slot.ideal && row.slot.ideal.worth > 0.05 ? "up to " + page.pct(row.slot.ideal.worth) : ""
-                                color: Theme.accent
+                                color: Theme.accent()
                                 font.family: Theme.body
                                 font.pixelSize: 13
                                 font.weight: Font.DemiBold
@@ -310,7 +310,7 @@ Item {
                                     wrapMode: Text.WordWrap
                                     textFormat: Text.StyledText
                                     text: (modelData.out.length > 0 ? "<font color=\"#ff6b5e\">Give back</font> " + page.names(modelData.out) + " <font color=\"" + Theme.muted() + "\">→</font> take " : "Take ")
-                                        + page.names(modelData.into) + " <font color=\"" + Theme.accent + "\">" + page.pct(modelData.worth) + "</font>"
+                                        + page.names(modelData.into) + " <font color=\"" + Theme.accent() + "\">" + page.pct(modelData.worth) + "</font>"
                                     color: Theme.textSoft()
                                     font.family: Theme.body
                                     font.pixelSize: 11
@@ -468,7 +468,7 @@ Item {
                                                 id: offerGain
                                                 anchors.right: parent.right
                                                 text: page.pct(offer.modelData.worth)
-                                                color: offer.modelData.worth >= 0 ? Theme.accent : Theme.red
+                                                color: offer.modelData.worth >= 0 ? Theme.accent() : Theme.red
                                                 font.family: Theme.body
                                                 font.pixelSize: 12
                                                 font.weight: Font.DemiBold

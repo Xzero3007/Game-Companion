@@ -824,14 +824,47 @@ export async function rates(league: string): Promise<any> {
   const t = await Ninja.load(lg.selected);
   const out = Ninja.rows(t);
   if (!out) return { error: Ninja.lastError || "poe.ninja gave no prices" };
-  // Their pictures, by name (one pass over the items).
+  await pictured(out.list);
+  return out;
+}
+
+/** Puts each entry's picture beside its name (one pass over the items). */
+async function pictured(list: any[]) {
   if (!loaded) await load("en");
   const icon: Record<string, string> = {};
   const found = Array.from(Data.ITEMS_ITERATOR('"namespace": "ITEM"'));
   for (let k = 0; k < found.length; k++) if (icon[found[k].refName] === undefined) icon[found[k].refName] = pictureOf(found[k].icon);
-  for (let i = 0; i < out.list.length; i++) out.list[i].icon = icon[out.list[i].name] || "";
-  return out;
+  for (let i = 0; i < list.length; i++) list[i].icon = icon[list[i].name] || icon[String(list[i].name).replace(/ \(Level \d+\)$/, "")] || "";
 }
+
+/**
+ * Lists of poe.ninja's overview besides the currencies (runes, emotions,
+ * uncut gems …; MN, 2026-12-23), each entry with its worth, its last days
+ * and whether to keep or sell it. { off: true } when switched off.
+ */
+export async function market(league: string, types: string[]): Promise<any> {
+  if (!prefs.ninja) return { off: true };
+  const lg = await leagues(league);
+  if (!lg.selected) return { error: "The trade site gave no leagues" };
+  const all: any = { league: lg.selected, at: 0, exalted: 0, chaos: 0, list: [], failed: [] };
+  for (let i = 0; i < types.length; i++) {
+    const out = Ninja.rows(await Ninja.list(lg.selected, types[i]));
+    if (!out) { all.failed.push(types[i]); continue; }
+    all.at = out.at; all.exalted = out.exalted; all.chaos = out.chaos;
+    for (let k = 0; k < out.list.length; k++) {
+      const r = out.list[k];
+      // The divine orb everything is counted in stands in every list.
+      if (types[i] !== "Currency" && r.id === "divine") continue;
+      r.type = types[i];
+      r.hold = Ninja.holding(r.change, r.spark, r.volume);
+      all.list.push(r);
+    }
+  }
+  if (!all.list.length) return { error: Ninja.lastError || "poe.ninja gave no prices" };
+  await pictured(all.list);
+  return all;
+}
+export const holding = Ninja.holding;
 
 export function setPreset(id: string) {
   if (current && current.presets.presets.some((p) => p.id === id)) current.presets.active = id;

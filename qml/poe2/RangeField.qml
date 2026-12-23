@@ -16,7 +16,7 @@ Rectangle {
     width: 46
     height: 22
     color: "#1b1a20"
-    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent : "#3a3842" }
+    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : "#3a3842" }
 
     function shown(v) { return v === null || v === undefined || v === "" ? "" : String(Math.round(v * 100) / 100) }
     function step() {
@@ -40,8 +40,8 @@ Rectangle {
         verticalAlignment: TextInput.AlignVCenter
         horizontalAlignment: TextInput.AlignRight
         text: field.shown(field.value)
-        color: field.dimmed ? Theme.muted() : Theme.accent
-        selectionColor: Theme.accent
+        color: field.dimmed ? Theme.muted() : Theme.accent()
+        selectionColor: Theme.accent()
         selectedTextColor: "#0c0c0f"
         font.family: Theme.display
         font.pixelSize: 13

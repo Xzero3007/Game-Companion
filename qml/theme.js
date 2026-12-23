@@ -2,8 +2,12 @@
 .import GameCompanion as GC
 // Colours and type of the Edge HUD design. A control shows its state in
 // the accent (gold); blue is allowed elsewhere (chat names, item grades).
-var accent = "#e0a526"
-var accentLight = "#f2c46b"
+// While Path of Exile 2 runs, the class look (qml/poe2/ClassLook.qml) may put
+// the ascendancy's colour in gold's place: functions, so bindings follow.
+function accent() { return GC.Companion.classAccent || "#e0a526" }
+function accentLight() { return GC.Companion.classAccentLight || "#f2c46b" }
+/// The accent as a ground: see-through by `alpha`.
+function tint(alpha) { const c = Qt.color(accent()); return Qt.rgba(c.r, c.g, c.b, alpha) }
 var red = "#d6453d"
 var purple = "#9b6be8"
 var purpleText = "#c4a8f0"
@@ -21,7 +25,7 @@ function textSoft(hud) { return textShade("#c9c6d0", hud) }
 function muted(hud) { return textShade("#a9a6b2", hud) }
 function dim(hud) { return textShade("#8d8996", hud) }
 // The gold in the bar and the player row, darkened as the user set it.
-function accentFor(hud) { return hud ? shade(accent, GC.Companion.accentLevel) : accent }
+function accentFor(hud) { return hud ? shade(accent(), GC.Companion.accentLevel) : accent() }
 
 // Almost see-through panels (under half): text gets a dark outline all
 // round (Text.Outline) so it stays readable over a light game; a shadow

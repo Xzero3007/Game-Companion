@@ -212,6 +212,15 @@ to the game.
   for on the official trade site, with Exiled Exchange 2's filters (its
   parser, built in; nothing needs to be installed or kept running). Path of
   Building 2 (Rusty Path of Building) gets a bar button like Brave and Legcord.
+- **More for PoE 2**, each a plugin of its own: "Reference" (what the Well of
+  Souls offers, instilling, rune rewards), "Roadmap" (the campaign act by
+  act, following the game's log), "Sheets" (cheat sheets and your own notes,
+  Alt+V), "Loot Filter" (why an item shows, and your own rule for it; a copy
+  of the filter is kept first). Alt+X opens a ring of these windows round the
+  mouse. The planner's BUILDS tab takes over builds you copy on poe.ninja,
+  Mobalytics or Maxroll and tells you the next step on the way to the one you
+  follow; with it the overlay takes on your class's colour and picture (off
+  under Settings, Plugins).
 - **PoE 2 build planner** (plugin "Planner", PLAN in the game row): shows
   your character and stands alone, Path of Building need not be installed.
   BUILDS keeps your builds in Game Companion's own folder
@@ -344,7 +353,11 @@ saves nothing and sends nothing) and `craft,plannerfit`. The price check's
 views: `price,gloves,results,planner-verdict` (wear or sell, beside the test
 character), `price,unique,results` (a unique's rolls),
 `price,gloves,results,least` (only similar items are sold),
-`price,nohits,results` (nobody sells one).
+`price,nohits,results` (nobody sells one), `price,rates,holding`. More of
+PoE 2: `reference` (with `instilling`, `runes`), `roadmap`, `roadmap-strip`,
+`gear`, `sheets` (`sheets-rewards`, `sheets-waystones`, `sheets-notes`),
+`ring`, `filter`, `planner-find`, `planner-follow`, and `look=Stormweaver`
+beside another one for the class look.
 `GC_NO_TRAY=1` starts without the tray icon.
 
 ## How it is built
@@ -389,6 +402,12 @@ Path of Building Community (PoE 2)'s engine and data unchanged (fetched by
 
 GPL-3.0-or-later (see `LICENSE`). Parts are adapted from the Clicktrough
 meter (`Xzero3007/A2Tools-DPS-Meter_Clicktrough`, GPL-3.0).
+
+PoE 2 reference data: instilling recipes and the campaign's areas and lasting
+rewards (`data/poe2/reference.json`) come from poe2db.tw and Path of Building
+Community; the class pictures are Path of Building's, loaded from its GitHub
+once and kept on this computer (art (c) Grinding Gear Games). The ideas for the
+Reference window, roadmap, ring and cheat sheets come from 9SKY Overlay.
 
 AION 2 pictures: the class symbols and the Odyle symbol (`assets/aion2/`)
 come from the A2Tools DPS Meter (`taengu/A2Tools-DPS-Meter`, GPL-3.0) and

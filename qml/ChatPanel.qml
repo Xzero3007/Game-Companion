@@ -232,13 +232,13 @@ Panel {
             width: newText.implicitWidth + 20
             height: 24
             color: "#1b1a20"
-            border.color: Theme.accent
+            border.color: Theme.accent()
             border.width: 1
             Text {
                 id: newText
                 anchors.centerIn: parent
                 text: panel.newCount + " NEW"
-                color: Theme.accent
+                color: Theme.accent()
                 font.family: Theme.display
                 font.weight: Font.Bold
                 font.pixelSize: 12
@@ -269,7 +269,7 @@ Panel {
                 anchors.rightMargin: 8
                 height: parent.height
                 color: "#1b1a20"
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent : "#3a3842" }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : "#3a3842" }
                 TextInput {
                     id: input
                     anchors.left: parent.left
@@ -278,7 +278,7 @@ Panel {
                     anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
                     color: Theme.text()
-                    selectionColor: Theme.accent
+                    selectionColor: Theme.accent()
                     selectedTextColor: "#0c0c0f"
                     font.family: Theme.body
                     font.pixelSize: 13
@@ -301,7 +301,7 @@ Panel {
                     anchors.verticalCenter: parent.verticalCenter
                     icon: "send"
                     iconSize: 13
-                    color: input.text.length > 0 ? Theme.accent : Theme.muted()
+                    color: input.text.length > 0 ? Theme.accent() : Theme.muted()
                     tip: "Send"
                     onClicked: if (chat.send(input.text)) input.text = ""
                 }

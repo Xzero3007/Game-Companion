@@ -217,6 +217,9 @@ pub enum Event {
     Ready,
     /// Spectacle's full-screen selection opened (true) or every one closed.
     Shot(bool),
+    /// Where the mouse is, measured from the asked screen's corner; None:
+    /// on another screen (the PoE 2 ring opens there).
+    Pointer(Option<(i32, i32)>),
 }
 
 pub fn parse_event(kind: &str, data: &str) -> Option<Event> {
@@ -232,6 +235,11 @@ pub fn parse_event(kind: &str, data: &str) -> Option<Event> {
         "shot" => {
             let v: Value = serde_json::from_str(data).ok()?;
             Some(Event::Shot(v.get("on")?.as_bool()?))
+        }
+        "pointer" => {
+            let v: Value = serde_json::from_str(data).ok()?;
+            let at = |k: &str| v.get(k)?.as_f64().map(|n| n.round() as i32);
+            Some(Event::Pointer(at("x").zip(at("y"))))
         }
         _ => None,
     }
@@ -348,6 +356,19 @@ for (var i = 0; i < a.length; i++) {{
     for (var j = 0; j < keys.length; j++) if (k.indexOf(keys[j]) >= 0) {{ callDBus(GC_BUS, GC_PATH, GC_IFACE, "Event", "window", gcInfo(w)); break; }}
 }}"#,
         keys = js(keys)
+    )
+}
+
+/// Asks once where the mouse is on the screen `output` (Wayland tells an
+/// app only about its own windows). Read only: nothing is moved.
+pub fn pointer_body(output: &str) -> String {
+    format!(
+        r#"    var o = null, s = workspace.screens, p = workspace.cursorPos;
+    for (var i = 0; i < s.length; i++) if (String(s[i].name) === {out}) o = s[i];
+    var g = o ? o.geometry : null;
+    var on = g && p.x >= g.x && p.y >= g.y && p.x < g.x + g.width && p.y < g.y + g.height;
+    callDBus(GC_BUS, GC_PATH, GC_IFACE, "Event", "pointer", on ? JSON.stringify({{ x: p.x - g.x, y: p.y - g.y }}) : "{{}}");"#,
+        out = js(output)
     )
 }
 
@@ -812,6 +833,9 @@ mod tests {
         assert_eq!(parse_event("shot", r#"{"on":false}"#), Some(Event::Shot(false)));
         assert_eq!(parse_event("shot", "{}"), None);
         assert_eq!(parse_event("ready", "{}"), Some(Event::Ready));
+        assert_eq!(parse_event("pointer", r#"{"x":100.4,"y":20}"#), Some(Event::Pointer(Some((100, 20)))));
+        assert_eq!(parse_event("pointer", "{}"), Some(Event::Pointer(None)));
+        assert!(pointer_body("DP-\"2").contains(r#"=== "DP-\"2""#));
         let e = parse_event("full", r#"{"id":"{g}","cls":"aion2.exe","normal":true,"full":true,"out":"DP-2"}"#);
         let Some(Event::Full(g)) = e else { panic!("{e:?}") };
         assert!(g.full && g.out == "DP-2");

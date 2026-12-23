@@ -107,8 +107,15 @@ __gcHost.request = function (url) {
                 { description: (14 + i) + "% increased Attack Speed", hash: "e4", mods: [{ tier: "S3" }] }] } };
     };
     var body = "{}";
-    if (url.indexOf("https://poe.ninja/poe2/api/economy/exchange/") === 0) body = JSON.stringify({ core: { items: [], rates: { exalted: 537.3, chaos: 6.93 }, primary: "divine", secondary: "chaos" },
-        lines: [{ id: "divine", primaryValue: 1 }, { id: "exalted", primaryValue: 0.001861, sparkline: { totalChange: 5.5, data: [] } }, { id: "chaos", primaryValue: 0.1443, sparkline: { totalChange: 30.6, data: [] } }, { id: "annul", primaryValue: 0.4267, sparkline: { totalChange: -2.63, data: [] } }],
+    var kind = (/&type=([A-Za-z]+)/.exec(url) || [])[1] || "";
+    var made = { Delirium: ["Diluted Liquid Ire", "Diluted Liquid Guilt", "Diluted Liquid Greed", "Liquid Paranoia", "Liquid Envy", "Liquid Disgust", "Liquid Despair", "Concentrated Liquid Fear", "Concentrated Liquid Suffering", "Concentrated Liquid Isolation", "Potent Liquid Melancholy", "Potent Liquid Ferocity", "Potent Liquid Contempt"],
+        Runes: ["Rune of Foundations", "Greater Vision Rune", "Countess Seske's Rune of Archery"],
+        UncutGems: ["Uncut Skill Gem (Level 16)", "Uncut Skill Gem (Level 18)", "Uncut Skill Gem (Level 19)", "Uncut Spirit Gem (Level 18)"] }[kind];
+    if (url.indexOf("https://poe.ninja/poe2/api/economy/exchange/") === 0 && made) body = JSON.stringify({ core: { items: [], rates: { exalted: 537.3, chaos: 6.93 }, primary: "divine", secondary: "chaos" },
+        lines: made.map(function (n, i) { var up = i % 3 !== 1; return { id: "m" + i, primaryValue: 0.002 * (i + 1) * (i + 1), volumePrimaryValue: [900, 60, 4][i % 3], sparkline: { totalChange: up ? 6 * i + 5 : -4 * i, data: [0, 1, 2, 3, 4, 5, 6].map(function (d) { return (up ? 6 * i + 5 : -4 * i) * d / 6; }) } }; }),
+        items: made.map(function (n, i) { return { id: "m" + i, name: n }; }) });
+    else if (url.indexOf("https://poe.ninja/poe2/api/economy/exchange/") === 0) body = JSON.stringify({ core: { items: [], rates: { exalted: 537.3, chaos: 6.93 }, primary: "divine", secondary: "chaos" },
+        lines: [{ id: "divine", primaryValue: 1 }, { id: "exalted", primaryValue: 0.001861, sparkline: { totalChange: 5.5, data: [] } }, { id: "chaos", primaryValue: 0.1443, volumePrimaryValue: 2200, sparkline: { totalChange: 30.6, data: [0, 6, 9, 15, 22, 26, 30.6] } }, { id: "annul", primaryValue: 0.4267, volumePrimaryValue: 90, sparkline: { totalChange: -9.6, data: [0, -2, -1, -5, -6, -8, -9.6] } }],
         items: [{ id: "divine", name: "Divine Orb" }, { id: "exalted", name: "Exalted Orb" }, { id: "chaos", name: "Chaos Orb" }, { id: "annul", name: "Orb of Annulment" }] });
     else if (url.indexOf("/data/leagues") >= 0) body = JSON.stringify({ result: [{ id: "Standard", text: "Standard" }, { id: "Hardcore", text: "Hardcore" }, { id: "Rise of the Abyssal", text: "Rise of the Abyssal" }, { id: "HC Rise of the Abyssal", text: "Hardcore Rise of the Abyssal" }] });
     else if (url.indexOf("/data/") >= 0) body = JSON.stringify({ result: [] });
@@ -222,7 +229,7 @@ fn run_with(
         eval(&ctx, kit)?;
         eval(&ctx, GLUE)?;
         let demo = std::env::var("GC_DEMO").unwrap_or_default();
-        if demo.contains("price") || demo.contains("planner-offers") {
+        if ["price", "planner-offers", "reference", "gear"].iter().any(|d| demo.contains(d)) {
             eval(&ctx, DEMO)?;
         }
         if demo.contains("planner-offers") {

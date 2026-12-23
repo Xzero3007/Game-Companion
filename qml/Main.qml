@@ -216,6 +216,8 @@ Overlay {
                 if (priceStore.shown) priceStore.close()
                 craftStore.take()
             }
+            else if (id === "poe2-ring") root.toggleRing()
+            else if (id === "poe2-sheets" && sheetsStore.on) sheetsStore.shown = !sheetsStore.shown
         }
         function onUpdatesRequested() {
             root.settingsOpen = true
@@ -400,7 +402,7 @@ Overlay {
             readonly property bool onScreen: active && root.onScreen("game-row")
             x: Math.max(0, Math.min(root.width - width * scale, bar.x + (bar.shownWidth - width * scale) / 2))
             y: Companion.shown ? bar.height * bar.scale : 0
-            gameName: Games.runningName.length > 0 ? Games.runningName : (priceStore.shown || craftStore.shown || waystoneStore.shown || plannerStore.shown || sessionStore.demoOn ? "Path of Exile 2" : "AION 2")
+            gameName: Games.runningName.length > 0 ? Games.runningName : (priceStore.shown || craftStore.shown || waystoneStore.shown || plannerStore.shown || sessionStore.demoOn || root.poe2Extras.length > 0 ? "Path of Exile 2" : "AION 2")
             dpsShown: (Aion2.active && Plugins.inBar(root.plugins, "aion2.dps")) || root.dpsOpen
             dpsOpen: root.dpsOpen
             onDpsClicked: { root.dpsOpen = root.fromRow("dps", root.dpsOpen); root.dpsClosed = !root.dpsOpen }
@@ -441,6 +443,8 @@ Overlay {
             plannerShown: (Games.runningKnown === "poe2" && Plugins.inBar(root.plugins, "poe2.planner")) || plannerStore.shown
             plannerOpen: plannerStore.shown
             onPlannerClicked: plannerStore.shown = !plannerStore.shown
+            extras: root.poe2Extras
+            onExtraClicked: (id) => root.togglePoe2(id)
             sessionShown: (sessionStore.on && Plugins.inBar(root.plugins, "poe2.session")) || root.sessionOpen || sessionStore.demoOn
             sessionOpen: root.sessionOpen
             onSessionClicked: root.sessionOpen = root.fromRow("poe2-session", root.sessionOpen)
@@ -629,7 +633,8 @@ Overlay {
         demo: nativeWindow.demo
         on: root.priceUsable && Games.runningKnown === "poe2"
         // The planner compares a copied item with the worn one while it shows.
-        alsoWatch: craftStore.on || (waystoneStore.on && waystoneStore.shown) || (plannerStore.shown && Games.runningKnown === "poe2")
+        quiet: filterStore.shown || (plannerStore.reading)
+        alsoWatch: plannerStore.reading || (filterStore.on && filterStore.shown) || craftStore.on || (waystoneStore.on && waystoneStore.shown) || (plannerStore.shown && Games.runningKnown === "poe2")
     }
     Surface {
         wanted: priceStore.shown
@@ -640,6 +645,8 @@ Overlay {
             store: priceStore
             session: sessionStore
             planner: plannerStore
+            follow: followStore
+            look: classLook
             defaultX: Math.max(24, root.width - width - 80)
             defaultY: 160
             onCloseClicked: priceStore.close()
@@ -697,6 +704,7 @@ Overlay {
         demo: nativeWindow.demo
         craft: Plugins.choice(root.plugins, "poe2.planner").on ? craftStore : null
         enabled: Plugins.loads(root.plugins, "poe2") && Plugins.choice(root.plugins, "poe2.planner").on
+        asking: referenceStore.needsEngine
         // The trade search for a slot's offers goes through the price check's kit.
         price: priceStore
     }
@@ -707,16 +715,223 @@ Overlay {
         part: PlannerWindow {
             id: plannerWindow
             store: plannerStore
+            follow: followStore
             defaultX: Math.max(24, (root.width - width) / 2)
             defaultY: 140
             onCloseClicked: plannerStore.shown = false
         }
     }
 
+    // Builds taken over from the sites, the one followed, and the class
+    // look that comes with it.
+    FollowStore {
+        id: followStore
+        demo: nativeWindow.demo
+        planner: plannerStore
+        road: roadStore
+    }
+    ClassLook {
+        id: classLook
+        demo: nativeWindow.demo
+        on: Plugins.loads(root.plugins, "poe2") && Games.runningKnown === "poe2"
+        follow: followStore
+    }
+
+    // PoE 2's loot filter helper.
+    FilterStore {
+        id: filterStore
+        demo: nativeWindow.demo
+        on: root.poe2On("poe2.filter")
+        craft: craftStore
+    }
+    Surface {
+        wanted: filterStore.shown
+        stack: 5
+        lockItem: filterWindow
+        part: FilterWindow {
+            id: filterWindow
+            store: filterStore
+            pictures: priceStore
+            defaultX: Math.max(24, (root.width - width) / 2)
+            defaultY: 140
+            onCloseClicked: filterStore.shown = false
+        }
+    }
+
+    // PoE 2's cheat sheets (Alt+V).
+    SheetsStore {
+        id: sheetsStore
+        demo: nativeWindow.demo
+        on: root.poe2On("poe2.sheets")
+        road: roadStore
+        waystones: waystoneStore
+    }
+    Surface {
+        wanted: sheetsStore.shown
+        stack: 5
+        lockItem: sheetsWindow
+        part: SheetsWindow {
+            id: sheetsWindow
+            store: sheetsStore
+            defaultX: 60
+            defaultY: 160
+            onCloseClicked: sheetsStore.shown = false
+        }
+    }
+
+    // The ring of PoE 2's windows round the mouse (Alt+X). KWin says once
+    // where the mouse is; without an answer in 300 ms it opens in the
+    // middle of the screen.
+    property bool ringOpen: nativeWindow.demo.split(",").indexOf("ring") >= 0
+    property bool ringAsked: false
+    function toggleRing() {
+        if (ringOpen) { ringOpen = false; return }
+        if (Games.runningKnown !== "poe2" || !Plugins.loads(plugins, "poe2") || ringAsked) return
+        ringAsked = true
+        if (Apps.askPointer(nativeWindow.screenName)) ringLate.restart()
+        else openRing(-1, -1)
+    }
+    function openRing(x, y) {
+        if (!ringAsked) return
+        ringAsked = false
+        ringLate.stop()
+        const mx = x < 0 ? root.width / 2 : x, my = y < 0 ? root.height / 2 : y
+        ring.x = Math.round(Math.max(0, Math.min(root.width - ring.width, mx - ring.width / 2)))
+        ring.y = Math.round(Math.max(0, Math.min(root.height - ring.height, my - ring.height / 2)))
+        ring.over = -2
+        ringOpen = true
+    }
+    Timer { id: ringLate; interval: 300; onTriggered: root.openRing(-1, -1) }
+    Connections {
+        target: Apps
+        function onPointer(x, y) { root.openRing(x, y) }
+    }
+    Surface {
+        wanted: root.ringOpen
+        stack: 8
+        lockItem: ring
+        part: PoeRing {
+            id: ring
+            x: Math.round((root.width - width) / 2)
+            y: Math.round((root.height - height) / 2)
+            parts: root.ringParts
+            onClosed: root.ringOpen = false
+            onPicked: (id) => { root.ringOpen = false; root.togglePoe2(id) }
+        }
+    }
+    readonly property var ringParts: !ringOpen ? [] : [
+        { id: "poe2.price", label: "Price", icon: "price", open: priceStore.shown },
+        { id: "poe2.craft", label: "Craft", icon: "craft", open: craftStore.shown },
+        { id: "poe2.planner", label: "Planner", icon: "tree", open: plannerStore.shown },
+        { id: "poe2.waystones", label: "Waystones", icon: "waystone", open: waystoneStore.shown },
+        { id: "poe2.session", label: "Session", icon: "history", open: sessionOpen },
+        { id: "poe2.roadmap", label: "Roadmap", icon: "map", open: roadStore.shown },
+        { id: "poe2.sheets", label: "Sheets", icon: "bookmark", open: sheetsStore.shown },
+        { id: "radio", label: "Radio", icon: "radio", open: radioOpen }
+    ].filter((p) => p.id === "radio" || Plugins.choice(plugins, p.id).on)
+
+    // Reading the worn gear into the planner's build, a small window
+    // beside the game's inventory.
+    Surface {
+        wanted: plannerStore.reading
+        stack: 5
+        lockItem: gearReader
+        part: GearReader {
+            id: gearReader
+            store: plannerStore
+            defaultX: 60
+            defaultY: 160
+            onCloseClicked: plannerStore.stopReading()
+        }
+    }
+
+    // PoE 2's Reference window: the Well of Souls, instilling, rune rewards.
+    ReferenceStore {
+        id: referenceStore
+        demo: nativeWindow.demo
+        on: root.poe2On("poe2.reference")
+        craft: craftStore
+        price: priceStore
+        planner: plannerStore
+    }
+    Surface {
+        wanted: referenceStore.shown
+        stack: 5
+        lockItem: referenceWindow
+        part: ReferenceWindow {
+            id: referenceWindow
+            store: referenceStore
+            pictures: priceStore
+            defaultX: Math.max(24, (root.width - width) / 2)
+            defaultY: 140
+            onCloseClicked: referenceStore.shown = false
+        }
+    }
+
+    // PoE 2's campaign roadmap: the window, and the strip while playing.
+    RoadStore {
+        id: roadStore
+        demo: nativeWindow.demo
+        on: root.poe2On("poe2.roadmap")
+        planner: plannerStore
+    }
+    Surface {
+        wanted: roadStore.shown
+        stack: 5
+        lockItem: roadWindow
+        part: RoadWindow {
+            follow: followStore
+            id: roadWindow
+            store: roadStore
+            defaultX: Math.max(24, (root.width - width) / 2)
+            defaultY: 140
+            onCloseClicked: roadStore.shown = false
+        }
+    }
+    Surface {
+        wanted: roadStore.stripWanted
+        stack: 4
+        part: RoadStrip {
+            follow: followStore
+            store: roadStore
+            defaultX: 24
+            defaultY: Math.max(120, root.height * 0.32)
+        }
+    }
+
+    /// Whether one of PoE 2's plugins is on and the game runs.
+    function poe2On(id) { return Plugins.loads(plugins, "poe2") && Plugins.choice(plugins, id).on && Games.runningKnown === "poe2" }
+    /// The buttons of PoE 2's windows without a place of their own in the row.
+    readonly property var poe2Extras: {
+        const all = [
+            { id: "poe2.reference", icon: "book", label: "Refs", tip: "the Reference window (Well of Souls, instilling, rune rewards)", open: referenceStore.shown },
+            { id: "poe2.roadmap", icon: "map", label: "Road", tip: "the campaign roadmap (what to do now, act by act)", open: roadStore.shown },
+            { id: "poe2.sheets", icon: "bookmark", label: "Sheets", tip: "the cheat sheets (resistances, rewards, waystones, your own notes)", open: sheetsStore.shown },
+            { id: "poe2.filter", icon: "eye", label: "Filter", tip: "the loot filter helper (why an item shows, and your own rule for it)", open: filterStore.shown }
+        ]
+        const runs = Games.runningKnown === "poe2"
+        return all.filter((e) => e.open || (runs && Plugins.inBar(root.plugins, e.id)))
+    }
+    /// Opens or closes a PoE 2 window by its plugin's id (the row, the ring).
+    function togglePoe2(id) {
+        if (id === "poe2.reference") referenceStore.shown = !referenceStore.shown
+        else if (id === "poe2.roadmap") roadStore.shown = !roadStore.shown
+        else if (id === "poe2.sheets") sheetsStore.shown = !sheetsStore.shown
+        else if (id === "poe2.filter") filterStore.shown = !filterStore.shown
+        else if (id === "poe2.price") { if (priceStore.shown) priceStore.close(); else priceStore.shown = true }
+        else if (id === "poe2.craft") craftStore.shown = !craftStore.shown
+        else if (id === "poe2.planner") plannerStore.shown = !plannerStore.shown
+        else if (id === "poe2.waystones") waystoneStore.shown = !waystoneStore.shown
+        else if (id === "poe2.session") sessionOpen = !sessionOpen
+        else if (id === "radio") radioOpen = !radioOpen
+    }
+
     // PoE 2's session tracker: follows the game's log while PoE 2 runs;
     // its panel and the small window over the game.
     SessionStore {
         id: sessionStore
+        // The roadmap reads the same log, also with the session tracker off.
+        alsoFollow: roadStore.on
         price: priceStore
         demo: nativeWindow.demo
         on: Plugins.loads(root.plugins, "poe2") && Plugins.choice(root.plugins, "poe2.session").on && Games.runningKnown === "poe2"

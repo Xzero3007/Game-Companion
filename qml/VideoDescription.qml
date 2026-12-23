@@ -125,12 +125,12 @@ Rectangle {
             textFormat: TextEdit.RichText
             wrapMode: TextEdit.Wrap
             color: Theme.textSoft()
-            selectionColor: Theme.accent
+            selectionColor: Theme.accent()
             selectedTextColor: "#131217"
             font.family: Theme.body
             font.pixelSize: 13
             text: box.state === "ready" && box.html !== ""
-                ? "<style>a{color:" + Theme.accent + ";text-decoration:none}</style>" + box.html : ""
+                ? "<style>a{color:" + Theme.accent() + ";text-decoration:none}</style>" + box.html : ""
             onLinkActivated: (link) => box.follow(link)
             HoverHandler { cursorShape: body.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
         }

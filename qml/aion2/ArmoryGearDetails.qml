@@ -139,7 +139,7 @@ Rectangle {
                     model: det.mine ? det.mine.theostones || [] : []
                     delegate: AUi.Note { required property var modelData; width: dcol.width; text: modelData.name + ": " + modelData.desc; color: tab.ui.gradeColour(modelData.grade) }
                 }
-                AUi.Line { visible: text !== ""; width: parent.width; text: det.nextLine(det.mine); color: Theme.accentLight; font.pixelSize: 11; elide: Text.ElideNone; wrapMode: Text.WordWrap }
+                AUi.Line { visible: text !== ""; width: parent.width; text: det.nextLine(det.mine); color: Theme.accentLight(); font.pixelSize: 11; elide: Text.ElideNone; wrapMode: Text.WordWrap }
 
                 // Compare.
                 Row {
@@ -196,7 +196,7 @@ Rectangle {
                             width: 80
                             spacing: 4
                             anchors.verticalCenter: parent.verticalCenter
-                            AUi.Line { visible: det.isUsed(x0); text: "✓ target"; color: Theme.accent; font.pixelSize: 11; font.bold: true }
+                            AUi.Line { visible: det.isUsed(x0); text: "✓ target"; color: Theme.accent(); font.pixelSize: 11; font.bold: true }
                             Chip { visible: !det.isUsed(x0) && !!tab.build; text: "Use"; onClicked: det.use(x0) }
                             Chip { visible: x0.kind === "cand"; text: "×"; onClicked: det.remove(x0) }
                         }

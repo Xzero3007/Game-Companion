@@ -13,6 +13,10 @@ QtObject {
     id: store
     /// PoE 2 runs and the plugin is on: the log is followed.
     property bool on: false
+    /// Another part needs the log's events (the roadmap).
+    property bool alsoFollow: false
+    readonly property bool follow: on || alsoFollow
+    onFollowChanged: Poe2Log.watch(follow, String(prefs.path || ""))
     property string demo: ""
     readonly property bool demoOn: demo.split(",").indexOf("session") >= 0
 
@@ -32,7 +36,7 @@ QtObject {
         p[k] = v
         prefs = p
         put("prefs", prefs)
-        if (k === "path" && on) Poe2Log.watch(true, String(v || ""))
+        if (k === "path" && follow) Poe2Log.watch(true, String(v || ""))
         bump()
     }
     function bump() { revision++; updated() }
@@ -236,7 +240,6 @@ QtObject {
     function freshen() { if (SK.hasLoot(session)) needRates() }
 
     onOnChanged: {
-        Poe2Log.watch(on, String(prefs.path || ""))
         if (!on && !demoOn) {
             session = SK.pause(SK.copy(session), Date.now())
             put("current", session)
@@ -247,7 +250,7 @@ QtObject {
     property Connections log: Connections {
         target: Poe2Log
         function onHeard(text) {
-            if (store.demoOn) return
+            if (store.demoOn || !store.on) return
             let list
             try { list = JSON.parse(text) } catch (e) { return }
             if (Array.isArray(list) && list.length) store.heard(list)
@@ -265,7 +268,7 @@ QtObject {
             // The app ended while playing: the session paused at its last event.
             session = c.idleSince == null ? SK.pause(c, c.last || c.start) : c
         }
-        if (on) Poe2Log.watch(true, String(prefs.path || ""))
+        if (follow) Poe2Log.watch(true, String(prefs.path || ""))
         bump()
     }
 

@@ -70,7 +70,7 @@ Panel {
     }
 
     readonly property var kinds: [
-        { k: "map", name: "Maps", color: Theme.accent },
+        { k: "map", name: "Maps", color: Theme.accent() },
         { k: "hideout", name: "Hideout", color: "#8d8996" },
         { k: "town", name: "Town", color: "#d9d6de" },
         { k: "campaign", name: "Campaign", color: Theme.purple },
@@ -257,7 +257,7 @@ Panel {
                 text: !panel.v ? "" : "≈ " + panel.worthText(panel.v.worth.div)
                     + (panel.v.worthPerHour ? "  ·  " + panel.worthText(panel.v.worthPerHour) + " / h" : "")
                     + (panel.v.worth.unknown ? "  ·  " + panel.v.worth.unknown + " without price" : "")
-                color: Theme.accent
+                color: Theme.accent()
                 font.family: Theme.display
                 font.weight: Font.Bold
                 font.pixelSize: 13
@@ -470,14 +470,14 @@ Panel {
                 readonly property bool live: index === 0 && !!panel.v.current && panel.v.current.start === modelData.start
                 width: ListView.view.width
                 height: 26
-                color: live ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.08) : (index % 2 ? "transparent" : Qt.rgba(1, 1, 1, 0.02))
+                color: live ? Theme.tint(0.08) : (index % 2 ? "transparent" : Qt.rgba(1, 1, 1, 0.02))
                 Line {
                     anchors.left: parent.left
                     anchors.leftMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 220
                     text: modelData.name || SK.nameFromId(modelData.id)
-                    color: parent.live ? Theme.accent : Theme.text()
+                    color: parent.live ? Theme.accent() : Theme.text()
                 }
                 Small {
                     x: parent.width - 210
@@ -540,7 +540,7 @@ Panel {
                 width: parent.width - 80
                 height: 26
                 color: "#1b1a20"
-                border.color: pathInput.activeFocus ? Theme.accent : "#3a3842"
+                border.color: pathInput.activeFocus ? Theme.accent() : "#3a3842"
                 TextInput {
                     id: pathInput
                     anchors.fill: parent
@@ -548,7 +548,7 @@ Panel {
                     anchors.rightMargin: 8
                     verticalAlignment: TextInput.AlignVCenter
                     color: Theme.text()
-                    selectionColor: Theme.accent
+                    selectionColor: Theme.accent()
                     font.family: Theme.body
                     font.pixelSize: 12
                     clip: true

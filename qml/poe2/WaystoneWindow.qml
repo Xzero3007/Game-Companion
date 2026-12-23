@@ -94,7 +94,7 @@ Panel {
         for (let i = 0; i < lists.length; i++) for (const id in (lists[i] || {})) if (lists[i][id]) n++
         return n
     }
-    function tintOf(state) { return state === "avoid" ? Theme.red : state === "should" ? win.shouldTint : Theme.accent }
+    function tintOf(state) { return state === "avoid" ? Theme.red : state === "should" ? win.shouldTint : Theme.accent() }
     readonly property color shouldTint: "#f2c46b"
     readonly property var traitNames: WK.TRAITS
 
@@ -114,7 +114,7 @@ Panel {
             width: 50
             horizontalAlignment: Text.AlignHCenter
             text: stepper.value <= stepper.low && stepper.offText ? stepper.offText : stepper.value + stepper.unit
-            color: stepper.value <= stepper.low && stepper.offText ? Theme.dim() : Theme.accent
+            color: stepper.value <= stepper.low && stepper.offText ? Theme.dim() : Theme.accent()
             font.family: Theme.body
             font.pixelSize: 12
         }
@@ -228,7 +228,7 @@ Panel {
                     width: 150
                     height: 24
                     color: "transparent"
-                    border.color: nameInput.activeFocus ? Theme.accent : "#3a3842"
+                    border.color: nameInput.activeFocus ? Theme.accent() : "#3a3842"
                     TextInput {
                         id: nameInput
                         anchors.fill: parent
@@ -236,7 +236,7 @@ Panel {
                         anchors.rightMargin: 8
                         verticalAlignment: TextInput.AlignVCenter
                         color: Theme.text()
-                        selectionColor: Theme.accent
+                        selectionColor: Theme.accent()
                         font.family: Theme.body
                         font.pixelSize: 12
                         maximumLength: 40
@@ -298,7 +298,7 @@ Panel {
                         width: 190
                         height: 26
                         color: "transparent"
-                        border.color: search.activeFocus ? Theme.accent : "#3a3842"
+                        border.color: search.activeFocus ? Theme.accent() : "#3a3842"
                         TextInput {
                             id: search
                             anchors.fill: parent
@@ -306,7 +306,7 @@ Panel {
                             anchors.rightMargin: 9
                             verticalAlignment: TextInput.AlignVCenter
                             color: Theme.text()
-                            selectionColor: Theme.accent
+                            selectionColor: Theme.accent()
                             font.family: Theme.body
                             font.pixelSize: 12
                             maximumLength: 60
@@ -374,7 +374,7 @@ Panel {
                                             height: texts.implicitHeight + 10
                                             Rectangle {
                                                 anchors.fill: parent
-                                                color: row.state === "must" ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : row.state === "should" ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.06) : row.state === "avoid" ? Qt.rgba(0.85, 0.3, 0.27, 0.10) : "transparent"
+                                                color: row.state === "must" ? Theme.tint(0.12) : row.state === "should" ? Theme.tint(0.06) : row.state === "avoid" ? Qt.rgba(0.85, 0.3, 0.27, 0.10) : "transparent"
                                             }
                                             Rectangle {
                                                 id: box
@@ -531,7 +531,7 @@ Panel {
                                 wrapMode: TextEdit.WrapAnywhere
                                 text: win.store && win.store.search && win.store.search.text ? win.store.search.text : ""
                                 color: Theme.text()
-                                selectionColor: Theme.accent
+                                selectionColor: Theme.accent()
                                 font.family: "monospace"
                                 font.pixelSize: 12
                             }
@@ -617,7 +617,7 @@ Panel {
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: win.check ? (win.check.fits ? "FITS ✓" : "DOESN'T FIT") : ""
-                                    color: win.check && win.check.fits ? Theme.accent : Theme.red
+                                    color: win.check && win.check.fits ? Theme.accent() : Theme.red
                                     font.family: Theme.display
                                     font.pixelSize: 14
                                     font.weight: Font.Bold

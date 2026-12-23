@@ -140,7 +140,7 @@ Item {
                 width: ties.width
                 wrapMode: Text.WordWrap
                 text: "Ties in with your " + modelData.name + " (" + modelData["with"] + ")" + (ties.shown.indexOf(modelData.line) < 0 ? ": " + modelData.line : "")
-                color: Theme.accent
+                color: Theme.accent()
                 font.family: Theme.body
                 font.pixelSize: 11
             }
@@ -179,7 +179,7 @@ Item {
                 visible: title.mark.length > 0
                 anchors.baseline: parent.children[0].baseline
                 text: title.mark
-                color: Theme.accent
+                color: Theme.accent()
                 font.family: Theme.display
                 font.pixelSize: 10
                 font.weight: Font.Bold
@@ -275,7 +275,7 @@ Item {
                         const t = row.tried
                         if (!t || !t.computed) return ""
                         const share = t.main.dps > 0 ? Math.round(t.dps / t.main.dps * 100) : 0
-                        let s = "<font color=\"" + Theme.accent + "\"><b>" + page.compact(t.dps) + (t.average ? " a hit" : " DPS") + "</b></font>"
+                        let s = "<font color=\"" + Theme.accent() + "\"><b>" + page.compact(t.dps) + (t.average ? " a hit" : " DPS") + "</b></font>"
                         if (t.main.dps > 0) s += " · " + share + " % of " + t.main.name + " (" + page.compact(t.main.dps) + ")"
                         if (t.supports.length > 0) s += " · without supports " + page.compact(t.bare)
                         if (t.full) s += "<br>At level " + t.full.level + ", once your attributes carry it: " + page.compact(t.full.dps)
@@ -295,7 +295,7 @@ Item {
                         delegate: Text {
                             required property var modelData
                             textFormat: Text.StyledText
-                            text: modelData.name + " <font color=\"" + Theme.accent + "\">" + page.pct(modelData.gain) + "</font>"
+                            text: modelData.name + " <font color=\"" + Theme.accent() + "\">" + page.pct(modelData.gain) + "</font>"
                             color: Theme.textSoft()
                             font.family: Theme.body
                             font.pixelSize: 11
@@ -388,7 +388,7 @@ Item {
                         Text {
                             anchors.right: parent.right
                             textFormat: Text.StyledText
-                            text: modelData.points + (modelData.points === 1 ? " point" : " points") + " <font color=\"" + Theme.accent + "\">" + page.pct(modelData.pct) + "</font>"
+                            text: modelData.points + (modelData.points === 1 ? " point" : " points") + " <font color=\"" + Theme.accent() + "\">" + page.pct(modelData.pct) + "</font>"
                             color: Theme.muted()
                             font.family: Theme.body
                             font.pixelSize: 11
@@ -441,7 +441,7 @@ Item {
                     width: parent.width
                     height: 30
                     color: "transparent"
-                    border.color: wordIn.activeFocus ? Theme.accent : "#3a3842"
+                    border.color: wordIn.activeFocus ? Theme.accent() : "#3a3842"
                     // A field that is out of sight keeps no focus (and takes no keys).
                     onVisibleChanged: if (!visible) wordIn.focus = false
                     TextInput {
@@ -451,7 +451,7 @@ Item {
                         anchors.rightMargin: 9
                         verticalAlignment: TextInput.AlignVCenter
                         color: Theme.text()
-                        selectionColor: Theme.accent
+                        selectionColor: Theme.accent()
                         selectedTextColor: "#0c0c0f"
                         font.family: Theme.body
                         font.pixelSize: 12
@@ -621,7 +621,7 @@ Item {
                         wrapMode: Text.WordWrap
                         textFormat: Text.StyledText
                         text: "<b>" + modelData.name + "</b> <font color=\"" + Theme.muted() + "\">(" + modelData.kind + ")</font> "
-                            + modelData.tie.line + " <font color=\"" + Theme.accent + "\">Your " + modelData.tie.name + ": " + modelData.tie["with"] + ".</font>"
+                            + modelData.tie.line + " <font color=\"" + Theme.accent() + "\">Your " + modelData.tie.name + ": " + modelData.tie["with"] + ".</font>"
                         color: Theme.textSoft()
                         font.family: Theme.body
                         font.pixelSize: 11

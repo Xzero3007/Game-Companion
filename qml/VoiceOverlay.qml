@@ -164,7 +164,7 @@ Item {
                             x: -modelData; y: -modelData
                             width: face.width + 2 * modelData; height: face.height + 2 * modelData
                             color: "transparent"
-                            border.color: Theme.accent
+                            border.color: Theme.accent()
                             border.width: 2
                             opacity: modelData === 1 ? 0.9 : modelData === 3 ? 0.4 : 0.15
                         }
@@ -198,14 +198,14 @@ Item {
                         x: -3; y: -3
                         width: face.width + 6; height: face.height + 6
                         color: "transparent"
-                        border.color: Theme.accent
+                        border.color: Theme.accent()
                         border.width: 2
                     }
                     Rectangle {
                         visible: person.speaking && ov.talk === "frame" && person.rowLook
                         width: face.width; height: 2
                         y: face.height + 2
-                        color: Theme.accent
+                        color: Theme.accent()
                     }
                 }
                 Text {
@@ -214,7 +214,7 @@ Item {
                     x: person.rowLook ? (person.width - width) / 2 : face.width + 8
                     y: person.rowLook ? face.height + 5 : (face.height - height) / 2
                     text: person.who.id === ov.st.me ? person.who.name + " (you)" : person.who.name
-                    color: ov.talk === "glow" && person.speaking ? Theme.accentLight : Theme.text()
+                    color: ov.talk === "glow" && person.speaking ? Theme.accentLight() : Theme.text()
                     font.family: Theme.body
                     font.weight: Font.DemiBold
                     font.pixelSize: person.rowLook ? ov.fontPx - 1 : ov.fontPx
@@ -238,7 +238,7 @@ Item {
                                 width: 3
                                 height: Math.round(ov.fontPx * modelData)
                                 anchors.bottom: parent.bottom
-                                color: Theme.accent
+                                color: Theme.accent()
                                 border.color: Qt.rgba(0, 0, 0, 0.6)
                                 border.width: 0
                             }

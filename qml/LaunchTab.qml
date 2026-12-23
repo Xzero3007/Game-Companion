@@ -214,7 +214,7 @@ Column {
             width: parent.width
             height: Math.max(60, field.contentHeight + 18)
             color: "#1b1a20"
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.accent }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.accent() }
             TextEdit {
                 id: field
                 x: 10
@@ -222,7 +222,7 @@ Column {
                 width: parent.width - 20
                 wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
                 color: Theme.text()
-                selectionColor: Theme.accent
+                selectionColor: Theme.accent()
                 selectedTextColor: "#0c0c0f"
                 font.family: Launch.mono
                 font.pixelSize: 13
@@ -393,7 +393,7 @@ Column {
                 Info {
                     text: tab.openToken && tab.openToken.token && tab.openToken.token.replacement.length > 0 && tab.openToken.token.fix === null
                         ? "Use instead: " + tab.openToken.token.replacement : ""
-                    color: Theme.accentLight
+                    color: Theme.accentLight()
                 }
                 Info { text: tab.openToken && tab.openToken.token ? tab.openToken.token.warning : ""; color: Launch.red }
                 Repeater {
@@ -414,7 +414,7 @@ Column {
                                 font.pixelSize: 12
                             }
                             Info { width: parent.width; text: modelData.note }
-                            Info { width: parent.width; text: modelData.suggestion.length > 0 ? "Instead: " + modelData.suggestion : ""; color: Theme.accentLight }
+                            Info { width: parent.width; text: modelData.suggestion.length > 0 ? "Instead: " + modelData.suggestion : ""; color: Theme.accentLight() }
                         }
                     }
                 }
@@ -483,8 +483,8 @@ Column {
         visible: tab.supported
         width: parent.width
         height: 58
-        color: Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.06)
-        border.color: Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.35)
+        color: Theme.tint(0.06)
+        border.color: Theme.tint(0.35)
         Column {
             anchors.left: parent.left
             anchors.leftMargin: 12
@@ -494,7 +494,7 @@ Column {
             spacing: 2
             Text { style: Theme.textStyle(); styleColor: Theme.shadow
                 text: "SUGGESTIONS FOR THIS PC"
-                color: Theme.accentLight
+                color: Theme.accentLight()
                 font.family: Theme.display
                 font.pixelSize: 13
                 font.weight: Font.Bold
@@ -624,7 +624,7 @@ Column {
         width: Math.min(chipRow.implicitWidth, parent.width)
         height: 28
         color: open ? "#24232b" : chipMouse.containsMouse && c.token ? "#202027" : "#1b1a20"
-        border.color: open ? look.color : flagged ? look.color : game ? Theme.accent : "#3a3842"
+        border.color: open ? look.color : flagged ? look.color : game ? Theme.accent() : "#3a3842"
         Row {
             id: chipRow
             height: parent.height
@@ -632,7 +632,7 @@ Column {
                 height: parent.height
                 width: kindText.implicitWidth + 14
                 color: chip.c.kind === "env" ? Qt.rgba(155 / 255, 107 / 255, 232 / 255, 0.4)
-                    : chip.game ? Theme.accent : chip.c.kind === "wrapper" ? "#34323c" : "#24232b"
+                    : chip.game ? Theme.accent() : chip.c.kind === "wrapper" ? "#34323c" : "#24232b"
                 Text {
                     id: kindText
                     anchors.centerIn: parent
@@ -654,7 +654,7 @@ Column {
                 width: Math.min(implicitWidth, chip.parent.width - kindText.implicitWidth - 30)
                 elide: Text.ElideRight
                 text: chip.c.text
-                color: chip.game ? Theme.accentLight : chip.c.kind === "arg" ? Theme.textSoft() : Theme.text()
+                color: chip.game ? Theme.accentLight() : chip.c.kind === "arg" ? Theme.textSoft() : Theme.text()
                 font.family: Launch.mono
                 font.pixelSize: 12
             }

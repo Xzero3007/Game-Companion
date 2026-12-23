@@ -15,7 +15,7 @@ QtObject {
     /// Whether copies are read (PoE 2 runs, the plugin is on).
     property bool on: false
     property string demo: ""
-    readonly property bool demoOn: demo.indexOf("waystones") >= 0
+    readonly property bool demoOn: demo.split(",").indexOf("waystones") >= 0
     property bool shown: false
 
     property var data: null

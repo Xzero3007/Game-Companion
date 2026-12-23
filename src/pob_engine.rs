@@ -511,6 +511,108 @@ pub(crate) mod tests {
         assert_eq!(reply(&out, 8)["kind"], "error");
     }
 
+    /// The Reference window's and the price check's questions: a mod's lines
+    /// on the worn piece, a notable on the amulet, an uncut gem's gain.
+    #[test]
+    fn pob_engine_answers_the_reference() {
+        let text = std::fs::read_to_string(test_builds().join("Stormweaver test.xml")).unwrap();
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("gc-pob-reference-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Stormweaver test.xml"), text).unwrap();
+        *BUILDS.lock().unwrap() = Some(dir.clone());
+        let data: serde_json::Value = serde_json::from_str(include_str!("../data/poe2/reference.json")).unwrap();
+        let names: Vec<&str> = data["notables"].as_array().unwrap().iter().map(|n| n["n"].as_str().unwrap()).collect();
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 2, "fn": "items" }),
+            serde_json::json!({ "id": 3, "fn": "lines", "args": { "cls": "Rings", "lines": [{ "id": "a", "x": ["(20-30)% increased Lightning Damage"] }, { "id": "b", "x": ["+(15-25) to maximum Life"] }] } }),
+            serde_json::json!({ "id": 4, "fn": "anoint", "args": { "names": names } }),
+            serde_json::json!({ "id": 5, "fn": "uncut", "args": { "kind": "skill", "level": 20 } }),
+            serde_json::json!({ "id": 6, "fn": "uncut", "args": { "kind": "skill", "level": 1 } }),
+            serde_json::json!({ "id": 7, "fn": "summary" }),
+            serde_json::json!({ "id": 8, "fn": "lines", "args": { "cls": "Jewels", "lines": [] } }),
+        ]);
+        *BUILDS.lock().unwrap() = None;
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let l = reply(&out, 3);
+        assert_eq!(l["kind"], "reply", "{l}");
+        if l["value"]["slot"] != false {
+            assert!(l["value"]["gains"]["a"]["dps"].as_f64().unwrap() > 0.0, "{l}");
+            assert!(l["value"]["gains"]["b"]["Life"].as_f64().unwrap() > 0.0, "{l}");
+        }
+        let n = reply(&out, 4);
+        let list = n["value"]["list"].as_array().unwrap_or_else(|| panic!("{n}"));
+        assert!(list.len() > 100, "{} notables change something", list.len());
+        assert!(list.iter().any(|x| x["delta"]["dps"].as_f64().unwrap() > 0.0));
+        let u = reply(&out, 5);
+        let gems = u["value"]["gems"].as_array().unwrap();
+        let arc = gems.iter().find(|g| g["name"] == "Arc").unwrap_or_else(|| panic!("{u}"));
+        assert!(arc["own"]["after"].as_f64().unwrap() > arc["own"]["before"].as_f64().unwrap(), "{arc}");
+        assert!(arc["needs"].as_u64().unwrap() > 60, "{arc}");
+        assert!(reply(&out, 6)["value"]["gems"].as_array().unwrap().iter().all(|g| g.get("delta").is_none()));
+        // Trying changes nothing.
+        assert_eq!(reply(&out, 7)["value"]["dps"], reply(&out, 1)["value"]["dps"]);
+        assert_eq!(reply(&out, 8)["value"]["slot"], false);
+    }
+
+    /// Somebody's build is looked at without opening it, followed from a
+    /// character of the same class, and read from the game's build file.
+    #[test]
+    fn pob_engine_follows_a_build() {
+        let text = std::fs::read_to_string(test_builds().join("Stormweaver test.xml")).unwrap();
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("gc-pob-follow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        *BUILDS.lock().unwrap() = Some(dir.clone());
+        let first = ask(&[
+            serde_json::json!({ "id": 1, "fn": "look", "args": { "text": text } }),
+            serde_json::json!({ "id": 2, "fn": "summary" }),
+        ]);
+        let look = reply(&first, 1).clone();
+        assert_eq!(look["kind"], "reply", "{look}");
+        let plan = &look["value"]["plan"];
+        assert!(plan["nodes"].as_array().unwrap().len() > 60, "{plan}");
+        assert!(plan["skills"][0]["main"] == true && !plan["gear"].as_array().unwrap().is_empty(), "{plan}");
+        assert_eq!(reply(&first, 2)["kind"], "error", "nothing is open after a look");
+        // The game's own file: the same points and gems by the game's names.
+        let guide = serde_json::json!({ "name": "Mine", "ascendancy": "Sorceress1", "passives": [], "skills": [{ "id": "Metadata/Items/Gems/SkillGemIceNova", "support_skills": [] }],
+            "inventory_slots": [{ "inventory_id": "Ring1", "additional_text": "<rare>{Doom Loop}\nRuby Ring" }] });
+        let nodes = plan["nodes"].as_array().unwrap()[..6].to_vec();
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "new", "args": { "class": plan["class"], "ascendancy": plan["ascendancy"], "level": 12 } }),
+            serde_json::json!({ "id": 2, "fn": "ahead", "args": { "plan": plan } }),
+            serde_json::json!({ "id": 3, "fn": "takeall", "args": { "nodes": nodes, "attribute": "Intelligence" } }),
+            serde_json::json!({ "id": 4, "fn": "ahead", "args": { "plan": plan } }),
+            serde_json::json!({ "id": 5, "fn": "look", "args": { "text": look["value"]["code"] } }),
+            serde_json::json!({ "id": 6, "fn": "summary" }),
+            serde_json::json!({ "id": 7, "fn": "look", "args": { "text": guide.to_string() } }),
+            serde_json::json!({ "id": 8, "fn": "keep", "args": { "code": look["value"]["code"], "name": "Kept" } }),
+            serde_json::json!({ "id": 9, "fn": "look", "args": { "text": "{\"a\":1}" } }),
+        ]);
+        *BUILDS.lock().unwrap() = None;
+        let kept = dir.join("Kept.xml").is_file();
+        let _ = std::fs::remove_dir_all(&dir);
+        let one = &reply(&out, 2)["value"];
+        assert_eq!((one["done"].as_u64(), one["other"].as_bool()), (Some(0), Some(false)), "{one}");
+        assert!(one["free"].as_u64().unwrap() >= 11 && one["next"].as_array().unwrap().len() >= 11, "{one}");
+        assert!(!one["skills"].as_array().unwrap().is_empty() && one["gear"][0]["same"] == false, "{one}");
+        assert_eq!(reply(&out, 3)["kind"], "reply", "{}", reply(&out, 3));
+        let taken = reply(&out, 3)["value"]["points"].as_u64().unwrap();
+        assert!(taken >= 1, "{taken}");
+        assert!(reply(&out, 4)["value"]["done"].as_u64().unwrap() >= taken);
+        assert_eq!(reply(&out, 5)["value"]["points"], look["value"]["points"]);
+        assert_eq!(reply(&out, 6)["value"]["points"].as_u64(), Some(taken), "the open build is back");
+        let g = reply(&out, 7);
+        assert_eq!(g["value"]["plan"]["skills"][0]["name"], "Ice Nova", "{g}");
+        assert_eq!((g["value"]["name"].as_str(), g["value"]["plan"]["gear"][0]["name"].as_str()), (Some("Mine"), Some("Doom Loop")), "{g}");
+        assert!(kept, "{}", reply(&out, 8));
+        assert_eq!(reply(&out, 9)["kind"], "error");
+    }
+
     #[test]
     fn xml_attributes() {
         let tag = r#"<Build level="72" className="Sorceress" ascendClassName="Stormweaver" x="a &amp; b""#;

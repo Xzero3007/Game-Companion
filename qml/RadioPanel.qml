@@ -85,7 +85,7 @@ Panel {
             width: parent.width
             height: 36
             color: "#1b1a20"
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent : "#3a3842" }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent() : "#3a3842" }
             HudIcon {
                 id: searchIcon
                 anchors.left: parent.left
@@ -104,7 +104,7 @@ Panel {
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
                 color: Theme.text()
-                selectionColor: Theme.accent
+                selectionColor: Theme.accent()
                 selectedTextColor: "#0c0c0f"
                 font.family: Theme.body
                 font.pixelSize: 13
@@ -197,8 +197,8 @@ Panel {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 28
                     height: 15
-                    color: Radio.hideDead ? Theme.accent : "transparent"
-                    border.color: Radio.hideDead ? Theme.accent : Theme.track
+                    color: Radio.hideDead ? Theme.accent() : "transparent"
+                    border.color: Radio.hideDead ? Theme.accent() : Theme.track
                     Rectangle {
                         width: 9
                         height: 9
@@ -275,7 +275,7 @@ Panel {
                 framed: true
                 icon: panel.playingNow ? "pause" : "play"
                 filled: !panel.playingNow
-                color: Theme.accent
+                color: Theme.accent()
                 tip: panel.playingNow ? "Pause" : "Play"
                 onClicked: Radio.togglePause()
             }
@@ -326,7 +326,7 @@ Panel {
             id: tabText
             anchors.verticalCenter: parent.verticalCenter
             text: parent.label.toUpperCase()
-            color: parent.current ? Theme.accent : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
+            color: parent.current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
             font.family: Theme.display
             font.pixelSize: 13
             font.weight: Font.Bold
@@ -337,7 +337,7 @@ Panel {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 2
-            color: Theme.accent
+            color: Theme.accent()
         }
         MouseArea {
             id: tabMouse
@@ -365,12 +365,12 @@ Panel {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 9
                 height: 9
-                color: parent.parent.on ? Theme.accent : "transparent"
-                border.color: parent.parent.on ? Theme.accent : Theme.track
+                color: parent.parent.on ? Theme.accent() : "transparent"
+                border.color: parent.parent.on ? Theme.accent() : Theme.track
             }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                 text: parent.parent.label.toUpperCase()
-                color: parent.parent.on ? Theme.accent : (choiceMouse.containsMouse ? Theme.text() : Theme.muted())
+                color: parent.parent.on ? Theme.accent() : (choiceMouse.containsMouse ? Theme.text() : Theme.muted())
                 font.family: Theme.display
                 font.pixelSize: 11
                 font.weight: Font.Bold
@@ -401,14 +401,14 @@ Panel {
         Rectangle {
             visible: tb.framed
             anchors.fill: parent
-            color: tbMouse.containsMouse && tb.enabled ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.12) : "transparent"
-            border.color: tb.enabled ? Theme.accent : Theme.track
+            color: tbMouse.containsMouse && tb.enabled ? Theme.tint(0.12) : "transparent"
+            border.color: tb.enabled ? Theme.accent() : Theme.track
         }
         Text { style: Theme.textStyle(); styleColor: Theme.shadow;
             id: tbText
             anchors.centerIn: parent
             text: tb.label.toUpperCase()
-            color: tb.enabled ? Theme.accent : Theme.muted()
+            color: tb.enabled ? Theme.accent() : Theme.muted()
             font.family: Theme.display
             font.pixelSize: 12
             font.weight: Font.Bold
@@ -439,9 +439,9 @@ Panel {
 
         Rectangle {
             anchors.fill: parent
-            color: row.current ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.10) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent")
+            color: row.current ? Theme.tint(0.10) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent")
         }
-        Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent }
+        Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
         Rectangle { visible: !row.current; anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
 
         MouseArea {
@@ -466,7 +466,7 @@ Panel {
                 lineWidth: 2.6
                 name: row.current && panel.playingNow ? "pause" : "play"
                 filled: !(row.current && panel.playingNow)
-                color: row.current ? Theme.accent : Theme.textSoft()
+                color: row.current ? Theme.accent() : Theme.textSoft()
             }
         }
         Column {
@@ -479,7 +479,7 @@ Panel {
                 width: parent.width
                 elide: Text.ElideRight
                 text: row.modelData.name
-                color: row.current ? Theme.accent : Theme.text()
+                color: row.current ? Theme.accent() : Theme.text()
                 font.family: Theme.body
                 font.pixelSize: 13
                 font.weight: Font.DemiBold
@@ -537,7 +537,7 @@ Panel {
             icon: "star"
             iconSize: 16
             filled: row.fav
-            color: row.fav ? Theme.accent : Theme.dim()
+            color: row.fav ? Theme.accent() : Theme.dim()
             tip: row.fav ? "Remove from favorites" : "Add to favorites"
             onClicked: Radio.toggleFavourite(row.modelData.id)
         }

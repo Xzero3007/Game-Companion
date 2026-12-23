@@ -474,9 +474,9 @@ var EE2 = (() => {
   });
   function makeMap(str, expectsLowerCase) {
     const map = /* @__PURE__ */Object.create(null);
-    const list = str.split(",");
-    for (let i = 0; i < list.length; i++) {
-      map[list[i]] = true;
+    const list2 = str.split(",");
+    for (let i = 0; i < list2.length; i++) {
+      map[list2[i]] = true;
     }
     return expectsLowerCase ? val => !!map[val.toLowerCase()] : val => !!map[val];
   }
@@ -7327,12 +7327,14 @@ var EE2 = (() => {
     check: () => check,
     clear: () => clear2,
     estimate: () => estimate,
+    holding: () => holding2,
     icons: () => icons,
     identify: () => identify,
     languageOf: () => languageOf,
     leagues: () => leagues,
     looksLikeItem: () => looksLikeItem,
     lowerAll: () => lowerAll,
+    market: () => market,
     ninjaAll: () => ninjaAll,
     ninjaNorm: () => ninjaNorm,
     ninjaRead: () => ninjaRead,
@@ -9139,14 +9141,14 @@ var EE2 = (() => {
           acc = err(result.error);
           break;
         } else {
-          acc.map(list => list.push(result.value));
+          acc.map(list2 => list2.push(result.value));
         }
       } else for (const result of _a30) {
         if (result.isErr()) {
           acc = err(result.error);
           break;
         } else {
-          acc.map(list => list.push(result.value));
+          acc.map(list2 => list2.push(result.value));
         }
       }
     }
@@ -10145,12 +10147,12 @@ var EE2 = (() => {
     }
     if (resolve.strat === "filter") {
       const test = resolve.test.filter((_, index) => mapping[index]);
-      let list = test.map(expected => expected !== null && testItemCategory(itemCategory != null ? itemCategory : null, expected));
-      if (!list.some(Boolean)) {
-        list = test.map(expected => expected === null);
+      let list2 = test.map(expected => expected !== null && testItemCategory(itemCategory != null ? itemCategory : null, expected));
+      if (!list2.some(Boolean)) {
+        list2 = test.map(expected => expected === null);
       }
-      for (let i = 0; i < list.length; i++) {
-        if (list[i]) {
+      for (let i = 0; i < list2.length; i++) {
+        if (list2[i]) {
           const stat2 = onTradeStats[i];
           if (stat2.matchers.some(m => m.string === matchStr || m.advanced === matchStr)) {
             return stat2;
@@ -17647,7 +17649,8 @@ var EE2 = (() => {
         div: l.primaryValue,
         change,
         name: names[l.id] || "",
-        spark
+        spark,
+        volume: Number(l.volumePrimaryValue) || 0
       };
       if (names[l.id]) t3.byName[names[l.id]] = l.id;
     }
@@ -17655,7 +17658,8 @@ var EE2 = (() => {
       div: 1,
       change: null,
       name: "Divine Orb",
-      spark: []
+      spark: [],
+      volume: 0
     };
     if (!t3.exalted || !Object.keys(t3.byId).length) throw new Error("poe.ninja sent no prices");
     return t3;
@@ -17733,7 +17737,7 @@ var EE2 = (() => {
   }
   function rows(t3) {
     if (!t3) return null;
-    const list = Object.keys(t3.byId).map(id => {
+    const list2 = Object.keys(t3.byId).map(id => {
       const v = t3.byId[id];
       return {
         id,
@@ -17742,16 +17746,95 @@ var EE2 = (() => {
         exalted: v.div * t3.exalted,
         chaos: v.div * t3.chaos,
         change: v.change,
-        spark: v.spark
+        spark: v.spark,
+        volume: v.volume
       };
     });
-    list.sort((a, b) => b.divine - a.divine);
+    list2.sort((a, b) => b.divine - a.divine);
     return {
       league: t3.league,
       at: t3.at,
       exalted: t3.exalted,
       chaos: t3.chaos,
-      list
+      list: list2
+    };
+  }
+  var TYPES = ["Currency", "Runes", "SoulCores", "Idols", "Delirium", "UncutGems", "Essences", "Ritual", "Abyss"];
+  var others = {};
+  function list(league, type) {
+    if (type === "Currency") return load(league);
+    if (TYPES.indexOf(type) < 0) return Promise.resolve(null);
+    const now = Date.now();
+    let o = others[type];
+    if (o && o.league === league) {
+      if (o.asking) return o.asking;
+      if (now - o.at < (o.table ? KEEP_MS : RETRY_MS)) return Promise.resolve(o.table);
+    }
+    o = others[type] = {
+      at: now,
+      league,
+      table: null,
+      asking: null
+    };
+    const url = "https://poe.ninja/poe2/api/economy/exchange/current/overview?league=" + encodeURIComponent(league) + "&type=" + type;
+    o.asking = host.request(url, "GET", "").then(r => {
+      if (r.status !== 200) throw new Error("poe.ninja answered " + r.status);
+      o.table = readOverview(league, r.body);
+      return o.table;
+    }).catch(e => {
+      lastError = String(e && e.message || e);
+      host.log("poe.ninja " + type + ": " + lastError);
+      return null;
+    }).then(t3 => {
+      o.asking = null;
+      o.at = Date.now();
+      return t3;
+    });
+    return o.asking;
+  }
+  function holding(change, spark, volume) {
+    const n = spark.length;
+    const trade2 = volume >= 300 ? "sells at once" : volume >= 30 ? "sells within a while" : "hardly traded";
+    if (change === null || n < 4) return {
+      word: "",
+      why: "too few days to tell",
+      rank: -1e3
+    };
+    const now = 100 + spark[n - 1];
+    let top = 0;
+    for (let i = 0; i < n; i++) top = Math.max(top, 100 + spark[i]);
+    const lately = (now / Math.max(1, 100 + spark[n - 3]) - 1) * 100;
+    const off = (1 - now / Math.max(1, top)) * 100;
+    if (volume < 30) return {
+      word: "",
+      why: (change >= 3 ? "rising, but " : change <= -3 ? "falling, " : "") + trade2,
+      rank: -500 + Math.max(-100, Math.min(100, change))
+    };
+    const weight2 = Math.min(3, Math.log(volume) / Math.LN10);
+    if (change >= 5 && off < 12 && lately > -5) return {
+      word: "hold",
+      why: "rising, " + trade2,
+      rank: 500 + Math.min(300, change) * weight2 / 3
+    };
+    if (change >= 5 && lately <= -5) return {
+      word: "sell",
+      why: "was higher, falling again: sell now",
+      rank: 100 - off
+    };
+    if (change <= -5 && lately > 5) return {
+      word: "",
+      why: "low, but rising again",
+      rank: 200 + lately
+    };
+    if (change <= -5) return {
+      word: "sell",
+      why: "falling: sell now",
+      rank: Math.max(-100, change)
+    };
+    return {
+      word: "",
+      why: "steady, " + trade2,
+      rank: 150 + change
     };
   }
 
@@ -17780,37 +17863,37 @@ var EE2 = (() => {
       const key = a.seller ? "s:" + a.seller : "i:" + a.id;
       if (!by[key] || by[key].div > a.div) by[key] = a;
     }
-    let list = Object.keys(by).map(k => by[k]).sort((a, b) => a.div - b.div);
+    let list2 = Object.keys(by).map(k => by[k]).sort((a, b) => a.div - b.div);
     const bait = [];
-    const main = list.filter(a => MAIN[a.currency]);
+    const main = list2.filter(a => MAIN[a.currency]);
     if (main.length >= 3) {
       const floor = main[0].div;
-      list.forEach(a => {
+      list2.forEach(a => {
         if (!MAIN[a.currency] && a.div < floor) bait.push(a.id);
       });
-      list = main;
+      list2 = main;
     }
-    let most = Math.floor(list.length / 3);
-    while (list.length >= 4 && most-- > 0) {
-      const next = list.slice(1, 6).map(a => a.div);
+    let most = Math.floor(list2.length / 3);
+    while (list2.length >= 4 && most-- > 0) {
+      const next = list2.slice(1, 6).map(a => a.div);
       const mid = next[Math.floor((next.length - 1) / 2)];
-      const first = list[0];
+      const first = list2[0];
       if (first.div >= mid * 0.4) break;
       if (first.instant && MAIN[first.currency] && first.hours !== null && first.hours > 1) break;
       bait.push(first.id);
-      list = list.slice(1);
+      list2 = list2.slice(1);
     }
     return {
-      asks: list,
+      asks: list2,
       bait
     };
   }
-  function middle(list, n) {
-    const v = list.slice(0, n);
+  function middle(list2, n) {
+    const v = list2.slice(0, n);
     return v.length ? v[Math.floor((v.length - 1) / 2)].div : null;
   }
-  function average(list) {
-    const head = list.slice(0, 12);
+  function average(list2) {
+    const head = list2.slice(0, 12);
     if (head.length < 2) return null;
     const cut = Math.floor(head.length / 4);
     const mid = head.slice(cut, head.length - cut);
@@ -17824,8 +17907,8 @@ var EE2 = (() => {
     };
   }
   var RECENT = 72;
-  function ask(asks, list, estimate2) {
-    const floor = list.length ? list[0].div * 0.98 : 0;
+  function ask(asks, list2, estimate2) {
+    const floor = list2.length ? list2[0].div * 0.98 : 0;
     let quick = null;
     for (let i = 0; i < asks.length; i++) {
       const a = asks[i];
@@ -17835,7 +17918,7 @@ var EE2 = (() => {
     const recent = quick !== null;
     if (quick === null) quick = estimate2;
     if (quick === null) return null;
-    const head = list.slice(0, 12);
+    const head = list2.slice(0, 12);
     const upper = head.length ? head[Math.min(head.length - 1, Math.ceil(head.length * 0.75) - 1)].div : null;
     return {
       quick,
@@ -18268,11 +18351,11 @@ var EE2 = (() => {
   }
   function lowerAll() {
     if (!current) return view();
-    const list = lowerOf(current);
+    const list2 = lowerOf(current);
     const stats = preset(current).stats;
-    for (let i = 0; i < list.length; i++) {
-      const roll = stats[list[i].index].roll;
-      if (typeof roll.min === "number") roll.min = list[i].to;else roll.max = list[i].to;
+    for (let i = 0; i < list2.length; i++) {
+      const roll = stats[list2[i].index].roll;
+      if (typeof roll.min === "number") roll.min = list2[i].to;else roll.max = list2[i].to;
     }
     return view();
   }
@@ -18800,14 +18883,61 @@ var EE2 = (() => {
       if (!out) return {
         error: lastError || "poe.ninja gave no prices"
       };
+      yield pictured(out.list);
+      return out;
+    });
+  }
+  function pictured(list2) {
+    return __async(this, null, function* () {
       if (!loaded) yield load2("en");
       const icon = {};
       const found2 = Array.from(ITEMS_ITERATOR('"namespace": "ITEM"'));
       for (let k = 0; k < found2.length; k++) if (icon[found2[k].refName] === void 0) icon[found2[k].refName] = pictureOf(found2[k].icon);
-      for (let i = 0; i < out.list.length; i++) out.list[i].icon = icon[out.list[i].name] || "";
-      return out;
+      for (let i = 0; i < list2.length; i++) list2[i].icon = icon[list2[i].name] || icon[String(list2[i].name).replace(/ \(Level \d+\)$/, "")] || "";
     });
   }
+  function market(league, types) {
+    return __async(this, null, function* () {
+      if (!prefs.ninja) return {
+        off: true
+      };
+      const lg = yield leagues(league);
+      if (!lg.selected) return {
+        error: "The trade site gave no leagues"
+      };
+      const all = {
+        league: lg.selected,
+        at: 0,
+        exalted: 0,
+        chaos: 0,
+        list: [],
+        failed: []
+      };
+      for (let i = 0; i < types.length; i++) {
+        const out = rows(yield list(lg.selected, types[i]));
+        if (!out) {
+          all.failed.push(types[i]);
+          continue;
+        }
+        all.at = out.at;
+        all.exalted = out.exalted;
+        all.chaos = out.chaos;
+        for (let k = 0; k < out.list.length; k++) {
+          const r = out.list[k];
+          if (types[i] !== "Currency" && r.id === "divine") continue;
+          r.type = types[i];
+          r.hold = holding(r.change, r.spark, r.volume);
+          all.list.push(r);
+        }
+      }
+      if (!all.list.length) return {
+        error: lastError || "poe.ninja gave no prices"
+      };
+      yield pictured(all.list);
+      return all;
+    });
+  }
+  var holding2 = holding;
   function setPreset(id) {
     if (current && current.presets.presets.some(p => p.id === id)) current.presets.active = id;
     return view();
@@ -18864,11 +18994,11 @@ var EE2 = (() => {
     const keys = ["nameBlock", "itemProps", "grantSkill", "enchantMods", "runeMods", "implicitMods", "fracturedMods", "explicitMods", "desecratedMods", "mutatedMods", "veiledMods", "itemTags"];
     const blocks = [];
     for (let k = 0; k < keys.length; k++) {
-      const list = d[keys[k]];
-      if (!list || !list.length) continue;
-      const lines2 = list.map(line2);
+      const list2 = d[keys[k]];
+      if (!list2 || !list2.length) continue;
+      const lines2 = list2.map(line2);
       if (keys[k] === "itemProps") {
-        for (let n = 0; n < list.length; n++) if (String(list[n].text || "").indexOf("item.") !== 0) lines2[n].text = "Requires " + lines2[n].text;
+        for (let n = 0; n < list2.length; n++) if (String(list2[n].text || "").indexOf("item.") !== 0) lines2[n].text = "Requires " + lines2[n].text;
       }
       blocks.push({
         kind: keys[k],
@@ -18898,17 +19028,17 @@ var EE2 = (() => {
   function asksOf(results) {
     const count = {};
     let one = "";
-    const list = results.filter(r => r != null && !r.gone);
+    const list2 = results.filter(r => r != null && !r.gone);
     if (!ninjaNow) {
-      for (let i = 0; i < list.length; i++) {
-        const cur = list[i].priceCurrency;
-        if (!(list[i].priceAmount > 0)) continue;
+      for (let i = 0; i < list2.length; i++) {
+        const cur = list2[i].priceCurrency;
+        if (!(list2[i].priceAmount > 0)) continue;
         count[cur] = (count[cur] || 0) + 1;
         if (!one || count[cur] > count[one]) one = cur;
       }
     }
     return {
-      asks: list.map(r => askOf(r, one)),
+      asks: list2.map(r => askOf(r, one)),
       one
     };
   }

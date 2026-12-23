@@ -55,7 +55,7 @@ QtObject {
         property real value: 0
         property real second: -1
         property real mark: -1
-        property color colour: Theme.accent
+        property color colour: Theme.accent()
         height: 5
         Rectangle { anchors.fill: parent; color: Theme.trackDark }
         Rectangle { visible: parent.second >= 0; width: parent.width * Math.max(0, Math.min(1, parent.second)); height: parent.height; color: Qt.rgba(1, 1, 1, 0.25) }
@@ -109,8 +109,8 @@ QtObject {
             anchors.centerIn: parent
             width: 14
             height: 14
-            color: parent.on ? Theme.accent : "transparent"
-            border.color: parent.on ? Theme.accent : "#5a5862"
+            color: parent.on ? Theme.accent() : "transparent"
+            border.color: parent.on ? Theme.accent() : "#5a5862"
             opacity: parent.enabled ? 1 : 0.4
             Text { anchors.centerIn: parent; text: parent.parent.on ? "✓" : ""; color: "#0c0c0f"; font.pixelSize: 11; font.weight: Font.Bold }
         }
@@ -128,7 +128,7 @@ QtObject {
         width: 140
         height: 24
         color: "#1b1a20"
-        border.color: input.activeFocus ? Theme.accent : "#3a3842"
+        border.color: input.activeFocus ? Theme.accent() : "#3a3842"
         TextInput {
             id: input
             anchors.fill: parent
@@ -136,7 +136,7 @@ QtObject {
             anchors.rightMargin: 8
             verticalAlignment: TextInput.AlignVCenter
             color: Theme.text()
-            selectionColor: Theme.accent
+            selectionColor: Theme.accent()
             font.family: Theme.body
             font.pixelSize: 12
             clip: true
