@@ -110,7 +110,7 @@ Panel {
         property bool wordy: false
         width: (tiles.width - tiles.spacing * 2) / 3
         height: 52
-        color: Qt.rgba(1, 1, 1, 0.03)
+        color: Theme.card()
         border.color: Theme.divider
         Column {
             anchors.left: parent.left
@@ -540,7 +540,7 @@ Panel {
                 width: parent.width - 80
                 height: 26
                 color: "#1b1a20"
-                border.color: pathInput.activeFocus ? Theme.accent() : "#3a3842"
+                border.color: pathInput.activeFocus ? Theme.accent() : Theme.edge
                 TextInput {
                     id: pathInput
                     anchors.fill: parent

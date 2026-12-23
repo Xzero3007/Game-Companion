@@ -228,7 +228,7 @@ Panel {
                     width: 150
                     height: 24
                     color: "transparent"
-                    border.color: nameInput.activeFocus ? Theme.accent() : "#3a3842"
+                    border.color: nameInput.activeFocus ? Theme.accent() : Theme.edge
                     TextInput {
                         id: nameInput
                         anchors.fill: parent
@@ -298,7 +298,7 @@ Panel {
                         width: 190
                         height: 26
                         color: "transparent"
-                        border.color: search.activeFocus ? Theme.accent() : "#3a3842"
+                        border.color: search.activeFocus ? Theme.accent() : Theme.edge
                         TextInput {
                             id: search
                             anchors.fill: parent
@@ -442,7 +442,7 @@ Panel {
                                                         width: modelData[0] === "avoid" ? 20 : pickText.implicitWidth + 10
                                                         height: 20
                                                         color: on ? tint : pickMouse.containsMouse ? Qt.rgba(tint.r, tint.g, tint.b, 0.2) : "transparent"
-                                                        border.color: on || pickMouse.containsMouse ? tint : "#3a3842"
+                                                        border.color: on || pickMouse.containsMouse ? tint : Theme.edge
                                                         Text {
                                                             id: pickText
                                                             anchors.centerIn: parent
@@ -520,7 +520,7 @@ Panel {
                             width: parent.width
                             height: Math.max(54, regexText.implicitHeight + 14)
                             color: Qt.rgba(1, 1, 1, 0.04)
-                            border.color: "#3a3842"
+                            border.color: Theme.edge
                             TextEdit {
                                 id: regexText
                                 x: 8

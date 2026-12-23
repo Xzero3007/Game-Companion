@@ -57,7 +57,7 @@ Column {
         function forceActiveFocus() { input.forceActiveFocus() }
         height: 34
         color: "#1b1a20"
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : "#3a3842" }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : Theme.edge }
         TextInput {
             id: input
             anchors.fill: parent

@@ -85,7 +85,7 @@ Panel {
             width: parent.width
             height: 36
             color: "#1b1a20"
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent() : "#3a3842" }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent() : Theme.edge }
             HudIcon {
                 id: searchIcon
                 anchors.left: parent.left
@@ -264,7 +264,7 @@ Panel {
                 x: -14
                 width: parent.width + 28
                 height: parent.height
-                color: Theme.headerTint
+                color: Theme.headerTint()
                 Rectangle { width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.07) }
             }
             IconButton {
@@ -439,7 +439,7 @@ Panel {
 
         Rectangle {
             anchors.fill: parent
-            color: row.current ? Theme.tint(0.10) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent")
+            color: row.current ? Theme.tint(0.10) : (rowMouse.containsMouse ? Theme.card() : "transparent")
         }
         Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
         Rectangle { visible: !row.current; anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }

@@ -332,7 +332,7 @@ Column {
             visible: tab.openToken !== null
             width: parent.width
             height: visible ? detail.implicitHeight + 20 : 0
-            color: "#15151a"
+            color: Theme.menu()
             readonly property var c: tab.openToken
             readonly property var t: c ? c.token : null
             readonly property var look: Launch.status(c ? c.status : "ok")
@@ -624,7 +624,7 @@ Column {
         width: Math.min(chipRow.implicitWidth, parent.width)
         height: 28
         color: open ? "#24232b" : chipMouse.containsMouse && c.token ? "#202027" : "#1b1a20"
-        border.color: open ? look.color : flagged ? look.color : game ? Theme.accent() : "#3a3842"
+        border.color: open ? look.color : flagged ? look.color : game ? Theme.accent() : Theme.edge
         Row {
             id: chipRow
             height: parent.height

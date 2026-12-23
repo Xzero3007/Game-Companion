@@ -37,7 +37,7 @@ Column {
         visible: worth.waiting || !!worth.g
         readonly property bool use: !!worth.g && worth.g.word === "use"
         color: use ? Theme.tint(0.1) : Qt.rgba(1, 1, 1, 0.04)
-        border.color: use ? Theme.accent() : "#3a3842"
+        border.color: use ? Theme.accent() : Theme.edge
         Column {
             id: column
             x: 12; y: 10

@@ -38,7 +38,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
                 height: 4
-                color: "#3a3842"
+                color: Theme.edge
                 Rectangle {
                     width: parent.width * vol.value / 100
                     height: parent.height

@@ -475,7 +475,7 @@ Panel {
                     Row {
                         spacing: 6
                         Rectangle {
-                            width: 110; height: 24; color: "transparent"; border.color: micName.activeFocus ? Theme.accent() : "#3a3842"
+                            width: 110; height: 24; color: "transparent"; border.color: micName.activeFocus ? Theme.accent() : Theme.edge
                             TextInput {
                                 id: micName
                                 x: 6; width: parent.width - 12
@@ -856,7 +856,7 @@ Panel {
         signal pressed
         height: 28
         color: "transparent"
-        border.color: open ? Theme.accent() : "#3a3842"
+        border.color: open ? Theme.accent() : Theme.edge
         Line { id: pickText; x: 10; width: parent.width - 34; anchors.verticalCenter: parent.verticalCenter }
         HudIcon { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; name: "chevron"; size: 12; color: Theme.muted() }
         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.pressed() }
@@ -998,7 +998,7 @@ Panel {
                 Row {
                     spacing: 6
                     Rectangle {
-                        width: 110; height: 24; color: "transparent"; border.color: nameInput.activeFocus ? Theme.accent() : "#3a3842"
+                        width: 110; height: 24; color: "transparent"; border.color: nameInput.activeFocus ? Theme.accent() : Theme.edge
                         TextInput {
                             id: nameInput
                             x: 6; width: parent.width - 12

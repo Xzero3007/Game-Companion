@@ -847,7 +847,7 @@ Panel {
                 anchors.bottomMargin: 2
                 width: 56
                 height: opacityColumn.height + 2
-                color: "#16151b"
+                color: Theme.menu()
                 border.color: Theme.divider
                 Column {
                     id: opacityColumn

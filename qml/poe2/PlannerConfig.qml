@@ -21,9 +21,25 @@ Item {
         for (let i = 0; i < sections.length; i++) if (sections[i].name === name) return sections[i]
         return null
     }
-    /// The open section in two columns of about the same length.
+    readonly property var worth: store ? store.configWorth : null
+    /// What a setting brings, in short ("+17.5% DPS"), "" for nothing.
+    function brings(entry) {
+        const d = worth && entry ? worth[entry.var] : null
+        return d ? store.changes(d, 3) : []
+    }
+    /// Whether it is known to change nothing in this build.
+    function idle(entry) { return !!worth && !!entry && entry.kind === "check" && worth[entry.var] !== undefined && brings(entry).length === 0 }
+    readonly property var idleOnes: section && worth ? section.options.filter(function (o) { return page.idle(o) && !o.changed && !(o.advice && o.advice.says === "on" && o.value !== true) }) : []
+    property bool showIdle: false
+    onSectionChanged: if (!section) showIdle = false
+    /// The open section in two columns of about the same length: those
+    /// that change nothing in this build stand apart below.
     readonly property var columns: {
-        const list = section ? section.options : []
+        let list = section ? section.options : []
+        if (worth && idleOnes.length > 0) list = list.filter(function (o) { return idleOnes.indexOf(o) < 0 })
+        // What to tick or untick first, then what only the person knows.
+        const rank = function (o) { const a = o.advice; return !a ? 3 : a.says === "on" ? (o.value === true ? 2 : 0) : a.says === "off" ? (o.value === true ? 0 : 4) : 1 }
+        if (list.some(function (o) { return !!o.advice })) list = list.map(function (o, i) { return { o: o, i: i } }).sort(function (a, b) { return rank(a.o) - rank(b.o) || a.i - b.i }).map(function (x) { return x.o })
         const half = Math.ceil(list.length / 2)
         return list.length > 7 ? [list.slice(0, half), list.slice(half)] : [list, []]
     }
@@ -84,7 +100,10 @@ Item {
         property bool firstOfGroup: false
         readonly property bool isOpen: !!entry && !!page.open[entry.var]
         readonly property bool tipOpen: !!entry && !!page.tips[entry.var]
-        readonly property bool hasTip: !!entry && entry.tip.length > 0
+        readonly property bool hasTip: !!entry && entry.tip.length > 0 && entry.tip !== says
+        /// In plain words what it asks: ours, else the first line of Path of Building's note.
+        readonly property string says: !entry ? "" : entry.asks ? entry.asks : /[:,]$/.test(entry.tip.split("\n")[0]) ? entry.tip : entry.tip.split("\n")[0]
+        readonly property var gains: page.brings(entry)
         spacing: 3
         Text {
             visible: row.firstOfGroup
@@ -98,7 +117,16 @@ Item {
         }
         Item {
             width: parent.width
-            height: Math.max(26, label.implicitHeight + 6)
+            height: Math.max(30, label.implicitHeight + 10)
+            // From the question to its box, so the eye finds which belongs
+            // to which (MN, 2026-12-23).
+            Rectangle {
+                anchors.bottom: parent.bottom
+                x: 9
+                width: parent.width - 9
+                height: 1
+                color: labelMouse.containsMouse ? Theme.accent() : "#5a5862"
+            }
             Rectangle {
                 // Changed from what Path of Building starts with.
                 visible: !!row.entry && !!row.entry.changed
@@ -176,7 +204,7 @@ Item {
                     visible: !!row.entry && row.entry.kind === "number"
                     anchors.fill: parent
                     color: "transparent"
-                    border.color: numberIn.activeFocus ? Theme.accent() : "#3a3842"
+                    border.color: numberIn.activeFocus ? Theme.accent() : Theme.edge
                     // Set, not bound: typing would break a binding.
                     readonly property string shownValue: row.entry && row.entry.value !== undefined ? String(row.entry.value) : ""
                     /// What was sent last (Enter and the focus leaving both send).
@@ -234,6 +262,70 @@ Item {
                 }
             }
         }
+        // What the planner found in the build about it (src/pob_judge.lua).
+        Row {
+            id: advice
+            readonly property var a: row.entry && row.entry.advice ? row.entry.advice : null
+            readonly property bool set: !!row.entry && row.entry.value === true
+            /// Set the way it advises, or not at all.
+            readonly property bool fits: !!a && (a.says === "you" || (a.says === "on") === set)
+            visible: !!a
+            x: 9
+            spacing: 8
+            Rectangle {
+                width: adviceText.implicitWidth + 14
+                height: 19
+                color: "transparent"
+                border.width: 1
+                border.color: adviceText.color
+                Text {
+                    id: adviceText
+                    anchors.centerIn: parent
+                    text: !advice.a ? "" : advice.a.says === "you" ? "YOUR CALL" : advice.a.says === "on" ? (advice.set ? "RIGHT: LEAVE IT ON" : "TICK IT") : advice.set ? "BETTER OFF" : "LEAVE IT OFF"
+                    color: !advice.a ? Theme.dim() : advice.a.says === "you" ? "#f2c46b" : !advice.fits && advice.set ? "#ff6b5e" : advice.a.says === "on" ? "#7fdc9a" : Theme.muted()
+                    font.family: Theme.display
+                    font.pixelSize: 11
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1
+                }
+            }
+            Text {
+                width: row.width - 18 - adviceText.implicitWidth - 24
+                wrapMode: Text.WordWrap
+                text: advice.a ? advice.a.why : ""
+                color: Theme.textSoft()
+                font.family: Theme.body
+                font.pixelSize: 12
+            }
+        }
+        Text {
+            visible: row.says.length > 0
+            x: 9
+            width: parent.width - 100
+            wrapMode: Text.WordWrap
+            text: row.says
+            color: Theme.dim()
+            font.family: Theme.body
+            font.pixelSize: 11
+        }
+        Flow {
+            x: 9
+            width: parent.width - 100
+            spacing: 8
+            visible: row.gains.length > 0
+            Text { text: row.entry && row.entry.value === true ? "Gives you now:" : "Would give you:"; color: Theme.muted(); font.family: Theme.body; font.pixelSize: 11 }
+            Repeater {
+                model: row.gains
+                delegate: Text {
+                    required property var modelData
+                    text: modelData.text
+                    color: modelData.up ? "#7fdc9a" : "#ff8a7d"
+                    font.family: Theme.body
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                }
+            }
+        }
         Text {
             visible: !!row.entry && !!row.entry.note
             x: 9
@@ -286,7 +378,7 @@ Item {
             spacing: 6
             Item { width: parent.width; height: 26; Header { anchors.bottom: parent.bottom; text: "THE FIGHT" } }
             Note {
-                text: "What Path of Building assumes about the fight. Only what your build can use is listed; your numbers on the left follow each change."
+                text: "Your numbers depend on what goes on in a fight, and the planner cannot see your fights. Tick here what is true most of the time. This changes only the planner's numbers on the left, never your game."
             }
             Item { width: 1; height: 4 }
             Repeater {
@@ -297,7 +389,7 @@ Item {
                     readonly property bool current: !!page.section && page.section.name === modelData.name
                     width: parent.width
                     height: 30
-                    color: current ? Theme.tint(0.1) : (pickMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03))
+                    color: current ? Theme.tint(0.1) : (pickMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card())
                     border.color: current ? Theme.accent() : Theme.divider
                     Text {
                         anchors.left: parent.left
@@ -333,7 +425,7 @@ Item {
             Item { width: 1; height: 4 }
             Note {
                 visible: !!page.config
-                text: "A gold mark: changed from what Path of Building starts with. The ? beside a setting shows its note."
+                text: "A coloured bar at the left: not the usual setting, mostly because it came with your build. Not sure? Leave it as it is. \"Recently\" always means the last 4 seconds."
             }
         }
         Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.divider }
@@ -371,6 +463,16 @@ Item {
                     onClicked: page.store.resetConfig(page.section.name)
                 }
             }
+            Row {
+                visible: !!page.store && page.store.advised.length > 0
+                spacing: 10
+                TextButton {
+                    text: page.store ? "Tick the " + (page.store.advised.length === 1 ? "one" : page.store.advised.length) + " I recommend" : ""
+                    height: 26; pixelSize: 11; pad: 10
+                    onClicked: page.store.followAdvice()
+                }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: "Read from your build and what you said under MY BUILD. Undo takes it back."; color: Theme.muted(); font.family: Theme.body; font.pixelSize: 12 }
+            }
             Note {
                 visible: !!page.section && page.section.name === "Quest Rewards"
                 text: "The campaign's rewards your character has. Switch off what you have not done yet; pick what you chose where the game gave a choice."
@@ -389,7 +491,7 @@ Item {
                         required property var modelData
                         required property int index
                         width: (body.width - 28) / 2
-                        spacing: 2
+                        spacing: 8
                         Repeater {
                             model: side.modelData
                             delegate: Setting {
@@ -402,6 +504,26 @@ Item {
                         }
                     }
                 }
+            }
+            TextButton {
+                visible: page.idleOnes.length > 0
+                text: (page.showIdle ? "Hide " : "Show ") + page.idleOnes.length + " that change nothing in your build"
+                height: 24; pixelSize: 11; pad: 9
+                onClicked: page.showIdle = !page.showIdle
+            }
+            Repeater {
+                model: page.showIdle ? page.idleOnes : []
+                delegate: Setting {
+                    required property var modelData
+                    width: (body.width - 28) / 2
+                    entry: modelData
+                    opacity: 0.6
+                }
+            }
+            Note {
+                visible: !!page.store && page.store.configWorthBusy
+                text: "Working out what each one brings you…"
+                color: Theme.textSoft()
             }
             Note {
                 topPadding: 6

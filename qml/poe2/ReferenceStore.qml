@@ -104,10 +104,34 @@ QtObject {
         if (at >= 0) o.splice(at, 1); else if (o.length < 3) o.push(i)
         own = o
     }
-    readonly property var found: data ? RK.notables(data, query, own, bestFor && best ? best : null, 60) : ({ total: 0, list: [] })
+    // Passives remembered with the star (MN, 2026-12-23), by name, in the
+    // order they were marked; kept in the settings.
+    readonly property var prefs: { try { return JSON.parse(Poe2.prefs) } catch (e) { return {} } }
+    property var kept: demoOn ? ["Patient Barrier", "Overzealous"] : prefs.instills || []
+    property bool onlyKept: false
+    function keep(name) {
+        const k = kept.slice()
+        const at = k.indexOf(name)
+        if (at >= 0) k.splice(at, 1); else k.push(name)
+        kept = k
+        if (k.length === 0) onlyKept = false
+        if (!demoOn) Poe2.setPref("instills", JSON.stringify(k))
+    }
+    /// The remembered ones as the data knows them.
+    readonly property var keptList: data ? kept.map(function (name) { return data.notables.filter(function (n) { return n.n === name })[0] }).filter(function (n) { return !!n }) : []
+    readonly property var found: {
+        if (!data) return { total: 0, list: [] }
+        const all = RK.notables(data, query, own, bestFor && best ? best : null, onlyKept ? 1000 : 60)
+        if (!onlyKept) return all
+        const list = all.list.filter(function (n) { return kept.indexOf(n.n) >= 0 })
+        return { total: list.length, list: list }
+    }
     readonly property var picking: {
         const l = found.list
         for (let i = 0; i < l.length; i++) if (l[i].n === chosen) return l[i]
+        // A remembered one the list does not show just now.
+        const k = data ? data.notables : []
+        if (kept.indexOf(chosen) >= 0) for (let i = 0; i < k.length; i++) if (k[i].n === chosen) return { n: k[i].n, x: k[i].x, e: k[i].e, gain: 0, at: i }
         return l.length ? l[0] : null
     }
     function setBest(on) { bestFor = on; if (on) askBest() }

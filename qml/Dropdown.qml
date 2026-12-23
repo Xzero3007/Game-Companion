@@ -23,7 +23,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: "transparent"
-        border.color: dd.open ? Theme.accent() : "#3a3842"
+        border.color: dd.open ? Theme.accent() : Theme.edge
     }
     Row {
         anchors.left: parent.left
@@ -67,7 +67,7 @@ Item {
         y: dd.height + 2
         width: dd.width
         height: Math.min(list.contentHeight, 240)
-        color: "#16151b"
+        color: Theme.menu()
         border.color: Theme.divider
         ListView {
             id: list

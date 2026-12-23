@@ -53,7 +53,8 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   under the bar (square status dots, bar-style volume); panels with square
   corners, no gold line on top (MN, 2026-11-14: removed everywhere),
   capitals headers, underline tabs; panel ground
-  `rgba(12,12,15,0.9)` (the opacity setting); body text Inter. Purple
+  by the chosen look (`TONES` in qml/theme.js: neutral, slate, warm; MN,
+  2026-12-23; Settings → Display) with the opacity setting; body text Inter. Purple
   `#9b6be8` / `#c4a8f0` tags the game module.
 - **Nothing is sent without the person's yes.** No account, no pop-ups, no
   links out. Allowed so far (for the coming modules): the radio stations'
@@ -136,7 +137,10 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   poe.ninja/poe2/pob/raw/); "Open ↗" opens poe.ninja's, Mobalytics' and
   Maxroll's build pages in the browser only on a click (`site_ok`); Path of
   Building's ten class pictures from raw.githubusercontent.com, each fetched
-  once (`fetch_art`). The loot filter helper writes the person's own filter
+  once (`fetch_art`); the passive tree's pictures (9 files, about 20 MB)
+  from the same place at the pinned PoB commit, fetched once when TREE or
+  STRONGER first shows them (`src/tree_art.rs`; MN, 2026-12-23: the tree
+  "wie im Spiel"). The loot filter helper writes the person's own filter
   file, a copy kept first (the one exception to "game modules only read").
   The TV sync (MN, 2026-11-29): the person's own `gc-tv-sync` server,
   home network or Tailscale only (`src/tv_sync.rs` `ip_ok`/`name_ok`), off
@@ -217,6 +221,7 @@ that part.
 | Games and Proton | `docs/notes/games.md` | Get Proton (GE-Proton, Proton-CachyOS: release lists, checksums, install for Steam and Heroic, Steam restart); game detection, the Games tab and the launch option checker are described in `docs/history.md` ("step 4") |
 | TV sync | `docs/notes/tv-sync.md` | sync server `gc-tv-sync` (crates/tv-sync), record format, the app's sync with it, the spec shared with the phone app |
 | Path of Exile 2 | `docs/notes/poe2.md` | price check (EE2 kit in QuickJS, trade API, poe.ninja), session tracker, crafting helper, build planner (PoB's engine in a child process, own builds, editing), Path of Building, Qt JIT off |
+| PoE 2: planner's tree, compare, pictures | `docs/notes/poe2-planner.md` | the tree as in the game, tooltip, search, builds laid over each other, COMPARE, STRONGER's three pictures, CONFIG explained, campaign rewards |
 | PoE 2: look-up, over the game, builds | `docs/notes/poe2-more.md` | Reference window, roadmap, cheat sheets, ring, loot filter helper, builds found and followed, class look |
 
 ## Checking a change

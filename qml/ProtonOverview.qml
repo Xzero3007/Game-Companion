@@ -356,7 +356,7 @@ Column {
                 width: saveText.implicitWidth + 32
                 height: 34
                 color: ready ? (saveMouse.containsMouse ? Theme.accentLight() : Theme.accent()) : "transparent"
-                border.color: ready ? Theme.accent() : "#3a3842"
+                border.color: ready ? Theme.accent() : Theme.edge
                 Text {
                     id: saveText
                     anchors.centerIn: parent

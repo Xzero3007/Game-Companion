@@ -211,7 +211,7 @@ Item {
                                     width: block.width
                                     height: Math.max(38, lineText.implicitHeight + 14)
                                     color: Qt.rgba(1, 1, 1, 0.04)
-                                    Rectangle { width: 2; height: parent.height; color: "#3a3842" }
+                                    Rectangle { width: 2; height: parent.height; color: Theme.edge }
                                     ItemPicture {
                                         x: 10
                                         anchors.verticalCenter: parent.verticalCenter

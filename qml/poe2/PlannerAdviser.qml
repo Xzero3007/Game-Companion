@@ -209,7 +209,7 @@ Item {
         })
         width: parent ? parent.width : 0
         height: body.implicitHeight + 16
-        color: Qt.rgba(1, 1, 1, 0.03)
+        color: Theme.card()
         border.color: Theme.divider
         Column {
             id: body
@@ -441,7 +441,7 @@ Item {
                     width: parent.width
                     height: 30
                     color: "transparent"
-                    border.color: wordIn.activeFocus ? Theme.accent() : "#3a3842"
+                    border.color: wordIn.activeFocus ? Theme.accent() : Theme.edge
                     // A field that is out of sight keeps no focus (and takes no keys).
                     onVisibleChanged: if (!visible) wordIn.focus = false
                     TextInput {

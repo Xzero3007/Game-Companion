@@ -72,7 +72,7 @@ Column {
             readonly property bool doubled: s.on && tab.hasEntryFor(s.takeCommand)
             width: tab.width
             height: starterColumn.implicitHeight + 24
-            color: "#16151b"
+            color: Theme.menu()
             border.color: doubled ? Theme.red : "#2e2c35"
             Column {
                 id: starterColumn
@@ -235,7 +235,7 @@ Column {
             readonly property bool open: tab.editing === e.id
             width: tab.width
             height: rowColumn.implicitHeight + 20
-            color: "#16151b"
+            color: Theme.menu()
             Column {
                 id: rowColumn
                 x: 12
@@ -349,7 +349,7 @@ Column {
         sourceComponent: Rectangle {
             width: tab.width
             height: addColumn.implicitHeight + 24
-            color: "#16151b"
+            color: Theme.menu()
             border.color: "#2e2c35"
             Column {
                 id: addColumn
@@ -579,7 +579,7 @@ Column {
         property bool digits: false
         height: 34
         color: "#1b1a20"
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : "#3a3842" }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : Theme.edge }
         TextInput {
             id: input
             anchors.fill: parent

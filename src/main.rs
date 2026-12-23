@@ -49,6 +49,7 @@ mod start_with;
 mod streams;
 mod streams_object;
 mod tray;
+mod tree_art;
 mod tv_sync;
 mod tv_sync_object;
 mod system_info;

@@ -17,7 +17,7 @@ Rectangle {
     z: 30
     width: 112
     height: Math.min(column.implicitHeight + 2, maxHeight)
-    color: "#16151b"
+    color: Theme.menu()
     border.color: Theme.divider
 
     Flickable {
