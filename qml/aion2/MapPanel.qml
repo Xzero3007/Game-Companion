@@ -466,7 +466,7 @@ Panel {
             Rectangle {
                 anchors.fill: parent
                 color: "#1b1a20"
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent() : "#3a3842" }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent() : Theme.edge }
             }
             HudIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; name: "search"; size: 13; lineWidth: 2; color: Theme.muted() }
             TextInput {

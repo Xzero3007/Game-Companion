@@ -19,7 +19,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: chip.on ? Theme.tint(0.14) : (mouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
-        border.color: chip.on ? Theme.accent() : "#3a3842"
+        border.color: chip.on ? Theme.accent() : Theme.edge
     }
     Row {
         id: row

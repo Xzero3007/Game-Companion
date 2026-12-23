@@ -709,6 +709,7 @@ Overlay {
             id: plannerWindow
             store: plannerStore
             follow: followStore
+            pictures: priceStore
             defaultX: Math.max(24, (root.width - width) / 2)
             defaultY: 140
             onCloseClicked: plannerStore.shown = false

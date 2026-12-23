@@ -107,7 +107,7 @@ Column {
                     width: tLabel.implicitWidth + 16
                     height: 22
                     color: "transparent"
-                    border.color: on ? Theme.accent() : "#3a3842"
+                    border.color: on ? Theme.accent() : Theme.edge
                     Text { style: Theme.textStyle(); styleColor: Theme.shadow
                         id: tLabel
                         anchors.centerIn: parent

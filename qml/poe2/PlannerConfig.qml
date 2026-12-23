@@ -21,9 +21,22 @@ Item {
         for (let i = 0; i < sections.length; i++) if (sections[i].name === name) return sections[i]
         return null
     }
-    /// The open section in two columns of about the same length.
+    readonly property var worth: store ? store.configWorth : null
+    /// What a setting brings, in short ("+17.5% DPS"), "" for nothing.
+    function brings(entry) {
+        const d = worth && entry ? worth[entry.var] : null
+        return d ? store.changes(d, 3) : []
+    }
+    /// Whether it is known to change nothing in this build.
+    function idle(entry) { return !!worth && !!entry && entry.kind === "check" && worth[entry.var] !== undefined && brings(entry).length === 0 }
+    readonly property var idleOnes: section && worth ? section.options.filter(function (o) { return page.idle(o) && !o.changed }) : []
+    property bool showIdle: false
+    onSectionChanged: if (!section) showIdle = false
+    /// The open section in two columns of about the same length: those
+    /// that change nothing in this build stand apart below.
     readonly property var columns: {
-        const list = section ? section.options : []
+        let list = section ? section.options : []
+        if (worth && idleOnes.length > 0) list = list.filter(function (o) { return idleOnes.indexOf(o) < 0 })
         const half = Math.ceil(list.length / 2)
         return list.length > 7 ? [list.slice(0, half), list.slice(half)] : [list, []]
     }
@@ -84,7 +97,10 @@ Item {
         property bool firstOfGroup: false
         readonly property bool isOpen: !!entry && !!page.open[entry.var]
         readonly property bool tipOpen: !!entry && !!page.tips[entry.var]
-        readonly property bool hasTip: !!entry && entry.tip.length > 0
+        readonly property bool hasTip: !!entry && entry.tip.length > 0 && entry.tip !== says
+        /// In plain words what it asks: ours, else the first line of Path of Building's note.
+        readonly property string says: !entry ? "" : entry.asks ? entry.asks : /[:,]$/.test(entry.tip.split("\n")[0]) ? entry.tip : entry.tip.split("\n")[0]
+        readonly property var gains: page.brings(entry)
         spacing: 3
         Text {
             visible: row.firstOfGroup
@@ -176,7 +192,7 @@ Item {
                     visible: !!row.entry && row.entry.kind === "number"
                     anchors.fill: parent
                     color: "transparent"
-                    border.color: numberIn.activeFocus ? Theme.accent() : "#3a3842"
+                    border.color: numberIn.activeFocus ? Theme.accent() : Theme.edge
                     // Set, not bound: typing would break a binding.
                     readonly property string shownValue: row.entry && row.entry.value !== undefined ? String(row.entry.value) : ""
                     /// What was sent last (Enter and the focus leaving both send).
@@ -235,6 +251,34 @@ Item {
             }
         }
         Text {
+            visible: row.says.length > 0
+            x: 9
+            width: parent.width - 100
+            wrapMode: Text.WordWrap
+            text: row.says
+            color: Theme.dim()
+            font.family: Theme.body
+            font.pixelSize: 11
+        }
+        Flow {
+            x: 9
+            width: parent.width - 100
+            spacing: 8
+            visible: row.gains.length > 0
+            Text { text: row.entry && row.entry.value === true ? "Gives you now:" : "Would give you:"; color: Theme.muted(); font.family: Theme.body; font.pixelSize: 11 }
+            Repeater {
+                model: row.gains
+                delegate: Text {
+                    required property var modelData
+                    text: modelData.text
+                    color: modelData.up ? "#7fdc9a" : "#ff8a7d"
+                    font.family: Theme.body
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                }
+            }
+        }
+        Text {
             visible: !!row.entry && !!row.entry.note
             x: 9
             width: parent.width - 9
@@ -286,7 +330,7 @@ Item {
             spacing: 6
             Item { width: parent.width; height: 26; Header { anchors.bottom: parent.bottom; text: "THE FIGHT" } }
             Note {
-                text: "What Path of Building assumes about the fight. Only what your build can use is listed; your numbers on the left follow each change."
+                text: "Your numbers depend on what goes on in a fight, and the planner cannot see your fights. Tick here what is true most of the time. This changes only the planner's numbers on the left, never your game."
             }
             Item { width: 1; height: 4 }
             Repeater {
@@ -297,7 +341,7 @@ Item {
                     readonly property bool current: !!page.section && page.section.name === modelData.name
                     width: parent.width
                     height: 30
-                    color: current ? Theme.tint(0.1) : (pickMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03))
+                    color: current ? Theme.tint(0.1) : (pickMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card)
                     border.color: current ? Theme.accent() : Theme.divider
                     Text {
                         anchors.left: parent.left
@@ -333,7 +377,7 @@ Item {
             Item { width: 1; height: 4 }
             Note {
                 visible: !!page.config
-                text: "A gold mark: changed from what Path of Building starts with. The ? beside a setting shows its note."
+                text: "A coloured bar at the left: not the usual setting, mostly because it came with your build. Not sure? Leave it as it is. \"Recently\" always means the last 4 seconds."
             }
         }
         Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.divider }
@@ -389,7 +433,7 @@ Item {
                         required property var modelData
                         required property int index
                         width: (body.width - 28) / 2
-                        spacing: 2
+                        spacing: 8
                         Repeater {
                             model: side.modelData
                             delegate: Setting {
@@ -402,6 +446,26 @@ Item {
                         }
                     }
                 }
+            }
+            TextButton {
+                visible: page.idleOnes.length > 0
+                text: (page.showIdle ? "Hide " : "Show ") + page.idleOnes.length + " that change nothing in your build"
+                height: 24; pixelSize: 11; pad: 9
+                onClicked: page.showIdle = !page.showIdle
+            }
+            Repeater {
+                model: page.showIdle ? page.idleOnes : []
+                delegate: Setting {
+                    required property var modelData
+                    width: (body.width - 28) / 2
+                    entry: modelData
+                    opacity: 0.6
+                }
+            }
+            Note {
+                visible: !!page.store && page.store.configWorthBusy
+                text: "Working out what each one brings you…"
+                color: Theme.textSoft()
             }
             Note {
                 topPadding: 6

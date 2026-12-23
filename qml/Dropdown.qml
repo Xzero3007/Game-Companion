@@ -23,7 +23,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: "transparent"
-        border.color: dd.open ? Theme.accent() : "#3a3842"
+        border.color: dd.open ? Theme.accent() : Theme.edge
     }
     Row {
         anchors.left: parent.left

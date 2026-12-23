@@ -48,7 +48,8 @@ QtObject {
     property var tree: null
     /// The heatmap: { stat, label, max, nodes: [{ id, v, path, dist, name }] } or null.
     property var power: null
-    property string heatStat: "FullDPS"
+    /// "" (as it starts): the tree without it.
+    property string heatStat: ""
     property int heatDepth: 10
     property real heatDone: 0
     property bool heatBusy: false
@@ -226,6 +227,7 @@ QtObject {
                 store.engineState = ""
                 store.busy = false
                 store.heatBusy = false
+                store.configWorthBusy = false
                 store.build = null
                 store.power = null
                 store.gear = null
@@ -418,7 +420,7 @@ QtObject {
     property bool detailsStale: false
     function details() {
         if (!build) return
-        if (tab !== "character" && gear && skills) { detailsStale = true; return }
+        if (tab !== "character" && tab !== "compare" && gear && skills) { detailsStale = true; return }
         detailsStale = false
         engine("items").then(function (g) { store.gear = g }, fail)
         engine("skills").then(function (k) {
@@ -433,12 +435,28 @@ QtObject {
     function showTree() {
         if (!build || !shown || tab !== "tree") return
         if (!tree || tree.version !== build.treeVersion) loadTree()
-        if (!power && !heatBusy) heat(heatStat)
+        askTreeArt()
+        if (heatStat && !power && !heatBusy) heat(heatStat)
+    }
+    /// The gear and skills, for another tab that shows them.
+    function needDetails() { if (build && (detailsStale || !gear || !skills)) { detailsStale = false; engine("items").then(function (g) { store.gear = g }, fail); engine("skills").then(function (k) { store.skills = k }, fail) } }
+    /// Taken over from another build (COMPARE): a support into a skill, a
+    /// skill with its supports, a piece of gear.
+    function takeOver(fn, args) { if (!build || busy) return; error = ""; busy = true; engine(fn, args).then(edited, fail) }
+    function addSupport(group, gem) { takeOver("addgem", { group: group, gem: gem }) }
+    function takeSkill(skill) { takeOver("addskill", { gem: skill.id, level: skill.level, supports: skill.supports.map(function (g) { return g.id }) }) }
+    function wearOther(slot, text) { takeOver("wear", { slot: slot, item: text }) }
+    /// The tree's shape and pictures, for another tab's pictures of it.
+    function needTree() {
+        if (!build) return
+        if (!tree || tree.version !== build.treeVersion) loadTree()
+        askTreeArt()
     }
     onTabChanged: {
         if (tab === "tree") showTree()
+        else if (tab === "stronger" && plan) needTree()
         else if (tab === "builds" && engineState === "ready") listBuilds(null)
-        else if (tab === "character" && detailsStale) { details(); compareCopy() }
+        else if ((tab === "character" || tab === "compare") && detailsStale) { details(); compareCopy() }
         else if (tab === "adviser") showAdviser()
         else if (tab === "config") showConfig()
     }
@@ -477,7 +495,7 @@ QtObject {
         interval: 700
         onTriggered: {
             if (!store.build) return
-            if (store.shown && store.tab === "tree") store.heat(store.heatStat)
+            if (store.shown && store.tab === "tree" && store.heatStat) store.heat(store.heatStat)
             else store.power = null
         }
     }
@@ -702,6 +720,28 @@ QtObject {
         config = c
         const names = c.sections.map(function (x) { return x.name })
         if (names.indexOf(configSection) < 0) configSection = names.indexOf("When In Combat") >= 0 ? "When In Combat" : names.length > 0 ? names[0] : ""
+        priceConfig()
+    }
+    /// What each switch of the open section brings: var -> delta (`config-
+    /// worth`), null while it is worked out.
+    property var configWorth: null
+    property bool configWorthBusy: false
+    property bool configWorthAgain: false
+    onConfigSectionChanged: priceConfig()
+    function priceConfig() {
+        configWorth = null
+        if (!build || !config || tab !== "config" || !configSection) return
+        if (configWorthBusy) { configWorthAgain = true; return }
+        configWorthBusy = true
+        const asked = configSection
+        const done = function () {
+            store.configWorthBusy = false
+            const again = store.configWorthAgain
+            store.configWorthAgain = false
+            if (again) store.priceConfig()
+            return !again
+        }
+        engine("configworth", { section: asked }).then(function (w) { if (done() && w.section === store.configSection) store.configWorth = w.worth }, function () { done() })
     }
     function showConfig() {
         if (!build || !shown || tab !== "config") return
@@ -953,17 +993,74 @@ QtObject {
         engine("brief", idea ? { id: idea.id, word: idea.id ? "" : idea.name } : {}).then(function (r) { done(r.text) }, fail)
     }
 
+    /// What each free point would bring in `stat`, shown in the tree ("" or
+    /// the shown one again: off). The answer before goes at once; while one
+    /// is worked out only the last wish is kept.
+    property bool heatAgain: false
     function heat(stat) {
         if (!build) return
         heatStat = stat
+        power = null
+        if (!stat) return
+        if (heatBusy) { heatAgain = true; return }
         heatBusy = true
         heatDone = 0
-        engine("power", { stat: stat, depth: heatDepth }, function (p) { store.heatDone = p.done || 0 }).then(function (p) {
+        const depth = heatDepth
+        const ready = function () {
             store.heatBusy = false
-            store.power = p
-        }, function (e) { store.heatBusy = false; store.fail(e) })
+            if (!store.heatAgain) return true
+            store.heatAgain = false
+            store.heat(store.heatStat)
+            return false
+        }
+        engine("power", { stat: stat, depth: depth }, function (p) { if (!store.heatAgain) store.heatDone = p.done || 0 }).then(function (p) {
+            if (ready() && store.heatStat === stat && store.heatDepth === depth) store.power = p
+        }, function (e) { if (ready()) store.fail(e) })
     }
 
+    // ------------------------------------------------ searching the tree
+
+    /// Every word must be in the point's name or lines; "quoted words" stay
+    /// together. Keystones and notables first, each from the tree's middle outwards.
+    property string treeSearch: ""
+    property int treeFoundAt: -1
+    readonly property var treeFound: {
+        const text = treeSearch.trim().toLowerCase()
+        if (text.length < 2 || !tree || !build) return []
+        const words = (text.match(/"[^"]+"|[^\s"]+/g) || []).map(function (w) { return w.replace(/"/g, "") })
+        const taken = {}
+        for (let i = 0; i < build.alloc.length; i++) taken[build.alloc[i]] = true
+        const list = []
+        for (let i = 0; i < tree.nodes.length; i++) {
+            const n = tree.nodes[i]
+            if (n.kind === "ClassStart" || n.kind === "AscendClassStart" || (n.asc !== "" && n.asc !== build.ascendancy)) continue
+            const all = (n.name + "\n" + n.sd.join("\n")).toLowerCase()
+            if (words.every(function (w) { return all.indexOf(w) >= 0 })) list.push({ id: n.id, name: n.name, sd: n.sd, kind: n.kind, taken: taken[n.id] === true, far: Math.hypot(n.x, n.y) })
+        }
+        const rank = { Keystone: 0, Notable: 1 }
+        const of = function (n) { return rank[n.kind] === undefined ? 2 : rank[n.kind] }
+        list.sort(function (a, b) { return of(a) - of(b) || a.far - b.far })
+        return list
+    }
+
+    // ------------------------------------------------- the tree's pictures
+
+    /// The game's icons and frames: [{ url, w, h }], null until they are kept.
+    property var treeArt: null
+    property bool treeArtAsked: false
+    function gotTreeArt(text) { try { treeArt = text ? JSON.parse(text) : null } catch (e) { treeArt = null } }
+    function askTreeArt() {
+        if (treeArt || treeArtAsked) return
+        treeArtAsked = true
+        gotTreeArt(Poe2Files.treeArt())
+    }
+    property Connections treeArtAnswers: Connections {
+        target: Poe2Files
+        function onTreeArtReady(sheets) { store.gotTreeArt(sheets); store.treeArtAsked = !!sheets }
+    }
+
+    /// GC_DEMO: the point the tree starts hovered and centred on.
+    property int demoHover: -1
     property int hoverId: -1
     property Timer hoverTimer: Timer {
         interval: 160
@@ -1175,6 +1272,7 @@ QtObject {
         // price,gloves,planner-verdict: the price check beside the test character.
         demoKept = open || parts.indexOf("planner-verdict") >= 0 ? { file: "Stormweaver test" } : { code: Poe2.engineDemoCode() }
         if (parts.indexOf("planner-tree") >= 0) tab = "tree"
+        if (parts.indexOf("planner-compare") >= 0) tab = "compare"
         demoWear = parts.indexOf("planner-wear") >= 0
         if (parts.indexOf("planner-copy") >= 0 || demoWear) lastCopy = demoRing
         demoMain = parts.indexOf("planner-main") >= 0
@@ -1194,6 +1292,13 @@ QtObject {
         for (let i = 0; i < parts.length; i++) if (parts[i].indexOf("config-section=") === 0) configSection = parts[i].slice(15)
         demoSets = parts.indexOf("planner-sets") >= 0
         if (demoSets) tab = "tree"
+        // "tree-find=cold damage" searches the tree, "tree-best=EnergyShield"
+        // shows its best next points, "tree-on=4295" hovers a point.
+        for (let i = 0; i < parts.length; i++) {
+            if (parts[i].indexOf("tree-find=") === 0) treeSearch = parts[i].slice(10)
+            if (parts[i].indexOf("tree-best=") === 0) heatStat = parts[i].slice(10)
+            if (parts[i].indexOf("tree-on=") === 0) demoHover = Number(parts[i].slice(8))
+        }
         demoItemText = parts.indexOf("planner-itemtext") >= 0
         demoEdit = parts.indexOf("planner-edit") >= 0
         demoNew = parts.indexOf("planner-new") >= 0

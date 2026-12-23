@@ -302,12 +302,10 @@ be put before MN first). Plan: project folder `poe2-planner/plan.md`
   tests/pob2-character.lua (a gem PoB does not know is in it on purpose).
   `GC_DEMO=planner` loads it (the child gets `GC_POB_BUILDS`),
   `planner-tree`, `planner-builds`, `planner-copy`, `planner-wear`.
-- PoB's data is pinned to its dev branch of 2026-12-12 (commit 868135a,
-  `tools/pob2/fetch.sh`; 0.8.104): the last release, v0.25.0, has the 1.0
-  tree but neither the 1.0 gems (traps, Shadowstep, Shade and Darkness
-  skills, which MN plays) nor the 1.0 item data (48 base names and some
-  mod ranges were still the old ones; the crafting thread's finding). Back
-  to a release tag once one has them. A gem PoB does not know shows red
+- PoB is pinned to its release v0.27.0 (commit fe64d19,
+  `tools/pob2/fetch.sh`; before 2026-12-23 a dev commit, because v0.25.0
+  lacked the 1.0 gems and items). In it Shadowstep is a unique's skill
+  (Nightwalker), not a gem. A gem PoB does not know shows red
   and counts nothing. With PoB uninstalled, newer game data reaches the
   person only with a Game Companion release; fetching it in the app would
   be a new connection (MN's yes first).

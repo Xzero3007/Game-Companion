@@ -20,10 +20,10 @@ function shade(hex, level) {
     return Qt.rgba(c.r * level, c.g * level, c.b * level, c.a)
 }
 function textShade(hex, hud) { return hud ? shade(hex, GC.Companion.textLevel) : hex }
-function text(hud) { return textShade("#f2f1f4", hud) }
-function textSoft(hud) { return textShade("#c9c6d0", hud) }
-function muted(hud) { return textShade("#a9a6b2", hud) }
-function dim(hud) { return textShade("#8d8996", hud) }
+function text(hud) { return textShade("#ffffff", hud) }
+function textSoft(hud) { return textShade("#dddbe3", hud) }
+function muted(hud) { return textShade("#c0bdc9", hud) }
+function dim(hud) { return textShade("#a7a4b1", hud) }
 // The gold in the bar and the player row, darkened as the user set it.
 function accentFor(hud) { return hud ? shade(accent(), GC.Companion.accentLevel) : accent() }
 
@@ -34,14 +34,19 @@ var shadow = Qt.rgba(0, 0, 0, 0.9)
 function textStyle() { return GC.Companion.alpha < 0.5 ? 1 : 0 }
 var track = "#4a4752"
 var trackDark = "#2a2830"
-var divider = Qt.rgba(1, 1, 1, 0.08)
-var rowLine = Qt.rgba(1, 1, 1, 0.05)
-var headerTint = Qt.rgba(1, 1, 1, 0.03)
+// The grounds step up in brightness (MN, 2026-12-23: "leicht andere töne
+// von schwarz damit es besser leserlich wird"): the panel, its header, a
+// card in it, a control's edge.
+var divider = Qt.rgba(1, 1, 1, 0.13)
+var rowLine = Qt.rgba(1, 1, 1, 0.08)
+var headerTint = Qt.rgba(1, 1, 1, 0.06)
+var card = Qt.rgba(1, 1, 1, 0.055)
+var edge = "#5b5868"
 
 var display = "Rajdhani"
 var body = "Inter"
 
 // The panels' dark ground, as solid as the user set it (0.05 to 1).
 function panel(alpha) {
-    return Qt.rgba(12 / 255, 12 / 255, 15 / 255, alpha)
+    return Qt.rgba(20 / 255, 21 / 255, 27 / 255, alpha)
 }

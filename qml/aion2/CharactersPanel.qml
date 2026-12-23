@@ -335,7 +335,7 @@ Panel {
                     width: 130
                     height: 24
                     color: "#1b1a20"
-                    border.color: searchInput.activeFocus ? Theme.accent() : "#3a3842"
+                    border.color: searchInput.activeFocus ? Theme.accent() : Theme.edge
                     TextInput {
                         id: searchInput
                         anchors.fill: parent

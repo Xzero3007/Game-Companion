@@ -130,10 +130,17 @@ local STATS = {
 	{ "Str", "Strength" }, { "Dex", "Dexterity" }, { "Int", "Intelligence" },
 }
 
+-- A number of PoB's output. With Chaos Inoculation it leaves the chaos
+-- resistance at 0 and says "Immune": here that is 100%, as in the game.
+local function statOf(out, key)
+	if key == "ChaosResist" and out.ChaosInoculation then return 100 end
+	return out[key]
+end
+
 local function stats(out)
 	local list = { }
 	for _, s in ipairs(STATS) do
-		local v = out[s[1]]
+		local v = statOf(out, s[1])
 		if type(v) == "number" then
 			list[#list + 1] = { key = s[1], label = s[2], value = num(v) }
 		end
@@ -201,7 +208,7 @@ local function summary()
 		if node.isAttribute and spec.hashOverrides[id] then attrs[tostring(id)] = spec.hashOverrides[id].dn or "" end
 		if (node.allocMode or 0) > 0 then setOf[tostring(id)] = node.allocMode end
 		local base = spec.tree.nodes[id]
-		if base and base.isMultipleChoiceVariant and base.options then
+		if base and base.isMultipleChoiceVariant and base.options and not base.isQuestReward then
 			local over = spec.hashOverrides[id]
 			local entry = { id = id, name = base.dn or "", chosen = 0, options = { } }
 			for i, option in ipairs(base.options) do
@@ -212,6 +219,14 @@ local function summary()
 		end
 	end
 	table.sort(variants, function(x, y) return x.id < y.id end)
+	-- The jewels in the tree's sockets (id as text: the jewel's base or a unique's name).
+	local jewels = { }
+	for id, node in pairs(spec.allocNodes) do
+		if node.type == "Socket" or node.containJewelSocket then
+			local _, jewel = build.itemsTab:GetSocketAndJewelForNodeID(id)
+			if jewel then jewels[tostring(id)] = { jewel.title or "", jewel.baseName or "" } end
+		end
+	end
 	-- A weapon set point is one passive point spent apart in each set: the
 	-- fullest set is what it costs.
 	local used, asc, _, _, w1, w2, w3 = spec:CountAllocNodes()
@@ -231,7 +246,7 @@ local function summary()
 			used = { w1, w2, w3 }, allowed = num(build.maxWeaponSets) + num(out.PassivePointsToWeaponSetPoints),
 			nodes = setOf,
 		},
-		variants = variants,
+		variants = variants, jewels = jewels, inoculated = build.calcsTab.mainOutput and build.calcsTab.mainOutput.ChaosInoculation and true or false,
 		allowed = pointsAllowed(out),
 		attrs = attrs,
 		undo = #history > 0,
@@ -260,6 +275,135 @@ end
 local loaded = false
 
 local commands = { }
+
+-- ------------------------------------------------- the campaign's rewards
+
+-- Since PoB 0.27 a quest's reward is a point of the tree that costs
+-- nothing (before, it was a setting). The planner keeps them under Config:
+-- the point (its name in the game's data), the setting's name from before,
+-- where it is and who gives it, the character's level there, and `usual`
+-- for those every character gets. The choices stand in both in the same order.
+local QUESTS = {
+	{ "QuestFlagRewardPassiveCroneDropUsed", "questAct 1ClearfellBeira", "Act 1: Clearfell · Beira", 2, usual = true },
+	{ "QuestFlagRewardPassiveSpiritDraught1Used", "questAct 1FreythornKing In The Mists", "Act 1: Freythorn · King In The Mists", 11, usual = true },
+	{ "QuestFlagRewardPassiveManorGargoyleUsed", "questAct 1Ogham ManorCandlemass", "Act 1: Ogham Manor · Candlemass", 15, usual = true },
+	{ "QuestFlagRewardPassiveMedallion", "questAct 2Valley of the TitansMedallion", "Act 2: Valley of the Titans · Medallion", 26 },
+	{ "QuestFlagRewardPassiveKinarhaShrineActivated", "questAct 2Spires of DesharSisters of Garukhan Shrine", "Act 2: Spires of Deshar · Sisters of Garukhan Shrine", 30, usual = true },
+	{ "QuestFlagRewardPassiveSpiritDraught2Used", "questAct 3Azak BogIgnagduk", "Act 3: Azak Bog · Ignagduk", 36, usual = true },
+	{ "QuestFlagRewardPassiveSnakeLadyPotion_", "questAct 3Venom CryptsVenom Draught", "Act 3: Venom Crypts · Venom Draught", 35 },
+	{ "QuestFlagRewardPassiveSoulCoreConsumableUsed", "questAct 3Jiquani's MachinariumBlackjaw", "Act 3: Jiquani's Machinarium · Blackjaw", 37, usual = true },
+	{ "QuestFlagRewardPassiveNavaliCorpseActivated", "questAct 4Eye of HinekoraSilent Hall", "Act 4: Eye of Hinekora · Silent Hall", 51, usual = true },
+	{ "QuestFlagRewardPassiveAct4Totem", "questAct 4Eye of HinekoraTribal Medicine", "Act 4: Eye of Hinekora · Tribal Medicine", 51 },
+	{ "QuestFlagRewardPassiveTattoo1_", "questAct 4Halls Of The DeadTawhoa's Test", "Act 4: Halls Of The Dead · Tawhoa's Test", 52 },
+	{ "QuestFlagRewardPassiveTattoo2", "questAct 4Halls Of The DeadTasalio's Test", "Act 4: Halls Of The Dead · Tasalio's Test", 52 },
+	{ "QuestFlagRewardPassiveTattoo3", "questAct 4Halls Of The DeadNgamahu's Test", "Act 4: Halls Of The Dead · Ngamahu's Test", 52 },
+	{ "QuestFlagRewardPassiveJusticeScaleActive", "questAct 4Abandoned PrisonGoddess of Justice", "Act 4: Abandoned Prison · Goddess of Justice", 51 },
+	{ "QuestFlagRewardPassiveWaterWheelVial-TitansHeadUsed", "questInterlude 2Khari CrossingMolten Shrine", "Interlude 2: Khari Crossing · Molten Shrine", 61, usual = true },
+	{ "QuestFlagRewardPassiveGemcrustSkullUsed", "questInterlude 3Kriar VillageLythara", "Interlude 3: Kriar Village · Lythara", 61, usual = true },
+}
+
+local questSection = "Quest Rewards"
+
+-- The rewards the build's tree knows: { var, label, node, base, usual, level },
+-- the known ones in the campaign's order, then any other by its name.
+local function quests()
+	local spec = build.spec
+	local points, list = { }, { }
+	for id, base in pairs(spec.tree.nodes) do
+		if base.isQuestReward and spec.nodes[id] then points[base.stringId or tostring(id)] = { node = spec.nodes[id], base = base } end
+	end
+	for _, q in ipairs(QUESTS) do
+		local p = points[q[1]]
+		if p then
+			list[#list + 1] = { var = q[2], label = q[3], level = q[4], usual = q.usual or false, node = p.node, base = p.base }
+			points[q[1]] = nil
+		end
+	end
+	local rest = { }
+	for key, p in pairs(points) do
+		rest[#rest + 1] = { var = "quest" .. key, label = p.base.dn or p.base.name or key, level = 65, usual = false, node = p.node, base = p.base }
+	end
+	table.sort(rest, function(x, y) return x.label < y.label end)
+	for _, q in ipairs(rest) do list[#list + 1] = q end
+	return list
+end
+
+local function questChoice(q)
+	return q.base.isMultipleChoiceVariant and q.base.options or nil
+end
+
+-- Which choice is taken: 0 for none (a reward without a choice: 1 when taken).
+local function questTaken(q)
+	if not q.node.alloc then return 0 end
+	local options = questChoice(q)
+	if not options then return 1 end
+	local over = build.spec.hashOverrides[q.node.id]
+	for i, option in ipairs(options) do
+		if over and over.variantEffectId == option.effectId then return i end
+	end
+	return 1
+end
+
+-- Takes a reward (its choice `at`) or gives it back (0).
+local function questSet(q, at)
+	local spec, node = build.spec, q.node
+	if at == questTaken(q) then return false end
+	local options = questChoice(q)
+	if at > 0 and options and not options[at] then error("no such choice") end
+	if at == 0 then
+		spec.hashOverrides[node.id] = nil
+		spec:DeallocNode(node)
+	else
+		if options then spec:SwitchVariantNode(node.id, options[at].effectId) end
+		if not node.alloc then
+			-- For the whole character, whatever set is being filled.
+			node.alloc = true
+			node.allocMode = 0
+			spec.allocNodes[node.id] = node
+		end
+		spec:BuildAllDependsAndPaths()
+	end
+	return true
+end
+
+-- A build from before PoB 0.27 has its rewards in the settings, or says
+-- nothing about the usual ones: they become points here, so the numbers
+-- stay. A build with any reward among its points is left as it is.
+local function questsFromBefore()
+	local list = quests()
+	for _, q in ipairs(list) do
+		if q.node.alloc then return end
+	end
+	local input = build.configTab.configSets[build.configTab.activeConfigSetId].input
+	local told = false
+	for _, q in ipairs(list) do
+		if input[q.var] ~= nil then told = true end
+	end
+	local any = false
+	for i, q in ipairs(list) do
+		local v, at = input[q.var], 0
+		local options = questChoice(q)
+		if options then
+			-- The choice was kept as its text, with the first line's words in it.
+			for n, option in ipairs(options) do
+				for _, line in ipairs(option.stats or option.sd or { }) do
+					if type(v) == "string" and at == 0 then
+						local function bare(t) return (t:lower():gsub("global ", "")) end
+						if not line:find("Charm Slot") and bare(v):find(bare(line), 1, true) then at = n end
+					end
+				end
+			end
+		elseif q.usual and v ~= false and (told or (build.characterLevel or 1) >= q.level) then
+			at = 1
+		end
+		if at > 0 and questSet(q, at) then any = true end
+	end
+	if any then
+		build.buildFlag = true
+		frame()
+	end
+end
+
 
 function commands.hello()
 	return { ready = true, version = launch and launch.versionNumber or "" }
@@ -294,6 +438,7 @@ function commands.load(a)
 		error(tostring(m))
 	end
 	loaded = true
+	questsFromBefore()
 	-- Undo starts from the build as it stands now: PoB notes the items'
 	-- first state before the tree is read, without the jewels in it.
 	build.spec:ResetUndo()
@@ -316,36 +461,108 @@ function commands.code()
 	return { code = code }
 end
 
--- The tree's shape for drawing: nodes with place, kind and text, the links.
+-- The files of the tree's pictures the planner keeps, as it numbers them
+-- (src/tree_art.rs).
+local SHEETS = {
+	["skills_64_64_BC1.dds.zst"] = 0, ["skills_128_128_BC1.dds.zst"] = 1, ["group-background_112_112_BC7.dds.zst"] = 2,
+	["group-background_160_164_BC7.dds.zst"] = 3, ["group-background_168_172_BC7.dds.zst"] = 4,
+	["group-background_216_216_BC7.dds.zst"] = 5, ["group-background_228_232_BC7.dds.zst"] = 6,
+	["jewel-sockets_160_164_BC7.dds.zst"] = 7, ["mastery-active-effect_784_776_BC7.dds.zst"] = 8,
+}
+
+-- Where a picture is: { sheet, place in it }, both from 0.
+local artMaps = { }
+local function artOf(tree, name)
+	local map = artMaps[tree.treeVersion]
+	if not map then
+		map = { }
+		for file, names in pairs(tree.ddsCoords or { }) do
+			local sheet = SHEETS[file]
+			if sheet then
+				for n, at in pairs(names) do
+					map[n] = { sheet, (type(at) == "table" and at[5] or at) - 1 }
+				end
+			end
+		end
+		artMaps[tree.treeVersion] = map
+	end
+	return name and map[name] or nil
+end
+
+-- The tree's shape for drawing: nodes with place, kind, text and pictures,
+-- the links (as a line, or an arc round a point) and the motifs behind the
+-- groups.
 function commands.tree()
 	local tree = build.spec.tree
-	local nodes, links = { }, { }
-	local seen = { }
+	-- The pictures kept are the 1.0 tree's.
+	local drawn = tree.treeVersion == latestTreeVersion
+	local art = function(name) return drawn and artOf(tree, name) or nil end
+	local nodes, links, motifs, frames = { }, { }, { }, { }
+	local seen, frameAt, attrs = { }, { }, nil
 	for id, node in pairs(tree.nodes) do
-		if node.type ~= "OnlyImage" and node.x and node.y then
-			local g = node.group or { }
+		local g = node.group or { }
+		if node.type == "OnlyImage" and node.x and node.y and not node.unlockConstraint then
+			local at = art(node.activeEffectImage)
+			if at then motifs[#motifs + 1] = { x = node.x, y = node.y, at = at[2], gx = g.x or node.x, gy = g.y or node.y, asc = node.ascendancyName or "" } end
+		end
+		-- A quest's reward stands apart from the tree: it is under Config.
+		if node.type ~= "OnlyImage" and node.x and node.y and not node.isQuestReward then
+			local frame
+			local o = node.overlay
+			if o and o.alloc then
+				if not frameAt[o.alloc] then
+					frames[#frames + 1] = { off = art(o.unalloc), path = art(o.path), on = art(o.alloc) }
+					frameAt[o.alloc] = #frames - 1
+				end
+				frame = frameAt[o.alloc]
+			end
+			local motif = art(node.activeEffectImage)
+			local size = node.targetSize or { }
 			nodes[#nodes + 1] = {
+				-- The liquid emotions that anoint it.
+				recipe = node.recipe,
 				id = id, x = node.x, y = node.y, kind = node.type or "Normal",
 				name = node.dn or "", sd = node.sd or { },
 				asc = node.ascendancyName or "", gx = g.x or node.x, gy = g.y or node.y,
 				o = node.o or 0,
+				at = art(node.icon), frame = frame, motif = motif and motif[2] or nil,
+				size = size.width or nil, fsize = size.overlay and size.overlay.width or nil,
 			}
-			for _, other in ipairs(node.linkedId or { }) do
-				local a, b = math.min(id, other), math.max(id, other)
-				local key = a .. ":" .. b
+			if node.isAttribute and not attrs then
+				attrs = { }
+				for _, option in ipairs(node.options or { }) do attrs[option.name or option.dn or ""] = art(option.icon) end
+			end
+			for _, c in pairs(node.connections or { }) do
+				local other = c.id
+				local key = math.min(id, other) .. ":" .. math.max(id, other)
 				local on = tree.nodes[other]
-				if not seen[key] and on and on.type ~= "OnlyImage" then
+				if not seen[key] and on and other ~= id and on.type ~= "OnlyImage" and on.x and node.ascendancyName == on.ascendancyName
+					and not node.classesStart and not on.classesStart then
 					seen[key] = true
-					links[#links + 1] = { a, b }
+					local link = { id, other }
+					local r = c.orbit and c.orbit ~= 0 and tree.orbitRadii[math.abs(c.orbit) + 1]
+					local dx, dy = on.x - node.x, on.y - node.y
+					local dist = math.sqrt(dx * dx + dy * dy)
+					if r and dist > 0 and dist < r * 2 then
+						-- PoB's own geometry: an arc of that orbit's radius.
+						local perp = math.sqrt(r * r - dist * dist / 4) * (c.orbit > 0 and 1 or -1)
+						link[3], link[4], link[5] = node.x + dx / 2 + perp * dy / dist, node.y + dy / 2 - perp * dx / dist, r
+					elseif (c.orbit or 0) == 0 and node.group and node.group == on.group and node.o == on.o and (node.o or 0) > 0 then
+						link[3], link[4], link[5] = node.group.x, node.group.y, tree.orbitRadii[node.o + 1]
+					end
+					links[#links + 1] = link
 				end
 			end
 		end
 	end
-	local radii = { }
-	for i, r in ipairs(tree.orbitRadii or { }) do radii[i] = r end
+	local jewelArt = { }
+	for name in pairs((tree.ddsCoords or { })["jewel-sockets_160_164_BC7.dds.zst"] or { }) do
+		local at = art(name)
+		if at then jewelArt[name] = at[2] end
+	end
 	return {
-		version = build.spec.treeVersion or "",
-		nodes = nodes, links = links, radii = radii,
+		version = build.spec.treeVersion or "", art = drawn, jewels = jewelArt,
+		nodes = nodes, links = links, motifs = motifs, frames = frames, attrs = attrs or { },
 		box = { tree.min_x or -25000, tree.min_y or -25000, tree.max_x or 25000, tree.max_y or 25000 },
 	}
 end
@@ -392,7 +609,7 @@ function commands.power(a, progress)
 	local max = 0
 	for id, node in pairs(build.spec.nodes) do
 		local p = node.power
-		if p and p.singleStat and p.singleStat ~= 0 and not node.alloc then
+		if p and p.singleStat and p.singleStat ~= 0 and not node.alloc and not node.isQuestReward then
 			values[#values + 1] = { id = id, v = num(p.singleStat), path = num(p.pathPower or p.singleStat),
 				dist = node.pathDist or 0, name = node.dn or "" }
 			if not node.ascendancyName then max = math.max(max, num(p.singleStat)) end
@@ -407,7 +624,7 @@ local DELTAS = { "FullDPS", "CombinedDPS", "Life", "EnergyShield", "Mana", "Spir
 local function deltas(before, after)
 	local d = { }
 	for _, k in ipairs(DELTAS) do
-		local v = num(after[k]) - num(before[k])
+		local v = num(statOf(after, k)) - num(statOf(before, k))
 		if math.abs(v) > 1e-6 then d[k] = v end
 	end
 	d.dps = dps(after) - dps(before)
@@ -651,6 +868,8 @@ function commands.new(a)
 	history, future = { }, { }
 	build.characterLevel = math.min(math.max(math.floor(tonumber(a.level) or 1), 1), 100)
 	build.characterLevelAutoMode = false
+	questsFromBefore()
+	spec:ResetUndo()
 	build.configTab:BuildModList()
 	build.buildFlag = true
 	frame()
@@ -779,7 +998,7 @@ local function itemView(item)
 	local baseName = item.baseName or ""
 	if title == "" then title = item.name or baseName end
 	return {
-		name = plain(title), base = plain(baseName), rarity = RARITY[item.rarity or ""] or "normal",
+		name = plain(title), title = plain(item.title or ""), base = plain(baseName), rarity = RARITY[item.rarity or ""] or "normal",
 		type = item.type or "", quality = num(item.quality), level = num(item.itemLevel),
 		stats = base, lines = lines,
 	}
@@ -1108,7 +1327,7 @@ function commands.compare(a)
 			local okCalc, out = pcall(calcFunc, { repSlotName = name, repItem = item })
 			if okCalc and out then
 				slots[#slots + 1] = {
-					slot = name, label = slotLabel(slot), worn = worn and plain(worn.title or worn.name or "") or "",
+					slot = name, label = slotLabel(slot), worn = worn and plain(worn.title or worn.name or "") or "", item = worn and itemView(worn) or nil,
 					delta = deltas(base, out),
 				}
 			end
@@ -1211,6 +1430,98 @@ local function configTip(v)
 	return (plain(tip):gsub("\t", "  "):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+-- What a setting asks, in plain words, where PoB has no note of its own
+-- (MN, 2026-12-23: every setting explained). "Recently" is 4 seconds.
+local ASKS = {
+	resistancePenalty = "The campaign takes this off your elemental resistances. After the campaign it is -60%.",
+	usePowerCharges = "On: you hold all your Power Charges when you hit. They matter only to skills and passives that ask for them.",
+	useFrenzyCharges = "On: you hold all your Frenzy Charges when you hit. They matter only to skills and passives that ask for them.",
+	useEnduranceCharges = "On: you hold all your Endurance Charges. They matter only to skills and passives that ask for them.",
+	conditionMoving = "On: you keep moving while you fight.",
+	conditionFullMana = "On: your mana is always full.",
+	conditionHighMana = "On: you always have a lot of mana left.",
+	conditionFullEnergyShield = "On: your energy shield is full when it counts.",
+	conditionHaveEnergyShield = "On: some energy shield is always left.",
+	waitForMaxSeals = "On: you wait until the skill has all its seals before you use it.",
+	conditionSprinting = "On: you sprint. Seldom true while you deal damage.",
+	conditionFocused = "On: you are focused.",
+	buffPhasing = "On: you walk through enemies (Phasing).",
+	conditionLeechingLife = "On: your hits are giving you life back right now.",
+	conditionLeechingEnergyShield = "On: your hits are giving you energy shield back right now.",
+	conditionLeechingMana = "On: your hits are giving you mana back right now.",
+	companionInPresence = "On: your companion is near you.",
+	multiplierNearbyAlly = "How many allies stand near you.",
+	multiplierNearbyCorpse = "How many corpses lie near you.",
+	multiplierNearbyEnemies = "How many enemies stand near you in a usual fight. For a boss alone: 1.",
+	multiplierNearbyRareOrUniqueEnemies = "How many of them are rare monsters or bosses. For a boss: 1.",
+	conditionBlinded = "On: an enemy has blinded you.",
+	conditionBurning = "On: you are burning.",
+	conditionChilled = "On: you are chilled (slowed by cold).",
+	conditionFrozen = "On: you are frozen.",
+	conditionShocked = "On: you are shocked and take more damage.",
+	conditionBleeding = "On: you are bleeding.",
+	conditionPoisoned = "On: you are poisoned.",
+	conditionOpeningBlow = "On: this is your first hit on that enemy.",
+	conditionCritInPast8Sec = "On: you landed a critical hit in the last 8 seconds.",
+	conditionSkillCritRecently = "On: one of your skills landed a critical hit in the last 4 seconds.",
+	conditionNonCritRecently = "On: one of your hits in the last 4 seconds was not critical.",
+	conditionKilledRecently = "On: you killed something in the last 4 seconds. True while clearing, seldom against a boss.",
+	conditionMinionsKilledRecently = "On: your minions killed something in the last 4 seconds.",
+	conditionMinionsDiedRecently = "On: one of your minions died in the last 4 seconds.",
+	conditionFrozenEnemyRecently = "On: you froze an enemy in the last 4 seconds.",
+	conditionChilledEnemyRecently = "On: you chilled an enemy in the last 4 seconds. Cold hits do that.",
+	conditionShatteredEnemyRecently = "On: you shattered a frozen enemy in the last 4 seconds.",
+	conditionIgnitedEnemyRecently = "On: you set an enemy on fire in the last 4 seconds.",
+	conditionShockedEnemyRecently = "On: you shocked an enemy in the last 4 seconds. Lightning hits do that.",
+	conditionStunnedEnemyRecently = "On: you stunned an enemy in the last 4 seconds.",
+	conditionPinnedEnemyRecently = "On: you pinned an enemy in the last 4 seconds.",
+	conditionStunnedRecently = "On: you were stunned in the last 4 seconds.",
+	conditionShapeshifted = "On: you fight in an animal's shape.",
+	conditionShapeshiftToAnimal = "On: you took an animal's shape in the last 4 seconds.",
+	conditionShapeshiftToHuman = "On: you turned human again in the last 4 seconds.",
+	conditionInfusionConsumedRecently = "On: a skill of yours used up an elemental infusion in the last 4 seconds. True if you pick up infusions all the time.",
+	conditionInDodgeRoll = "On: you are rolling.",
+	conditionBeenHitRecently = "On: an enemy hit you in the last 4 seconds.",
+	multiplierBeenHitRecently = "How often enemies hit you in the last 4 seconds.",
+	conditionBeenHitByAttackRecently = "On: an attack (not a spell) hit you in the last 4 seconds.",
+	conditionBeenCritRecently = "On: a critical hit struck you in the last 4 seconds.",
+	conditionGainedPowerChargeRecently = "On: you gained a Power Charge in the last 4 seconds.",
+	conditionGainedFrenzyChargeRecently = "On: you gained a Frenzy Charge in the last 4 seconds.",
+	conditionBlockedRecently = "On: you blocked a hit in the last 4 seconds.",
+	conditionActiveBlockedRecently = "On: you blocked with a raised shield in the last 4 seconds.",
+	conditionParriedRecently = "On: you parried in the last 4 seconds.",
+	conditionDodgeRolledRecently = "On: you rolled in the last 4 seconds.",
+	conditionEnergyShieldRechargeRecently = "On: your energy shield began to recharge in the last 4 seconds.",
+	conditionUsedSkillRecently = "On: you used a skill in the last 4 seconds. Nearly always true.",
+	multiplierSkillUsedRecently = "How many skills you used in the last 4 seconds.",
+	conditionCastLast1Seconds = "On: you cast a spell within the last second.",
+	conditionTriggeredSkillRecently = "On: a skill went off by itself (triggered) in the last 4 seconds.",
+	conditionCursedEnemyRecently = "On: you cursed an enemy in the last 4 seconds.",
+	conditionCastMarkRecently = "On: you marked an enemy in the last 4 seconds.",
+	conditionReloadedRecently = "On: you reloaded your crossbow in the last 4 seconds.",
+	multiplierManaSpentRecently = "How much mana you spent in the last 4 seconds.",
+	multiplierLifeSpentRecently = "How much life you spent in the last 4 seconds.",
+	conditionAtCloseRange = "On: you stand right in front of the enemy.",
+	conditionEnemyFullLife = "On: the enemy still has all its life. Only true for the first hit.",
+	conditionEnemyLowLife = "On: the enemy has little life left (35% or less).",
+	conditionEnemyStunned = "On: the enemy is stunned.",
+	conditionEnemyBleeding = "On: the enemy bleeds.",
+	conditionEnemyPoisoned = "On: the enemy is poisoned.",
+	conditionEnemyHindered = "On: the enemy is hindered (slowed).",
+	conditionEnemyTaunted = "On: the enemy is taunted.",
+	conditionEnemyBurning = "On: the enemy burns.",
+	conditionEnemyChilled = "On: the enemy is chilled (slowed by cold). Your cold hits or ground effects do that.",
+	conditionEnemyFrozen = "On: the enemy is frozen. For a boss only now and then.",
+	conditionEnemyElectrocuted = "On: the enemy is electrocuted.",
+	conditionEnemyHaveEnergyShield = "On: the enemy has energy shield.",
+	enemyConditionHitByFireDamage = "On: fire damage has hit the enemy.",
+	enemyConditionHitByColdDamage = "On: cold damage has hit the enemy.",
+	enemyConditionHitByLightningDamage = "On: lightning damage has hit the enemy.",
+	skillChainCount = "How often the shot has already chained to another enemy.",
+	skillForkCount = "How often the shot has already forked.",
+	skillPierceCount = "How many enemies the shot has already gone through.",
+}
+
 -- The settings that matter for this build (PoB shows a setting only when
 -- the build has what it is about, or when it was changed), by section.
 local function configView()
@@ -1238,7 +1549,7 @@ local function configView()
 					local def = tab:GetDefaultState(v.var, type(cur))
 					local o = {
 						var = v.var, kind = kind, label = (plain(v.label or v.var):gsub(":%s*$", "")),
-						group = heading, tip = configTip(v),
+						group = heading, tip = configTip(v), asks = ASKS[v.var],
 						changed = cur ~= nil and cur ~= def or nil,
 					}
 					if kind == "check" then
@@ -1263,14 +1574,6 @@ local function configView()
 						end
 						o.value = at
 					end
-					-- A quest's reward: who gives it in the label, what it
-					-- gives as a note under it (a choice shows in its list).
-					if v.var:sub(1, 5) == "quest" and o.tip ~= "" then
-						local who, rest = o.tip:match("^([^\n]*)\n?(.*)$")
-						o.label = o.label .. " · " .. who
-						o.note = kind == "check" and (rest:gsub("%s*\n%s*", " · ")) or nil
-						o.tip = ""
-					end
 					if o.changed then
 						changed = changed + 1
 						section.changed = section.changed + 1
@@ -1280,6 +1583,28 @@ local function configView()
 			end
 		end
 	end
+	-- The campaign's rewards: what each gives as a note under it, or its
+	-- choices in a list.
+	section = { name = questSection, options = { }, changed = 0 }
+	for _, q in ipairs(quests()) do
+		local at, options = questTaken(q), questChoice(q)
+		local o = { var = q.var, label = q.label, tip = "", kind = options and "list" or "check" }
+		if options then
+			o.choices = { "Nothing" }
+			for i, option in ipairs(options) do o.choices[i + 1] = table.concat(option.stats or option.sd or { }, ", ") end
+			o.value = at + 1
+		else
+			o.note = table.concat(q.base.stats or q.base.sd or { }, " · ")
+			o.value = at > 0
+		end
+		if at ~= (q.usual and 1 or 0) then
+			o.changed = true
+			changed = changed + 1
+			section.changed = section.changed + 1
+		end
+		section.options[#section.options + 1] = o
+	end
+	sections[#sections + 1] = section
 	local shown = { }
 	for _, s in ipairs(sections) do
 		if #s.options > 0 then shown[#shown + 1] = s end
@@ -1290,6 +1615,46 @@ end
 function commands.config()
 	if not loaded then error("no build") end
 	return configView()
+end
+
+-- What each switch brings this build: its numbers with it on against those
+-- with it off (MN, 2026-12-23). The settings are left as they were.
+function commands.configworth(a, progress)
+	if not loaded then error("no build") end
+	local tab = build.configTab
+	local input = configSet().input
+	local asked = tostring(a.section or "")
+	local list = { }
+	for _, s in ipairs(configView().sections) do
+		if s.name == asked and asked ~= questSection then
+			for _, o in ipairs(s.options) do
+				if o.kind == "check" then list[#list + 1] = o end
+			end
+		end
+	end
+	local _, now = build.calcsTab:GetMiscCalculator()
+	local worth = { }
+	local err
+	for i, o in ipairs(list) do
+		local was = input[o.var]
+		input[o.var] = not o.value
+		local ok, res = pcall(function()
+			tab:BuildModList()
+			wipeGlobalCache()
+			-- PoB keeps its calculator until the next frame: a new one.
+			local _, other = build.calcsTab.calcs.getMiscCalculator(build)
+			return o.value and deltas(other, now) or deltas(now, other)
+		end)
+		input[o.var] = was
+		if ok then worth[o.var] = res else err = err or res end
+		progress({ done = math.floor(i / #list * 100) })
+	end
+	tab:BuildModList()
+	build.buildFlag = true
+	frame()
+	collectgarbage()
+	if err and next(worth) == nil then error(err) end
+	return { section = asked, worth = worth }
 end
 
 -- What a setting is when nothing was chosen (as PoB's Config tab starts).
@@ -1307,6 +1672,32 @@ end
 -- starts it.
 function commands.setconfig(a)
 	if not loaded then error("no build") end
+	-- A quest's reward is a point of the tree.
+	local quest = tostring(a.var or ""):sub(1, 5) == "quest"
+	if quest or (a.reset and a.section == questSection) then
+		local any, known = false, false
+		for _, q in ipairs(quests()) do
+			local at
+			if a.reset then at = q.usual and 1 or 0
+			elseif q.var == a.var then
+				if questChoice(q) then at = (tonumber(a.value) or 0) - 1 else at = a.value and 1 or 0 end
+				if at < 0 then error("no such choice") end
+			end
+			if at then
+				known = true
+				if questSet(q, at) then any = true end
+			end
+		end
+		if not known then error("no such setting") end
+		if not any and a.reset then error("Nothing there was changed.") end
+		if any then
+			did("tree")
+			frame()
+		end
+		local b = summary()
+		b.config = configView()
+		return b
+	end
 	local tab = build.configTab
 	local input = configSet().input
 	if a.reset then
@@ -1586,13 +1977,16 @@ function commands.retree(a, progress)
 	local _, origin = build.calcsTab:GetMiscCalculator()
 	local steps = { }
 	local spent = 0
+	local had = { }
+	for id in pairs(spec.allocNodes) do had[#had + 1] = id end
 	local final, total
 	local known = { }
 	local ok, err = pcall(function()
 		for round = 1, 60 do
 			local calcFunc, base = build.calcsTab:GetMiscCalculator()
 			local used, _, _, _, w1, w2, w3 = spec:CountAllocNodes()
-			local free = math.max(0, pointsAllowed(base) - (used - w1 - w2 - w3))
+			-- A weapon set's points cost what its fullest set holds.
+			local free = math.max(0, pointsAllowed(base) - (used - w1 - w2 - w3) - math.max(w1, w2, w3))
 			if spent >= budget and free == 0 then break end
 			-- The ends that could be given back (up to three points at once).
 			local outs = { }
@@ -1686,14 +2080,14 @@ function commands.retree(a, progress)
 							if okCalc and out and not broken(base, out) and not tooDear(origin, out, goal) then
 								-- The first of equals wins: the same answer every time.
 								local w = worth(base, out, goal)
-								if not best or w > best.worth + 1e-9 then best = { add = add, take = take, worth = w } end
+								if not best or w > best.worth + 1e-9 then best = { add = add, take = take, worth = w, delta = deltas(base, out) } end
 							end
 						end
 					end
 				end
 			end
 			if not best or best.worth < 0.05 then break end
-			local step = { out = { }, into = { }, worth = best.worth }
+			local step = { out = { }, into = { }, worth = best.worth, delta = best.delta }
 			if best.take then
 				for _, n in ipairs(best.take.node.depends) do step.out[#step.out + 1] = { id = n.id, name = n.dn or "" } end
 				spec:DeallocNode(best.take.node)
@@ -1721,7 +2115,7 @@ function commands.retree(a, progress)
 	collectgarbage()
 	if not ok then error(err) end
 	treePlan = #steps > 0 and { before = before, state = final.state } or nil
-	return { goal = goal, points = budget, moved = spent, steps = steps, alloc = final.alloc, delta = total.delta, worth = total.worth }
+	return { goal = goal, points = budget, moved = spent, before = had, steps = steps, alloc = final.alloc, delta = total.delta, worth = total.worth }
 end
 
 -- Makes the rebuild last worked out the build's tree (one step to undo).
@@ -1841,7 +2235,13 @@ function commands.resupport(a, progress)
 		end
 		local label = plain(g.displayLabel or g.label or "")
 		if label == "" then label = skillsOf[1].activeEffect and skillsOf[1].activeEffect.grantedEffect.name or "Skill" end
-		groups[#groups + 1] = { group = i, label = label, dps = now, main = o.main, supports = have, idea = idea }
+		-- The skill gem itself, for its picture.
+		local gem = ""
+		for _, one in ipairs(g.gemList) do
+			local d = one.gemData
+			if d and d.grantedEffect and not d.grantedEffect.support then gem = d.name break end
+		end
+		groups[#groups + 1] = { group = i, label = label, gem = gem, dps = now, main = o.main, supports = have, idea = idea }
 		progress({ done = math.floor(n / #order * 100) })
 	end
 	collectgarbage()
@@ -2204,17 +2604,7 @@ end
 local corpus
 local function readCorpus()
 	if corpus then return corpus end
-	corpus = { gems = { }, uniques = { }, grantedBy = { } }
-	for id, d in pairs(build.data.gems) do
-		if socketable(d) then
-			local top = d.grantedEffect.support and 1 or math.min(d.naturalMaxLevel or 20, 20)
-			corpus.gems[#corpus.gems + 1] = { id = id, d = d, lower = table.concat(gemLines(id, d, top), "\n"):lower(), name = d.name:lower() }
-		end
-	end
-	table.sort(corpus.gems, function(x, y)
-		if x.d.name ~= y.d.name then return x.d.name < y.d.name end
-		return x.id < y.id
-	end)
+	corpus = { gems = { }, uniques = { }, grantedBy = { }, wornWith = { } }
 	local kinds = { }
 	for kind in pairs(data.uniques or { }) do kinds[#kinds + 1] = kind end
 	table.sort(kinds)
@@ -2232,6 +2622,8 @@ local function readCorpus()
 						local meta = line:match("^(%a[%a ]-):")
 						if not (meta and meta ~= "Grants Skill") and not line:match("^Requires ") and line ~= "" then
 							lines[#lines + 1] = line
+							local skill = line:match("^Grants Skill: Level %S+ (.+)$")
+							if skill then corpus.wornWith[skill:lower()] = rows[1] end
 						end
 					end
 					corpus.uniques[#corpus.uniques + 1] = { name = rows[1] or "", base = rows[2] or "", kind = kind, lines = lines }
@@ -2239,6 +2631,24 @@ local function readCorpus()
 			end
 		end
 	end
+	-- A skill only a unique grants (Shadowstep from Nightwalker) belongs to
+	-- the list too, with the unique named in its limits.
+	local gemNames = { }
+	for _, d in pairs(build.data.gems) do if socketable(d) then gemNames[d.name:lower()] = true end end
+	local worn = { }
+	for id, d in pairs(build.data.gems) do
+		local e, name = d.grantedEffect, (d.name or ""):lower()
+		local onlyWorn = e and e.fromItem and not e.support and not d.uniqueTriggered and corpus.wornWith[name] and not gemNames[name] and not worn[name]
+		if onlyWorn then worn[name] = true end
+		if socketable(d) or onlyWorn then
+			local top = d.grantedEffect.support and 1 or math.min(d.naturalMaxLevel or 20, 20)
+			corpus.gems[#corpus.gems + 1] = { id = id, d = d, lower = table.concat(gemLines(id, d, top), "\n"):lower(), name = d.name:lower() }
+		end
+	end
+	table.sort(corpus.gems, function(x, y)
+		if x.d.name ~= y.d.name then return x.d.name < y.d.name end
+		return x.id < y.id
+	end)
 	return corpus
 end
 
@@ -2306,6 +2716,8 @@ local function gemLimits(d, out, held)
 	local limits = { }
 	local blocked = false
 	local top, carried = gemLevels(d, out)
+	local unique = e.fromItem and readCorpus().wornWith[d.name:lower()]
+	if unique then limits[#limits + 1] = { kind = "item", text = "Not a gem: it comes with the unique " .. unique .. "." } end
 	local types = e.weaponTypes
 	if types and next(types) then
 		local first, second = false, false
@@ -2571,7 +2983,7 @@ function commands.mechanics()
 			end
 		end
 		for _, node in pairs(build.spec.nodes) do
-			if not foreign(node) then
+			if not foreign(node) and not node.isQuestReward then
 				for _, line in ipairs(node.sd or { }) do
 					if found(line:lower(), m.pats) then nodes = nodes + 1 break end
 				end
@@ -2682,7 +3094,7 @@ function commands.idea(a, progress)
 	table.sort(ids)
 	for _, id in ipairs(ids) do
 		local node = build.spec.nodes[id]
-		if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and node.type ~= "OnlyImage" then
+		if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and node.type ~= "OnlyImage" and not node.isQuestReward then
 			local part = nodePart(m, node, granted)
 			if part then
 				if foreign(node) and not a.others then
@@ -3027,7 +3439,7 @@ function commands.tryskill(a, progress)
 					local granted = { }
 					local near = { }
 					for nid, node in pairs(build.spec.nodes) do
-						if not node.alloc and node.path and (node.pathDist or 1000) <= 12 and not foreign(node)
+						if not node.alloc and node.path and (node.pathDist or 1000) <= 12 and not foreign(node) and not node.isQuestReward
 							and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and nodePart(m, node, granted) then
 							near[#near + 1] = node
 						end
@@ -3113,7 +3525,7 @@ function commands.brief(a, progress)
 		.. ", spirit " .. whole(out.Spirit) .. " (" .. whole(out.SpiritUnreserved) .. " free).")
 	add("Strength " .. whole(out.Str) .. ", Dexterity " .. whole(out.Dex) .. ", Intelligence " .. whole(out.Int)
 		.. ". Resistances: fire " .. whole(out.FireResist) .. ", cold " .. whole(out.ColdResist) .. ", lightning " .. whole(out.LightningResist)
-		.. ", chaos " .. whole(out.ChaosResist) .. ".")
+		.. ", chaos " .. whole(statOf(out, "ChaosResist")) .. ".")
 	add("")
 	add("Skills:")
 	for _, g in ipairs(build.skillsTab.socketGroupList or { }) do
@@ -3140,7 +3552,7 @@ function commands.brief(a, progress)
 	add("")
 	local notables = { }
 	for _, node in pairs(build.spec.allocNodes) do
-		if node.type == "Notable" or node.type == "Keystone" then
+		if not node.isQuestReward and (node.type == "Notable" or node.type == "Keystone") then
 			notables[#notables + 1] = (node.dn or "") .. (node.ascendancyName and " [ascendancy]" or "")
 		end
 	end
@@ -3360,6 +3772,110 @@ function commands.look(a)
 	if before then commands.load({ code = before }) else loaded = false end
 	if not ok then error(value, 0) end
 	return value
+end
+
+-- A build of the planner's folder beside the open one (MN, 2026-12-23:
+-- several builds laid over each other): its points, skills and gear read
+-- from its file, without opening it, so the open one and its undo stay.
+function commands.peek(a)
+	local text = gc_read_build(tostring(a.file or ""))
+	if not text then error("That build is not in the planner's folder any more.") end
+	local xml = common.xml.ParseXML(text)
+	local root = xml and xml[1]
+	if type(root) ~= "table" then error("That build could not be read.") end
+	local function part(of, elem)
+		for _, node in ipairs(of) do
+			if type(node) == "table" and node.elem == elem then return node end
+		end
+	end
+	-- The chosen one of several trees, skill sets and item sets.
+	local function chosen(of, elem, want, byPlace)
+		local place, first = 0, nil
+		for _, node in ipairs(of or { }) do
+			if type(node) == "table" and node.elem == elem then
+				place = place + 1
+				first = first or node
+				if want and (byPlace and place == tonumber(want) or not byPlace and node.attrib.id == want) then return node end
+			end
+		end
+		return first
+	end
+	local head = part(root, "Build") or { attrib = { } }
+	local tree = main:LoadTree(latestTreeVersion)
+	local nodes, points = { }, 0
+	local trees = part(root, "Tree")
+	local spec = trees and chosen(trees, "Spec", trees.attrib.activeSpec, true)
+	if spec then
+		local set = { }
+		for _, node in ipairs(spec) do
+			local n = type(node) == "table" and tonumber(tostring(node.elem):match("^WeaponSet(%d)$"))
+			if n then for id in tostring(node.attrib.nodes or ""):gmatch("%d+") do set[tonumber(id)] = n end end
+		end
+		for id in tostring(spec.attrib.nodes or ""):gmatch("%d+") do
+			local node = tree.nodes[tonumber(id)]
+			if node and not node.isQuestReward then
+				nodes[#nodes + 1] = { id = tonumber(id), set = set[tonumber(id)] }
+				if not node.ascendancyName and not node.classesStart then points = points + 1 end
+			end
+		end
+	end
+	local skills = { }
+	local all = part(root, "Skills")
+	-- Files of before the skill sets hold the skills themselves.
+	local skillSet = all and (chosen(all, "SkillSet", all.attrib.activeSkillSet) or all)
+	local place = 0
+	for _, g in ipairs(skillSet or { }) do
+		if type(g) == "table" and g.elem == "Skill" then
+			place = place + 1
+			if g.attrib.enabled ~= "false" and not g.attrib.source then
+				local entry, supports = nil, { }
+				for _, gem in ipairs(g) do
+					if type(gem) == "table" and gem.elem == "Gem" and gem.attrib.enabled ~= "false" then
+						local d, id = build.data.gems[gem.attrib.gemId or ""], gem.attrib.gemId
+						if not d then
+							for other, one in pairs(build.data.gems) do
+								if one.name == gem.attrib.nameSpec then d, id = one, other break end
+							end
+						end
+						local e = d and d.grantedEffect
+						if e and e.support then supports[#supports + 1] = { id = id, name = d.name }
+						elseif e and not entry then entry = { id = id, name = d.name, level = tonumber(gem.attrib.level) or 1, main = tostring(place) == head.attrib.mainSocketGroup or nil } end
+					end
+				end
+				if entry then
+					entry.supports = supports
+					table.insert(skills, entry.main and 1 or #skills + 1, entry)
+				end
+			end
+		end
+	end
+	local gear = { }
+	local items = part(root, "Items")
+	local itemSet = items and (chosen(items, "ItemSet", items.attrib.activeItemSet) or items)
+	local texts, worn = { }, { }
+	for _, node in ipairs(items or { }) do
+		if type(node) == "table" and node.elem == "Item" then
+			for _, words in ipairs(node) do
+				if type(words) == "string" and words:find("Rarity:") then texts[node.attrib.id] = words break end
+			end
+		end
+	end
+	for _, node in ipairs(itemSet or { }) do
+		if type(node) == "table" and node.elem == "Slot" and texts[node.attrib.itemId] then worn[node.attrib.name] = texts[node.attrib.itemId] end
+	end
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do
+		local words = worn[slot.slotName]
+		if words then
+			local ok, item = pcall(function() return new("Item"):Item(words) end)
+			if ok and item and item.base then
+				gear[#gear + 1] = { slot = slot.slotName, label = slotLabel(slot), item = itemView(item), text = words }
+			end
+		end
+	end
+	return {
+		file = a.file, class = head.attrib.className or "", ascendancy = head.attrib.ascendClassName ~= "None" and head.attrib.ascendClassName or "",
+		level = tonumber(head.attrib.level) or 1, points = points, nodes = nodes, skills = skills, gear = gear,
+	}
 end
 
 -- Keeps a build in the planner's folder without opening it.

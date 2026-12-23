@@ -104,7 +104,7 @@ Panel {
         width: 44
         height: 16
         color: "transparent"
-        border.color: src === "game" ? "#4a4852" : "#3a3842"
+        border.color: src === "game" ? "#4a4852" : Theme.edge
         Text {
             anchors.centerIn: parent
             text: parent.src === "game" ? "GAME" : parent.guessed ? "A2T?" : "A2T"

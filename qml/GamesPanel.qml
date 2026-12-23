@@ -163,7 +163,7 @@ Panel {
                 width: Math.min(300, parent.width - addButton.width - refreshButton.width - protonButton.width - installedSwitch.width - 66)
                 height: 32
                 color: "#1b1a20"
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent() : "#3a3842" }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent() : Theme.edge }
                 HudIcon {
                     id: searchIcon
                     anchors.left: parent.left
@@ -491,7 +491,7 @@ Panel {
             anchors.rightMargin: 14
             anchors.bottomMargin: 14
             color: card.running ? Theme.tint(0.10)
-                : faceHover.hovered ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03)
+                : faceHover.hovered ? Qt.rgba(1, 1, 1, 0.06) : Theme.card
             Rectangle {
                 width: parent.width
                 height: 2
@@ -1051,7 +1051,7 @@ Panel {
                         && (form.generalDirty || (form.launchDirty && !form.launchBlocked))
                         && (!form.own || (nameField.text.trim().length > 0 && commandField.text.trim().length > 0))
                     color: ready ? (saveMouse.containsMouse ? Theme.accentLight() : Theme.accent()) : "transparent"
-                    border.color: ready ? Theme.accent() : "#3a3842"
+                    border.color: ready ? Theme.accent() : Theme.edge
                     Text {
                         style: parent.ready ? Text.Normal : Theme.textStyle(); styleColor: Theme.shadow
                         id: saveText
@@ -1283,7 +1283,7 @@ Panel {
         property string placeholder
         height: 34
         color: "#1b1a20"
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : "#3a3842" }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : Theme.edge }
         TextInput {
             id: input
             anchors.fill: parent

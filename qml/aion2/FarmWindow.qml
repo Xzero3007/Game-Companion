@@ -199,7 +199,7 @@ Panel {
                     visible: values.anyValue && values.anyKey
                     width: 1
                     height: Math.round(13 * win.fs)
-                    color: "#3a3842"
+                    color: Theme.edge
                 }
                 Repeater {
                     model: values.anyKey ? win.f.keys : []

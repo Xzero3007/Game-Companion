@@ -986,6 +986,8 @@ pub(crate) mod tests {
         let shade = value(3);
         let shadowstep = named(&shade["skills"], "Shadowstep");
         assert!(shadowstep["role"] == "makes" && shadowstep["blocked"] == false && shadowstep["lines"][0].as_str().unwrap().contains("Shade"), "{shadowstep}");
+        // Since PoB 0.27 it is a unique's skill, not a gem: said so.
+        assert!(shadowstep["limits"].as_array().unwrap().iter().any(|l| l["kind"] == "item" && l["text"].as_str().unwrap().contains("Nightwalker")), "{shadowstep}");
         let shroud = named(&shade["skills"], "Shroud");
         assert!(shroud["role"] == "makes" && shroud["blocked"] == true, "{shroud}");
         assert!(shroud["limits"].as_array().unwrap().iter().any(|l| l["kind"] == "weapon" && l["text"].as_str().unwrap().contains("Dagger")), "{shroud}");
@@ -1058,6 +1060,64 @@ pub(crate) mod tests {
         let oath = named(&stealth["nodes"], "Oath of the Brotherhood");
         assert!(oath["role"] == "uses" && oath["ties"][0]["id"] == "remnant" && oath["ties"][0]["with"].as_str().unwrap().contains("Orb of Storms"), "{oath}");
         assert!(named(&stealth["skills"], "Shadowstep")["ties"].as_array().unwrap().is_empty(), "{stealth}");
+    }
+
+    /// Another saved build read without opening it, what each setting is
+    /// worth, the campaign's rewards, Chaos Inoculation, and the free points
+    /// a better tree spends.
+    #[test]
+    fn pob_engine_compares_and_explains() {
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        *BUILDS.lock().unwrap() = Some(test_builds());
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 2, "fn": "peek", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 3, "fn": "summary" }),
+            serde_json::json!({ "id": 4, "fn": "config" }),
+            serde_json::json!({ "id": 5, "fn": "configworth", "args": { "section": "When In Combat" } }),
+            serde_json::json!({ "id": 6, "fn": "tree" }),
+            serde_json::json!({ "id": 7, "fn": "peek", "args": { "file": "no such build" } }),
+            serde_json::json!({ "id": 8, "fn": "summary" }),
+        ]);
+        let value = |id: u64| {
+            let r = reply(&out, id);
+            assert_eq!(r["kind"], "reply", "{id}: {r}");
+            r["value"].clone()
+        };
+        let (open, seen) = (value(1), value(2));
+        assert!(seen["ascendancy"] == "Stormweaver" && seen["level"] == 72, "{seen}");
+        let ids: std::collections::HashSet<u64> = seen["nodes"].as_array().unwrap().iter().filter_map(|n| n["id"].as_u64()).collect();
+        let taken: std::collections::HashSet<u64> = open["alloc"].as_array().unwrap().iter().filter_map(|n| n.as_u64()).collect();
+        assert!(ids.len() > 60 && ids.is_subset(&taken), "{ids:?} {taken:?}");
+        let arc = seen["skills"].as_array().unwrap().iter().find(|s| s["name"] == "Arc").unwrap();
+        assert!(arc["main"] == true && arc["supports"].as_array().unwrap().iter().any(|g| g["name"] == "Controlled Destruction"), "{arc}");
+        assert!(seen["gear"].as_array().unwrap().iter().any(|g| g["item"]["title"] == "Storm Call" && g["text"].as_str().unwrap().contains("Attuned Wand")), "{seen}");
+        assert_eq!(reply(&out, 7)["kind"], "error");
+        // Looking changed nothing.
+        assert_eq!(value(3)["stats"], value(8)["stats"]);
+
+        // Each setting: what it asks, and what it would bring.
+        let config = value(4).to_string();
+        assert!(config.contains("Quest Rewards") && config.contains("buffOnslaught"), "{config}");
+        let worth = value(5);
+        assert!(worth["worth"]["buffOnslaught"]["dps"].as_f64().unwrap() > 0.0, "{worth}");
+
+        // The tree's pictures, bends and emotions.
+        let tree = value(6);
+        let nodes = tree["nodes"].as_array().unwrap();
+        assert!(tree["links"].as_array().unwrap().iter().any(|l| l.as_array().unwrap().len() == 5));
+        assert!(nodes.iter().any(|n| n["recipe"].as_array().is_some_and(|r| r.len() == 3)) && nodes.iter().filter(|n| n["at"].is_array()).count() > 1000);
+        let inoculation = nodes.iter().find(|n| n["name"] == "Chaos Inoculation").unwrap()["id"].clone();
+        let stat = |v: &serde_json::Value, key: &str| v["stats"].as_array().unwrap().iter().find(|s| s["key"] == key).and_then(|s| s["value"].as_f64());
+
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 2, "fn": "level", "args": { "level": 100 } }),
+            serde_json::json!({ "id": 3, "fn": "take", "args": { "id": inoculation, "attribute": "Intelligence" } }),
+        ]);
+        *BUILDS.lock().unwrap() = None;
+        let immune = reply(&out, 3)["value"].clone();
+        assert!(immune["inoculated"] == true && stat(&immune, "ChaosResist") == Some(100.0), "{immune}");
     }
 
     /// The build changed in the planner: points taken and given back, undo,

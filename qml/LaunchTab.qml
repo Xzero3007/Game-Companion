@@ -624,7 +624,7 @@ Column {
         width: Math.min(chipRow.implicitWidth, parent.width)
         height: 28
         color: open ? "#24232b" : chipMouse.containsMouse && c.token ? "#202027" : "#1b1a20"
-        border.color: open ? look.color : flagged ? look.color : game ? Theme.accent() : "#3a3842"
+        border.color: open ? look.color : flagged ? look.color : game ? Theme.accent() : Theme.edge
         Row {
             id: chipRow
             height: parent.height

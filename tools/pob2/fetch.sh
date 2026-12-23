@@ -10,13 +10,12 @@
 # https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2`), run
 # `cargo test pob_engine`, and note it in docs/notes/poe2.md.
 #
-# Pinned now: PoB's dev branch of 2026-12-12, not a release. v0.25.0 (the
-# last release) has the 1.0 tree but neither the 1.0 gems (traps,
-# Shadowstep, Shade and Darkness skills) nor the 1.0 item bases and mod
-# ranges. Go back to a release tag once one has them.
+# Pinned now: the release v0.27.0, with the game's 1.0 tree, gems and items.
+# src/tree_art.rs asks for the tree's pictures of the same commit: change it
+# there too.
 set -eu
-TAG=dev-2026-12-12
-COMMIT=868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9
+TAG=v0.27.0
+COMMIT=fe64d19f40608af7595d4a737441c7651aa33e2f
 REPO=https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git
 
 root=$(cd "$(dirname "$0")/../.." && pwd)

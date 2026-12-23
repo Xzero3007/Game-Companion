@@ -161,10 +161,19 @@ Panel {
             Row {
                 spacing: 8
                 FindField {
-                    width: win.width - 28 - bestButton.width - 8
+                    width: win.width - 28 - bestButton.width - 8 - (keptButton.visible ? keptButton.width + 8 : 0)
                     placeholder: "Find a passive: its name or what it does (\"movement speed\")"
                     text: win.store ? win.store.query : ""
                     onEdited: (t) => win.store.query = t
+                }
+                Chip {
+                    id: keptButton
+                    height: 30
+                    visible: !!win.store && win.store.kept.length > 0
+                    icon: "star"
+                    text: "Remembered (" + (win.store ? win.store.kept.length : 0) + ")"
+                    on: !!win.store && win.store.onlyKept
+                    onClicked: win.store.onlyKept = !win.store.onlyKept
                 }
                 Chip {
                     id: bestButton
@@ -190,7 +199,7 @@ Panel {
                         width: emotionRow.width + 14
                         height: 26
                         color: on ? Theme.tint(0.14) : "transparent"
-                        border.color: on ? Theme.accent() : "#3a3842"
+                        border.color: on ? Theme.accent() : Theme.edge
                         Row {
                             id: emotionRow
                             anchors.centerIn: parent
@@ -238,9 +247,9 @@ Panel {
                             border.color: on ? Theme.accent() : "transparent"
                             Column {
                                 id: notableText
-                                x: 10
+                                x: 42
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - 130
+                                width: parent.width - 162
                                 spacing: 2
                                 NoteText { width: parent.width; text: notable.modelData.n; font.pixelSize: 14; font.weight: Font.DemiBold; color: notable.on ? Theme.accent() : Theme.text() }
                                 NoteText { width: parent.width; text: notable.modelData.x.join("\n") }
@@ -255,42 +264,97 @@ Panel {
                                 NumberText { width: parent.width; visible: notable.modelData.gain > 0; horizontalAlignment: Text.AlignRight; wrapMode: Text.WordWrap; font.pixelSize: 13; color: Theme.accentLight(); text: notable.modelData.gain > 0 ? win.gains(win.store.bestDelta[notable.modelData.n]) : "" }
                             }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.store.chosen = notable.modelData.n }
-                        }
-                    }
-                }
-                Column {
-                    width: 320
-                    spacing: 10
-                    visible: !!(win.store && win.store.picking)
-                    HeadText { text: "PUT THESE INTO THE AMULET, IN THIS ORDER"; width: parent.width; wrapMode: Text.WordWrap }
-                    Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 8
-                        Repeater {
-                            model: win.store && win.store.picking ? win.store.picking.e : []
-                            delegate: Column {
-                                id: step
-                                required property var modelData
-                                required property int index
-                                readonly property string name: win.store.data.emotions[modelData]
-                                width: 100
-                                spacing: 5
-                                Rectangle {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: 58; height: 58
-                                    color: "#1b1a20"
-                                    border.color: "#2f2d36"
-                                    ItemPicture { anchors.centerIn: parent; store: win.pictures; url: win.store.icon(step.name); box: 48 }
-                                }
-                                NoteText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: step.name; color: Theme.text() }
-                                NumberText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: String(step.index + 1); color: Theme.accent() }
+                            Item {
+                                id: starBox
+                                readonly property bool on: win.store.kept.indexOf(notable.modelData.n) >= 0
+                                width: 40
+                                height: parent.height
+                                HudIcon { anchors.centerIn: parent; name: "star"; size: 18; lineWidth: starBox.on ? 3 : 2; color: starBox.on ? "#f2c46b" : starArea.containsMouse ? Theme.text() : Theme.dim() }
+                                MouseArea { id: starArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.store.keep(notable.modelData.n) }
+                                Accessible.role: Accessible.CheckBox
+                                Accessible.checked: starBox.on
+                                Accessible.name: "Remember " + notable.modelData.n
                             }
                         }
                     }
-                    NoteText { width: parent.width; text: "Put the amulet and the three emotions into the game's instilling window, 1 first. The passive then counts as if you had taken it on the tree." }
-                    NoteText { width: parent.width; color: Theme.muted(); text: "You can also start from what you own: pick up to three emotions above and see which passives they give." }
-                    NoteText { width: parent.width; visible: !!win.store && (win.store.pricesOff || win.store.pricesError !== ""); color: Theme.dim(); text: win.store && win.store.pricesOff ? "poe.ninja's prices are switched off in the settings." : "No prices: " + (win.store ? win.store.pricesError : "") }
-                    NoteText { width: parent.width; color: Theme.dim(); font.pixelSize: 10; text: win.store && win.store.data ? win.store.found.total + " passives · recipes from " + win.store.data.source + ", prices from poe.ninja" : "" }
+                }
+                // Scrolls once a few passives are remembered.
+                Item {
+                    width: 320
+                    height: parent.height
+                    Flickable {
+                        id: instillFlick
+                        anchors.fill: parent
+                        contentHeight: instillSide.implicitHeight
+                        clip: true
+                        interactive: false
+                        boundsBehavior: Flickable.StopAtBounds
+                        Column {
+                            id: instillSide
+                            width: 320
+                            spacing: 10
+                            visible: !!win.store && (!!win.store.picking || win.store.keptList.length > 0)
+                            HeadText { visible: !!win.store && !!win.store.picking; text: "PUT THESE INTO THE AMULET, IN THIS ORDER"; width: parent.width; wrapMode: Text.WordWrap }
+                            Row {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                spacing: 8
+                                Repeater {
+                                    model: win.store && win.store.picking ? win.store.picking.e : []
+                                    delegate: Column {
+                                        id: step
+                                        required property var modelData
+                                        required property int index
+                                        readonly property string name: win.store.data.emotions[modelData]
+                                        width: 100
+                                        spacing: 5
+                                        Rectangle {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            width: 58; height: 58
+                                            color: "#1b1a20"
+                                            border.color: "#2f2d36"
+                                            ItemPicture { anchors.centerIn: parent; store: win.pictures; url: win.store.icon(step.name); box: 48 }
+                                        }
+                                        NoteText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: step.name; color: Theme.text() }
+                                        NumberText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: String(step.index + 1); color: Theme.accent() }
+                                    }
+                                }
+                            }
+                            HeadText { visible: !!win.store && win.store.keptList.length > 0; topPadding: 6; text: "REMEMBERED" }
+                            Repeater {
+                                model: win.tab === "instilling" && win.store ? win.store.keptList : []
+                                delegate: Rectangle {
+                                    id: keptRow
+                                    required property var modelData
+                                    readonly property var cost: win.store.data ? RK.emotionCost(win.store.data, modelData.e, win.store.prices) : null
+                                    readonly property var shownCost: cost === null ? null : win.store.money(cost)
+                                    width: 320
+                                    height: 52
+                                    color: keptArea.containsMouse || win.store.chosen === modelData.n ? Qt.rgba(1, 1, 1, 0.1) : Theme.card
+                                    MouseArea { id: keptArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { win.store.query = ""; win.store.own = []; win.store.chosen = keptRow.modelData.n } }
+                                    NoteText { x: 10; y: 5; width: parent.width - 130; elide: Text.ElideRight; wrapMode: Text.NoWrap; text: keptRow.modelData.n; color: Theme.text(); font.weight: Font.DemiBold }
+                                    Row {
+                                        x: 10; y: 25
+                                        spacing: 4
+                                        Repeater { model: keptRow.modelData.e; delegate: ItemPicture { required property var modelData; store: win.pictures; url: win.store.icon(win.store.data.emotions[modelData]); box: 22 } }
+                                    }
+                                    Money { anchors.right: parent.right; anchors.rightMargin: 34; anchors.verticalCenter: parent.verticalCenter; visible: !!keptRow.shownCost; store: win.pictures; amount: keptRow.shownCost ? win.amount(keptRow.shownCost.amount) : ""; currency: keptRow.shownCost ? keptRow.shownCost.currency : "" }
+                                    Item {
+                                        anchors.right: parent.right
+                                        width: 30; height: parent.height
+                                        HudIcon { anchors.centerIn: parent; name: "close"; size: 12; color: Theme.muted() }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.store.keep(keptRow.modelData.n) }
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: "Forget " + keptRow.modelData.n
+                                    }
+                                }
+                            }
+                            NoteText { width: parent.width; text: "Put the amulet and the three emotions into the game's instilling window, 1 first. The passive then counts as if you had taken it on the tree." }
+                            NoteText { width: parent.width; color: Theme.muted(); text: "You can also start from what you own: pick up to three emotions above and see which passives they give." }
+                            NoteText { width: parent.width; visible: !!win.store && (win.store.pricesOff || win.store.pricesError !== ""); color: Theme.dim(); text: win.store && win.store.pricesOff ? "poe.ninja's prices are switched off in the settings." : "No prices: " + (win.store ? win.store.pricesError : "") }
+                            NoteText { width: parent.width; color: Theme.dim(); font.pixelSize: 10; text: win.store && win.store.data ? win.store.found.total + " passives · recipes from " + win.store.data.source + ", prices from poe.ninja" : "" }
+                        }
+                    }
+                    WheelScroll { anchors.fill: parent; flick: instillFlick; step: 60 }
                 }
             }
         }

@@ -88,7 +88,50 @@ Panel {
         return String(Math.round(v))
     }
 
-    readonly property var heatStats: [["FullDPS", "DPS"], ["Life", "Life"], ["EnergyShield", "ES"], ["TotalEHP", "EHP"]]
+    readonly property var heatStats: [["FullDPS", "Damage"], ["Life", "Life"], ["EnergyShield", "Energy Shield"], ["TotalEHP", "Survival (EHP)"]]
+    function heatName(stat) {
+        for (let i = 0; i < heatStats.length; i++) if (heatStats[i][0] === stat) return heatStats[i][1]
+        return ""
+    }
+    /// Life brings nothing to a character who has chosen Chaos Inoculation.
+    readonly property bool inoculated: !!build && build.inoculated === true
+    CompareStore { id: compareStore; planner: win.store; follow: win.follow }
+    /// The price check's store: the items' and emotions' pictures.
+    property var pictures: null
+    // The pictures of the gear (MN, 2026-12-23): name -> address, asked of
+    // the kit's data by name, each picture kept on disk once.
+    property var icons: ({})
+    property var askedIcons: ({})
+    function needIcons(names) {
+        if (!pictures) return
+        for (let i = 0; i < names.length; i++) if (names[i] && !askedIcons[names[i]]) { askedIcons[names[i]] = true; iconQueue.push(names[i]) }
+        // Every piece and gem asks for its own: one call for all of them.
+        if (iconQueue.length > 0) Qt.callLater(askIcons)
+    }
+    property var iconQueue: []
+    function askIcons() {
+        const ask = iconQueue
+        iconQueue = []
+        if (ask.length === 0) return
+        pictures.kit("icons", [ask]).then(function (m) {
+            if (!m) return
+            const out = {}
+            for (const k in win.icons) out[k] = win.icons[k]
+            for (const n in m) out[n] = m[n]
+            win.icons = out
+        }, function () { for (let i = 0; i < ask.length; i++) delete win.askedIcons[ask[i]] })
+    }
+    /// A unique's own picture, else its base's.
+    function pictureOf(item) { return item ? icons[item.title || ""] || icons[item.base] || "" : "" }
+    /// Every piece of gear that has come by, whichever list shows it.
+    function needPictureOf(item) { if (item) needIcons(item.rarity === "unique" ? [item.title || "", item.base] : [item.base]) }
+    readonly property var emotions: ({ Ire: "Diluted Liquid Ire", Guilt: "Diluted Liquid Guilt", Greed: "Diluted Liquid Greed", Paranoia: "Liquid Paranoia", Envy: "Liquid Envy", Disgust: "Liquid Disgust", Despair: "Liquid Despair", Fear: "Concentrated Liquid Fear", Suffering: "Concentrated Liquid Suffering", Isolation: "Concentrated Liquid Isolation", Melancholy: "Potent Liquid Melancholy", Ferocity: "Potent Liquid Ferocity", Contempt: "Potent Liquid Contempt" })
+    readonly property var emotionIcons: {
+        const out = {}
+        for (const e in emotions) if (icons[emotions[e]]) out[e] = icons[emotions[e]]
+        return out
+    }
+    function needEmotions() { needIcons(Object.keys(emotions).map(function (e) { return win.emotions[e] })) }
     readonly property var offence: ["FullDPS", "CombinedDPS", "TotalDPS", "AverageDamage", "Speed", "CritChance", "CritMultiplier", "HitChance"]
     readonly property var defence: ["Life", "LifeUnreserved", "LifeRegenRecovery", "EnergyShield", "Mana", "Spirit", "SpiritUnreserved", "Armour", "Evasion", "EffectiveBlockChance", "TotalEHP", "EffectiveMovementSpeedMod"]
     readonly property var resists: ["FireResist", "ColdResist", "LightningResist", "ChaosResist"]
@@ -136,6 +179,20 @@ Panel {
         return out
     }
 
+    /// Brings a found point into the tree's middle.
+    function showFound(id) {
+        store.treeFoundAt = id
+        treeView.goTo(id)
+    }
+    /// The next of the found points, round and round.
+    function nextFound() {
+        const list = store ? store.treeFound : []
+        if (list.length === 0) return
+        let at = -1
+        for (let i = 0; i < list.length; i++) if (list[i].id === store.treeFoundAt) at = i
+        showFound(list[(at + 1) % list.length].id)
+    }
+
     /// A point's name and lines: an attribute point shows what it gives.
     function nodeName(n) {
         const a = n && build && build.attrs ? build.attrs[n.id] : ""
@@ -154,8 +211,9 @@ Panel {
         return null
     }
     readonly property var setNames: ["I", "II", "III"]
-    /// The colour a weapon set's points are ringed in.
-    readonly property var setTints: ["#c4a8f0", "#4fa8ff", "#ffffff"]
+    /// A weapon set's colour in the tree: red and green as in the game, only
+    /// stronger (MN, 2026-12-23).
+    readonly property var setTints: ["#ff3b30", "#35e05a", "#4fa8ff"]
     /// The class picked in a ClassPick, from the store's list.
     function classOf(name) {
         const list = store && store.classes ? store.classes : []
@@ -179,7 +237,7 @@ Panel {
         signal accepted
         height: 30
         color: "transparent"
-        border.color: fieldIn.activeFocus ? Theme.accent() : "#3a3842"
+        border.color: fieldIn.activeFocus ? Theme.accent() : Theme.edge
         // A field that is out of sight keeps no focus (and takes no keys).
         onVisibleChanged: if (!visible) fieldIn.focus = false
         TextInput {
@@ -340,6 +398,14 @@ Panel {
         id: itemLines
         property var item: null
         spacing: 1
+        onItemChanged: win.needPictureOf(item)
+        Component.onCompleted: win.needPictureOf(item)
+        ItemPicture {
+            anchors.horizontalCenter: parent.horizontalCenter
+            store: win.pictures
+            url: win.pictureOf(itemLines.item)
+            box: 72
+        }
         Text {
             width: parent.width
             wrapMode: Text.WordWrap
@@ -379,7 +445,7 @@ Panel {
         property var entry: null
         readonly property var item: entry ? entry.item : null
         height: cardColumn.implicitHeight + 16
-        color: Qt.rgba(1, 1, 1, 0.03)
+        color: Theme.card
         border.color: entry && win.copySlots[entry.slot] ? Theme.accent() : Theme.divider
         Column {
             id: cardColumn
@@ -469,6 +535,15 @@ Panel {
         width: parent.width
         spacing: 0
 
+        // The planner's builds, the person's own first.
+        BuildTabs {
+            id: buildRow
+            visible: compareStore.tabs.length > 0
+            width: parent.width
+            bottomPadding: 6
+            store: compareStore
+            onPicked: (file) => { const tab = win.store.tab; win.store.loadFile(file, true); if (tab === "builds") win.store.tab = "character" }
+        }
         // The build, the tabs.
         Item {
             width: parent.width
@@ -527,6 +602,7 @@ Panel {
                 }
                 Tab { name: "character"; label: "CHARACTER" }
                 Tab { name: "tree"; label: "TREE" }
+                Tab { name: "compare"; label: "COMPARE" }
                 Tab { name: "stronger"; label: "STRONGER" }
                 Tab { name: "adviser"; label: "ADVISER" }
                 Tab { name: "config"; label: "CONFIG" }
@@ -584,11 +660,27 @@ Panel {
             }
 
             // STRONGER: what to do next (a better tree, supports, gear).
+            // COMPARE: the ticked builds beside the open one.
+            PlannerCompare {
+                visible: win.tab === "compare"
+                width: parent.width - 230
+                height: parent.height
+                store: win.store
+                compare: compareStore
+                pictures: win.pictures
+                icons: win.icons
+                needIcons: win.needIcons
+                onShowPoint: (id) => { win.store.tab = "tree"; Qt.callLater(treeView.goTo, id) }
+            }
             PlannerStronger {
                 visible: win.tab === "stronger"
                 width: parent.width - 230
                 height: parent.height
                 store: win.store
+                pictures: win.pictures
+                icons: win.icons
+                needIcons: win.needIcons
+                setTints: win.setTints
             }
 
             // ADVISER: a mechanic's map and a skill tried in the build.
@@ -856,7 +948,7 @@ Panel {
                                     readonly property bool taken: modelData.used !== ""
                                     width: pickColumn.width
                                     height: 38
-                                    color: pickMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03)
+                                    color: pickMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card
                                     border.color: Theme.divider
                                     Rectangle {
                                         width: 2
@@ -971,8 +1063,8 @@ Panel {
                         anchors.bottom: editButtons.top
                         anchors.bottomMargin: 8
                         width: parent.width
-                        color: Qt.rgba(1, 1, 1, 0.03)
-                        border.color: itemText.activeFocus ? Theme.accent() : "#3a3842"
+                        color: Theme.card
+                        border.color: itemText.activeFocus ? Theme.accent() : Theme.edge
                         Flickable {
                             id: editFlick
                             anchors.fill: parent
@@ -1074,10 +1166,11 @@ Panel {
                                     id: group
                                     required property var modelData
                                     readonly property bool unknown: modelData.gems.some(function (g) { return !g.known })
+                                    Component.onCompleted: win.needIcons(modelData.gems.map(function (g) { return g.name }))
                                     readonly property bool pickable: modelData.active && modelData.on && !modelData.main
                                     width: skillColumn.width
                                     height: groupColumn.implicitHeight + 14
-                                    color: modelData.main ? Theme.tint(0.07) : (groupMouse.containsMouse && pickable ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03))
+                                    color: modelData.main ? Theme.tint(0.07) : (groupMouse.containsMouse && pickable ? Qt.rgba(1, 1, 1, 0.06) : Theme.card)
                                     border.color: Theme.divider
                                     Rectangle { visible: group.modelData.main; width: 2; height: parent.height; color: Theme.accent() }
                                     MouseArea {
@@ -1127,13 +1220,21 @@ Panel {
                                                 /// A skill gem's quality has its own line of buttons.
                                                 readonly property bool graded: tools && !modelData.support && modelData.known
                                                 width: groupColumn.width
-                                                height: tools ? (graded ? 46 : 22) : gemName.implicitHeight
+                                                height: tools ? (graded ? 46 : 22) : Math.max(24, gemName.implicitHeight)
+                                                ItemPicture {
+                                                    id: gemPicture
+                                                    y: Math.round((gemName.height - 22) / 2)
+                                                    store: win.pictures
+                                                    url: win.icons[gemRow.modelData.name] || ""
+                                                    box: 22
+                                                }
                                                 Text {
                                                     id: gemName
                                                     anchors.left: parent.left
+                                                    anchors.leftMargin: 27
                                                     anchors.right: gemTools.left
                                                     anchors.rightMargin: gemRow.tools ? 6 : 0
-                                                    height: gemRow.tools ? 22 : implicitHeight
+                                                    height: gemRow.tools ? 22 : Math.max(24, implicitHeight)
                                                     verticalAlignment: Text.AlignVCenter
                                                     elide: Text.ElideRight
                                                     text: (gemRow.modelData.support ? "+ " : "") + gemRow.modelData.name + (gemRow.modelData.support || !gemRow.modelData.known ? "" : "  ·  level " + gemRow.modelData.level + (gemRow.modelData.quality > 0 ? ", " + gemRow.modelData.quality + "% quality" : "")) + (gemRow.modelData.on ? "" : "  (off)")
@@ -1336,13 +1437,55 @@ Panel {
                     attrs: win.build && win.build.attrs ? win.build.attrs : ({})
                     sets: win.build && win.build.sets ? win.build.sets.nodes : ({})
                     setTints: win.setTints
+                    layers: compareStore.layers
+                    focusOn: compareStore.focus
+                    jewels: win.build && win.build.jewels ? win.build.jewels : ({})
+                    art: win.store ? win.store.treeArt : null
+                    best: win.bestNext.map(function (n) { return n.id })
+                    found: win.store ? win.store.treeFound.map(function (n) { return n.id }) : []
+                    foundAt: win.store ? win.store.treeFoundAt : -1
                     next: win.follow && win.follow.ahead && win.follow.ahead.next ? win.follow.ahead.next.map(function (n) { return n.id }) : []
                     fitKey: win.store && win.build ? win.store.source + "|" + win.build.class : ""
                     preview: win.store && win.store.nodeInfo && win.store.nodeInfo.id === treeView.hoverId
                         ? { ids: win.store.nodeInfo.path || [], remove: win.store.nodeInfo.alloc } : null
                     onHovered: (id) => { if (win.store) win.store.hover(id) }
+                    onFittedChanged: if (fitted && win.store && win.store.demoHover >= 0 && byId[win.store.demoHover]) { goTo(win.store.demoHover); hoverNode = byId[win.store.demoHover]; hoverId = win.store.demoHover; hovered(hoverId) }
                     onPicked: (id) => { if (win.store) win.store.take(id) }
                     onSwitched: (id) => { if (win.store) win.store.switchAttribute(id) }
+                    NodeTip {
+                        id: nodeTip
+                        readonly property var node: treeView.hoverNode
+                        readonly property var info: win.store && win.store.nodeInfo && node && win.store.nodeInfo.id === node.id ? win.store.nodeInfo : null
+                        readonly property var jewel: node && win.build && win.build.jewels ? win.build.jewels[node.id] : undefined
+                        readonly property int set: node && treeView.sets[node.id] ? treeView.sets[node.id] : 0
+                        visible: !!node
+                        name: win.nodeName(node)
+                        kind: node ? node.kind : ""
+                        lines: jewel ? [jewel[0] || jewel[1]] : win.nodeLines(node)
+                        recipe: node && node.recipe ? node.recipe : []
+                        pictures: win.pictures
+                        icons: win.emotionIcons
+                        taken: !!node && treeView.allocSet[node.id] === true
+                        takenText: !taken ? "Unallocated" : set > 0 ? "Allocated for weapon set " + win.setNames[set - 1] : "Allocated"
+                        takenTint: !taken ? "#9a9aa0" : set > 0 ? win.setTints[set - 1] : "#fbe9a9"
+                        click: {
+                            const n = info
+                            if (!n) return ""
+                            const to = n.set > 0 ? win.setNames[n.set - 1] : ""
+                            if (n.reach === false) return n.whole ? "It counts for the whole character: pick Both to take it."
+                                : to ? "No way to it for weapon set " + to + "." : "Not reachable from your tree."
+                            const count = n.points + (n.points === 1 ? " point" : " points")
+                            return (n.alloc ? "Click gives back " + count : "Click takes " + count + (to ? " for weapon set " + to : "")) + (changes.length > 0 ? ":" : ". No change in your numbers.")
+                        }
+                        changes: info ? win.deltaLines(info.delta) : []
+                        atX: node ? treeView.screenX(node) : 0
+                        atY: node ? treeView.screenY(node) : 0
+                        others: node ? compareStore.layers.filter(function (l) { return l.ids[nodeTip.node.id] === true }) : []
+                        compared: compareStore.layers.length > 0
+                        gap: node ? Math.max(22, treeView.kindRadius(node.kind) * treeView.zoom * treeView.grow + 16) : 30
+                        z: 5
+                        onRecipeChanged: if (recipe.length > 0) win.needEmotions()
+                    }
                     Text {
                         anchors.centerIn: parent
                         visible: !treeView.tree
@@ -1381,6 +1524,151 @@ Panel {
                             id: sideColumn
                             width: side.width - 8
                             spacing: 6
+                            // Search: what matches lights up in the tree.
+                            Item {
+                                width: parent.width
+                                height: 26
+                                Header { anchors.bottom: parent.bottom; text: "SEARCH THE TREE" }
+                                Text {
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    visible: !!win.store && win.store.treeSearch.trim().length > 1
+                                    text: win.store ? win.store.treeFound.length + " found" : ""
+                                    color: win.store && win.store.treeFound.length > 0 ? Theme.text() : Theme.red
+                                    font.family: Theme.body
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                }
+                            }
+                            Item {
+                                width: parent.width
+                                height: 30
+                                FindField {
+                                    id: treeFind
+                                    width: parent.width - (clearFind.visible ? clearFind.width + 6 : 0)
+                                    placeholder: "cold damage, energy shield…"
+                                    // Set once, not bound: typing would break a binding.
+                                    Component.onCompleted: text = win.store ? win.store.treeSearch : ""
+                                    onEdited: (t) => { win.store.treeFoundAt = -1; win.store.treeSearch = t }
+                                    onAccepted: win.nextFound()
+                                }
+                                TextButton {
+                                    id: clearFind
+                                    anchors.right: parent.right
+                                    visible: treeFind.text.length > 0
+                                    text: "×"; width: 30; height: 30; pad: 0
+                                    onClicked: { treeFind.text = ""; win.store.treeSearch = ""; win.store.treeFoundAt = -1 }
+                                    Accessible.name: "Clear the search"
+                                }
+                            }
+                            Repeater {
+                                model: win.store ? win.store.treeFound.slice(0, 8) : []
+                                delegate: Item {
+                                    id: hit
+                                    required property var modelData
+                                    width: sideColumn.width
+                                    height: hitText.implicitHeight + 8
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        color: hitArea.containsMouse || (win.store && win.store.treeFoundAt === hit.modelData.id) ? Qt.rgba(1, 1, 1, 0.07) : "transparent"
+                                    }
+                                    Column {
+                                        id: hitText
+                                        x: 6
+                                        y: 4
+                                        width: parent.width - 12
+                                        Text {
+                                            width: parent.width
+                                            elide: Text.ElideRight
+                                            text: hit.modelData.name + (hit.modelData.taken ? "  ·  yours" : "")
+                                            color: hit.modelData.taken ? "#fbe9a9" : Theme.text()
+                                            font.family: Theme.body
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                        }
+                                        Text {
+                                            width: parent.width
+                                            elide: Text.ElideRight
+                                            maximumLineCount: 1
+                                            visible: text.length > 0
+                                            text: hit.modelData.sd.join(" · ").replace(/\n/g, " ")
+                                            color: Theme.muted()
+                                            font.family: Theme.body
+                                            font.pixelSize: 11
+                                        }
+                                    }
+                                    MouseArea {
+                                        id: hitArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: win.showFound(hit.modelData.id)
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: "Show " + hit.modelData.name
+                                    }
+                                }
+                            }
+                            Text {
+                                width: parent.width
+                                visible: !!win.store && win.store.treeFound.length > 0
+                                wrapMode: Text.WordWrap
+                                text: (win.store && win.store.treeFound.length > 8 ? "and " + (win.store.treeFound.length - 8) + " more, all ringed in white. " : "Ringed in white. ") + "Enter goes to the next one."
+                                color: Theme.dim()
+                                font.family: Theme.body
+                                font.pixelSize: 11
+                            }
+                            // Other builds' trees over this one.
+                            Header { topPadding: 10; visible: compareStore.tabs.length > 1; text: "LAY OTHER BUILDS OVER IT" }
+                            Repeater {
+                                model: compareStore.tabs.filter(function (t) { return !t.open })
+                                delegate: Item {
+                                    id: over
+                                    required property var modelData
+                                    readonly property var laid: { for (let i = 0; i < compareStore.layers.length; i++) if (compareStore.layers[i].file === modelData.file) return compareStore.layers[i]; return null }
+                                    readonly property var n: laid ? compareStore.counts(laid) : null
+                                    width: sideColumn.width
+                                    height: overText.implicitHeight + 6
+                                    Rectangle {
+                                        y: 4
+                                        width: 16; height: 16
+                                        color: "transparent"
+                                        border.width: 2
+                                        border.color: over.modelData.tint || "#6a6772"
+                                        Rectangle { visible: !!over.modelData.tint; anchors.centerIn: parent; width: 8; height: 8; color: over.modelData.tint || "transparent" }
+                                    }
+                                    Column {
+                                        id: overText
+                                        x: 26; y: 3
+                                        width: parent.width - 26
+                                        Text { width: parent.width; elide: Text.ElideRight; text: over.modelData.name; color: over.modelData.tint || Theme.textSoft(); font.family: Theme.body; font.pixelSize: 13; font.weight: over.modelData.tint ? Font.DemiBold : Font.Normal }
+                                        Text { visible: !!over.n; width: parent.width; wrapMode: Text.WordWrap; text: over.n ? over.n.both + " the same · " + over.n.mine + " only here · " + over.n.theirs + " only there" : ""; color: Theme.muted(); font.family: Theme.body; font.pixelSize: 11 }
+                                    }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: compareStore.toggle(over.modelData.file); Accessible.role: Accessible.CheckBox; Accessible.checked: !!over.modelData.tint; Accessible.name: over.modelData.name }
+                                }
+                            }
+                            Flow {
+                                width: parent.width
+                                spacing: 6
+                                visible: compareStore.layers.length > 0
+                                Repeater {
+                                    model: [["all", "All"], ["same", "The same"], ["mine", "Only here"], ["theirs", "Only there"]]
+                                    delegate: Chip {
+                                        required property var modelData
+                                        text: modelData[1]
+                                        on: compareStore.focus === modelData[0]
+                                        onClicked: compareStore.focus = modelData[0]
+                                    }
+                                }
+                            }
+                            Text {
+                                width: parent.width
+                                visible: compareStore.layers.length > 0
+                                wrapMode: Text.WordWrap
+                                text: "Light gold: the open build. A coloured line beside the gold one: both have it. A coloured line with rings: only that build has it."
+                                color: Theme.dim()
+                                font.family: Theme.body
+                                font.pixelSize: 11
+                            }
                             // The tree's points, level, attribute choice, class.
                             Item {
                                 width: parent.width
@@ -1572,18 +1860,14 @@ Panel {
                                 onClicked: { win.store.setClass(classPick.cls, classPick.ascendancy); win.classOpen = false }
                             }
 
-                            Item {
+                            Header { topPadding: 8; text: "WHAT SHOULD I TAKE NEXT?" }
+                            Text {
                                 width: parent.width
-                                height: 30
-                                Header { anchors.bottom: parent.bottom; text: "HEATMAP" }
-                                Text {
-                                    anchors.right: parent.right
-                                    anchors.bottom: parent.bottom
-                                    text: win.store && win.store.heatBusy ? Math.round(win.store.heatDone) + "%" : ""
-                                    color: Theme.dim()
-                                    font.family: Theme.body
-                                    font.pixelSize: 11
-                                }
+                                wrapMode: Text.WordWrap
+                                text: "Pick what you want more of. The planner tries every free point and numbers the best ones in the tree in violet. Pick it again to switch it off."
+                                color: Theme.muted()
+                                font.family: Theme.body
+                                font.pixelSize: 11
                             }
                             Flow {
                                 width: parent.width
@@ -1594,98 +1878,52 @@ Panel {
                                         required property var modelData
                                         text: modelData[1]
                                         on: !!win.store && win.store.heatStat === modelData[0]
-                                        onClicked: if (win.store && win.build) win.store.heat(modelData[0])
+                                        onClicked: if (win.store && win.build) win.store.heat(on ? "" : modelData[0])
                                     }
                                 }
-                                Chip {
-                                    text: win.store && win.store.heatDepth === 0 ? "Whole tree" : "Near"
-                                    on: !!win.store && win.store.heatDepth === 0
-                                    onClicked: if (win.store) { win.store.heatDepth = win.store.heatDepth === 0 ? 10 : 0; if (win.build) win.store.heat(win.store.heatStat) }
+                            }
+                            Flow {
+                                width: parent.width
+                                spacing: 6
+                                visible: !!win.store && win.store.heatStat.length > 0
+                                Repeater {
+                                    model: [[10, "Up to 10 points away"], [0, "Whole tree"]]
+                                    delegate: Chip {
+                                        required property var modelData
+                                        text: modelData[1]
+                                        on: !!win.store && win.store.heatDepth === modelData[0]
+                                        onClicked: if (win.store && win.build && !on) { win.store.heatDepth = modelData[0]; win.store.heat(win.store.heatStat) }
+                                    }
                                 }
                             }
                             Text {
                                 width: parent.width
-                                wrapMode: Text.WordWrap
-                                text: win.store && win.store.heatDepth === 0 ? "Every point of the tree is priced: this takes a few seconds." : "Points up to 10 steps from yours are priced."
-                                color: Theme.dim()
+                                visible: !!win.store && win.store.heatStat.length > 0 && !win.store.power && win.store.heatBusy
+                                text: "Working it out… " + (win.store && !win.store.heatAgain ? Math.round(win.store.heatDone) + "%" : "")
+                                color: Theme.accentLight()
                                 font.family: Theme.body
-                                font.pixelSize: 11
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
                             }
 
-                            // The hovered node.
-                            Rectangle {
-                                width: parent.width
-                                height: hoverColumn.implicitHeight + 14
-                                visible: !!treeView.hoverNode
-                                color: Qt.rgba(1, 1, 1, 0.03)
-                                border.color: Theme.divider
-                                Column {
-                                    id: hoverColumn
-                                    x: 10; y: 7
-                                    width: parent.width - 20
-                                    spacing: 3
-                                    Text {
-                                        width: parent.width
-                                        wrapMode: Text.WordWrap
-                                        text: win.nodeName(treeView.hoverNode)
-                                        color: Theme.text()
-                                        font.family: Theme.body
-                                        font.pixelSize: 13
-                                        font.weight: Font.DemiBold
-                                    }
-                                    Repeater {
-                                        model: win.nodeLines(treeView.hoverNode)
-                                        delegate: Text {
-                                            required property var modelData
-                                            width: hoverColumn.width
-                                            wrapMode: Text.WordWrap
-                                            text: modelData
-                                            color: "#8888ff"
-                                            font.family: Theme.body
-                                            font.pixelSize: 12
-                                        }
-                                    }
-                                    Text {
-                                        visible: !!win.store && !!win.store.nodeInfo
-                                        topPadding: 4
-                                        wrapMode: Text.WordWrap
-                                        width: parent.width
-                                        text: {
-                                            const n = win.store ? win.store.nodeInfo : null
-                                            if (!n) return ""
-                                            const set = n.set > 0 ? win.setNames[n.set - 1] : ""
-                                            if (n.reach === false) return n.whole ? "It counts for the whole character: pick Both to take it."
-                                                : set ? "No way to it for weapon set " + set + "." : "Not reachable from your tree."
-                                            const count = n.points + (n.points === 1 ? " point" : " points")
-                                            if (n.alloc) return (set ? "Weapon set " + set + " only. " : "") + "Click gives back " + count + ":"
-                                            return "Click takes " + count + (set ? " for weapon set " + set : "") + ":"
-                                        }
-                                        color: Theme.muted()
-                                        font.family: Theme.body
-                                        font.pixelSize: 11
-                                    }
-                                    Repeater {
-                                        model: win.store && win.store.nodeInfo ? win.deltaLines(win.store.nodeInfo.delta) : []
-                                        delegate: Text {
-                                            required property var modelData
-                                            text: modelData.text
-                                            color: modelData.up ? Theme.accentLight() : Theme.red
-                                            font.family: Theme.body
-                                            font.pixelSize: 12
-                                        }
-                                    }
-                                }
-                            }
-
-                            Header { topPadding: 8; text: "BEST NEXT POINTS"; visible: win.bestNext.length > 0 }
+                            Header { topPadding: 8; text: "BEST FOR " + (win.store && win.store.power ? win.heatName(win.store.heatStat).toUpperCase() : "") + " PER POINT"; visible: win.bestNext.length > 0 }
                             Repeater {
                                 model: win.bestNext
                                 delegate: Item {
                                     required property var modelData
+                                    required property int index
                                     width: sideColumn.width
-                                    height: 20
+                                    height: 22
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: treeView.goTo(modelData.id); Accessible.role: Accessible.Button; Accessible.name: "Show " + modelData.name }
+                                    Rectangle {
+                                        id: rankDot
+                                        width: 18; height: 18; radius: 9
+                                        color: "#7a2fc0"
+                                        Text { anchors.centerIn: parent; text: index + 1; color: "#ffffff"; font.family: Theme.body; font.pixelSize: 10; font.weight: Font.Bold }
+                                    }
                                     Text {
-                                        anchors.left: parent.left
+                                        anchors.left: rankDot.right
+                                        anchors.leftMargin: 7
                                         anchors.right: gain.left
                                         anchors.rightMargin: 8
                                         elide: Text.ElideRight
@@ -1709,7 +1947,8 @@ Panel {
                                 visible: !!win.store && !!win.store.power && win.bestNext.length === 0
                                 width: parent.width
                                 wrapMode: Text.WordWrap
-                                text: "No point nearby raises " + (win.store && win.store.power ? win.store.power.label : "") + "."
+                                text: win.inoculated && win.store && win.store.heatStat === "Life" ? "Chaos Inoculation keeps your Life at 1, so no point raises it."
+                                    : "No free point" + (win.store && win.store.heatDepth > 0 ? " within 10 steps" : "") + " raises " + win.heatName(win.store ? win.store.heatStat : "") + "."
                                 color: Theme.dim()
                                 font.family: Theme.body
                                 font.pixelSize: 12
@@ -1791,7 +2030,7 @@ Panel {
                                 readonly property bool current: !!win.build && win.store.source === modelData.file
                                 width: buildColumn.width
                                 height: 46
-                                color: current ? Theme.tint(0.07) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03))
+                                color: current ? Theme.tint(0.07) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card)
                                 border.color: Theme.divider
                                 Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
                                 Column {
@@ -1875,7 +2114,7 @@ Panel {
                                 width: 180
                                 height: 30
                                 color: "transparent"
-                                border.color: nameIn.activeFocus ? Theme.accent() : "#3a3842"
+                                border.color: nameIn.activeFocus ? Theme.accent() : Theme.edge
                                 TextInput {
                                     id: nameIn
                                     onVisibleChanged: if (!visible) focus = false
@@ -1905,7 +2144,7 @@ Panel {
                                 width: 280
                                 height: 30
                                 color: "transparent"
-                                border.color: codeIn.activeFocus ? Theme.accent() : "#3a3842"
+                                border.color: codeIn.activeFocus ? Theme.accent() : Theme.edge
                                 TextInput {
                                     id: codeIn
                                     onVisibleChanged: if (!visible) focus = false

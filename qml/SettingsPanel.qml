@@ -2173,7 +2173,7 @@ Panel {
                     width: 34
                     height: 24
                     color: current ? Theme.tint(0.14) : slotMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
-                    border.color: current || justKept ? Theme.accent() : "#3a3842"
+                    border.color: current || justKept ? Theme.accent() : Theme.edge
                     opacity: kept || justKept ? 1 : 0.6
                     Text { style: Theme.textStyle(); styleColor: Theme.shadow
                         anchors.centerIn: parent
@@ -2214,7 +2214,7 @@ Panel {
                 width: keyText.implicitWidth + 16
                 height: 24
                 color: "transparent"
-                border.color: "#3a3842"
+                border.color: Theme.edge
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow
                     id: keyText
                     anchors.centerIn: parent
@@ -2323,7 +2323,7 @@ Panel {
         function forceActiveFocus() { input.forceActiveFocus() }
         height: wrap ? Math.max(34, input.contentHeight + 16) : 34
         color: "#1b1a20"
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : "#3a3842" }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : Theme.edge }
         TextInput {
             id: input
             anchors.fill: parent

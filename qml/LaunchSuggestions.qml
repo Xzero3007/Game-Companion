@@ -260,7 +260,7 @@ Column {
                         width: toolRow.implicitWidth + 16
                         height: 22
                         color: "transparent"
-                        border.color: "#3a3842"
+                        border.color: Theme.edge
                         Row {
                             id: toolRow
                             anchors.centerIn: parent
@@ -487,7 +487,7 @@ Column {
                 width: applyText.implicitWidth + 32
                 height: 34
                 color: ready ? (applyMouse.containsMouse ? Theme.accentLight() : Theme.accent()) : "transparent"
-                border.color: ready ? Theme.accent() : "#3a3842"
+                border.color: ready ? Theme.accent() : Theme.edge
                 Text {
                     id: applyText
                     anchors.centerIn: parent
@@ -560,7 +560,7 @@ Column {
         readonly property bool usable: view.usable(s)
         width: listColumn.width
         height: Math.max(rowColumn.implicitHeight, code.height) + 20
-        color: on ? Theme.tint(0.05) : rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
+        color: on ? Theme.tint(0.05) : rowMouse.containsMouse ? Theme.card : "transparent"
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.05) }
         MouseArea {
             id: rowMouse
@@ -708,7 +708,7 @@ Column {
         height: Math.max(34, radioColumn.implicitHeight + 10, radioCode.height + 12)
         Rectangle {
             anchors.fill: parent
-            color: radio.on && radio.label !== "Off" ? Theme.tint(0.05) : radioMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
+            color: radio.on && radio.label !== "Off" ? Theme.tint(0.05) : radioMouse.containsMouse ? Theme.card : "transparent"
         }
         MouseArea {
             id: radioMouse

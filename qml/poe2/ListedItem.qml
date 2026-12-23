@@ -16,7 +16,7 @@ Rectangle {
     property string note: ""
     width: parent ? parent.width : 300
     height: body.height + 16
-    color: Qt.rgba(1, 1, 1, 0.03)
+    color: Theme.card
 
     function rarityColour(r) {
         switch (r) {

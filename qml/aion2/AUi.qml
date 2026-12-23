@@ -85,7 +85,7 @@ QtObject {
         width: 32
         height: 32
         color: "#121116"
-        border.color: grade === "Unique" ? "#f2c46b" : grade === "Legend" ? "#4fa8ff" : grade === "Rare" ? "#7fdc9a" : grade === "Epic" ? "#c4a8f0" : "#3a3842"
+        border.color: grade === "Unique" ? "#f2c46b" : grade === "Legend" ? "#4fa8ff" : grade === "Rare" ? "#7fdc9a" : grade === "Epic" ? "#c4a8f0" : Theme.edge
         Image {
             anchors.fill: parent
             anchors.margins: 1
@@ -128,7 +128,7 @@ QtObject {
         width: 140
         height: 24
         color: "#1b1a20"
-        border.color: input.activeFocus ? Theme.accent() : "#3a3842"
+        border.color: input.activeFocus ? Theme.accent() : Theme.edge
         TextInput {
             id: input
             anchors.fill: parent
@@ -159,7 +159,7 @@ QtObject {
         signal hit
         width: 18
         height: 20
-        Rectangle { anchors.fill: parent; color: sm.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent"; border.color: "#3a3842" }
+        Rectangle { anchors.fill: parent; color: sm.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent"; border.color: Theme.edge }
         Text { anchors.centerIn: parent; text: parent.sign; color: Theme.text(); font.family: Theme.display; font.pixelSize: 13; font.weight: Font.Bold }
         MouseArea { id: sm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: parent.hit() }
     }

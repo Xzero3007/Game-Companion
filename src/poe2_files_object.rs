@@ -68,6 +68,15 @@ pub mod qobject {
         #[qsignal]
         fn art_ready(self: Pin<&mut Poe2Files>, who: QString, url: QString);
 
+        /// The passive tree's pictures once they are kept: [{ url, w, h }]
+        /// (JSON, sheets of tiles), else "" and they are downloaded once
+        /// (`tree_art_ready` then).
+        #[qinvokable]
+        fn tree_art(self: Pin<&mut Poe2Files>) -> QString;
+
+        #[qsignal]
+        fn tree_art_ready(self: Pin<&mut Poe2Files>, sheets: QString);
+
         /// The loot filters there are (JSON, `filters_found`).
         #[qinvokable]
         fn find_filters(self: Pin<&mut Poe2Files>);
@@ -124,6 +133,13 @@ fn later<T: Send + 'static>(
         let result = work();
         let _ = thread.queue(move |obj| then(obj, result));
     });
+}
+
+fn tree_sheets() -> String {
+    crate::tree_art::kept().map_or_else(String::new, |list| {
+        let list: Vec<_> = list.iter().map(|(p, w, h)| serde_json::json!({ "url": url_of(p).to_string(), "w": w, "h": h })).collect();
+        serde_json::Value::from(list).to_string()
+    })
 }
 
 impl qobject::Poe2Files {
@@ -204,6 +220,19 @@ impl qobject::Poe2Files {
             },
         );
         QString::default()
+    }
+
+    fn tree_art(self: Pin<&mut Self>) -> QString {
+        let sheets = tree_sheets();
+        if sheets.is_empty() {
+            later(self, crate::tree_art::fetch, |obj, r| {
+                if let Err(e) = &r {
+                    crate::log::write("poe2", &format!("tree pictures: {e}"));
+                }
+                obj.tree_art_ready(QString::from(&tree_sheets()));
+            });
+        }
+        QString::from(&sheets)
     }
 
     fn find_filters(self: Pin<&mut Self>) {
