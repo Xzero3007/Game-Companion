@@ -61,6 +61,14 @@ Column {
     }
     PriceChoices {
         width: ps.width
+        label: "Wear or sell"
+        hint: "Compares gear you copy with what your build in the planner wears. Path of Building's engine starts for it and ends ten minutes after the last item."
+        options: [{ id: true, name: "On" }, { id: false, name: "Off" }]
+        current: ps.p.verdict !== false
+        onChosen: (v) => ps.choose("verdict", v)
+    }
+    PriceChoices {
+        width: ps.width
         label: "poe.ninja prices"
         hint: "Asks poe.ninja for the league's currency prices (once in 30 minutes, when an item is checked): each listing's price in exalted or divine orbs, and a currency's own price."
         options: [{ id: true, name: "On" }, { id: false, name: "Off" }]
@@ -128,7 +136,7 @@ Column {
             width: Math.min(ps.width, 260)
             height: 28
             color: "#1b1a20"
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: account.activeFocus ? Theme.accent : "#3a3842" }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: account.activeFocus ? Theme.accent() : "#3a3842" }
             TextInput {
                 id: account
                 anchors.fill: parent
@@ -137,7 +145,7 @@ Column {
                 verticalAlignment: TextInput.AlignVCenter
                 text: ps.p.account || ""
                 color: Theme.text()
-                selectionColor: Theme.accent
+                selectionColor: Theme.accent()
                 selectedTextColor: "#0c0c0f"
                 font.family: Theme.body
                 font.pixelSize: 12

@@ -107,19 +107,28 @@ __gcHost.request = function (url) {
                 { description: (14 + i) + "% increased Attack Speed", hash: "e4", mods: [{ tier: "S3" }] }] } };
     };
     var body = "{}";
-    if (url.indexOf("https://poe.ninja/poe2/api/economy/exchange/") === 0) body = JSON.stringify({ core: { items: [], rates: { exalted: 537.3, chaos: 6.93 }, primary: "divine", secondary: "chaos" },
-        lines: [{ id: "divine", primaryValue: 1 }, { id: "exalted", primaryValue: 0.001861, sparkline: { totalChange: 5.5, data: [] } }, { id: "chaos", primaryValue: 0.1443, sparkline: { totalChange: 30.6, data: [] } }, { id: "annul", primaryValue: 0.4267, sparkline: { totalChange: -2.63, data: [] } }],
+    var kind = (/&type=([A-Za-z]+)/.exec(url) || [])[1] || "";
+    var made = { Delirium: ["Diluted Liquid Ire", "Diluted Liquid Guilt", "Diluted Liquid Greed", "Liquid Paranoia", "Liquid Envy", "Liquid Disgust", "Liquid Despair", "Concentrated Liquid Fear", "Concentrated Liquid Suffering", "Concentrated Liquid Isolation", "Potent Liquid Melancholy", "Potent Liquid Ferocity", "Potent Liquid Contempt"],
+        Runes: ["Rune of Foundations", "Greater Vision Rune", "Countess Seske's Rune of Archery"],
+        UncutGems: ["Uncut Skill Gem (Level 16)", "Uncut Skill Gem (Level 18)", "Uncut Skill Gem (Level 19)", "Uncut Spirit Gem (Level 18)"] }[kind];
+    if (url.indexOf("https://poe.ninja/poe2/api/economy/exchange/") === 0 && made) body = JSON.stringify({ core: { items: [], rates: { exalted: 537.3, chaos: 6.93 }, primary: "divine", secondary: "chaos" },
+        lines: made.map(function (n, i) { var up = i % 3 !== 1; return { id: "m" + i, primaryValue: 0.002 * (i + 1) * (i + 1), volumePrimaryValue: [900, 60, 4][i % 3], sparkline: { totalChange: up ? 6 * i + 5 : -4 * i, data: [0, 1, 2, 3, 4, 5, 6].map(function (d) { return (up ? 6 * i + 5 : -4 * i) * d / 6; }) } }; }),
+        items: made.map(function (n, i) { return { id: "m" + i, name: n }; }) });
+    else if (url.indexOf("https://poe.ninja/poe2/api/economy/exchange/") === 0) body = JSON.stringify({ core: { items: [], rates: { exalted: 537.3, chaos: 6.93 }, primary: "divine", secondary: "chaos" },
+        lines: [{ id: "divine", primaryValue: 1 }, { id: "exalted", primaryValue: 0.001861, sparkline: { totalChange: 5.5, data: [] } }, { id: "chaos", primaryValue: 0.1443, volumePrimaryValue: 2200, sparkline: { totalChange: 30.6, data: [0, 6, 9, 15, 22, 26, 30.6] } }, { id: "annul", primaryValue: 0.4267, volumePrimaryValue: 90, sparkline: { totalChange: -9.6, data: [0, -2, -1, -5, -6, -8, -9.6] } }],
         items: [{ id: "divine", name: "Divine Orb" }, { id: "exalted", name: "Exalted Orb" }, { id: "chaos", name: "Chaos Orb" }, { id: "annul", name: "Orb of Annulment" }] });
     else if (url.indexOf("/data/leagues") >= 0) body = JSON.stringify({ result: [{ id: "Standard", text: "Standard" }, { id: "Hardcore", text: "Hardcore" }, { id: "Rise of the Abyssal", text: "Rise of the Abyssal" }, { id: "HC Rise of the Abyssal", text: "Hardcore Rise of the Abyssal" }] });
     else if (url.indexOf("/data/") >= 0) body = JSON.stringify({ result: [] });
     else if (url.indexOf("/search/") >= 0) body = JSON.stringify({ id: "demo", total: 143, result: ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9"] });
     else if (url.indexOf("/exchange/") >= 0) body = JSON.stringify({ id: "x1", total: 1, result: { r1: { id: "r1", listing: { indexed: new Date().toISOString(), account: { name: "Bulk1", lastCharacterName: "B", online: { league: "Standard" } }, offers: [{ exchange: { currency: "exalted", amount: 3 }, item: { currency: "x", amount: 1, stock: 20 } }] } } } });
     else if (url.indexOf("/fetch/") >= 0) body = JSON.stringify({ result: [
-        listing(0, 1, "exalted", "Kestrel_Arrow", 0.2, true), listing(1, 2, "exalted", "VaalTrader", 1, true), listing(2, 2, "exalted", "VaalTrader", 1, true),
-        listing(3, 1, "chaos", "Mireth", 3, false), listing(4, 5, "exalted", "Oriathan", 5, true), listing(5, 8, "exalted", "Doryani_Fan", 9, true),
-        listing(6, 2, "chaos", "Sekhema", 20, false), listing(7, 1, "divine", "Azmeri", 26, true), listing(8, 1, "divine", "Ezomyte", 50, false),
+        listing(0, 1, "exalted", "Kestrel_Arrow", 0.2, true), listing(1, 38, "exalted", "VaalTrader", 4, true), listing(2, 38, "exalted", "VaalTrader", 4, true),
+        listing(3, 40, "exalted", "Mireth", 26, false), listing(4, 42, "exalted", "Oriathan", 6, true), listing(5, 50, "exalted", "Doryani_Fan", 90, true),
+        listing(6, 1, "chaos", "Sekhema", 20, false), listing(7, 90, "exalted", "Azmeri", 26, true), listing(8, 1, "divine", "Ezomyte", 50, false),
         listing(9, 2, "divine", "Karui_King", 72, true)] });
-    return Promise.resolve({ status: 200, headers: {}, body: body });
+    // The trade site's usual limits, so several searches in a row work.
+    var limits = url.indexOf("/search/") >= 0 ? { "x-rate-limit-rules": "Ip", "x-rate-limit-ip": "8:10:60,15:60:120", "x-rate-limit-ip-state": "1:10:0,1:60:0" } : {};
+    return Promise.resolve({ status: 200, headers: limits, body: body });
 };
 EE2.setup(__gcHost);
 "#;
@@ -146,6 +155,25 @@ const DEMO_OFFERS: &str = r#"
             listing(2, "Doom Crown", 15, "exalted", 96, ["+61 to maximum Mana", "+24% to Fire Resistance"]),
             listing(3, "Gale Veil", 8, "chaos", 143, ["+58 to maximum Energy Shield", "+41% to Chaos Resistance", "+33 to maximum Life"]),
             listing(4, "Dusk Peak", 1, "exalted", 88, ["+15 to Intelligence", "12% increased Rarity of Items found"])] }) });
+        return plain(url, method, body);
+    };
+    EE2.setup(__gcHost);
+})();
+"#;
+
+/// GC_DEMO=price,...,least / nohits: nobody sells all of an item's lines;
+/// only a search with two at most finds sellers ("least"), on top of DEMO.
+const DEMO_FEW: &str = r#"
+(function () {
+    var plain = __gcHost.request;
+    __gcHost.request = function (url, method, body) {
+        if (url.indexOf("/search/") >= 0) {
+            var q = JSON.parse(body).query, n = 0;
+            q.stats.forEach(function (g) { if (!g.disabled) g.filters.forEach(function (f) { if (!f.disabled) n++; }); });
+            var e = q.filters && q.filters.equipment_filters;
+            if (e) n += Object.keys(e.filters).length;
+            if (n > 2 || GC_NOHITS) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ id: "none", total: 0, result: [] }) });
+        }
         return plain(url, method, body);
     };
     EE2.setup(__gcHost);
@@ -201,11 +229,14 @@ fn run_with(
         eval(&ctx, kit)?;
         eval(&ctx, GLUE)?;
         let demo = std::env::var("GC_DEMO").unwrap_or_default();
-        if demo.contains("price") || demo.contains("planner-offers") {
+        if ["price", "planner-offers", "reference", "gear"].iter().any(|d| demo.contains(d)) {
             eval(&ctx, DEMO)?;
         }
         if demo.contains("planner-offers") {
             eval(&ctx, DEMO_OFFERS)?;
+        }
+        if demo.contains("least") || demo.contains("nohits") {
+            eval(&ctx, &format!("var GC_NOHITS = {};{DEMO_FEW}", demo.contains("nohits")))?;
         }
         if !extra.is_empty() {
             eval(&ctx, extra)?;

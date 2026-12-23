@@ -41,7 +41,9 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
 - **Colours:** white, grey, gold, red, purple; blue is allowed too (the
   person, 2026-11-13: no aversion to blue; chat names keep their own
   colours). Accent gold `#e0a526` stays the accent for controls: a control
-  shows its state in the accent, never in a fixed colour. Values the game
+  shows its state in the accent (`Theme.accent()`), never in a fixed colour;
+  while PoE 2 runs the class look may give it the ascendancy's colour (MN,
+  2026-12-23; switch in Settings → Plugins). Values the game
   colours stay so. Item grades in the game's colours with a colour dot:
   Rare green `#7fdc9a`, Legend blue `#4fa8ff`, Unique gold `#f2c46b`.
 - **Design: direction B "Edge HUD"** (the person's choice, 2026-11-12): bar
@@ -126,6 +128,16 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   clicked; a link in it opens in the person's browser through xdg-open
   only on a click (`streams::link_ok`, `open_link`); the app itself
   fetches nothing from a link.
+  The PoE 2 windows of 2026-12-23 (MN, "Ja, mit Spickzetteln"): poe.ninja's
+  exchange overview also for runes, soul cores, idols, liquid emotions and
+  uncut gems, within the same 30 minutes, when a window that shows them
+  opens; a build link the person copied, loaded once on a click
+  (`poe2_files::code_address`: maxroll.gg/poe2/api/pob/, pobb.in/pob/,
+  poe.ninja/poe2/pob/raw/); "Open ↗" opens poe.ninja's, Mobalytics' and
+  Maxroll's build pages in the browser only on a click (`site_ok`); Path of
+  Building's ten class pictures from raw.githubusercontent.com, each fetched
+  once (`fetch_art`). The loot filter helper writes the person's own filter
+  file, a copy kept first (the one exception to "game modules only read").
   The TV sync (MN, 2026-11-29): the person's own `gc-tv-sync` server,
   home network or Tailscale only (`src/tv_sync.rs` `ip_ok`/`name_ok`), off
   until a server and key are given; the server itself connects nowhere,
@@ -205,6 +217,7 @@ that part.
 | Games and Proton | `docs/notes/games.md` | Get Proton (GE-Proton, Proton-CachyOS: release lists, checksums, install for Steam and Heroic, Steam restart); game detection, the Games tab and the launch option checker are described in `docs/history.md` ("step 4") |
 | TV sync | `docs/notes/tv-sync.md` | sync server `gc-tv-sync` (crates/tv-sync), record format, the app's sync with it, the spec shared with the phone app |
 | Path of Exile 2 | `docs/notes/poe2.md` | price check (EE2 kit in QuickJS, trade API, poe.ninja), session tracker, crafting helper, build planner (PoB's engine in a child process, own builds, editing), Path of Building, Qt JIT off |
+| PoE 2: look-up, over the game, builds | `docs/notes/poe2-more.md` | Reference window, roadmap, cheat sheets, ring, loot filter helper, builds found and followed, class look |
 
 ## Checking a change
 

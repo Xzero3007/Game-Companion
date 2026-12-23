@@ -60,6 +60,9 @@ Item {
     property bool plannerShown: false
     property bool plannerOpen: false
     signal plannerClicked
+    /// More of PoE 2's windows: [{ id, icon, label, tip, open }].
+    property var extras: []
+    signal extraClicked(string id)
     // PoE 2's session tracker (right-click: the session window).
     property bool sessionShown: false
     property bool sessionOpen: false
@@ -68,7 +71,7 @@ Item {
     signal sessionClicked
     signal sessionRightClicked
 
-    readonly property bool active: dpsShown || mapShown || marketShown || charactersShown || scheduleShown || bossShown || lootShown || armoryShown || priceShown || craftShown || waystonesShown || plannerShown || sessionShown
+    readonly property bool active: dpsShown || mapShown || marketShown || charactersShown || scheduleShown || bossShown || lootShown || armoryShown || priceShown || craftShown || waystonesShown || plannerShown || sessionShown || extras.length > 0
     readonly property bool pinned: Companion.pins.indexOf('"game-row"') >= 0
 
     implicitWidth: row.implicitWidth + 36
@@ -221,6 +224,17 @@ Item {
             active: strip.plannerOpen
             tip: strip.gameName + ": the build planner (a Path of Building code; Path of Building's own numbers)"
             onClicked: strip.plannerClicked()
+        }
+        Repeater {
+            model: strip.extras
+            delegate: GameButton {
+                required property var modelData
+                icon: modelData.icon
+                label: modelData.label
+                active: modelData.open
+                tip: strip.gameName + ": " + modelData.tip
+                onClicked: strip.extraClicked(modelData.id)
+            }
         }
         GameButton {
             visible: strip.sessionShown

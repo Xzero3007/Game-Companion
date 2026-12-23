@@ -658,14 +658,14 @@ Panel {
                             id: tabText
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData[1].toUpperCase()
-                            color: parent.current ? Theme.accent : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
+                            color: parent.current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
                             font.family: Theme.display
                             font.pixelSize: 12
                             font.weight: Font.Bold
                             font.letterSpacing: 1.5
                             style: Theme.textStyle(); styleColor: Theme.shadow
                         }
-                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent : "transparent" }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
                         MouseArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.act({ set: "tab", v: modelData[0] }) }
                         Accessible.role: Accessible.PageTab
                         Accessible.name: modelData[1]
@@ -742,7 +742,7 @@ Panel {
             Rectangle {
                 anchors.fill: parent
                 color: "#1b1a20"
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent : "#3a3842" }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent() : "#3a3842" }
             }
             HudIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; name: "search"; size: 13; lineWidth: 2; color: Theme.muted() }
             TextInput {
@@ -752,7 +752,7 @@ Panel {
                 anchors.rightMargin: 10
                 verticalAlignment: TextInput.AlignVCenter
                 color: Theme.text()
-                selectionColor: Theme.accent
+                selectionColor: Theme.accent()
                 selectedTextColor: "#0c0c0f"
                 font.family: Theme.body
                 font.pixelSize: 13
@@ -826,7 +826,7 @@ Panel {
                 width: parent.width
                 elide: Text.ElideRight
                 text: r.kind === "group" ? r.title.toUpperCase() : ""
-                color: Theme.accent
+                color: Theme.accent()
                 font.family: Theme.display
                 font.pixelSize: 11
                 font.weight: Font.Bold
@@ -992,7 +992,7 @@ Panel {
                             height: Math.max(1, (row.height - 30) * (row.r.values[index] / parent.parent.most))
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 16
-                            color: Theme.accent
+                            color: Theme.accent()
                             opacity: 0.8
                         }
                         Text {
@@ -1047,7 +1047,7 @@ Panel {
                         width: (row.width - 24) / 5
                         height: Math.max(170, cardCol.implicitHeight + 16)
                         color: "#1b1a20"
-                        border.color: c.best ? Theme.accent : "#2f2d36"
+                        border.color: c.best ? Theme.accent() : "#2f2d36"
                         Column {
                             id: cardCol
                             x: 6
@@ -1058,7 +1058,7 @@ Panel {
                                 width: parent.width
                                 height: 18
                                 Text { text: c.title; color: "#c9c6d0"; font.family: Theme.display; font.pixelSize: 13; font.weight: Font.Bold; style: Theme.textStyle(); styleColor: Theme.shadow }
-                                Text { anchors.right: parent.right; text: c.you; color: c.you === "OTHER" ? Theme.dim() : Theme.accent; font.family: Theme.display; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1; style: Theme.textStyle(); styleColor: Theme.shadow }
+                                Text { anchors.right: parent.right; text: c.you; color: c.you === "OTHER" ? Theme.dim() : Theme.accent(); font.family: Theme.display; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1; style: Theme.textStyle(); styleColor: Theme.shadow }
                             }
                             Text { visible: c.bonus.length > 0; text: "BONUS"; color: "#c4a8f0"; font.family: Theme.display; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1; style: Theme.textStyle(); styleColor: Theme.shadow }
                             Repeater {
@@ -1113,7 +1113,7 @@ Panel {
                                     }
                                 }
                             }
-                            Text { text: c.worth; color: c.best ? Theme.accent : Theme.muted(); font.family: Theme.display; font.pixelSize: 14; font.weight: Font.Bold; style: Theme.textStyle(); styleColor: Theme.shadow }
+                            Text { text: c.worth; color: c.best ? Theme.accent() : Theme.muted(); font.family: Theme.display; font.pixelSize: 14; font.weight: Font.Bold; style: Theme.textStyle(); styleColor: Theme.shadow }
                         }
                     }
                 }

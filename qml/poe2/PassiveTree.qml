@@ -28,6 +28,9 @@ Item {
     property var setTints: ["#c4a8f0", "#4fa8ff", "#ffffff"]
     /// What a click on the hovered point would change: { ids, remove }.
     property var preview: null
+    /// The followed build's next points (ids): ringed in the accent.
+    property var next: []
+    onNextChanged: canvas.requestPaint()
     /// The view is fitted to the build once for each key (the build's name).
     property string fitKey: ""
     property bool fitted: false
@@ -167,7 +170,7 @@ Item {
             const left = cx - w2 / z - margin, right = cx + w2 / z + margin
             const top = cy - h2 / z - margin, bottom = cy + h2 / z + margin
             const inView = function (n) { return n.x > left && n.x < right && n.y > top && n.y < bottom }
-            const gold = Theme.accent
+            const gold = Theme.accent()
             // Links: those of the build last, so they stay on top.
             for (let pass = 0; pass < 2; pass++) {
                 ctx.beginPath()
@@ -231,6 +234,16 @@ Item {
                     ctx.strokeStyle = view.setTints[set - 1] || "#ffffff"
                     ctx.stroke()
                 }
+            }
+            const nx = view.next || []
+            ctx.lineWidth = 2.5
+            ctx.strokeStyle = gold
+            for (let i = 0; i < nx.length; i++) {
+                const n = view.byId[nx[i]]
+                if (!n || !view.shownNode(n) || !inView(n)) continue
+                ctx.beginPath()
+                ctx.arc(sx(n.x), sy(n.y), Math.max(5, view.kindRadius(n.kind) * z + 4), 0, 2 * Math.PI)
+                ctx.stroke()
             }
             // What a click would take (white) or give back (red).
             const pv = view.preview

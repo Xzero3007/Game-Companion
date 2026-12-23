@@ -407,7 +407,7 @@ var EE2 = (() => {
     }
   });
 
-  // ../../../tmp/ee2b/renderer/node_modules/@vue/shared/dist/shared.esm-bundler.js
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/node_modules/@vue/shared/dist/shared.esm-bundler.js
   var shared_esm_bundler_exports = {};
   __export(shared_esm_bundler_exports, {
     EMPTY_ARR: () => EMPTY_ARR,
@@ -474,9 +474,9 @@ var EE2 = (() => {
   });
   function makeMap(str, expectsLowerCase) {
     const map = /* @__PURE__ */Object.create(null);
-    const list = str.split(",");
-    for (let i = 0; i < list.length; i++) {
-      map[list[i]] = true;
+    const list2 = str.split(",");
+    for (let i = 0; i < list2.length; i++) {
+      map[list2[i]] = true;
     }
     return expectsLowerCase ? val => !!map[val.toLowerCase()] : val => !!map[val];
   }
@@ -695,7 +695,7 @@ var EE2 = (() => {
   }
   var PatchFlagNames, slotFlagsText, GLOBALS_WHITE_LISTED, isGloballyWhitelisted, range, specialBooleanAttrs, isSpecialBooleanAttr, isBooleanAttr, unsafeAttrCharRE, attrValidationCache, propsToAttrMap, isNoUnitNumericStyleProp, isKnownHtmlAttr, isKnownSvgAttr, listDelimiterRE, propertyDelimiterRE, HTML_TAGS, SVG_TAGS, VOID_TAGS, isHTMLTag, isSVGTag, isVoidTag, escapeRE, commentStripRE, toDisplayString, replacer, EMPTY_OBJ, EMPTY_ARR, NOOP, NO, onRE, isOn, isModelListener, extend, remove, hasOwnProperty, hasOwn, isArray, isMap, isSet, isDate, isFunction, isString, isSymbol, isObject, isPromise, objectToString, toTypeString, toRawType, isPlainObject, isIntegerKey, isReservedProp, isBuiltInDirective, cacheStringFunction, camelizeRE, camelize, hyphenateRE, hyphenate, capitalize, toHandlerKey, hasChanged, invokeArrayFns, def, toNumber, _globalThis, getGlobalThis, identRE;
   var init_shared_esm_bundler = __esm({
-    "../../../tmp/ee2b/renderer/node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
+    "../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
       init_timers();
       PatchFlagNames = {
         [1
@@ -861,7 +861,7 @@ var EE2 = (() => {
     }
   });
 
-  // ../../../tmp/ee2b/renderer/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
   var reactivity_esm_bundler_exports = {};
   __export(reactivity_esm_bundler_exports, {
     EffectScope: () => EffectScope,
@@ -1657,7 +1657,7 @@ var EE2 = (() => {
   }
   var activeEffectScope, EffectScope, createDep, wasTracked, newTracked, initDepMarkers, finalizeDepMarkers, targetMap, effectTrackDepth, trackOpBit, maxMarkerBits, activeEffect, ITERATE_KEY, MAP_KEY_ITERATE_KEY, ReactiveEffect, shouldTrack, trackStack, isNonTrackableKeys, builtInSymbols, get, shallowGet, readonlyGet, shallowReadonlyGet, arrayInstrumentations, set, shallowSet, mutableHandlers, readonlyHandlers, shallowReactiveHandlers, shallowReadonlyHandlers, toShallow, getProto, mutableInstrumentations, readonlyInstrumentations, shallowInstrumentations, shallowReadonlyInstrumentations, mutableCollectionHandlers, shallowCollectionHandlers, readonlyCollectionHandlers, shallowReadonlyCollectionHandlers, reactiveMap, shallowReactiveMap, readonlyMap, shallowReadonlyMap, toReactive, toReadonly, RefImpl, shallowUnwrapHandlers, CustomRefImpl, ObjectRefImpl, ComputedRefImpl, _a, tick, queue, queued, scheduler, flush, DeferredComputedRefImpl;
   var init_reactivity_esm_bundler = __esm({
-    "../../../tmp/ee2b/renderer/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
+    "../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
       init_timers();
       init_shared_esm_bundler();
       EffectScope = class {
@@ -2058,9 +2058,9 @@ var EE2 = (() => {
     }
   });
 
-  // ../../../tmp/ee2b/renderer/node_modules/@vue/runtime-core/dist/runtime-core.cjs.prod.js
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/node_modules/@vue/runtime-core/dist/runtime-core.cjs.prod.js
   var require_runtime_core_cjs_prod = __commonJS({
-    "../../../tmp/ee2b/renderer/node_modules/@vue/runtime-core/dist/runtime-core.cjs.prod.js"(exports) {
+    "../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/node_modules/@vue/runtime-core/dist/runtime-core.cjs.prod.js"(exports) {
       "use strict";
 
       init_timers();
@@ -2234,9 +2234,9 @@ var EE2 = (() => {
         let start = flushIndex + 1;
         let end = queue2.length;
         while (start < end) {
-          const middle = start + end >>> 1;
-          const middleJobId = getId(queue2[middle]);
-          middleJobId < id ? start = middle + 1 : end = middle;
+          const middle2 = start + end >>> 1;
+          const middleJobId = getId(queue2[middle2]);
+          middleJobId < id ? start = middle2 + 1 : end = middle2;
         }
         return start;
       }
@@ -7304,9 +7304,9 @@ var EE2 = (() => {
     }
   });
 
-  // ../../../tmp/ee2b/renderer/node_modules/@vue/runtime-core/index.js
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/node_modules/@vue/runtime-core/index.js
   var require_runtime_core = __commonJS({
-    "../../../tmp/ee2b/renderer/node_modules/@vue/runtime-core/index.js"(exports, module) {
+    "../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/node_modules/@vue/runtime-core/index.js"(exports, module) {
       "use strict";
 
       init_timers();
@@ -7326,11 +7326,15 @@ var EE2 = (() => {
     blank: () => blank,
     check: () => check,
     clear: () => clear2,
+    estimate: () => estimate,
+    holding: () => holding2,
     icons: () => icons,
     identify: () => identify,
     languageOf: () => languageOf,
     leagues: () => leagues,
     looksLikeItem: () => looksLikeItem,
+    lowerAll: () => lowerAll,
+    market: () => market,
     ninjaAll: () => ninjaAll,
     ninjaNorm: () => ninjaNorm,
     ninjaRead: () => ninjaRead,
@@ -7404,14 +7408,14 @@ var EE2 = (() => {
     return "www.pathofexile.com";
   }
 
-  // ../../../tmp/ee2b/renderer/src/assets/data/index.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/assets/data/index.ts
   init_timers();
   init_fnv1a();
 
   // tools/poe2-ee2/shims/client-strings.ts
   init_timers();
 
-  // ../../../tmp/ee2b/renderer/public/data/en/client_strings.js
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/public/data/en/client_strings.js
   init_timers();
   var client_strings_default = {
     RARITY_NORMAL: "Normal",
@@ -7593,7 +7597,7 @@ var EE2 = (() => {
     UNIDENTIFIED: new RegExp("^Unidentified(?:\\s*\\(Tier\\s*(?<tier>\\d+)\\))?$")
   };
 
-  // ../../../tmp/ee2b/renderer/public/data/de/client_strings.js
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/public/data/de/client_strings.js
   init_timers();
   var client_strings_default2 = {
     RARITY_NORMAL: "Normal",
@@ -7786,14 +7790,14 @@ var EE2 = (() => {
     });
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/background/TradeData.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/background/TradeData.ts
   init_timers();
   var import_vue2 = __toESM(require_runtime_core());
 
-  // ../../../tmp/ee2b/renderer/node_modules/@vueuse/shared/index.mjs
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/node_modules/@vueuse/shared/index.mjs
   init_timers();
 
-  // ../../../tmp/ee2b/renderer/node_modules/@vueuse/shared/node_modules/vue-demi/lib/index.mjs
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/node_modules/@vueuse/shared/node_modules/vue-demi/lib/index.mjs
   var lib_exports = {};
   __export(lib_exports, {
     Vue: () => Vue,
@@ -7828,7 +7832,7 @@ var EE2 = (() => {
     delete target[key];
   }
 
-  // ../../../tmp/ee2b/renderer/node_modules/@vueuse/shared/index.mjs
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/node_modules/@vueuse/shared/index.mjs
   function createGlobalState(stateFactory) {
     let initialized = false;
     let state;
@@ -7890,7 +7894,7 @@ var EE2 = (() => {
     onEvent() {}
   };
 
-  // ../../../tmp/ee2b/renderer/src/web/background/TradeData.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/background/TradeData.ts
   var RETRY_INTERVAL_MS = 30 * 60 * 1e3;
   var UPDATE_INTERVAL_MS = 2 * 60 * 60 * 1e3;
   var INTEREST_SPAN_MS = 60 * 60 * 1e3;
@@ -8137,7 +8141,7 @@ var EE2 = (() => {
     };
   });
 
-  // ../../../tmp/ee2b/renderer/src/parser/meta.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/parser/meta.ts
   init_timers();
   var WEAPON_ONE_HANDED_MELEE = /* @__PURE__ */new Set(["One Hand Axe" /* OneHandedAxe */, "One Hand Mace" /* OneHandedMace */, "One Hand Sword" /* OneHandedSword */, "Claw" /* Claw */, "Dagger" /* Dagger */, "Rune Dagger" /* RuneDagger */, "Spear" /* Spear */, "Flail" /* Flail */]);
   var WEAPON_ONE_HANDED = /* @__PURE__ */new Set(["Sceptre" /* Sceptre */, "Wand" /* Wand */, "Trap" /* Trap */].concat(_toConsumableArray(WEAPON_ONE_HANDED_MELEE)));
@@ -8153,16 +8157,16 @@ var EE2 = (() => {
   var MAGIC_ONLY_OR_UNIQUE_ITEM = /* @__PURE__ */new Set(["Flask" /* Flask */, "Tincture" /* Tincture */, "Voidstone" /* Voidstone */, "Sanctum Relic" /* SanctumRelic */, "Charm" /* Charm */]);
   var CONSUMABLE_CRAFTABLE_ITEM = /* @__PURE__ */new Set(["Map" /* Map */, "TowerAugment" /* Tablet */]);
 
-  // ../../../tmp/ee2b/renderer/src/parser/ParsedItem.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/parser/ParsedItem.ts
   init_timers();
   function itemIsModifiable(item) {
     return item.info.craftable && !item.isCorrupted && !item.isMirrored && !item.isSanctified;
   }
 
-  // ../../../tmp/ee2b/renderer/src/assets/data/interfaces.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/assets/data/interfaces.ts
   init_timers();
 
-  // ../../../tmp/ee2b/renderer/src/assets/data/index.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/assets/data/index.ts
   var ITEM_DROP;
   var CLIENT_STRINGS;
   var CLIENT_STRINGS_REF;
@@ -8831,13 +8835,13 @@ var EE2 = (() => {
     });
   }
 
-  // ../../../tmp/ee2b/renderer/src/parser/index.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/parser/index.ts
   init_timers();
 
-  // ../../../tmp/ee2b/renderer/src/parser/Parser.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/parser/Parser.ts
   init_timers();
 
-  // ../../../tmp/ee2b/renderer/node_modules/neverthrow/dist/index.es.js
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/node_modules/neverthrow/dist/index.es.js
   init_timers();
   var defaultErrorConfig = {
     withStackTrace: false
@@ -9137,14 +9141,14 @@ var EE2 = (() => {
           acc = err(result.error);
           break;
         } else {
-          acc.map(list => list.push(result.value));
+          acc.map(list2 => list2.push(result.value));
         }
       } else for (const result of _a30) {
         if (result.isErr()) {
           acc = err(result.error);
           break;
         } else {
-          acc.map(list => list.push(result.value));
+          acc.map(list2 => list2.push(result.value));
         }
       }
     }
@@ -9353,10 +9357,10 @@ var EE2 = (() => {
   };
   var fromThrowable = Result.fromThrowable;
 
-  // ../../../tmp/ee2b/renderer/src/parser/modifiers.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/parser/modifiers.ts
   init_timers();
 
-  // ../../../tmp/ee2b/renderer/src/parser/advanced-mod-desc.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/parser/advanced-mod-desc.ts
   init_timers();
   var SCOURGE_LINE = " (scourge)";
   var AUGMENT_LINE = " (rune)";
@@ -9576,7 +9580,7 @@ var EE2 = (() => {
     return Math.trunc((res + Number.EPSILON) * rounding) / rounding;
   }
 
-  // ../../../tmp/ee2b/renderer/src/parser/modifiers.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/parser/modifiers.ts
   function sumStatsByModType(mods) {
     const out = [];
     {
@@ -9806,7 +9810,7 @@ var EE2 = (() => {
   var EXPLICIT_MOD_TYPES = /* @__PURE__ */new Set(["explicit" /* Explicit */, "fractured" /* Fractured */, "veiled" /* Veiled */, "desecrated" /* Desecrated */, "crafted" /* Crafted */, "sanctum" /* Sanctum */]);
   var INTERNAL_AUGMENT_TYPES = /* @__PURE__ */new Set(["rune" /* Augment */, "added-rune" /* AddedAugment */]);
 
-  // ../../../tmp/ee2b/renderer/src/parser/stat-translations.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/parser/stat-translations.ts
   init_timers();
   var LOCALIZED_PAREN_LEFT = /^\s*(?:\(|（)/;
   var LOCALIZED_PAREN_RIGHT = /(?:\)|）)\s*$/;
@@ -9916,14 +9920,14 @@ var EE2 = (() => {
       const _a37 = _statPlaceholderGenerator(stat2.string);
       if (Array.isArray(_a37)) for (let _i35 = 0; _i35 < _a37.length; _i35++) {
         const combination = _a37[_i35];
-        const found = findAndResolveTranslation(__spreadProps(__spreadValues({
+        const found2 = findAndResolveTranslation(__spreadProps(__spreadValues({
           matchStr: combination.stat,
           modType
         }, resolveHelpers), {
           roll: combination.values.length === 1 ? combination.values[0].roll : void 0
         }));
         const realType = modType === "added-rune" /* AddedAugment */ ? "rune" /* Augment */ : modType;
-        if (!found || (!found.stat.trade.ids || !(realType in found.stat.trade.ids)) && !found.stat.ref.startsWith(CLIENT_STRINGS_REF.GRANTS_SKILL)) {
+        if (!found2 || (!found2.stat.trade.ids || !(realType in found2.stat.trade.ids)) && !found2.stat.ref.startsWith(CLIENT_STRINGS_REF.GRANTS_SKILL)) {
           if (backupParsedStat) {
             continue;
           }
@@ -9933,21 +9937,21 @@ var EE2 = (() => {
           }
           continue;
         }
-        const roll = parseRoll(found, combination, stat2);
+        const roll = parseRoll(found2, combination, stat2);
         return {
-          stat: found.stat,
-          translation: found.matcher,
+          stat: found2.stat,
+          translation: found2.matcher,
           roll
         };
       } else for (const combination of _a37) {
-        const found = findAndResolveTranslation(__spreadProps(__spreadValues({
+        const found2 = findAndResolveTranslation(__spreadProps(__spreadValues({
           matchStr: combination.stat,
           modType
         }, resolveHelpers), {
           roll: combination.values.length === 1 ? combination.values[0].roll : void 0
         }));
         const realType = modType === "added-rune" /* AddedAugment */ ? "rune" /* Augment */ : modType;
-        if (!found || (!found.stat.trade.ids || !(realType in found.stat.trade.ids)) && !found.stat.ref.startsWith(CLIENT_STRINGS_REF.GRANTS_SKILL)) {
+        if (!found2 || (!found2.stat.trade.ids || !(realType in found2.stat.trade.ids)) && !found2.stat.ref.startsWith(CLIENT_STRINGS_REF.GRANTS_SKILL)) {
           if (backupParsedStat) {
             continue;
           }
@@ -9957,10 +9961,10 @@ var EE2 = (() => {
           }
           continue;
         }
-        const roll = parseRoll(found, combination, stat2);
+        const roll = parseRoll(found2, combination, stat2);
         return {
-          stat: found.stat,
-          translation: found.matcher,
+          stat: found2.stat,
+          translation: found2.matcher,
           roll
         };
       }
@@ -9973,10 +9977,10 @@ var EE2 = (() => {
       return backupParsedStat;
     }
   }
-  function parseRoll(found, combination, stat2) {
+  function parseRoll(found2, combination, stat2) {
     var _a2, _b;
     let legacyStatRolls = false;
-    if (found.matcher.negate) {
+    if (found2.matcher.negate) {
       {
         const _a38 = combination.values;
         if (Array.isArray(_a38)) for (let _i36 = 0; _i36 < _a38.length; _i36++) {
@@ -9995,7 +9999,7 @@ var EE2 = (() => {
         }
       }
     }
-    if (found.stat.ref === "# uses remaining") {
+    if (found2.stat.ref === "# uses remaining") {
       const uses = combination.values[0];
       uses.bounds = {
         min: 1,
@@ -10039,13 +10043,13 @@ var EE2 = (() => {
         }
       }
     }
-    if (!combination.values.length && found.matcher.value) {
+    if (!combination.values.length && found2.matcher.value) {
       combination.values = [{
-        roll: found.matcher.value,
+        roll: found2.matcher.value,
         decimal: false,
         bounds: {
-          min: found.matcher.value,
-          max: found.matcher.value
+          min: found2.matcher.value,
+          max: found2.matcher.value
         }
       }];
     }
@@ -10055,7 +10059,7 @@ var EE2 = (() => {
     const roll = {
       unscalable: stat2.unscalable,
       legacy: legacyStatRolls || void 0,
-      dp: found.stat.dp || combination.values.some(stat3 => stat3.decimal),
+      dp: found2.stat.dp || combination.values.some(stat3 => stat3.decimal),
       value: getRollOrMinmaxAvg(combination.values.map(stat3 => stat3.roll)),
       min: getRollOrMinmaxAvg(combination.values.map(stat3 => {
         var _a3, _b2;
@@ -10065,7 +10069,7 @@ var EE2 = (() => {
         var _a3, _b2;
         return (_b2 = (_a3 = stat3.bounds) == null ? void 0 : _a3.max) != null ? _b2 : stat3.roll;
       })),
-      option: found.matcher.value
+      option: found2.matcher.value
     };
     return roll;
   }
@@ -10143,12 +10147,12 @@ var EE2 = (() => {
     }
     if (resolve.strat === "filter") {
       const test = resolve.test.filter((_, index) => mapping[index]);
-      let list = test.map(expected => expected !== null && testItemCategory(itemCategory != null ? itemCategory : null, expected));
-      if (!list.some(Boolean)) {
-        list = test.map(expected => expected === null);
+      let list2 = test.map(expected => expected !== null && testItemCategory(itemCategory != null ? itemCategory : null, expected));
+      if (!list2.some(Boolean)) {
+        list2 = test.map(expected => expected === null);
       }
-      for (let i = 0; i < list.length; i++) {
-        if (list[i]) {
+      for (let i = 0; i < list2.length; i++) {
+        if (list2[i]) {
           const stat2 = onTradeStats[i];
           if (stat2.matchers.some(m => m.string === matchStr || m.advanced === matchStr)) {
             return stat2;
@@ -10215,7 +10219,7 @@ var EE2 = (() => {
     }
   }
 
-  // ../../../tmp/ee2b/renderer/src/parser/magic-name.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/parser/magic-name.ts
   init_timers();
   function magicBasetype(name) {
     let separator = " ";
@@ -10246,7 +10250,7 @@ var EE2 = (() => {
     return result.length ? result[0].name : void 0;
   }
 
-  // ../../../tmp/ee2b/renderer/src/parser/calc-q20.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/parser/calc-q20.ts
   init_timers();
   var QUALITY_STATS = {
     ARMOUR: {
@@ -10426,7 +10430,7 @@ var EE2 = (() => {
     return flat * (1 + incrPct / 100) * (1 + morePct / 100);
   }
 
-  // ../../../tmp/ee2b/renderer/src/parser/augment-builder.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/parser/augment-builder.ts
   init_timers();
   function selectAugmentEffectByItemCategory(category, rune) {
     if (!rune) return;
@@ -10490,10 +10494,10 @@ var EE2 = (() => {
     return bases2;
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/item-editor/augment.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/item-editor/augment.ts
   init_timers();
 
-  // ../../../tmp/ee2b/renderer/src/parser/calc-base.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/parser/calc-base.ts
   init_timers();
   function recalculateItemProperties(newItem, oldItem) {
     if (newItem.category !== oldItem.category || !newItem.category) return;
@@ -10574,7 +10578,7 @@ var EE2 = (() => {
     return damage;
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/item-editor/augment.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/item-editor/augment.ts
   function useAugment(item, augment, index) {
     if (!item.augmentSockets || item.augmentSockets.augments.length < index) {
       throw new Error("Augment index out of bounds");
@@ -10614,7 +10618,7 @@ var EE2 = (() => {
     recalculateItemProperties(item, oldItem);
   }
 
-  // ../../../tmp/ee2b/renderer/src/parser/utils.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/parser/utils.ts
   init_timers();
   function combinations(arr) {
     return arr.reduce((acc, curr) => [].concat(_toConsumableArray(acc), _toConsumableArray(acc.map(a => [].concat(_toConsumableArray(a), [curr])))), [[]]);
@@ -10623,7 +10627,7 @@ var EE2 = (() => {
     return arr.reduce((a, b) => a + b, 0) / arr.length;
   }
 
-  // ../../../tmp/ee2b/renderer/src/parser/Parser.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/parser/Parser.ts
   var LANGUAGE_DETECTOR = [{
     lang: "en",
     displayLang: "English",
@@ -11737,31 +11741,31 @@ var EE2 = (() => {
       const _a59 = lines2;
       if (Array.isArray(_a59)) for (let _i57 = 0; _i57 < _a59.length; _i57++) {
         const line2 = _a59[_i57];
-        const found = tryParseTranslation({
+        const found2 = tryParseTranslation({
           string: line2,
           unscalable: false
         }, modType, void 0);
-        if (found) {
+        if (found2) {
           areaMods.push({
             info: {
               tags: [],
               type: modType
             },
-            stats: [found]
+            stats: [found2]
           });
         }
       } else for (const line2 of _a59) {
-        const found = tryParseTranslation({
+        const found2 = tryParseTranslation({
           string: line2,
           unscalable: false
         }, modType, void 0);
-        if (found) {
+        if (found2) {
           areaMods.push({
             info: {
               tags: [],
               type: modType
             },
-            stats: [found]
+            stats: [found2]
           });
         }
       }
@@ -12250,17 +12254,17 @@ var EE2 = (() => {
           state = 2 /* Obstructed */;
           continue;
         }
-        const found = STAT_BY_MATCH_STR(line2);
-        if (found) {
+        const found2 = STAT_BY_MATCH_STR(line2);
+        if (found2) {
           item.newMods.push({
             info: {
               tags: [],
               type: "pseudo" /* Pseudo */
             },
             stats: [{
-              stat: found.stat,
+              stat: found2.stat,
               translation: {
-                string: state === 1 /* Open */ ? found.matcher.string : `${CLIENT_STRINGS.INCURSION_OBSTRUCTED} ${found.matcher.string}`
+                string: state === 1 /* Open */ ? found2.matcher.string : `${CLIENT_STRINGS.INCURSION_OBSTRUCTED} ${found2.matcher.string}`
               },
               roll: {
                 value: state,
@@ -12282,17 +12286,17 @@ var EE2 = (() => {
           state = 2 /* Obstructed */;
           continue;
         }
-        const found = STAT_BY_MATCH_STR(line2);
-        if (found) {
+        const found2 = STAT_BY_MATCH_STR(line2);
+        if (found2) {
           item.newMods.push({
             info: {
               tags: [],
               type: "pseudo" /* Pseudo */
             },
             stats: [{
-              stat: found.stat,
+              stat: found2.stat,
               translation: {
-                string: state === 1 /* Open */ ? found.matcher.string : `${CLIENT_STRINGS.INCURSION_OBSTRUCTED} ${found.matcher.string}`
+                string: state === 1 /* Open */ ? found2.matcher.string : `${CLIENT_STRINGS.INCURSION_OBSTRUCTED} ${found2.matcher.string}`
               },
               roll: {
                 value: state,
@@ -12321,17 +12325,17 @@ var EE2 = (() => {
       const _a72 = section;
       if (Array.isArray(_a72)) for (let _i70 = 0; _i70 < _a72.length; _i70++) {
         const line2 = _a72[_i70];
-        const found = tryParseTranslation({
+        const found2 = tryParseTranslation({
           string: line2,
           unscalable: true
         }, "pseudo" /* Pseudo */, void 0);
-        if (found) {
+        if (found2) {
           item.newMods.push({
             info: {
               tags: [],
               type: "pseudo" /* Pseudo */
             },
-            stats: [found]
+            stats: [found2]
           });
         } else {
           item.unknownModifiers.push({
@@ -12340,17 +12344,17 @@ var EE2 = (() => {
           });
         }
       } else for (const line2 of _a72) {
-        const found = tryParseTranslation({
+        const found2 = tryParseTranslation({
           string: line2,
           unscalable: true
         }, "pseudo" /* Pseudo */, void 0);
-        if (found) {
+        if (found2) {
           item.newMods.push({
             info: {
               tags: [],
               type: "pseudo" /* Pseudo */
             },
-            stats: [found]
+            stats: [found2]
           });
         } else {
           item.unknownModifiers.push({
@@ -12664,17 +12668,17 @@ var EE2 = (() => {
     return section[0].startsWith(CLIENT_STRINGS.RARITY) && section[1] !== void 0;
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/create-presets.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/create-presets.ts
   init_timers();
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/create-item-filters.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/create-item-filters.ts
   init_timers();
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/common.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/trade/common.ts
   init_timers();
   var import_vue4 = __toESM(require_runtime_core());
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/RateLimiter.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/trade/RateLimiter.ts
   init_timers();
   var import_vue3 = __toESM(require_runtime_core());
   var RateLimiter = class {
@@ -12817,7 +12821,7 @@ var EE2 = (() => {
     }
   };
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/common.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/trade/common.ts
   function apiToSatisfySearch(item, stats, filters) {
     if (stats.some(s => !s.disabled)) {
       return "trade";
@@ -12952,10 +12956,10 @@ var EE2 = (() => {
     }
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/pathofexile-trade.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/trade/pathofexile-trade.ts
   init_timers();
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/interfaces.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/interfaces.ts
   init_timers();
   var _INTERNAL_TRADE_IDS = [
   // #region DO NOT ADD OR REMOVE
@@ -12967,7 +12971,7 @@ var EE2 = (() => {
   "item.reload_time", "item.rarity_magic", "item.map_revives", "item.map_pack_size", "item.map_drop_chance", "item.map_item_rarity", "item.map_magic_monsters", "item.map_rare_monsters", "item.map_gold", "item.runic_ward", "item.duplicates"];
   var INTERNAL_TRADE_IDS = _INTERNAL_TRADE_IDS;
 
-  // ../../../tmp/ee2b/renderer/node_modules/dot-prop/index.js
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/node_modules/dot-prop/index.js
   init_timers();
   var isObject2 = value => {
     const type = typeof value;
@@ -13247,7 +13251,7 @@ var EE2 = (() => {
   };
   var DateTime = DT;
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/Cache.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/trade/Cache.ts
   init_timers();
 
   // tools/poe2-ee2/shims/object-hash.ts
@@ -13261,7 +13265,7 @@ var EE2 = (() => {
     sha1: stable
   };
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/Cache.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/trade/Cache.ts
   var CACHE_TTL = 300;
   var Cache = class {
     constructor() {
@@ -13321,7 +13325,7 @@ var EE2 = (() => {
     };
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/trends/getDetailsId.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/trends/getDetailsId.ts
   init_timers();
   function getCurrencyDetailsId(id) {
     if (!TRADE_TAG_TO_REF.has(id)) {
@@ -13339,7 +13343,7 @@ var EE2 = (() => {
     };
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/pathofexile-trade.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/trade/pathofexile-trade.ts
   var CATEGORY_TO_TRADE_ID = /* @__PURE__ */new Map([["Map" /* Map */, "map"], ["Abyss Jewel" /* AbyssJewel */, "jewel.abyss"], ["Amulet" /* Amulet */, "accessory.amulet"], ["Belt" /* Belt */, "accessory.belt"], ["Body Armour" /* BodyArmour */, "armour.chest"], ["Boots" /* Boots */, "armour.boots"], ["Bow" /* Bow */, "weapon.bow"], ["Claw" /* Claw */, "weapon.claw"], ["Dagger" /* Dagger */, "weapon.dagger"], ["Fishing Rod" /* FishingRod */, "weapon.rod"], ["Flask" /* Flask */, "flask"], ["Gloves" /* Gloves */, "armour.gloves"], ["Helmet" /* Helmet */, "armour.helmet"], ["Jewel" /* Jewel */, "jewel"], ["One Hand Axe" /* OneHandedAxe */, "weapon.oneaxe"], ["One Hand Mace" /* OneHandedMace */, "weapon.onemace"], ["One Hand Sword" /* OneHandedSword */, "weapon.onesword"], ["Quiver" /* Quiver */, "armour.quiver"], ["Ring" /* Ring */, "accessory.ring"], ["Rune Dagger" /* RuneDagger */, "weapon.runedagger"], ["Sceptre" /* Sceptre */, "weapon.sceptre"], ["Shield" /* Shield */, "armour.shield"],
   // FIXME: Check later, seems same rn
   ["Tower Shield" /* TowerShield */, "armour.shield"], ["Targe" /* Targe */, "armour.shield"], ["Crest Shield" /* CrestShield */, "armour.shield"], ["Staff" /* Staff */, "weapon.staff"], ["Trap" /* Trap */, "weapon.trap"], ["Two Hand Axe" /* TwoHandedAxe */, "weapon.twoaxe"], ["Two Hand Mace" /* TwoHandedMace */, "weapon.twomace"], ["Two Hand Sword" /* TwoHandedSword */, "weapon.twosword"], ["Wand" /* Wand */, "weapon.wand"], ["Warstaff" /* Warstaff */, "weapon.warstaff"], ["Cluster Jewel" /* ClusterJewel */, "jewel.cluster"], ["Heist Blueprint" /* HeistBlueprint */, "heistmission.blueprint"], ["Heist Contract" /* HeistContract */, "heistmission.contract"], ["Heist Tool" /* HeistTool */, "heistequipment.heisttool"], ["Heist Brooch" /* HeistBrooch */, "heistequipment.heistreward"], ["Heist Gear" /* HeistGear */, "heistequipment.heistweapon"], ["Heist Cloak" /* HeistCloak */, "heistequipment.heistutility"], ["Trinket" /* Trinket */, "accessory.trinket"], ["Sanctum Relic" /* SanctumRelic */, "sanctum.relic"], ["Tincture" /* Tincture */, "tincture"], ["Charm" /* Charm */, "flask.charm"], ["Crossbow" /* Crossbow */, "weapon.crossbow"], ["Skill Gem" /* SkillGem */, "gem.activegem"], ["Support Gem" /* SupportGem */, "gem.supportgem"], ["Meta Gem" /* MetaGem */, "gem.metagem"], ["Focus" /* Focus */, "armour.focus"], ["Spear" /* Spear */, "weapon.spear"], ["Flail" /* Flail */, "weapon.flail"], ["Buckler" /* Buckler */, "armour.buckler"], ["TowerAugment" /* Tablet */, "map.tablet"], ["MapFragment" /* MapFragment */, "map.fragment"], ["Talisman" /* Talisman */, "weapon.talisman"], ["Waystone" /* Waystone */, "map.waystone"]]);
@@ -13981,6 +13985,7 @@ var EE2 = (() => {
           quality: (_j = (_i = result.item.properties) == null ? void 0 : _i.find(prop => prop.type === 6)) == null ? void 0 : _j.values[0][0],
           level: (_l = (_k = result.item.properties) == null ? void 0 : _k.find(prop => prop.type === 5)) == null ? void 0 : _l.values[0][0],
           gemSockets: ((_m = result.item.gemSockets) == null ? void 0 : _m.length) ? (_n = result.item.gemSockets) == null ? void 0 : _n.length : (_p = (_o = result.item.socketedItems) == null ? void 0 : _o.filter(s => s.gemSockets).map(s => s.gemSockets).toSorted((a, b) => a.length - b.length)[0]) == null ? void 0 : _p.length,
+          indexedAt: result.listing.indexed,
           relativeDate: (_q = DateTime.fromISO(result.listing.indexed).toRelative({
             style: "short"
           })) != null ? _q : "",
@@ -14562,7 +14567,7 @@ var EE2 = (() => {
     return countFilter;
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/common.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/common.ts
   init_timers();
   function maxUsefulItemLevel(category) {
     var _a2;
@@ -14613,7 +14618,7 @@ var EE2 = (() => {
     };
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/create-item-filters.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/create-item-filters.ts
   var SPECIAL_SUPPORT_GEM = ["Empower Support", "Enlighten Support", "Enhance Support"];
   var CATEGORIES_WITH_USEFUL_QUALITY = /* @__PURE__ */new Set(["Flask" /* Flask */, "Charm" /* Charm */, "Tincture" /* Tincture */].concat(_toConsumableArray(WEAPON), _toConsumableArray(ARMOUR)));
   function createFilters(item, opts) {
@@ -15154,10 +15159,10 @@ var EE2 = (() => {
     return prev;
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/create-stat-filters.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/create-stat-filters.ts
   init_timers();
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/util.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/util.ts
   init_timers();
   function decimalPlaces(value, dp) {
     if (typeof dp === "number") {
@@ -15183,10 +15188,10 @@ var EE2 = (() => {
     return method((res + Number.EPSILON) * rounding) / rounding;
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/pseudo/index.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/pseudo/index.ts
   init_timers();
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/pseudo/item-property.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/pseudo/item-property.ts
   init_timers();
   function filterItemProp(ctx) {
     if (ARMOUR.has(ctx.item.category)) {
@@ -15626,7 +15631,7 @@ var EE2 = (() => {
     return filter;
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/pseudo/index.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/pseudo/index.ts
   var RESISTANCES_INFO = [{
     ref: stat("#% to All Resistances"),
     elements: ["fire", "cold", "lightning"],
@@ -16274,7 +16279,7 @@ var EE2 = (() => {
   }
   var PSEUDO_REF_SET = /* @__PURE__ */new Set([].concat(_toConsumableArray(PSEUDO_RULES.flatMap(rule => rule.stats.map(stat2 => stat2.ref))), _toConsumableArray(PSEUDO_RULES.flatMap(rule => rule.stats.map(stat2 => stat2.ref)).map(i => i.replaceAll("+#", "#"))), _toConsumableArray(PSEUDO_RULES.flatMap(rule => rule.stats.map(stat2 => stat2.ref)).map(i => i.replaceAll("-#", "#")))));
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/pseudo/atzoatl-rules.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/pseudo/atzoatl-rules.ts
   init_timers();
   var RULES = [
     // { ref: stat("Has Room: Banquet Hall"), remove: true },
@@ -16475,7 +16480,7 @@ var EE2 = (() => {
     }
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/pseudo/reflection-rules.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/pseudo/reflection-rules.ts
   init_timers();
   var RULES2 = [
     // { ref: stat("Reflection of the Breachlord (Difficulty #)") },
@@ -16518,7 +16523,7 @@ var EE2 = (() => {
     }
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/pseudo/missing-fractured-rules.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/pseudo/missing-fractured-rules.ts
   init_timers();
   function applyRules3(filters, explicitStats) {
     if (filters.some(f => f.tag === "fractured" /* Fractured */)) return;
@@ -16528,7 +16533,7 @@ var EE2 = (() => {
     filters.push.apply(filters, _toConsumableArray(asFractured));
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/pseudo/anointments.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/pseudo/anointments.ts
   init_timers();
   var EMOTIONS = ["Diluted Liquid Ire", "Diluted Liquid Guilt", "Diluted Liquid Greed", "Liquid Paranoia", "Liquid Envy", "Liquid Disgust", "Liquid Despair", "Concentrated Liquid Fear", "Concentrated Liquid Suffering", "Concentrated Liquid Isolation", "Potent Liquid Melancholy", "Potent Liquid Ferocity", "Potent Liquid Contempt"];
   var HARDCODED_HIGH_VALUE_OILS = /* @__PURE__ */new Set(["Concentrated Liquid Isolation", "Potent Liquid Ferocity", "Potent Liquid Contempt"]);
@@ -16564,7 +16569,7 @@ var EE2 = (() => {
     }
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/create-stat-filters.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/create-stat-filters.ts
   function createExactStatFilters(item, statsByType, opts) {
     var _ctx$filters;
     performance.mark("create-exact-filters-start");
@@ -17254,7 +17259,7 @@ var EE2 = (() => {
     return maxAmount;
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/create-unique-filters.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/create-unique-filters.ts
   init_timers();
   var PRESET_UNIQUES = /* @__PURE__ */new Set(["Mageblood"]);
   function createUniquePresets(item, opts) {
@@ -17344,7 +17349,7 @@ var EE2 = (() => {
     return ctx.filters;
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/filters/create-presets.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/filters/create-presets.ts
   var ROMAN_NUMERALS = ["I", "II", "III", "IV", "V"];
   function createPresets(item, opts) {
     var _a2;
@@ -17401,7 +17406,7 @@ var EE2 = (() => {
     };
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/price-check/trade/pathofexile-bulk.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/price-check/trade/pathofexile-bulk.ts
   init_timers();
   var cache2 = new Cache();
   function requestTradeResultList2(body, leagueId) {
@@ -17495,7 +17500,7 @@ var EE2 = (() => {
     });
   }
 
-  // ../../../tmp/ee2b/renderer/src/web/background/Leagues.ts
+  // ../../../tmp/ee2src/Exiled-Exchange-2-0.16.5/renderer/src/web/background/Leagues.ts
   init_timers();
   var import_vue6 = __toESM(require_runtime_core());
   var useLeagues = createGlobalState(() => {
@@ -17644,7 +17649,8 @@ var EE2 = (() => {
         div: l.primaryValue,
         change,
         name: names[l.id] || "",
-        spark
+        spark,
+        volume: Number(l.volumePrimaryValue) || 0
       };
       if (names[l.id]) t3.byName[names[l.id]] = l.id;
     }
@@ -17652,7 +17658,8 @@ var EE2 = (() => {
       div: 1,
       change: null,
       name: "Divine Orb",
-      spark: []
+      spark: [],
+      volume: 0
     };
     if (!t3.exalted || !Object.keys(t3.byId).length) throw new Error("poe.ninja sent no prices");
     return t3;
@@ -17730,7 +17737,7 @@ var EE2 = (() => {
   }
   function rows(t3) {
     if (!t3) return null;
-    const list = Object.keys(t3.byId).map(id => {
+    const list2 = Object.keys(t3.byId).map(id => {
       const v = t3.byId[id];
       return {
         id,
@@ -17739,17 +17746,209 @@ var EE2 = (() => {
         exalted: v.div * t3.exalted,
         chaos: v.div * t3.chaos,
         change: v.change,
-        spark: v.spark
+        spark: v.spark,
+        volume: v.volume
       };
     });
-    list.sort((a, b) => b.divine - a.divine);
+    list2.sort((a, b) => b.divine - a.divine);
     return {
       league: t3.league,
       at: t3.at,
       exalted: t3.exalted,
       chaos: t3.chaos,
-      list
+      list: list2
     };
+  }
+  var TYPES = ["Currency", "Runes", "SoulCores", "Idols", "Delirium", "UncutGems", "Essences", "Ritual", "Abyss"];
+  var others = {};
+  function list(league, type) {
+    if (type === "Currency") return load(league);
+    if (TYPES.indexOf(type) < 0) return Promise.resolve(null);
+    const now = Date.now();
+    let o = others[type];
+    if (o && o.league === league) {
+      if (o.asking) return o.asking;
+      if (now - o.at < (o.table ? KEEP_MS : RETRY_MS)) return Promise.resolve(o.table);
+    }
+    o = others[type] = {
+      at: now,
+      league,
+      table: null,
+      asking: null
+    };
+    const url = "https://poe.ninja/poe2/api/economy/exchange/current/overview?league=" + encodeURIComponent(league) + "&type=" + type;
+    o.asking = host.request(url, "GET", "").then(r => {
+      if (r.status !== 200) throw new Error("poe.ninja answered " + r.status);
+      o.table = readOverview(league, r.body);
+      return o.table;
+    }).catch(e => {
+      lastError = String(e && e.message || e);
+      host.log("poe.ninja " + type + ": " + lastError);
+      return null;
+    }).then(t3 => {
+      o.asking = null;
+      o.at = Date.now();
+      return t3;
+    });
+    return o.asking;
+  }
+  function holding(change, spark, volume) {
+    const n = spark.length;
+    const trade2 = volume >= 300 ? "sells at once" : volume >= 30 ? "sells within a while" : "hardly traded";
+    if (change === null || n < 4) return {
+      word: "",
+      why: "too few days to tell",
+      rank: -1e3
+    };
+    const now = 100 + spark[n - 1];
+    let top = 0;
+    for (let i = 0; i < n; i++) top = Math.max(top, 100 + spark[i]);
+    const lately = (now / Math.max(1, 100 + spark[n - 3]) - 1) * 100;
+    const off = (1 - now / Math.max(1, top)) * 100;
+    if (volume < 30) return {
+      word: "",
+      why: (change >= 3 ? "rising, but " : change <= -3 ? "falling, " : "") + trade2,
+      rank: -500 + Math.max(-100, Math.min(100, change))
+    };
+    const weight2 = Math.min(3, Math.log(volume) / Math.LN10);
+    if (change >= 5 && off < 12 && lately > -5) return {
+      word: "hold",
+      why: "rising, " + trade2,
+      rank: 500 + Math.min(300, change) * weight2 / 3
+    };
+    if (change >= 5 && lately <= -5) return {
+      word: "sell",
+      why: "was higher, falling again: sell now",
+      rank: 100 - off
+    };
+    if (change <= -5 && lately > 5) return {
+      word: "",
+      why: "low, but rising again",
+      rank: 200 + lately
+    };
+    if (change <= -5) return {
+      word: "sell",
+      why: "falling: sell now",
+      rank: Math.max(-100, change)
+    };
+    return {
+      word: "",
+      why: "steady, " + trade2,
+      rank: 150 + change
+    };
+  }
+
+  // tools/poe2-ee2/value.ts
+  var value_exports = {};
+  __export(value_exports, {
+    ask: () => ask,
+    average: () => average,
+    inChaos: () => inChaos,
+    isKeyLine: () => isKeyLine,
+    lowered: () => lowered,
+    middle: () => middle,
+    sellers: () => sellers
+  });
+  init_timers();
+  var MAIN = {
+    exalted: true,
+    divine: true,
+    chaos: true
+  };
+  function sellers(asks) {
+    const by = {};
+    for (let i = 0; i < asks.length; i++) {
+      const a = asks[i];
+      if (a.div === null || !(a.div > 0)) continue;
+      const key = a.seller ? "s:" + a.seller : "i:" + a.id;
+      if (!by[key] || by[key].div > a.div) by[key] = a;
+    }
+    let list2 = Object.keys(by).map(k => by[k]).sort((a, b) => a.div - b.div);
+    const bait = [];
+    const main = list2.filter(a => MAIN[a.currency]);
+    if (main.length >= 3) {
+      const floor = main[0].div;
+      list2.forEach(a => {
+        if (!MAIN[a.currency] && a.div < floor) bait.push(a.id);
+      });
+      list2 = main;
+    }
+    let most = Math.floor(list2.length / 3);
+    while (list2.length >= 4 && most-- > 0) {
+      const next = list2.slice(1, 6).map(a => a.div);
+      const mid = next[Math.floor((next.length - 1) / 2)];
+      const first = list2[0];
+      if (first.div >= mid * 0.4) break;
+      if (first.instant && MAIN[first.currency] && first.hours !== null && first.hours > 1) break;
+      bait.push(first.id);
+      list2 = list2.slice(1);
+    }
+    return {
+      asks: list2,
+      bait
+    };
+  }
+  function middle(list2, n) {
+    const v = list2.slice(0, n);
+    return v.length ? v[Math.floor((v.length - 1) / 2)].div : null;
+  }
+  function average(list2) {
+    const head = list2.slice(0, 12);
+    if (head.length < 2) return null;
+    const cut = Math.floor(head.length / 4);
+    const mid = head.slice(cut, head.length - cut);
+    let sum = 0;
+    for (let i = 0; i < mid.length; i++) sum += mid[i].div;
+    return {
+      div: sum / mid.length,
+      low: head[0].div,
+      high: head[head.length - 1].div,
+      n: head.length
+    };
+  }
+  var RECENT = 72;
+  function ask(asks, list2, estimate2) {
+    const floor = list2.length ? list2[0].div * 0.98 : 0;
+    let quick = null;
+    for (let i = 0; i < asks.length; i++) {
+      const a = asks[i];
+      if (a.div === null || !(a.div > 0) || a.div < floor || a.hours === null || a.hours >= RECENT) continue;
+      if (quick === null || a.div < quick) quick = a.div;
+    }
+    const recent = quick !== null;
+    if (quick === null) quick = estimate2;
+    if (quick === null) return null;
+    const head = list2.slice(0, 12);
+    const upper = head.length ? head[Math.min(head.length - 1, Math.ceil(head.length * 0.75) - 1)].div : null;
+    return {
+      quick,
+      recent,
+      patient: upper !== null && upper > quick * 1.08 ? upper : null
+    };
+  }
+  function inChaos(asks) {
+    const seen = {};
+    let all = 0;
+    let chaos = 0;
+    for (let i = 0; i < asks.length; i++) {
+      const a = asks[i];
+      if (a.div === null || !a.seller || seen[a.seller]) continue;
+      seen[a.seller] = true;
+      all++;
+      if (a.currency === "chaos") chaos++;
+    }
+    return all >= 3 && chaos / all > 0.5;
+  }
+  var KEY = /to Level of all .*Skills|\bto Spirit\b|increased Movement Speed/i;
+  function isKeyLine(ref3) {
+    return KEY.test(ref3);
+  }
+  function lowered(value, f, dp, upper = false) {
+    if (!dp && Math.abs(value) <= 5) return value;
+    const g = value < 0 !== upper ? 2 - f : f;
+    const v = value * g;
+    if (dp) return (upper ? Math.ceil(v * 100 - 1e-6) : Math.floor(v * 100 + 1e-6)) / 100;
+    return upper ? Math.ceil(v - 1e-6) : Math.floor(v + 1e-6);
   }
 
   // tools/poe2-ee2/entry.ts
@@ -17789,6 +17988,7 @@ var EE2 = (() => {
   var ninjaRead = readOverview;
   var ninjaNorm = normalised;
   var ninjaAll = inAll;
+  var estimate = value_exports;
   function setup(h) {
     setHost(h);
   }
@@ -17886,9 +18086,9 @@ var EE2 = (() => {
     if (item.rarity !== "Unique" /* Unique */ || !item.isUnidentified || item.info.unique) return [];
     const base = item.info.refName;
     const out = [];
-    const found = Array.from(ITEMS_ITERATOR(JSON.stringify(base)));
-    for (let i = 0; i < found.length; i++) {
-      const m = found[i];
+    const found2 = Array.from(ITEMS_ITERATOR(JSON.stringify(base)));
+    for (let i = 0; i < found2.length; i++) {
+      const m = found2[i];
       if (m.namespace === "UNIQUE" && m.unique && m.unique.base === base && !out.some(u => u.refName === m.refName)) out.push(m);
     }
     return out;
@@ -18075,11 +18275,89 @@ var EE2 = (() => {
       // The "at least N of these" group: N and how many mods are in it.
       anyMin: Math.min(c.anyMin, Math.max(1, anyStats(c).length)),
       anyCount: anyStats(c).length,
+      // A unique's rolls in their ranges, a weapon's damage per second, and
+      // the ticked lines' minimums 15% lower ("nobody sells one like this").
+      rolls: rollsOf(c),
+      weapon: weaponOf(it),
+      lower: lowerOf(c),
+      // Gear a build can wear (the planner compares it with what is worn).
+      wearable: !c.blank && !it.isUnidentified && WEARABLE.indexOf(String(it.category)) >= 0,
+      // The level its wearer needs (0 when the text names none).
+      needs: it.requires && it.requires.level ? it.requires.level : 0,
       listingType: f.trade.listingType,
       currency: f.trade.currency || "",
       advanced: hasModInfo(it),
       mods: hasModInfo(it) ? modsOf(it, p.stats) : []
     };
+  }
+  function rollsOf(c) {
+    if (c.item.rarity !== "Unique" /* Unique */ || c.item.isUnidentified) return null;
+    const lines2 = [];
+    let sum = 0;
+    preset(c).stats.forEach((s, index) => {
+      const r = s.roll;
+      const tag = s.tag;
+      if (!r || !r.bounds || typeof r.goodness !== "number" || tag === "property" || tag === "pseudo") return;
+      const pct = Math.max(0, Math.min(1, r.goodness));
+      sum += pct;
+      lines2.push({
+        index,
+        text: s.text,
+        value: r.value,
+        low: r.bounds.min,
+        high: r.bounds.max,
+        pct: Math.round(pct * 100)
+      });
+    });
+    return lines2.length ? {
+      pct: Math.round(sum / lines2.length * 100),
+      lines: lines2
+    } : null;
+  }
+  function weaponOf(it) {
+    const speed = it.weaponAS || 0;
+    if (!speed || !it.weaponPHYSICAL && !it.weaponELEMENTAL && !it.weaponCHAOS) return null;
+    const phys = (it.weaponPHYSICAL || 0) * speed;
+    const phys20 = it.weaponPHYSICAL ? propAt20Quality(it.weaponPHYSICAL, QUALITY_STATS.PHYSICAL_DAMAGE, it).roll.value * speed : 0;
+    const ele = (it.weaponELEMENTAL || 0) * speed;
+    const chaos = (it.weaponCHAOS || 0) * speed;
+    return {
+      total: phys + ele + chaos,
+      total20: phys20 + ele + chaos,
+      physical: phys,
+      physical20: phys20,
+      elemental: ele,
+      chaos
+    };
+  }
+  var WEARABLE = ["Helmet", "Body Armour", "Gloves", "Boots", "Shield", "Amulet", "Belt", "Ring", "Jewel", "Quiver", "Claw", "Bow", "Sceptre", "Wand", "Staff", "Warstaff", "Dagger", "One Hand Axe", "Two Hand Axe", "One Hand Mace", "Two Hand Mace", "One Hand Sword", "Two Hand Sword", "Crossbow", "Focus", "Spear", "Flail", "Buckler", "Talisman", "Trap", "Tower Shield", "Targe", "Crest Shield"];
+  var LOWER = 0.85;
+  function lowerOf(c) {
+    const out = [];
+    preset(c).stats.forEach((s, index) => {
+      if (s.disabled || !s.roll || isKeyLine(s.statRef)) return;
+      const upper = typeof s.roll.min !== "number";
+      const from = upper ? s.roll.max : s.roll.min;
+      if (typeof from !== "number") return;
+      const to = lowered(from, LOWER, s.roll.dp, upper);
+      if (to !== from) out.push({
+        index,
+        text: s.text,
+        from,
+        to
+      });
+    });
+    return out;
+  }
+  function lowerAll() {
+    if (!current) return view();
+    const list2 = lowerOf(current);
+    const stats = preset(current).stats;
+    for (let i = 0; i < list2.length; i++) {
+      const roll = stats[list2[i].index].roll;
+      if (typeof roll.min === "number") roll.min = list2[i].to;else roll.max = list2[i].to;
+    }
+    return view();
   }
   function modsOf(item, stats) {
     const out = [];
@@ -18394,12 +18672,12 @@ var EE2 = (() => {
   }
   var added = /* @__PURE__ */new WeakMap();
   function knownStat(id) {
-    const found = Array.from(STATS_ITERATOR(JSON.stringify(id)));
-    for (let i = 0; i < found.length; i++) {
-      const ids = found[i].trade && found[i].trade.ids;
+    const found2 = Array.from(STATS_ITERATOR(JSON.stringify(id)));
+    for (let i = 0; i < found2.length; i++) {
+      const ids = found2[i].trade && found2[i].trade.ids;
       if (!ids) continue;
       const kinds = Object.keys(ids);
-      for (let k = 0; k < kinds.length; k++) if (ids[kinds[k]].indexOf(id) >= 0) return found[i];
+      for (let k = 0; k < kinds.length; k++) if (ids[kinds[k]].indexOf(id) >= 0) return found2[i];
     }
     return null;
   }
@@ -18490,9 +18768,9 @@ var EE2 = (() => {
       const wanted = {};
       for (let i = 0; i < (names || []).length; i++) wanted[String(names[i])] = true;
       const out = {};
-      const found = Array.from(ITEMS_ITERATOR('"namespace": "ITEM"'));
-      for (let k = 0; k < found.length; k++) {
-        const m = found[k];
+      const found2 = Array.from(ITEMS_ITERATOR('"namespace": "ITEM"'));
+      for (let k = 0; k < found2.length; k++) {
+        const m = found2[k];
         if (m.namespace === "ITEM" && wanted[m.refName] && out[m.refName] === void 0) out[m.refName] = pictureOf(m.icon);
       }
       return out;
@@ -18541,9 +18819,10 @@ var EE2 = (() => {
     if (current && current.blank) current.exact = !!on;
     return view();
   }
-  function request(c) {
+  function request(c, stats) {
     const p = preset(c);
-    const req = createTradeRequest(p.filters, p.stats, c.item);
+    const req = createTradeRequest(p.filters, stats || p.stats, c.item);
+    if (stats) return req;
     if (c.blank) blankFilters(c, req);
     const any = anyStats(c);
     const groups = req && req.query && req.query.stats;
@@ -18604,14 +18883,61 @@ var EE2 = (() => {
       if (!out) return {
         error: lastError || "poe.ninja gave no prices"
       };
-      if (!loaded) yield load2("en");
-      const icon = {};
-      const found = Array.from(ITEMS_ITERATOR('"namespace": "ITEM"'));
-      for (let k = 0; k < found.length; k++) if (icon[found[k].refName] === void 0) icon[found[k].refName] = pictureOf(found[k].icon);
-      for (let i = 0; i < out.list.length; i++) out.list[i].icon = icon[out.list[i].name] || "";
+      yield pictured(out.list);
       return out;
     });
   }
+  function pictured(list2) {
+    return __async(this, null, function* () {
+      if (!loaded) yield load2("en");
+      const icon = {};
+      const found2 = Array.from(ITEMS_ITERATOR('"namespace": "ITEM"'));
+      for (let k = 0; k < found2.length; k++) if (icon[found2[k].refName] === void 0) icon[found2[k].refName] = pictureOf(found2[k].icon);
+      for (let i = 0; i < list2.length; i++) list2[i].icon = icon[list2[i].name] || icon[String(list2[i].name).replace(/ \(Level \d+\)$/, "")] || "";
+    });
+  }
+  function market(league, types) {
+    return __async(this, null, function* () {
+      if (!prefs.ninja) return {
+        off: true
+      };
+      const lg = yield leagues(league);
+      if (!lg.selected) return {
+        error: "The trade site gave no leagues"
+      };
+      const all = {
+        league: lg.selected,
+        at: 0,
+        exalted: 0,
+        chaos: 0,
+        list: [],
+        failed: []
+      };
+      for (let i = 0; i < types.length; i++) {
+        const out = rows(yield list(lg.selected, types[i]));
+        if (!out) {
+          all.failed.push(types[i]);
+          continue;
+        }
+        all.at = out.at;
+        all.exalted = out.exalted;
+        all.chaos = out.chaos;
+        for (let k = 0; k < out.list.length; k++) {
+          const r = out.list[k];
+          if (types[i] !== "Currency" && r.id === "divine") continue;
+          r.type = types[i];
+          r.hold = holding(r.change, r.spark, r.volume);
+          all.list.push(r);
+        }
+      }
+      if (!all.list.length) return {
+        error: lastError || "poe.ninja gave no prices"
+      };
+      yield pictured(all.list);
+      return all;
+    });
+  }
+  var holding2 = holding;
   function setPreset(id) {
     if (current && current.presets.presets.some(p => p.id === id)) current.presets.active = id;
     return view();
@@ -18638,9 +18964,9 @@ var EE2 = (() => {
       const out = {};
       for (let i = 0; i < (names || []).length; i++) {
         const name = String(names[i]);
-        const found = Array.from(ITEMS_ITERATOR(JSON.stringify(name)));
+        const found2 = Array.from(ITEMS_ITERATOR(JSON.stringify(name)));
         let url = "";
-        for (let k = 0; k < found.length && !url; k++) if (found[k].refName === name) url = pictureOf(found[k].icon);
+        for (let k = 0; k < found2.length && !url; k++) if (found2[k].refName === name) url = pictureOf(found2[k].icon);
         out[name] = url;
       }
       return out;
@@ -18668,11 +18994,11 @@ var EE2 = (() => {
     const keys = ["nameBlock", "itemProps", "grantSkill", "enchantMods", "runeMods", "implicitMods", "fracturedMods", "explicitMods", "desecratedMods", "mutatedMods", "veiledMods", "itemTags"];
     const blocks = [];
     for (let k = 0; k < keys.length; k++) {
-      const list = d[keys[k]];
-      if (!list || !list.length) continue;
-      const lines2 = list.map(line2);
+      const list2 = d[keys[k]];
+      if (!list2 || !list2.length) continue;
+      const lines2 = list2.map(line2);
       if (keys[k] === "itemProps") {
-        for (let n = 0; n < list.length; n++) if (String(list[n].text || "").indexOf("item.") !== 0) lines2[n].text = "Requires " + lines2[n].text;
+        for (let n = 0; n < list2.length; n++) if (String(list2[n].text || "").indexOf("item.") !== 0) lines2[n].text = "Requires " + lines2[n].text;
       }
       blocks.push({
         kind: keys[k],
@@ -18685,6 +19011,172 @@ var EE2 = (() => {
       icon: pictureOf(d.icon && d.icon.url),
       blocks
     };
+  }
+  function askOf(r, one) {
+    const known2 = ninjaNow ? ninjaNow.byId[r.priceCurrency] : null;
+    const amount = r.priceAmount;
+    const at = r.indexedAt ? Date.parse(r.indexedAt) : NaN;
+    return {
+      id: r.id,
+      seller: r.accountName || "",
+      div: !(amount > 0) || r.isMine ? null : known2 ? amount * known2.div : !ninjaNow && r.priceCurrency === one ? amount : null,
+      currency: r.priceCurrency,
+      hours: isNaN(at) ? null : (Date.now() - at) / 36e5,
+      instant: !!r.isInstantBuyout
+    };
+  }
+  function asksOf(results) {
+    const count = {};
+    let one = "";
+    const list2 = results.filter(r => r != null && !r.gone);
+    if (!ninjaNow) {
+      for (let i = 0; i < list2.length; i++) {
+        const cur = list2[i].priceCurrency;
+        if (!(list2[i].priceAmount > 0)) continue;
+        count[cur] = (count[cur] || 0) + 1;
+        if (!one || count[cur] > count[one]) one = cur;
+      }
+    }
+    return {
+      asks: list2.map(r => askOf(r, one)),
+      one
+    };
+  }
+  function found(results, total) {
+    const a = asksOf(results);
+    const s = sellers(a.asks);
+    return {
+      asks: a.asks,
+      one: a.one,
+      list: s.asks,
+      bait: s.bait,
+      total
+    };
+  }
+  function valueOf(exact, wide, least, any, basis, steps) {
+    const from = wide || exact;
+    const chaos = !!ninjaNow && ninjaNow.chaos > 0 && inChaos(from.asks);
+    const money = (div, one = from.one) => {
+      if (div === null) return null;
+      if (!ninjaNow) return {
+        amount: div,
+        currency: one
+      };
+      if (chaos) return {
+        amount: div * ninjaNow.chaos,
+        currency: "chaos"
+      };
+      return div >= 1 ? {
+        amount: div,
+        currency: "divine"
+      } : {
+        amount: div * ninjaNow.exalted,
+        currency: "exalted"
+      };
+    };
+    const estimate2 = middle(from.list, wide ? 12 : 5);
+    const avg2 = average(from.list);
+    const sell = ask(from.asks, from.list, estimate2);
+    return {
+      basis,
+      least,
+      sellers: from.list.length,
+      exact: exact.list.length ? {
+        price: money(middle(exact.list, 5), exact.one),
+        n: exact.list.length
+      } : null,
+      similar: wide && wide.list.length ? {
+        price: money(estimate2),
+        n: wide.list.length
+      } : null,
+      any: any && any.list.length ? {
+        price: money(middle(any.list, 5), any.one),
+        n: any.list.length
+      } : null,
+      average: avg2 ? {
+        price: money(avg2.div),
+        low: money(avg2.low),
+        high: money(avg2.high),
+        n: avg2.n
+      } : null,
+      ask: sell ? {
+        quick: money(sell.quick),
+        recent: sell.recent,
+        patient: money(sell.patient)
+      } : null,
+      steps
+    };
+  }
+  var ENOUGH = 3;
+  function weight(s) {
+    if (isKeyLine(s.statRef)) return 4;
+    const tag = s.tag;
+    if (tag === "property") return /DPS|Armour|Evasion|Energy Shield|Runic Ward|Spirit/.test(s.statRef) ? 3 : 1;
+    if (tag === "implicit" || tag === "rune" || tag === "added-rune" || tag === "enchant") return 0.2;
+    let best = 0;
+    const src = s.sources || [];
+    for (let i = 0; i < src.length; i++) if (typeof src[i].modifier.info.tier === "number") best = Math.max(best, 3 - src[i].modifier.info.tier);
+    return best > 0 ? best : tag === "pseudo" ? 0.8 : 0.5;
+  }
+  function widened(stats, keep, f) {
+    return stats.map(s => {
+      const on = keep.indexOf(s) >= 0;
+      const out = __spreadProps(__spreadValues({}, s), {
+        disabled: !on
+      });
+      if (!on || !s.roll) return out;
+      const roll = __spreadValues({}, s.roll);
+      if (f < 1 && !isKeyLine(s.statRef)) {
+        if (typeof roll.min === "number") roll.min = Math.min(roll.min, lowered(roll.value, f, roll.dp));
+        if (typeof roll.max === "number") roll.max = Math.max(roll.max, lowered(roll.value, f, roll.dp, true));
+      }
+      out.roll = roll;
+      return out;
+    });
+  }
+  function ladder(c) {
+    const stats = preset(c).stats;
+    const on = stats.filter(s => !s.disabled);
+    if (!on.length) return [];
+    const none = widened(stats, [], 1);
+    if (c.item.rarity === "Unique" /* Unique */) return [{
+      text: "Every copy, whatever its rolls",
+      stats: none,
+      least: false,
+      basis: "copies"
+    }];
+    const sorted = on.slice().sort((a, b) => weight(b) - weight(a));
+    let strong = sorted.filter(s => weight(s) >= 1);
+    if (!strong.length) strong = sorted;
+    const n = strong.length;
+    const out = [{
+      text: n === on.length ? "The same lines, rolls a little lower" : n === 1 ? "The strongest line, a little lower" : "The " + n + " strongest lines, a little lower",
+      stats: widened(stats, strong, 0.8),
+      least: n * 2 < on.length,
+      basis: "similar"
+    }];
+    if (n >= 4) out.push({
+      text: "Without the weakest of them",
+      stats: widened(stats, strong.slice(0, n - 1), 0.7),
+      least: true,
+      basis: "similar"
+    });
+    if (n >= 3) out.push({
+      text: "Only the two strongest lines",
+      stats: widened(stats, strong.slice(0, 2), 0.8),
+      least: true,
+      basis: "core"
+    });
+    out.push({
+      text: "The same without any lines",
+      stats: none,
+      least: true,
+      basis: "floor"
+    });
+    return out;
+  }
+  function keptLines(stats) {
+    return stats.filter(s => !s.disabled).map(s => s.text.replace("#", s.roll ? String(s.roll.min === void 0 || s.roll.min === "" ? s.roll.max : s.roll.min) : "#"));
   }
   function trade(r) {
     const norm = normalised(ninjaNow, r.priceAmount, r.priceCurrency);
@@ -18768,13 +19260,20 @@ var EE2 = (() => {
       }
       const fetched = [];
       let total = 0;
+      let value = null;
+      let bait = [];
+      let widening = false;
       const snapshot = (done, error = "") => ({
         kind,
         done,
         error,
         total,
         ninja,
-        listed: grouped(fetched).map(trade)
+        value,
+        widening,
+        listed: grouped(fetched).map(r => __spreadProps(__spreadValues({}, trade(r)), {
+          bait: bait.indexOf(r.id) >= 0
+        }))
       });
       try {
         const result = yield requestTradeResultList(request(c), p.filters.trade.league);
@@ -18809,9 +19308,99 @@ var EE2 = (() => {
         update(out2);
         return out2;
       }
+      const own = found(fetched, total);
+      bait = own.bait;
+      const ticked = p.stats.some(s => !s.disabled);
+      const unique = c.item.rarity === "Unique" /* Unique */;
+      const plain = c.item.rarity === "Normal" /* Normal */ || c.item.isUnidentified || !p.stats.length;
+      let basis = ticked || plain || unique ? "exact" : "base";
+      const steps = [{
+        text: ticked ? "Your ticked lines" : plain || unique ? "This item" : "The base, no line ticked",
+        sellers: own.list.length,
+        least: basis === "base"
+      }];
+      value = valueOf(own, null, basis === "base", null, basis, steps);
+      const byHand = !!c.blank || p.stats.some(s => added.has(s));
+      const rungs = byHand || !(c.item.rarity === "Rare" /* Rare */ || c.item.rarity === "Magic" /* Magic */ || unique) ? [] : ladder(c);
+      if (rungs.length && (unique || own.list.length < ENOUGH)) {
+        widening = true;
+        update(snapshot(true));
+        let wide = null;
+        let any = null;
+        let least = false;
+        let kept = [];
+        for (let i = 0; i < rungs.length; i++) {
+          const rung = rungs[i];
+          if (rung.basis === "floor" && (wide || own).list.length > 0) break;
+          let f;
+          try {
+            try {
+              f = yield wider(request(c, rung.stats), p.filters.trade.league);
+            } catch (e) {
+              const wait = /Retry after (\d+) second/.exec(String(e.message || e));
+              if (!wait || Number(wait[1]) > 12) throw e;
+              yield new Promise(done => {
+                host.timer((Number(wait[1]) + 1) * 1e3, () => done());
+              });
+              if (run !== c.run || current !== c) return null;
+              f = yield wider(request(c, rung.stats), p.filters.trade.league);
+            }
+          } catch (e) {
+            if (run !== c.run || current !== c) return null;
+            steps.push({
+              text: rung.text,
+              sellers: -1,
+              least: rung.least,
+              why: String(e.message || e)
+            });
+            break;
+          }
+          if (run !== c.run || current !== c) return null;
+          steps.push({
+            text: rung.text,
+            sellers: f.list.length,
+            least: rung.least
+          });
+          if (unique) {
+            any = f;
+            if (own.list.length < ENOUGH && f.list.length > own.list.length) {
+              const rolls = rollsOf(c);
+              wide = f;
+              basis = rung.basis;
+              least = !!rolls && rolls.pct >= 60;
+            }
+          } else if (f.list.length > (wide || own).list.length) {
+            wide = f;
+            basis = rung.basis;
+            least = rung.least;
+            kept = keptLines(rung.stats);
+          }
+          value = valueOf(own, wide, least, any, basis, steps);
+          value.lines = kept;
+          if (unique || (wide || own).list.length >= ENOUGH) break;
+          update(snapshot(true));
+        }
+        widening = false;
+      }
       const out = snapshot(true);
       update(out);
       return out;
+    });
+  }
+  function wider(req, league) {
+    return __async(this, null, function* () {
+      const result = yield requestTradeResultList(req, league);
+      const opts = {
+        accountName: AppConfig().accountName
+      };
+      const got = [];
+      let f = found(got, result.total);
+      for (let at = 0; at < 20 && at < result.result.length; at += 10) {
+        got.push.apply(got, _toConsumableArray(yield requestResults(result.id, result.result.slice(at, at + 10), opts)));
+        f = found(got, result.total);
+        if (f.list.length >= 6) break;
+      }
+      return f;
     });
   }
   var API_FETCH_LIMIT2 = 100;
@@ -18923,19 +19512,19 @@ var EE2 = (() => {
         error: "No league chosen"
       };
       try {
-        let found = yield plannerSearch(body, league);
+        let found2 = yield plannerSearch(body, league);
         const sum = Array.isArray(body.query.stats) ? body.query.stats[0] : null;
-        if (found.result.length === 0 && sum && sum.type === "weight" && sum.value && sum.value.min > 0) {
+        if (found2.result.length === 0 && sum && sum.type === "weight" && sum.value && sum.value.min > 0) {
           sum.value = {};
-          found = yield plannerSearch(body, league, true);
+          found2 = yield plannerSearch(body, league, true);
         }
-        const ids = found.result.slice(0, Math.max(1, Math.min(count || 20, 30)));
+        const ids = found2.result.slice(0, Math.max(1, Math.min(count || 20, 30)));
         const table3 = prefs.ninja ? yield load(league) : null;
         const bodies = [];
         const prices = [];
         for (let i = 0; i < ids.length; i += 10) {
           yield RateLimiter.waitMulti(RATE_LIMIT_RULES.FETCH);
-          const response = yield Host.proxy(`${poeWebApi()}/api/trade2/fetch/${ids.slice(i, i + 10).join(",")}?query=${found.id}`);
+          const response = yield Host.proxy(`${poeWebApi()}/api/trade2/fetch/${ids.slice(i, i + 10).join(",")}?query=${found2.id}`);
           adjustRateLimits(RATE_LIMIT_RULES.FETCH, response.headers);
           const text = yield response.text();
           const data = JSON.parse(text);
@@ -18956,12 +19545,12 @@ var EE2 = (() => {
           }
         }
         return {
-          id: found.id,
-          total: found.total,
+          id: found2.id,
+          total: found2.total,
           bodies,
           prices,
           error: "",
-          link: `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}/${encodeURIComponent(found.id)}`
+          link: `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}/${encodeURIComponent(found2.id)}`
         };
       } catch (e) {
         return {

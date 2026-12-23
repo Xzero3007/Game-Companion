@@ -42,13 +42,13 @@ Item {
                 readonly property bool on: guide.topic === modelData.id
                 width: topics.width
                 height: 32
-                Rectangle { anchors.fill: parent; color: entry.on ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.1) : entryMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.04) : "transparent" }
-                Rectangle { width: 2; height: parent.height; color: Theme.accent; visible: entry.on }
+                Rectangle { anchors.fill: parent; color: entry.on ? Theme.tint(0.1) : entryMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.04) : "transparent" }
+                Rectangle { width: 2; height: parent.height; color: Theme.accent(); visible: entry.on }
                 Text {
                     x: 12
                     anchors.verticalCenter: parent.verticalCenter
                     text: entry.modelData.title.toUpperCase()
-                    color: entry.on ? Theme.accent : Theme.textSoft()
+                    color: entry.on ? Theme.accent() : Theme.textSoft()
                     font.family: Theme.display
                     font.pixelSize: 12
                     font.weight: Font.Bold
@@ -113,7 +113,7 @@ Item {
                             wrapMode: Text.WordWrap
                             topPadding: block.modelData.h ? 8 : 0
                             text: block.modelData.h ? block.modelData.h.toUpperCase() : block.modelData.p || block.modelData.note || ""
-                            color: block.modelData.h ? Theme.accent : block.modelData.note ? Theme.dim() : Theme.textSoft()
+                            color: block.modelData.h ? Theme.accent() : block.modelData.note ? Theme.dim() : Theme.textSoft()
                             font.family: block.modelData.h ? Theme.display : Theme.body
                             font.pixelSize: block.modelData.h ? 13 : block.modelData.note ? 12 : 13
                             font.weight: block.modelData.h ? Font.Bold : Font.Normal
@@ -146,7 +146,7 @@ Item {
                                             visible: part.sign
                                             anchors.centerIn: parent
                                             text: part.modelData === ">" ? "\u2192" : part.modelData === "|" ? "or" : "+"
-                                            color: Theme.accent
+                                            color: Theme.accent()
                                             font.family: Theme.display
                                             font.pixelSize: part.modelData === "|" ? 14 : 22
                                             font.weight: Font.Bold

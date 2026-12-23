@@ -59,7 +59,7 @@ Panel {
         return store.eventRows(now).filter((r) => !view.alertsOnly || on[r.id])
     }
 
-    function stateColor(s) { return s === "up" ? "#ff8a7a" : s === "soon" ? Theme.accent : s === "upOld" || s === "due" ? "#f2c46b" : Theme.dim() }
+    function stateColor(s) { return s === "up" ? "#ff8a7a" : s === "soon" ? Theme.accent() : s === "upOld" || s === "due" ? "#f2c46b" : Theme.dim() }
     function whenText(r) {
         const reg = store ? store.region : 0
         if (r.state === "up") return "up since " + TK.clock(reg, r.time, now)
@@ -125,7 +125,7 @@ Panel {
         icon: "bell"
         iconSize: 13
         filled: on
-        color: on ? Theme.accent : Theme.dim()
+        color: on ? Theme.accent() : Theme.dim()
         tip: on ? "Alert on: " + panel.store.prefs.lead + " min before (click: off)" : "Alert me before it starts"
         onClicked: panel.store.toggleAlert(entry)
     }
@@ -169,14 +169,14 @@ Panel {
                             id: tabText
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData[1].toUpperCase()
-                            color: parent.current ? Theme.accent : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
+                            color: parent.current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
                             font.family: Theme.display
                             font.pixelSize: 12
                             font.weight: Font.Bold
                             font.letterSpacing: 1.5
                             style: Theme.textStyle(); styleColor: Theme.shadow
                         }
-                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent : "transparent" }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
                         MouseArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.setView("tab", modelData[0]) }
                         Accessible.role: Accessible.PageTab
                         Accessible.name: modelData[1]
@@ -259,7 +259,7 @@ Panel {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 70
                         text: panel.leftText(r)
-                        color: r.state === "up" ? "#ff8a7a" : r.state === "soon" ? Theme.accent : r.state === "due" || r.state === "upOld" ? "#f2c46b" : Theme.text()
+                        color: r.state === "up" ? "#ff8a7a" : r.state === "soon" ? Theme.accent() : r.state === "due" || r.state === "upOld" ? "#f2c46b" : Theme.text()
                     }
                     Source { anchors.verticalCenter: parent.verticalCenter; src: r.src; guessed: r.guessed }
                     Bell { anchors.verticalCenter: parent.verticalCenter; entry: r.id }
@@ -295,7 +295,7 @@ Panel {
                 readonly property bool soon: !r.running && r.start - panel.now <= 15 * 60000
                 width: ListView.view.width
                 height: 32
-                color: r.running ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.10) : evMouse.containsMouse ? "#222128" : "#1b1a20"
+                color: r.running ? Theme.tint(0.10) : evMouse.containsMouse ? "#222128" : "#1b1a20"
                 MouseArea { id: evMouse; anchors.fill: parent; hoverEnabled: true }
                 Row {
                     anchors.fill: parent
@@ -322,7 +322,7 @@ Panel {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 66
                         text: r.running ? "NOW" : TK.span(r.start - panel.now)
-                        color: r.running ? "#ff8a7a" : parent.parent.soon ? Theme.accent : Theme.text()
+                        color: r.running ? "#ff8a7a" : parent.parent.soon ? Theme.accent() : Theme.text()
                     }
                     Bell { anchors.verticalCenter: parent.verticalCenter; entry: r.id }
                 }
@@ -333,7 +333,7 @@ Panel {
         Row {
             width: parent.width
             spacing: 8
-            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: Theme.accent }
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: Theme.accent() }
             Small {
                 width: parent.width - 14
                 wrapMode: Text.WordWrap

@@ -29,7 +29,7 @@ Item {
         const t = (item.text + " " + item.sub).toLowerCase()
         if (t.indexOf("purple") >= 0 || t.indexOf("violet") >= 0 || t.indexOf("magic") >= 0) return Theme.purpleText
         if (t.indexOf("red") >= 0 || t.indexOf("burn") >= 0 || t.indexOf("physical") >= 0) return "#ff8a8e"
-        return Theme.accentLight
+        return Theme.accentLight()
     }
 
     // Countdowns move only while a call shows (the brain ticks then).

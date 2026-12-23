@@ -72,7 +72,7 @@ Item {
         anchors.fill: parent
         anchors.bottomMargin: 1
         color: r.has ? Qt.rgba(214 / 255, 69 / 255, 61 / 255, 0.12)
-             : r.want ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.08)
+             : r.want ? Theme.tint(0.08)
              : mouse.containsMouse && !r.out ? Qt.rgba(1, 1, 1, 0.04) : "transparent"
     }
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine }
@@ -92,8 +92,8 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: 12; height: 12
         visible: !r.has
-        color: r.want ? Theme.accent : "transparent"
-        border.color: r.want ? Theme.accent : "#5b5862"
+        color: r.want ? Theme.accent() : "transparent"
+        border.color: r.want ? Theme.accent() : "#5b5862"
     }
     HudIcon {
         x: 4
@@ -166,13 +166,13 @@ Item {
                 visible: !!r.row && r.row.min !== null
                 width: anyText.implicitWidth + 10
                 height: 15
-                color: r.row && r.row.any ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.25) : "transparent"
-                border.color: Theme.accent
+                color: r.row && r.row.any ? Theme.tint(0.25) : "transparent"
+                border.color: Theme.accent()
                 Text {
                     id: anyText
                     anchors.centerIn: parent
                     text: r.row && r.row.any ? "ONE OF" : "MUST"
-                    color: Theme.accent
+                    color: Theme.accent()
                     font.family: Theme.display
                     font.pixelSize: 10
                     font.weight: Font.Bold
@@ -237,8 +237,8 @@ Item {
                     : r.want ? reached && (r.row.min === 0 || tier <= r.row.min) : false
                 width: 7
                 height: 12
-                color: filled ? (r.has ? r.red : Theme.accent)
-                     : barMouse.containsMouse && !r.has && reached ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.55)
+                color: filled ? (r.has ? r.red : Theme.accent())
+                     : barMouse.containsMouse && !r.has && reached ? Theme.tint(0.55)
                      : reached ? Qt.rgba(1, 1, 1, 0.33) : Qt.rgba(1, 1, 1, 0.1)
                 MouseArea {
                     id: barMouse
@@ -260,7 +260,7 @@ Item {
         width: 40
         horizontalAlignment: Text.AlignRight
         text: r.tierLabel
-        color: r.has ? r.redSoft : r.want ? Theme.accent : Theme.muted()
+        color: r.has ? r.redSoft : r.want ? Theme.accent() : Theme.muted()
         font.family: Theme.display
         font.pixelSize: 11
         font.weight: Font.Bold

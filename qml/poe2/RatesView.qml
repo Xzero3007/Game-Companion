@@ -66,7 +66,7 @@ Column {
                     store: view.store
                     amount: "1"
                     currency: line.modelData
-                    color: line.modelData === "divine" ? Theme.accentLight : Theme.text()
+                    color: line.modelData === "divine" ? Theme.accentLight() : Theme.text()
                     size: 15
                 }
             }
@@ -127,7 +127,7 @@ Column {
                     before: index === 0 ? "= " : "· "
                     amount: view.show(view.convert(view.amount || 0, view.from, modelData))
                     currency: modelData
-                    color: Theme.accent
+                    color: Theme.accent()
                 }
             }
         }
@@ -145,7 +145,7 @@ Column {
             anchors.rightMargin: 8
             height: 24
             color: "transparent"
-            border.color: find.activeFocus ? Theme.accent : "#3a3842"
+            border.color: find.activeFocus ? Theme.accent() : "#3a3842"
             TextInput {
                 id: find
                 anchors.fill: parent
@@ -153,7 +153,7 @@ Column {
                 anchors.rightMargin: 8
                 verticalAlignment: TextInput.AlignVCenter
                 color: Theme.text()
-                selectionColor: Theme.accent
+                selectionColor: Theme.accent()
                 selectedTextColor: "#0c0c0f"
                 font.family: Theme.body
                 font.pixelSize: 12
@@ -236,7 +236,7 @@ Column {
                             width: 54
                             horizontalAlignment: Text.AlignRight
                             text: view.show(modelData)
-                            color: index === 2 ? Theme.accentLight : Theme.textSoft()
+                            color: index === 2 ? Theme.accentLight() : Theme.textSoft()
                             font.family: Theme.display; font.pixelSize: 13; font.weight: Font.Bold
                             style: Theme.textStyle(); styleColor: Theme.shadow
                         }
@@ -264,7 +264,7 @@ Column {
                                     anchors.bottom: parent.bottom
                                     width: 4
                                     height: 3 + (days.high > days.low ? 13 * (modelData - days.low) / (days.high - days.low) : 0)
-                                    color: days.up ? Theme.accent : Theme.red
+                                    color: days.up ? Theme.accent() : Theme.red
                                     opacity: 0.75
                                 }
                             }
@@ -274,7 +274,7 @@ Column {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: row.modelData.change !== null && row.modelData.change !== undefined
                             text: (days.up ? "+" : "") + Math.round(row.modelData.change || 0) + "%"
-                            color: days.up ? Theme.accent : Theme.red
+                            color: days.up ? Theme.accent() : Theme.red
                             font.family: Theme.body; font.pixelSize: 11
                             style: Theme.textStyle(); styleColor: Theme.shadow
                         }

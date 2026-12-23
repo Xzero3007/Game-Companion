@@ -18,8 +18,8 @@ Item {
     implicitHeight: 24
     Rectangle {
         anchors.fill: parent
-        color: chip.on ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.14) : (mouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
-        border.color: chip.on ? Theme.accent : "#3a3842"
+        color: chip.on ? Theme.tint(0.14) : (mouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
+        border.color: chip.on ? Theme.accent() : "#3a3842"
     }
     Row {
         id: row
@@ -32,13 +32,13 @@ Item {
             name: chip.icon
             size: 12
             lineWidth: 2.4
-            color: chip.on ? Theme.accent : (mouse.containsMouse ? Theme.text() : Theme.muted())
+            color: chip.on ? Theme.accent() : (mouse.containsMouse ? Theme.text() : Theme.muted())
         }
         Text { style: Theme.textStyle(); styleColor: Theme.shadow;
             id: label
             visible: chip.text !== ""
             text: chip.text.toUpperCase()
-            color: chip.on ? Theme.accent : (mouse.containsMouse ? Theme.text() : Theme.muted())
+            color: chip.on ? Theme.accent() : (mouse.containsMouse ? Theme.text() : Theme.muted())
             font.family: Theme.display
             font.pixelSize: 11
             font.weight: Font.Bold

@@ -42,7 +42,7 @@ Item {
         Text { style: Theme.textStyle(); styleColor: Theme.shadow
             visible: byline.tail.length > 0
             text: byline.tail
-            color: Theme.accent
+            color: Theme.accent()
             font.family: Theme.body
             font.pixelSize: byline.pixelSize
         }

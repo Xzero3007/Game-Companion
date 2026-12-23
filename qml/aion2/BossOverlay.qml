@@ -152,8 +152,8 @@ Item {
                     readonly property bool current: ov.bossKey === modelData.key
                     width: tabText.implicitWidth
                     height: 28
-                    Caps { id: tabText; anchors.verticalCenter: parent.verticalCenter; text: modelData.name.toUpperCase(); font.pixelSize: 11; color: parent.current ? Theme.accent : Theme.muted() }
-                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent : "transparent" }
+                    Caps { id: tabText; anchors.verticalCenter: parent.verticalCenter; text: modelData.name.toUpperCase(); font.pixelSize: 11; color: parent.current ? Theme.accent() : Theme.muted() }
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
                     MouseArea { anchors.fill: parent; enabled: !Companion.locked; cursorShape: Qt.PointingHandCursor; onClicked: { if (ov.previewing) { ov.brain.previewKey = modelData.key; ov.brain.previewPhase = "" } else ov.picked = modelData.key } }
                 }
             }
@@ -205,8 +205,8 @@ Item {
                 opacity: modelData.mine ? 1 : 0.45
                 Rectangle {
                     x: 10; width: parent.width - 20; height: entry.height
-                    color: modelData.current ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.10) : "#1b1a20"
-                    Rectangle { visible: modelData.current; width: 3; height: parent.height; color: Theme.accent }
+                    color: modelData.current ? Theme.tint(0.10) : "#1b1a20"
+                    Rectangle { visible: modelData.current; width: 3; height: parent.height; color: Theme.accent() }
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -223,7 +223,7 @@ Item {
                     spacing: 2
                     Row {
                         spacing: 6
-                        Caps { text: modelData.name; font.pixelSize: modelData.current ? 20 : 13; color: modelData.current ? Theme.accent : Theme.text(); font.letterSpacing: 1 }
+                        Caps { text: modelData.name; font.pixelSize: modelData.current ? 20 : 13; color: modelData.current ? Theme.accent() : Theme.text(); font.letterSpacing: 1 }
                         Small { anchors.baseline: parent.children[0].baseline; text: modelData.when + (modelData.role ? " · " + modelData.role : "") }
                     }
                     Text {
@@ -242,7 +242,7 @@ Item {
             visible: !!ov.st.fight && !ov.cheat && !!ov.st.phase
             width: parent.width
             height: visible ? phaseCol.height + 6 : 0
-            Rectangle { x: 10; width: parent.width - 20; height: phaseCol.height; color: Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.08) }
+            Rectangle { x: 10; width: parent.width - 20; height: phaseCol.height; color: Theme.tint(0.08) }
             Column {
                 id: phaseCol
                 x: 18
@@ -251,7 +251,7 @@ Item {
                 bottomPadding: 6
                 spacing: 2
                 Caps { text: "PHASE"; font.pixelSize: 10; color: Theme.dim() }
-                Caps { text: ov.st.phase ? ov.st.phase.name : ""; font.pixelSize: 20; color: Theme.accent; width: parent.width }
+                Caps { text: ov.st.phase ? ov.st.phase.name : ""; font.pixelSize: 20; color: Theme.accent(); width: parent.width }
                 Text {
                     visible: text.length > 0; width: parent.width; wrapMode: Text.WordWrap
                     text: ov.st.phase ? ov.st.phase.text : ""

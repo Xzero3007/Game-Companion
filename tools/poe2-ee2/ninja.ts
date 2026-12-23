@@ -17,7 +17,8 @@ interface Table {
   exalted: number; // exalted orbs per divine
   chaos: number;
   // `spark`: poe.ninja's last days, each the change in percent since the first.
-  byId: Record<string, { div: number; change: number | null; name: string; spark: number[] }>;
+  // `volume`: how much of it changed hands, in divines.
+  byId: Record<string, { div: number; change: number | null; name: string; spark: number[]; volume: number }>;
   byName: Record<string, string>;
 }
 
@@ -43,10 +44,10 @@ export function readOverview(league: string, text: string): Table {
     const spark: number[] = [];
     const data = l.sparkline && Array.isArray(l.sparkline.data) ? l.sparkline.data : [];
     for (let k = 0; k < data.length && k < 30; k++) if (typeof data[k] === "number" && isFinite(data[k])) spark.push(data[k]);
-    t.byId[l.id] = { div: l.primaryValue, change, name: names[l.id] || "", spark };
+    t.byId[l.id] = { div: l.primaryValue, change, name: names[l.id] || "", spark, volume: Number(l.volumePrimaryValue) || 0 };
     if (names[l.id]) t.byName[names[l.id]] = l.id;
   }
-  if (!t.byId.divine) t.byId.divine = { div: 1, change: null, name: "Divine Orb", spark: [] };
+  if (!t.byId.divine) t.byId.divine = { div: 1, change: null, name: "Divine Orb", spark: [], volume: 0 };
   if (!t.exalted || !Object.keys(t.byId).length) throw new Error("poe.ninja sent no prices");
   return t;
 }
@@ -126,8 +127,61 @@ export function rows(t: Table | null): any {
   if (!t) return null;
   const list = Object.keys(t.byId).map((id) => {
     const v = t.byId[id];
-    return { id, name: v.name || id, divine: v.div, exalted: v.div * t.exalted, chaos: v.div * t.chaos, change: v.change, spark: v.spark };
+    return { id, name: v.name || id, divine: v.div, exalted: v.div * t.exalted, chaos: v.div * t.chaos, change: v.change, spark: v.spark, volume: v.volume };
   });
   list.sort((a, b) => b.divine - a.divine);
   return { league: t.league, at: t.at, exalted: t.exalted, chaos: t.chaos, list };
+}
+
+// The other lists of the same overview (MN, 2026-12-23): runes, emotions,
+// uncut gems, for the Reference window, an uncut gem's price and "Worth
+// holding". Each asked only when something shows it, kept 30 minutes.
+export const TYPES = ["Currency", "Runes", "SoulCores", "Idols", "Delirium", "UncutGems", "Essences", "Ritual", "Abyss"];
+const others: Record<string, { at: number; league: string; table: Table | null; asking: Promise<Table | null> | null }> = {};
+
+/** One list of the league's overview (null when it fails). */
+export function list(league: string, type: string): Promise<Table | null> {
+  if (type === "Currency") return load(league);
+  if (TYPES.indexOf(type) < 0) return Promise.resolve(null);
+  const now = Date.now();
+  let o = others[type];
+  if (o && o.league === league) {
+    if (o.asking) return o.asking;
+    if (now - o.at < (o.table ? KEEP_MS : RETRY_MS)) return Promise.resolve(o.table);
+  }
+  o = others[type] = { at: now, league, table: null, asking: null };
+  const url = "https://poe.ninja/poe2/api/economy/exchange/current/overview?league=" + encodeURIComponent(league) + "&type=" + type;
+  o.asking = host.request(url, "GET", "").then((r) => {
+    if (r.status !== 200) throw new Error("poe.ninja answered " + r.status);
+    o.table = readOverview(league, r.body);
+    return o.table;
+  }).catch((e: any) => {
+    lastError = String((e && e.message) || e);
+    host.log("poe.ninja " + type + ": " + lastError);
+    return null;
+  }).then((t) => { o.asking = null; o.at = Date.now(); return t; });
+  return o.asking;
+}
+
+/**
+ * Whether to keep something or sell it, from its last days: `word` is
+ * "hold", "sell" or "" and `why` says it plainly. The volume decides
+ * whether the price can be had at all.
+ */
+export function holding(change: number | null, spark: number[], volume: number): { word: string; why: string; rank: number } {
+  const n = spark.length;
+  const trade = volume >= 300 ? "sells at once" : volume >= 30 ? "sells within a while" : "hardly traded";
+  if (change === null || n < 4) return { word: "", why: "too few days to tell", rank: -1000 };
+  const now = 100 + spark[n - 1];
+  let top = 0;
+  for (let i = 0; i < n; i++) top = Math.max(top, 100 + spark[i]);
+  const lately = (now / Math.max(1, 100 + spark[n - 3]) - 1) * 100;
+  const off = (1 - now / Math.max(1, top)) * 100;
+  if (volume < 30) return { word: "", why: (change >= 3 ? "rising, but " : change <= -3 ? "falling, " : "") + trade, rank: -500 + Math.max(-100, Math.min(100, change)) };
+  const weight = Math.min(3, Math.log(volume) / Math.LN10);
+  if (change >= 5 && off < 12 && lately > -5) return { word: "hold", why: "rising, " + trade, rank: 500 + Math.min(300, change) * weight / 3 };
+  if (change >= 5 && lately <= -5) return { word: "sell", why: "was higher, falling again: sell now", rank: 100 - off };
+  if (change <= -5 && lately > 5) return { word: "", why: "low, but rising again", rank: 200 + lately };
+  if (change <= -5) return { word: "sell", why: "falling: sell now", rank: Math.max(-100, change) };
+  return { word: "", why: "steady, " + trade, rank: 150 + change };
 }

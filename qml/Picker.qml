@@ -45,7 +45,7 @@ Rectangle {
                         visible: parent.chosenNow
                         width: 2
                         height: parent.height
-                        color: Theme.accent
+                        color: Theme.accent()
                     }
                     Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                         anchors.left: parent.left
@@ -54,7 +54,7 @@ Rectangle {
                         width: parent.width - 20
                         elide: Text.ElideRight
                         text: modelData.name
-                        color: parent.chosenNow ? Theme.accent : Theme.textSoft()
+                        color: parent.chosenNow ? Theme.accent() : Theme.textSoft()
                         font.family: Theme.display
                         font.pixelSize: 12
                         font.weight: Font.Bold

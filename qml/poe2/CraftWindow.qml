@@ -247,8 +247,8 @@ Panel {
                                 readonly property bool needed: !used && win.st && win.st.target[slotRow.modelData[0]].want > win.st.target[slotRow.modelData[0]].done
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 11; height: 11
-                                color: used ? Theme.textSoft() : needed ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.25) : "transparent"
-                                border.color: used ? Theme.textSoft() : needed ? Theme.accent : Theme.muted()
+                                color: used ? Theme.textSoft() : needed ? Theme.tint(0.25) : "transparent"
+                                border.color: used ? Theme.textSoft() : needed ? Theme.accent() : Theme.muted()
                             }
                         }
                     }
@@ -319,7 +319,7 @@ Panel {
                 width: 200
                 height: 26
                 color: "transparent"
-                border.color: search.activeFocus ? Theme.accent : "#3a3842"
+                border.color: search.activeFocus ? Theme.accent() : "#3a3842"
                 TextInput {
                     id: search
                     anchors.fill: parent
@@ -327,7 +327,7 @@ Panel {
                     anchors.rightMargin: 9
                     verticalAlignment: TextInput.AlignVCenter
                     color: Theme.text()
-                    selectionColor: Theme.accent
+                    selectionColor: Theme.accent()
                     selectedTextColor: "#0c0c0f"
                     font.family: Theme.body
                     font.pixelSize: 12
@@ -492,7 +492,7 @@ Panel {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: win.st ? win.st.target.any.want : ""
-                                color: Theme.accent
+                                color: Theme.accent()
                                 font.family: Theme.display
                                 font.pixelSize: 15
                                 font.weight: Font.Bold
@@ -559,15 +559,15 @@ Panel {
                                 width: sideColumn.width
                                 height: stepColumn.implicitHeight + (done ? 10 : 16)
                                 opacity: done ? 0.6 : 1
-                                color: now ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.09) : Qt.rgba(1, 1, 1, 0.025)
-                                Rectangle { width: 2; height: parent.height; color: step.now ? Theme.accent : Qt.rgba(1, 1, 1, 0.15) }
+                                color: now ? Theme.tint(0.09) : Qt.rgba(1, 1, 1, 0.025)
+                                Rectangle { width: 2; height: parent.height; color: step.now ? Theme.accent() : Qt.rgba(1, 1, 1, 0.15) }
                                 Text {
                                     x: 8
                                     y: step.done ? 5 : 8
                                     width: 22
                                     horizontalAlignment: Text.AlignHCenter
                                     text: step.done ? "✓" : step.skipped ? "–" : String(step.index + 1)
-                                    color: step.now || step.done ? Theme.accent : Theme.muted()
+                                    color: step.now || step.done ? Theme.accent() : Theme.muted()
                                     font.family: Theme.display
                                     font.pixelSize: 15
                                     font.weight: Font.Bold
@@ -586,7 +586,7 @@ Panel {
                                             anchors.verticalCenter: parent.verticalCenter
                                             width: nowLabel.implicitWidth + 10
                                             height: 15
-                                            color: Theme.accent
+                                            color: Theme.accent()
                                             Text {
                                                 id: nowLabel
                                                 anchors.centerIn: parent
@@ -663,7 +663,7 @@ Panel {
                                                     anchors.centerIn: parent
                                                     visible: !usePicture.ready
                                                     width: 8; height: 8
-                                                    color: modelData.kind === "omen" ? Theme.purple : modelData.kind === "essence" ? Theme.red : modelData.kind === "bone" ? Theme.textSoft() : Theme.accent
+                                                    color: modelData.kind === "omen" ? Theme.purple : modelData.kind === "essence" ? Theme.red : modelData.kind === "bone" ? Theme.textSoft() : Theme.accent()
                                                 }
                                             }
                                             Text {

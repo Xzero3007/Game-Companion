@@ -163,7 +163,7 @@ Column {
                                 width: parent.width
                                 height: 4
                                 value: Math.max(0.04, w.quality || 0)
-                                colour: (w.quality || 0) >= 0.9 ? "#7fdc9a" : Theme.accent
+                                colour: (w.quality || 0) >= 0.9 ? "#7fdc9a" : Theme.accent()
                             }
                         }
                         AUi.Line {
@@ -181,7 +181,7 @@ Column {
                     wrapMode: Text.WordWrap
                     elide: Text.ElideNone
                     font.pixelSize: 11
-                    color: card.cmp.wanted.every((w) => w.have) ? "#7fdc9a" : Theme.accentLight
+                    color: card.cmp.wanted.every((w) => w.have) ? "#7fdc9a" : Theme.accentLight()
                     text: card.cmp.wanted.every((w) => w.have) ? "✓ Every wanted property is on it." : "A new binding gives all " + card.wanted.length + " wanted: " + tab.ui.chanceText(card.p)
                 }
                 Row {
@@ -253,7 +253,7 @@ Column {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 width: parent.width - 16 - 84 - 46 - 46 - 24
                                                 text: modelData.name + (parent.picker.theirs[modelData.name.toLowerCase()] ? "  ◆" : "")
-                                                color: parent.isOn ? Theme.accent : Theme.text()
+                                                color: parent.isOn ? Theme.accent() : Theme.text()
                                                 font.pixelSize: 11
                                             }
                                             AUi.Line { anchors.verticalCenter: parent.verticalCenter; width: 84; text: tab.rangeText(modelData); color: Theme.dim(); font.pixelSize: 10 }
@@ -262,7 +262,7 @@ Column {
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 width: 46
                                                 text: card.share[modelData.name.toLowerCase()] ? "top " + Math.round(card.share[modelData.name.toLowerCase()] * 100) + " %" : ""
-                                                color: Theme.accentLight
+                                                color: Theme.accentLight()
                                                 font.pixelSize: 10
                                             }
                                         }

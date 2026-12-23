@@ -151,7 +151,7 @@ Column {
             visible: tab.need > 0 && !!tab.plan && !tab.plan.reached
             width: parent.width
             text: tab.plan ? "The last " + tab.ui.fmt(tab.goal - tab.plan.gs) + " need better pieces (or the free points below): your gear has " + tab.ui.fmt(tab.ck.gearRoom(tab.snap)) + " points of room left." : ""
-            color: Theme.accentLight
+            color: Theme.accentLight()
             font.pixelSize: 11
         }
         // Totals.
@@ -180,7 +180,7 @@ Column {
             }
             Column {
                 AUi.Head { text: "ALL IN KINAH" }
-                AUi.Figure { text: tab.plan ? tab.ui.brief(tab.plan.total.worth.total) : ""; color: Theme.accent }
+                AUi.Figure { text: tab.plan ? tab.ui.brief(tab.plan.total.worth.total) : ""; color: Theme.accent() }
                 AUi.Line { text: tab.plan && Object.keys(tab.plan.total.worth.unpriced).length ? "priced ones; the rest by count" : "at market prices"; color: Theme.dim(); font.pixelSize: 10 }
             }
         }
@@ -196,7 +196,7 @@ Column {
             readonly property var it: modelData.o.item
             width: tab.width
             height: 40
-            color: modelData.swap ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.07) : "#1b1a20"
+            color: modelData.swap ? Theme.tint(0.07) : "#1b1a20"
             Row {
                 x: 8
                 anchors.verticalCenter: parent.verticalCenter
@@ -214,7 +214,7 @@ Column {
                     AUi.Line { text: modelData.swap ? "Change, +0 → " + tab.ui.levelText(o.up.to) : o.kind === "enchant" ? "+" + o.from + " → +" + o.to : "Amplify " + o.from + " → " + o.to; font.pixelSize: 11 }
                     AUi.Line { visible: modelData.swap; text: modelData.swap ? (o.from === "reference" ? "the build's" : "your pick") + " · at +0: " + tab.ui.plusMinus(o.up.at0) : ""; color: Theme.dim(); font.pixelSize: 10 }
                 }
-                AUi.Line { width: 50; anchors.verticalCenter: parent.verticalCenter; text: "+" + (modelData.swap ? o.up.gain : o.gain); color: Theme.accent; font.bold: true; font.pixelSize: 11 }
+                AUi.Line { width: 50; anchors.verticalCenter: parent.verticalCenter; text: "+" + (modelData.swap ? o.up.gain : o.gain); color: Theme.accent(); font.bold: true; font.pixelSize: 11 }
                 AUi.Line { width: 64; anchors.verticalCenter: parent.verticalCenter; text: tab.ui.brief(modelData.swap ? o.up.cost.kinah : o.kinah); font.pixelSize: 11 }
                 AUi.Line { width: 64; anchors.verticalCenter: parent.verticalCenter; text: tab.ui.brief(modelData.swap ? o.up.cost.kinahP90 : o.kinahP90); color: Theme.dim(); font.pixelSize: 11 }
                 AUi.Line {

@@ -85,7 +85,7 @@ Column {
             }
             Column {
                 AUi.Head { text: "GEAR SCORE" }
-                AUi.Figure { text: "+" + tab.sum.gain + "  (" + tab.ui.fmt(BK.gsOf(tab.snap)) + " → " + tab.ui.fmt(BK.gsOf(tab.snap) + tab.sum.gain) + ")"; color: Theme.accent }
+                AUi.Figure { text: "+" + tab.sum.gain + "  (" + tab.ui.fmt(BK.gsOf(tab.snap)) + " → " + tab.ui.fmt(BK.gsOf(tab.snap) + tab.sum.gain) + ")"; color: Theme.accent() }
             }
             Column {
                 AUi.Head { text: "KINAH ⌀ / 9 IN 10" }
@@ -170,7 +170,7 @@ Column {
                                     visible: !!parent.parent.p
                                     width: parent.width
                                     text: parent.parent.p ? "→ " + tab.ui.levelText(parent.parent.p) + " · " + (slotRow.r.target.from === "reference" ? "the build's" : slotRow.r.target.from === "yours" ? "yours enhanced on" : "compared, your pick") : ""
-                                    color: slotRow.r.target && slotRow.r.target.from !== "reference" ? Theme.accentLight : Theme.dim()
+                                    color: slotRow.r.target && slotRow.r.target.from !== "reference" ? Theme.accentLight() : Theme.dim()
                                     font.pixelSize: 11
                                 }
                             }
@@ -182,7 +182,7 @@ Column {
                             anchors.verticalCenter: parent.verticalCenter
                             AUi.Line {
                                 text: slotRow.r.reached ? "✓ at target" : slotRow.r.up && slotRow.r.up.gain ? tab.ui.plusMinus(slotRow.r.up.gain) + " GS" : ""
-                                color: slotRow.r.reached ? "#7fdc9a" : slotRow.r.up && slotRow.r.up.gain > 0 ? Theme.accent : "#ff8a7a"
+                                color: slotRow.r.reached ? "#7fdc9a" : slotRow.r.up && slotRow.r.up.gain > 0 ? Theme.accent() : "#ff8a7a"
                                 font.bold: true
                             }
                             AUi.Line {
@@ -205,7 +205,7 @@ Column {
                             anchors.rightMargin: 10
                             anchors.verticalCenter: parent.verticalCenter
                             text: slotRow.expanded ? "▴" : ((tab.targets.compare[slotRow.r.slot] || []).length ? "▾ " + tab.targets.compare[slotRow.r.slot].length : "▾")
-                            color: Theme.accent
+                            color: Theme.accent()
                         }
                     }
                     // Its height follows the details and is 0 when closed: a

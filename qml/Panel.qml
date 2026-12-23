@@ -142,7 +142,7 @@ Item {
             anchors.leftMargin: 14
             anchors.verticalCenter: parent.verticalCenter
             name: panel.icon
-            color: Theme.accent
+            color: Theme.accent()
         }
         Text { style: Theme.textStyle(); styleColor: Theme.shadow;
             id: titleText
@@ -198,7 +198,7 @@ Item {
                 name: "pin"
                 size: panel.compact ? 12 : 15
                 filled: panel.pinned
-                color: panel.pinned ? Theme.accent : (pinMouse.containsMouse ? Theme.text() : Theme.dim())
+                color: panel.pinned ? Theme.accent() : (pinMouse.containsMouse ? Theme.text() : Theme.dim())
             }
             MouseArea {
                 id: pinMouse
@@ -230,7 +230,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             visible: panel.badge.length > 0
             text: panel.badge
-            color: Theme.accent
+            color: Theme.accent()
             font.family: Theme.display
             font.pixelSize: 13
             font.weight: Font.Bold
@@ -284,7 +284,7 @@ Item {
             anchors.fill: parent
             ShapePath {
                 strokeColor: "transparent"
-                fillColor: gripMouse.containsMouse || gripMouse.pressed ? Theme.accent : Qt.rgba(0.878, 0.647, 0.149, 0.55)
+                fillColor: gripMouse.containsMouse || gripMouse.pressed ? Theme.accent() : Theme.tint(0.55)
                 startX: grip.width; startY: 4
                 PathLine { x: grip.width; y: grip.height }
                 PathLine { x: 4; y: grip.height }

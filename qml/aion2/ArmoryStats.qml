@@ -123,7 +123,7 @@ Column {
                         id: v
                         anchors.right: parent.right
                         text: tab.ui.fmt(parent.st.value) + (parent.want != null ? " / " + parent.want : "")
-                        color: parent.want != null && parent.want > parent.st.value ? Theme.accentLight : Theme.text()
+                        color: parent.want != null && parent.want > parent.st.value ? Theme.accentLight() : Theme.text()
                         font.bold: true
                         font.pixelSize: 11
                     }

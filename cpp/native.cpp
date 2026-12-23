@@ -20,6 +20,7 @@
 #include <QtCore/QUrl>
 #include <QtGui/QFontDatabase>
 #include <QtGui/QClipboard>
+#include <QtGui/QImage>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QSurfaceFormat>
 #include <QtGui/QRegion>
@@ -516,6 +517,22 @@ public:
 void NativeWindow::copyText(const QString &text)
 {
     QGuiApplication::clipboard()->setText(text);
+}
+
+QString NativeWindow::clipboardText() const
+{
+    return QGuiApplication::clipboard()->text().left(2 << 20);
+}
+
+bool NativeWindow::saveClipboardPicture(const QString &file) const
+{
+    QImage picture = QGuiApplication::clipboard()->image();
+    if (picture.isNull() || file.isEmpty())
+        return false;
+    // A cheat sheet needs no more than a screen's worth of pixels.
+    if (picture.width() > 2560 || picture.height() > 1600)
+        picture = picture.scaled(2560, 1600, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    return picture.save(file, "PNG");
 }
 
 int32_t gc_run()

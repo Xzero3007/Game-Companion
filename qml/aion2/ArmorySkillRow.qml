@@ -38,7 +38,7 @@ Rectangle {
                     width: 46
                     anchors.verticalCenter: parent.verticalCenter
                     AUi.Figure { text: row.s.level; color: row.reached ? "#7fdc9a" : Theme.text() }
-                    AUi.Line { visible: row.s.refLevel != null; text: "build " + row.s.refLevel; color: row.s.refLevel > row.s.level ? Theme.accentLight : Theme.dim(); font.pixelSize: 10 }
+                    AUi.Line { visible: row.s.refLevel != null; text: "build " + row.s.refLevel; color: row.s.refLevel > row.s.level ? Theme.accentLight() : Theme.dim(); font.pixelSize: 10 }
                 }
                 Column {
                     width: 96
@@ -80,7 +80,7 @@ Rectangle {
                             delegate: Rectangle { required property int modelData; x: parent.width * row.w(modelData); width: 1; height: parent.height; color: "#0c0c0f" }
                         }
                         Rectangle { visible: row.s.refLevel != null; x: parent.width * row.w(row.s.refLevel || 0) - 1; y: -2; width: 2; height: 12; color: "#ffffff" }
-                        Rectangle { visible: row.target != null; x: parent.width * row.w(row.target || 0) - 1; y: -3; width: 3; height: 14; color: Theme.accent }
+                        Rectangle { visible: row.target != null; x: parent.width * row.w(row.target || 0) - 1; y: -3; width: 3; height: 14; color: Theme.accent() }
                     }
                     AUi.Line { text: row.s.base + " + " + row.s.fromDaev + " + " + row.s.fromGear; color: Theme.dim(); font.pixelSize: 10 }
                 }

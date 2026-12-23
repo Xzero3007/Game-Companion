@@ -34,6 +34,8 @@ Panel {
     maxGrow: 500
     pinnable: false
 
+    /// Builds found and followed (FollowStore), or null.
+    property var follow: null
     property var store: null
     readonly property var build: store ? store.build : null
     property bool copied: false
@@ -177,7 +179,7 @@ Panel {
         signal accepted
         height: 30
         color: "transparent"
-        border.color: fieldIn.activeFocus ? Theme.accent : "#3a3842"
+        border.color: fieldIn.activeFocus ? Theme.accent() : "#3a3842"
         // A field that is out of sight keeps no focus (and takes no keys).
         onVisibleChanged: if (!visible) fieldIn.focus = false
         TextInput {
@@ -187,7 +189,7 @@ Panel {
             anchors.rightMargin: 9
             verticalAlignment: TextInput.AlignVCenter
             color: Theme.text()
-            selectionColor: Theme.accent
+            selectionColor: Theme.accent()
             selectedTextColor: "#0c0c0f"
             font.family: Theme.body
             font.pixelSize: 12
@@ -283,14 +285,14 @@ Panel {
             id: tabLabel
             anchors.verticalCenter: parent.verticalCenter
             text: tabItem.label
-            color: tabItem.current ? Theme.accent : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
+            color: tabItem.current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
             font.family: Theme.display
             font.pixelSize: 13
             font.weight: Font.Bold
             font.letterSpacing: 1.5
             style: Theme.textStyle(); styleColor: Theme.shadow
         }
-        Rectangle { visible: tabItem.current; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent }
+        Rectangle { visible: tabItem.current; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent() }
         MouseArea {
             id: tabMouse
             anchors.fill: parent
@@ -319,7 +321,7 @@ Panel {
             delegate: Text {
                 required property var modelData
                 text: modelData.text
-                color: modelData.up ? Theme.accentLight : Theme.red
+                color: modelData.up ? Theme.accentLight() : Theme.red
                 font.family: Theme.body
                 font.pixelSize: 11
                 font.weight: Font.Medium
@@ -378,7 +380,7 @@ Panel {
         readonly property var item: entry ? entry.item : null
         height: cardColumn.implicitHeight + 16
         color: Qt.rgba(1, 1, 1, 0.03)
-        border.color: entry && win.copySlots[entry.slot] ? Theme.accent : Theme.divider
+        border.color: entry && win.copySlots[entry.slot] ? Theme.accent() : Theme.divider
         Column {
             id: cardColumn
             x: 10
@@ -627,13 +629,20 @@ Panel {
                         width: gearList.width
                         spacing: 8
 
+                        // The whole gear read in one go from the game.
+                        Row {
+                            spacing: 10
+                            TextButton { text: "Read my gear"; height: 26; pad: 10; pixelSize: 11; onClicked: win.store.startReading() }
+                            NoteText { anchors.verticalCenter: parent.verticalCenter; color: Theme.muted(); text: "Copy each worn item in the game once: this build then wears what you wear." }
+                        }
+
                         // An item copied in the game, against the worn one.
                         Rectangle {
                             visible: !!win.store && !!win.store.copy
                             width: parent.width
                             height: copyColumn.implicitHeight + 18
-                            color: Qt.rgba(0.88, 0.65, 0.15, 0.05)
-                            border.color: Theme.accent
+                            color: Theme.tint(0.05)
+                            border.color: Theme.accent()
                             Column {
                                 id: copyColumn
                                 x: 10
@@ -887,7 +896,7 @@ Panel {
                                         anchors.verticalCenter: parent.verticalCenter
                                         visible: !!picker.found && picker.found.priced
                                         text: !visible ? "" : gemPick.modelData.gain > 0.5 ? "+" + win.compact(gemPick.modelData.gain) + " DPS" : gemPick.modelData.gain < -0.5 ? "−" + win.compact(-gemPick.modelData.gain) + " DPS" : "no damage"
-                                        color: gemPick.modelData.gain > 0.5 ? Theme.accentLight : gemPick.modelData.gain < -0.5 ? Theme.red : Theme.dim()
+                                        color: gemPick.modelData.gain > 0.5 ? Theme.accentLight() : gemPick.modelData.gain < -0.5 ? Theme.red : Theme.dim()
                                         font.family: Theme.body
                                         font.pixelSize: 12
                                         font.weight: Font.Medium
@@ -963,7 +972,7 @@ Panel {
                         anchors.bottomMargin: 8
                         width: parent.width
                         color: Qt.rgba(1, 1, 1, 0.03)
-                        border.color: itemText.activeFocus ? Theme.accent : "#3a3842"
+                        border.color: itemText.activeFocus ? Theme.accent() : "#3a3842"
                         Flickable {
                             id: editFlick
                             anchors.fill: parent
@@ -977,7 +986,7 @@ Panel {
                                 width: editFlick.width
                                 height: Math.max(implicitHeight, editFlick.height)
                                 color: Theme.text()
-                                selectionColor: Theme.accent
+                                selectionColor: Theme.accent()
                                 selectedTextColor: "#0c0c0f"
                                 font.family: Theme.body
                                 font.pixelSize: 12
@@ -1068,9 +1077,9 @@ Panel {
                                     readonly property bool pickable: modelData.active && modelData.on && !modelData.main
                                     width: skillColumn.width
                                     height: groupColumn.implicitHeight + 14
-                                    color: modelData.main ? Qt.rgba(0.88, 0.65, 0.15, 0.07) : (groupMouse.containsMouse && pickable ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03))
+                                    color: modelData.main ? Theme.tint(0.07) : (groupMouse.containsMouse && pickable ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03))
                                     border.color: Theme.divider
-                                    Rectangle { visible: group.modelData.main; width: 2; height: parent.height; color: Theme.accent }
+                                    Rectangle { visible: group.modelData.main; width: 2; height: parent.height; color: Theme.accent() }
                                     MouseArea {
                                         id: groupMouse
                                         anchors.fill: parent
@@ -1093,7 +1102,7 @@ Panel {
                                                 anchors.rightMargin: 8
                                                 elide: Text.ElideRight
                                                 text: group.modelData.label + (group.modelData.on ? "" : "  (off)")
-                                                color: group.modelData.main ? Theme.accent : (group.modelData.on ? Theme.text() : Theme.dim())
+                                                color: group.modelData.main ? Theme.accent() : (group.modelData.on ? Theme.text() : Theme.dim())
                                                 font.family: Theme.body
                                                 font.pixelSize: 13
                                                 font.weight: Font.DemiBold
@@ -1102,7 +1111,7 @@ Panel {
                                                 id: groupDps
                                                 anchors.right: parent.right
                                                 text: group.modelData.dps > 0 ? win.compact(group.modelData.dps) + " DPS" : (group.modelData.main ? "main skill" : "")
-                                                color: group.modelData.main ? Theme.accentLight : Theme.textSoft()
+                                                color: group.modelData.main ? Theme.accentLight() : Theme.textSoft()
                                                 font.family: Theme.body
                                                 font.pixelSize: 12
                                                 font.weight: Font.Medium
@@ -1327,6 +1336,7 @@ Panel {
                     attrs: win.build && win.build.attrs ? win.build.attrs : ({})
                     sets: win.build && win.build.sets ? win.build.sets.nodes : ({})
                     setTints: win.setTints
+                    next: win.follow && win.follow.ahead && win.follow.ahead.next ? win.follow.ahead.next.map(function (n) { return n.id }) : []
                     fitKey: win.store && win.build ? win.store.source + "|" + win.build.class : ""
                     preview: win.store && win.store.nodeInfo && win.store.nodeInfo.id === treeView.hoverId
                         ? { ids: win.store.nodeInfo.path || [], remove: win.store.nodeInfo.alloc } : null
@@ -1659,7 +1669,7 @@ Panel {
                                         delegate: Text {
                                             required property var modelData
                                             text: modelData.text
-                                            color: modelData.up ? Theme.accentLight : Theme.red
+                                            color: modelData.up ? Theme.accentLight() : Theme.red
                                             font.family: Theme.body
                                             font.pixelSize: 12
                                         }
@@ -1688,7 +1698,7 @@ Panel {
                                         id: gain
                                         anchors.right: parent.right
                                         text: "+" + win.format(win.store.power.stat, modelData.path)
-                                        color: Theme.accentLight
+                                        color: Theme.accentLight()
                                         font.family: Theme.body
                                         font.pixelSize: 12
                                         font.weight: Font.Medium
@@ -1716,11 +1726,32 @@ Panel {
                 visible: win.tab === "builds"
                 width: parent.width - 230
                 height: parent.height
+                WindowTabs {
+                    id: buildTabs
+                    x: 12
+                    y: 6
+                    width: Math.min(parent.width - 24, 720)
+                    tabs: [["find", "Find"], ["follow", "Follow"], ["mine", "My builds"]]
+                    current: win.follow ? win.follow.page : "mine"
+                    onPicked: (id) => win.follow.page = id
+                }
+                PlannerBuilds {
+                    visible: buildTabs.current !== "mine"
+                    x: 12
+                    y: 48
+                    width: parent.width - 12
+                    height: parent.height - 48
+                    store: win.store
+                    follow: win.follow
+                    onTreeWanted: win.store.tab = "tree"
+                }
                 Flickable {
                     id: buildList
+                    visible: buildTabs.current === "mine"
                     x: 12
+                    y: 40
                     width: parent.width - 12
-                    height: parent.height
+                    height: parent.height - 40
                     contentHeight: buildColumn.implicitHeight + 12
                     clip: true
                     interactive: false
@@ -1760,9 +1791,9 @@ Panel {
                                 readonly property bool current: !!win.build && win.store.source === modelData.file
                                 width: buildColumn.width
                                 height: 46
-                                color: current ? Qt.rgba(0.88, 0.65, 0.15, 0.07) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03))
+                                color: current ? Theme.tint(0.07) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.03))
                                 border.color: Theme.divider
-                                Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent }
+                                Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
                                 Column {
                                     anchors.left: parent.left
                                     anchors.leftMargin: 12
@@ -1774,7 +1805,7 @@ Panel {
                                         width: parent.width
                                         elide: Text.ElideRight
                                         text: row.modelData.name
-                                        color: row.current ? Theme.accent : Theme.text()
+                                        color: row.current ? Theme.accent() : Theme.text()
                                         font.family: Theme.body
                                         font.pixelSize: 13
                                         font.weight: Font.DemiBold
@@ -1844,7 +1875,7 @@ Panel {
                                 width: 180
                                 height: 30
                                 color: "transparent"
-                                border.color: nameIn.activeFocus ? Theme.accent : "#3a3842"
+                                border.color: nameIn.activeFocus ? Theme.accent() : "#3a3842"
                                 TextInput {
                                     id: nameIn
                                     onVisibleChanged: if (!visible) focus = false
@@ -1853,7 +1884,7 @@ Panel {
                                     anchors.rightMargin: 9
                                     verticalAlignment: TextInput.AlignVCenter
                                     color: Theme.text()
-                                    selectionColor: Theme.accent
+                                    selectionColor: Theme.accent()
                                     selectedTextColor: "#0c0c0f"
                                     font.family: Theme.body
                                     font.pixelSize: 12
@@ -1874,7 +1905,7 @@ Panel {
                                 width: 280
                                 height: 30
                                 color: "transparent"
-                                border.color: codeIn.activeFocus ? Theme.accent : "#3a3842"
+                                border.color: codeIn.activeFocus ? Theme.accent() : "#3a3842"
                                 TextInput {
                                     id: codeIn
                                     onVisibleChanged: if (!visible) focus = false
@@ -1883,7 +1914,7 @@ Panel {
                                     anchors.rightMargin: 9
                                     verticalAlignment: TextInput.AlignVCenter
                                     color: Theme.text()
-                                    selectionColor: Theme.accent
+                                    selectionColor: Theme.accent()
                                     selectedTextColor: "#0c0c0f"
                                     font.family: Theme.body
                                     font.pixelSize: 12

@@ -35,12 +35,12 @@ Item {
         width: row.implicitWidth + 40
         height: parent.height
         color: Theme.panel(0.92)
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent() }
         Row {
             id: row
             anchors.centerIn: parent
             spacing: 10
-            HudIcon { anchors.verticalCenter: parent.verticalCenter; name: "bell"; size: 13; color: Theme.accent }
+            HudIcon { anchors.verticalCenter: parent.verticalCenter; name: "bell"; size: 13; color: Theme.accent() }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: banner.head

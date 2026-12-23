@@ -1131,7 +1131,7 @@ Item {
             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                 anchors.verticalCenter: parent.verticalCenter
                 text: win.label.toUpperCase()
-                color: Theme.accent
+                color: Theme.accent()
                 font.family: Theme.display
                 font.pixelSize: 12
                 font.weight: Font.Bold
@@ -1147,12 +1147,12 @@ Item {
                 height: 16
                 color: "transparent"
                 border.width: 1
-                border.color: win.hdrShown ? Theme.accent : Theme.dim()
+                border.color: win.hdrShown ? Theme.accent() : Theme.dim()
                 Text {
                     id: hdrText
                     anchors.centerIn: parent
                     text: win.hdrShown ? "HDR" : "SDR"
-                    color: win.hdrShown ? Theme.accent : Theme.dim()
+                    color: win.hdrShown ? Theme.accent() : Theme.dim()
                     font.family: Theme.display
                     font.pixelSize: 10
                     font.weight: Font.Bold
@@ -1182,16 +1182,16 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: pinRow.implicitWidth + 16
                 height: 26
-                color: win.pinned ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.16) : "transparent"
+                color: win.pinned ? Theme.tint(0.16) : "transparent"
                 Row {
                     id: pinRow
                     anchors.centerIn: parent
                     spacing: 4
-                    HudIcon { anchors.verticalCenter: parent.verticalCenter; name: "pin"; size: 12; filled: win.pinned; color: win.pinned ? Theme.accent : Theme.muted() }
+                    HudIcon { anchors.verticalCenter: parent.verticalCenter; name: "pin"; size: 12; filled: win.pinned; color: win.pinned ? Theme.accent() : Theme.muted() }
                     Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                         anchors.verticalCenter: parent.verticalCenter
                         text: win.pinned ? "PINNED" : "PIN"
-                        color: win.pinned ? Theme.accent : Theme.muted()
+                        color: win.pinned ? Theme.accent() : Theme.muted()
                         font.family: Theme.display
                         font.pixelSize: 11
                         font.weight: Font.Bold
@@ -1214,7 +1214,7 @@ Item {
                     id: qualityText
                     anchors.centerIn: parent
                     text: win.qualityName(win.quality) + " ▾"
-                    color: qualityPicker.open ? Theme.accent : qualityMouse.containsMouse ? Theme.text() : Theme.muted()
+                    color: qualityPicker.open ? Theme.accent() : qualityMouse.containsMouse ? Theme.text() : Theme.muted()
                     font.family: Theme.display
                     font.pixelSize: 12
                     font.weight: Font.Bold
@@ -1242,7 +1242,7 @@ Item {
                 icon: "bookmark"
                 iconSize: 13
                 filled: on
-                color: on ? Theme.accent : Theme.muted()
+                color: on ? Theme.accent() : Theme.muted()
                 tip: on ? "Remove from the bookmark list" : "Bookmark"
                 onClicked: Library.toggleQuick(win.videoJson())
             }
@@ -1252,7 +1252,7 @@ Item {
                 readonly property bool on: !!description.video
                 icon: "info"
                 iconSize: 14
-                color: on ? Theme.accent : Theme.muted()
+                color: on ? Theme.accent() : Theme.muted()
                 tip: on ? "Hide the description" : "Description"
                 onClicked: on ? description.close() : description.show({ id: win.item.id, title: win.item.title || "", channel: win.item.name || "" })
             }
@@ -1277,7 +1277,7 @@ Item {
                 icon: "chat"
                 iconSize: 13
                 filled: Streams.chatOpen
-                color: Streams.chatOpen ? Theme.accent : Theme.muted()
+                color: Streams.chatOpen ? Theme.accent() : Theme.muted()
                 tip: Streams.chatOpen ? "Hide the chat" : "Show the chat"
                 onClicked: Streams.saveChatOpen(!Streams.chatOpen)
             }
@@ -1286,7 +1286,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 icon: win.fullScreen ? "shrink" : "expand"
                 iconSize: 13
-                color: win.fullScreen ? Theme.accent : Theme.muted()
+                color: win.fullScreen ? Theme.accent() : Theme.muted()
                 tip: win.fullScreen ? "Leave full screen (Esc)" : "Full screen"
                 onClicked: win.toggleFullScreen()
             }
@@ -1384,12 +1384,12 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 6
                         height: 6
-                        color: Streams.autoplay ? Theme.accent : Theme.dim()
+                        color: Streams.autoplay ? Theme.accent() : Theme.dim()
                     }
                     Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                         anchors.verticalCenter: parent.verticalCenter
                         text: "AUTOPLAY"
-                        color: Streams.autoplay ? Theme.accent : autoMouse.containsMouse ? Theme.text() : Theme.muted()
+                        color: Streams.autoplay ? Theme.accent() : autoMouse.containsMouse ? Theme.text() : Theme.muted()
                         font.family: Theme.display
                         font.pixelSize: 12
                         font.weight: Font.Bold
@@ -1412,7 +1412,7 @@ Item {
                 // Small, the time line's own label says it.
                 visible: video.duration > 0 && win.width >= (win.upNext.length > 0 ? 760 : 470)
                 text: win.clock(timeLine.dragging ? timeLine.at : video.position) + " / " + win.clock(video.duration)
-                color: timeLine.dragging ? Theme.accent : Theme.muted()
+                color: timeLine.dragging ? Theme.accent() : Theme.muted()
                 font.family: Theme.body
                 font.pixelSize: 11
             }
@@ -1428,7 +1428,7 @@ Item {
                 id: speedText
                 anchors.centerIn: parent
                 text: (Math.round(video.speed * 100) / 100) + "× ▾"
-                color: speedPicker.open || Math.abs(video.speed - 1) > 0.01 ? Theme.accent : speedMouse.containsMouse ? Theme.text() : Theme.muted()
+                color: speedPicker.open || Math.abs(video.speed - 1) > 0.01 ? Theme.accent() : speedMouse.containsMouse ? Theme.text() : Theme.muted()
                 font.family: Theme.display
                 font.pixelSize: 12
                 font.weight: Font.Bold
@@ -1454,7 +1454,7 @@ Item {
                 id: opacityText
                 anchors.centerIn: parent
                 text: "◐ " + Math.round(win.videoOpacity * 100) + " % ▾"
-                color: opacityPicker.open ? Theme.accent : opacityMouse.containsMouse ? Theme.text() : Theme.muted()
+                color: opacityPicker.open ? Theme.accent() : opacityMouse.containsMouse ? Theme.text() : Theme.muted()
                 font.family: Theme.display
                 font.pixelSize: 12
                 font.weight: Font.Bold
@@ -1492,7 +1492,7 @@ Item {
             Rectangle {
                 width: video.duration > 0 ? parent.width * (timeLine.dragging ? timeLine.at : video.position) / video.duration : 0
                 height: parent.height
-                color: Theme.accent
+                color: Theme.accent()
             }
             // Chapters: a thin gap where each begins.
             Repeater {
@@ -1526,7 +1526,7 @@ Item {
             anchors.bottomMargin: -3
             width: 4
             height: 14
-            color: Theme.accentLight
+            color: Theme.accentLight()
         }
         // The time under the pointer.
         Rectangle {
@@ -1569,7 +1569,7 @@ Item {
             id: trackText
             anchors.centerIn: parent
             text: parent.text.length > 0 ? parent.text + " ▾" : "▾"
-            color: parent.picker.open ? Theme.accent : trackMouse.containsMouse ? Theme.text() : Theme.muted()
+            color: parent.picker.open ? Theme.accent() : trackMouse.containsMouse ? Theme.text() : Theme.muted()
             font.family: Theme.display
             font.pixelSize: 12
             font.weight: Font.Bold
@@ -1603,12 +1603,12 @@ Item {
                 name: "rewind"
                 size: 13
                 lineWidth: 2.2
-                color: seekButtonMouse.containsMouse ? Theme.accent : Theme.text()
+                color: seekButtonMouse.containsMouse ? Theme.accent() : Theme.text()
             }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                 anchors.verticalCenter: parent.verticalCenter
                 text: "10"
-                color: seekButtonMouse.containsMouse ? Theme.accent : Theme.text()
+                color: seekButtonMouse.containsMouse ? Theme.accent() : Theme.text()
                 font.family: Theme.display
                 font.pixelSize: 12
                 font.weight: Font.Bold
@@ -1619,7 +1619,7 @@ Item {
                 name: "forwardWind"
                 size: 13
                 lineWidth: 2.2
-                color: seekButtonMouse.containsMouse ? Theme.accent : Theme.text()
+                color: seekButtonMouse.containsMouse ? Theme.accent() : Theme.text()
             }
         }
         MouseArea {
@@ -1643,7 +1643,7 @@ Item {
         width: skipRow.implicitWidth + 20
         height: 30
         color: Qt.rgba(12 / 255, 12 / 255, 15 / 255, 0.9)
-        Rectangle { width: 2; height: parent.height; color: win.lastSkip ? win.segmentColor(win.lastSkip.category) : Theme.accent }
+        Rectangle { width: 2; height: parent.height; color: win.lastSkip ? win.segmentColor(win.lastSkip.category) : Theme.accent() }
         Row {
             id: skipRow
             anchors.centerIn: parent
@@ -1661,7 +1661,7 @@ Item {
                 visible: !Companion.locked
                 anchors.verticalCenter: parent.verticalCenter
                 text: "UNDO"
-                color: undoMouse.containsMouse ? Theme.accentLight : Theme.accent
+                color: undoMouse.containsMouse ? Theme.accentLight() : Theme.accent()
                 font.family: Theme.display
                 font.pixelSize: 12
                 font.weight: Font.Bold
@@ -1802,12 +1802,12 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 6
                         height: 6
-                        color: Streams.autoplay ? Theme.accent : Theme.dim()
+                        color: Streams.autoplay ? Theme.accent() : Theme.dim()
                     }
                     Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                         anchors.verticalCenter: parent.verticalCenter
                         text: "AUTOPLAY " + (Streams.autoplay ? "ON" : "OFF")
-                        color: Streams.autoplay ? Theme.accent : headAutoMouse.containsMouse ? Theme.text() : Theme.muted()
+                        color: Streams.autoplay ? Theme.accent() : headAutoMouse.containsMouse ? Theme.text() : Theme.muted()
                         font.family: Theme.display
                         font.pixelSize: 12
                         font.weight: Font.Bold
@@ -1872,7 +1872,7 @@ Item {
                         anchors.margins: 3
                         width: nextHdr.implicitWidth + 8
                         height: nextHdr.implicitHeight + 2
-                        color: Theme.accent
+                        color: Theme.accent()
                         Text {
                             id: nextHdr
                             anchors.centerIn: parent
@@ -1998,12 +1998,12 @@ Item {
         width: skipText.implicitWidth + 28
         height: 34
         // No gold frame on a video (MN): the gold label is enough.
-        color: skipMouse.containsMouse ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.25) : Qt.rgba(12 / 255, 12 / 255, 15 / 255, 0.85)
+        color: skipMouse.containsMouse ? Theme.tint(0.25) : Qt.rgba(12 / 255, 12 / 255, 15 / 255, 0.85)
         Text { style: Theme.textStyle(); styleColor: Theme.shadow;
             id: skipText
             anchors.centerIn: parent
             text: win.jfSegment ? (win.skipNames[win.jfSegment.kind] || "SKIP") : ""
-            color: Theme.accent
+            color: Theme.accent()
             font.family: Theme.display
             font.pixelSize: 13
             font.weight: Font.Bold
@@ -2103,7 +2103,7 @@ Item {
             anchors.fill: parent
             ShapePath {
                 strokeColor: "transparent"
-                fillColor: Theme.accent
+                fillColor: Theme.accent()
                 startX: 18; startY: 4
                 PathLine { x: 18; y: 18 }
                 PathLine { x: 4; y: 18 }

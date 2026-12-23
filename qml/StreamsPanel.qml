@@ -667,7 +667,7 @@ Panel {
                     icon: "back"
                     iconSize: 16
                     color: panel.canBack ? Theme.muted() : Theme.track
-                    hoverColor: panel.canBack ? Theme.accent : Theme.track
+                    hoverColor: panel.canBack ? Theme.accent() : Theme.track
                     tip: "Back (Alt+Left, the mouse's back button)"
                     onClicked: panel.back()
                 }
@@ -675,7 +675,7 @@ Panel {
                     icon: "forward"
                     iconSize: 16
                     color: panel.canForward ? Theme.muted() : Theme.track
-                    hoverColor: panel.canForward ? Theme.accent : Theme.track
+                    hoverColor: panel.canForward ? Theme.accent() : Theme.track
                     tip: "Forward (Alt+Right, the mouse's forward button)"
                     onClicked: panel.forward()
                 }
@@ -683,14 +683,14 @@ Panel {
                 IconButton {
                     icon: "grid"
                     iconSize: 14
-                    color: panel.tiles ? Theme.accent : Theme.muted()
+                    color: panel.tiles ? Theme.accent() : Theme.muted()
                     tip: "Tiles side by side"
                     onClicked: Streams.saveGrid(true)
                 }
                 IconButton {
                     icon: "list"
                     iconSize: 14
-                    color: !panel.tiles ? Theme.accent : Theme.muted()
+                    color: !panel.tiles ? Theme.accent() : Theme.muted()
                     tip: "Rows"
                     onClicked: Streams.saveGrid(false)
                 }
@@ -703,7 +703,7 @@ Panel {
             width: parent.width
             height: panel.jfAccount ? 36 : signInColumn.implicitHeight + 24
             color: Qt.rgba(1, 1, 1, 0.04)
-            Rectangle { width: 2; height: parent.height; color: panel.jfAccount ? Theme.accent : Theme.track }
+            Rectangle { width: 2; height: parent.height; color: panel.jfAccount ? Theme.accent() : Theme.track }
             Row {
                 visible: !!panel.jfAccount
                 anchors.left: parent.left
@@ -715,7 +715,7 @@ Panel {
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 7; height: 7
-                    color: Jellyfin.state === "failed" ? Theme.track : Theme.accent
+                    color: Jellyfin.state === "failed" ? Theme.track : Theme.accent()
                 }
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                     anchors.verticalCenter: parent.verticalCenter
@@ -902,7 +902,7 @@ Panel {
             width: parent.width
             height: 36
             color: "#1b1a20"
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent : "#3a3842" }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: search.activeFocus ? Theme.accent() : "#3a3842" }
             HudIcon {
                 id: searchIcon
                 anchors.left: parent.left
@@ -921,7 +921,7 @@ Panel {
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
                 color: Theme.text()
-                selectionColor: Theme.accent
+                selectionColor: Theme.accent()
                 selectedTextColor: "#0c0c0f"
                 font.family: Theme.body
                 font.pixelSize: 13
@@ -1096,7 +1096,7 @@ Panel {
                 HudIcon {
                     visible: !!panel.openList && panel.openList.quick
                     anchors.verticalCenter: parent.verticalCenter
-                    name: "bookmark"; size: 13; lineWidth: 2.2; filled: true; color: Theme.accent
+                    name: "bookmark"; size: 13; lineWidth: 2.2; filled: true; color: Theme.accent()
                 }
             }
             Row {
@@ -1104,9 +1104,9 @@ Panel {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
-                IconButton { icon: "play"; iconSize: 14; color: Theme.accent; tip: "Play all"; onClicked: panel.playAll(false) }
+                IconButton { icon: "play"; iconSize: 14; color: Theme.accent(); tip: "Play all"; onClicked: panel.playAll(false) }
                 IconButton { icon: "shuffle"; iconSize: 15; color: Theme.muted(); tip: "Play all, shuffled"; onClicked: panel.playAll(true) }
-                IconButton { icon: "loop"; iconSize: 15; color: panel.loopList ? Theme.accent : Theme.muted(); tip: panel.loopList ? "Loop: on" : "Loop: off"; onClicked: panel.loopList = !panel.loopList }
+                IconButton { icon: "loop"; iconSize: 15; color: panel.loopList ? Theme.accent() : Theme.muted(); tip: panel.loopList ? "Loop: on" : "Loop: off"; onClicked: panel.loopList = !panel.loopList }
                 IconButton { id: listMore; icon: "more"; iconSize: 15; color: Theme.muted(); tip: "Rename, bookmark list, delete"; onClicked: if (panel.openList) panel.openMenu(listMore, "playlist", panel.openList) }
             }
             Row {
@@ -1174,7 +1174,7 @@ Panel {
                             color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 12 }
                         Text { style: Theme.textStyle(); styleColor: Theme.shadow
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "WATCH"; color: Theme.accent; font.family: Theme.display; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1.2 }
+                            text: "WATCH"; color: Theme.accent(); font.family: Theme.display; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1.2 }
                     }
                     MouseArea { id: newsMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: panel.playTwitch({ login: modelData.login, name: modelData.name, game: modelData.game, title: modelData.title }) }
@@ -1232,7 +1232,7 @@ Panel {
                     height: 34
                     verticalAlignment: Text.AlignVCenter
                     text: "/  " + modelData.name
-                    color: last ? Theme.text() : (crumbMouse.containsMouse ? Theme.accent : Theme.muted())
+                    color: last ? Theme.text() : (crumbMouse.containsMouse ? Theme.accent() : Theme.muted())
                     font.family: Theme.body
                     font.pixelSize: 13
                     font.weight: last ? Font.DemiBold : Font.Normal
@@ -1378,7 +1378,7 @@ Panel {
                 anchors.leftMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
-                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: Theme.accent }
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: Theme.accent() }
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                     anchors.verticalCenter: parent.verticalCenter
                     text: panel.onJelly ? "Your own server, in your home network only · nothing goes out"
@@ -1496,9 +1496,9 @@ Panel {
             readonly property bool fav: panel.favs.indexOf((modelData.login || "").toLowerCase()) >= 0
             Rectangle {
                 anchors.fill: parent
-                color: row.current ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.10) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent")
+                color: row.current ? Theme.tint(0.10) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent")
             }
-            Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent }
+            Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
             Rectangle { visible: !row.current; anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
             MouseArea {
                 id: rowMouse
@@ -1527,7 +1527,7 @@ Panel {
                     anchors.bottom: parent.bottom
                     anchors.margins: 4
                     text: "PLAYING"
-                    color: Theme.accent
+                    color: Theme.accent()
                     font.family: Theme.display
                     font.pixelSize: 10
                     font.weight: Font.Bold
@@ -1544,7 +1544,7 @@ Panel {
                     width: parent.width
                     elide: Text.ElideRight
                     text: row.modelData.name
-                    color: row.current ? Theme.accent : Theme.text()
+                    color: row.current ? Theme.accent() : Theme.text()
                     font.family: Theme.body
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
@@ -1584,7 +1584,7 @@ Panel {
                     icon: "star"
                     iconSize: 16
                     filled: row.fav
-                    color: row.fav ? Theme.accent : Theme.dim()
+                    color: row.fav ? Theme.accent() : Theme.dim()
                     tip: row.fav ? "Remove from favorites" : "Add to favorites"
                     onClicked: Streams.toggleFavourite(row.modelData.login)
                 }
@@ -1607,9 +1607,9 @@ Panel {
             readonly property var mark: Library.revision >= 0 ? JSON.parse(Library.mark(modelData.id)) : null
             Rectangle {
                 anchors.fill: parent
-                color: row.current ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.10) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent")
+                color: row.current ? Theme.tint(0.10) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent")
             }
-            Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent }
+            Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
             Rectangle { visible: !row.current; anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
             MouseArea {
                 id: rowMouse
@@ -1656,7 +1656,7 @@ Panel {
                     wrapMode: Text.WordWrap
                     elide: Text.ElideRight
                     text: row.modelData.title
-                    color: row.current ? Theme.accent : Theme.text()
+                    color: row.current ? Theme.accent() : Theme.text()
                     font.family: Theme.body
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
@@ -1684,13 +1684,13 @@ Panel {
                     icon: "star"
                     iconSize: 16
                     filled: row.kept
-                    color: row.kept ? Theme.accent : Theme.dim()
+                    color: row.kept ? Theme.accent() : Theme.dim()
                     tip: row.kept ? "Unsubscribe from " + row.modelData.channel : "Subscribe to " + row.modelData.channel
                     onClicked: panel.starChannel(rowStar, panel.chanId(row.modelData), row.modelData.channel)
                 }
                 IconButton { width: 28; height: 34; icon: "info"; iconSize: 15; tip: "Description"
                     readonly property bool on: !!description.video && description.video.id === row.modelData.id
-                    color: on ? Theme.accent : Theme.dim()
+                    color: on ? Theme.accent() : Theme.dim()
                     onClicked: on ? description.close() : description.show(row.modelData) }
                 IconButton { id: rowMore; width: 26; height: 34; icon: "more"; iconSize: 15; color: Theme.dim(); tip: "Playlists, channel, groups, watched, hide"
                     onClicked: panel.openMenu(rowMore, "video", row.modelData) }
@@ -1761,7 +1761,7 @@ Panel {
                     icon: "star"
                     iconSize: 16
                     filled: !row.modelData.freetube
-                    color: row.modelData.freetube ? Theme.dim() : Theme.accent
+                    color: row.modelData.freetube ? Theme.dim() : Theme.accent()
                     tip: row.modelData.freetube ? "Subscribe here (not only in FreeTube)" : "Unsubscribe"
                     onClicked: panel.starChannel(chStar, row.modelData.id, row.modelData.name)
                 }
@@ -1786,8 +1786,8 @@ Panel {
         Rectangle {
             anchors.fill: parent
             anchors.margins: 3
-            color: tile.current ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.10) : (tile.hovered ? Qt.rgba(1, 1, 1, 0.04) : "transparent")
-            Rectangle { visible: tile.current; width: parent.width; height: 2; color: Theme.accent }
+            color: tile.current ? Theme.tint(0.10) : (tile.hovered ? Qt.rgba(1, 1, 1, 0.04) : "transparent")
+            Rectangle { visible: tile.current; width: parent.width; height: 2; color: Theme.accent() }
         }
         MouseArea {
             id: tileMouse
@@ -1860,7 +1860,7 @@ Panel {
                 anchors.bottom: parent.bottom
                 anchors.margins: 4
                 text: "PLAYING"
-                color: Theme.accent
+                color: Theme.accent()
                 font.family: Theme.display
                 font.pixelSize: 11
                 font.weight: Font.Bold
@@ -1875,7 +1875,7 @@ Panel {
                     width: parent.width
                     elide: Text.ElideRight
                     text: tile.modelData.name
-                    color: tile.current ? Theme.accent : Theme.text()
+                    color: tile.current ? Theme.accent() : Theme.text()
                     font.family: Theme.body
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
@@ -1915,7 +1915,7 @@ Panel {
                     icon: "star"
                     iconSize: 15
                     filled: tile.fav
-                    color: tile.fav ? Theme.accent : Theme.dim()
+                    color: tile.fav ? Theme.accent() : Theme.dim()
                     tip: tile.fav ? "Remove from favorites" : "Add to favorites"
                     onClicked: Streams.toggleFavourite(tile.modelData.login)
                 }
@@ -1973,7 +1973,7 @@ Panel {
                 anchors.bottom: parent.bottom
                 anchors.margins: 4
                 text: "WATCHING"
-                color: Theme.accent
+                color: Theme.accent()
                 font.family: Theme.display
                 font.pixelSize: 11
                 font.weight: Font.Bold
@@ -1990,7 +1990,7 @@ Panel {
                     wrapMode: Text.WordWrap
                     elide: Text.ElideRight
                     text: tile.modelData.title
-                    color: tile.current ? Theme.accent : Theme.text()
+                    color: tile.current ? Theme.accent() : Theme.text()
                     font.family: Theme.body
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
@@ -2016,13 +2016,13 @@ Panel {
                     icon: "star"
                     iconSize: 15
                     filled: tile.kept
-                    color: tile.kept ? Theme.accent : Theme.dim()
+                    color: tile.kept ? Theme.accent() : Theme.dim()
                     tip: tile.kept ? "Unsubscribe from " + tile.modelData.channel : "Subscribe to " + tile.modelData.channel
                     onClicked: panel.starChannel(tileStarButton, panel.chanId(tile.modelData), tile.modelData.channel)
                 }
                 IconButton { width: 24; height: 30; icon: "info"; iconSize: 15; tip: "Description"
                     readonly property bool on: !!description.video && description.video.id === tile.modelData.id
-                    color: on ? Theme.accent : Theme.dim()
+                    color: on ? Theme.accent() : Theme.dim()
                     onClicked: on ? description.close() : description.show(tile.modelData) }
                 IconButton { id: tileMore; width: 24; height: 30; icon: "more"; iconSize: 15; color: Theme.dim(); tip: "Playlists, channel, groups, watched, hide"
                     onClicked: panel.openMenu(tileMore, "video", tile.modelData) }
@@ -2041,7 +2041,7 @@ Panel {
                 anchors.fill: parent
                 anchors.margins: 3
                 color: tileMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.025)
-                Rectangle { width: 2; height: parent.height; color: tile.modelData.freetube ? Theme.track : Theme.accent }
+                Rectangle { width: 2; height: parent.height; color: tile.modelData.freetube ? Theme.track : Theme.accent() }
             }
             MouseArea {
                 id: tileMouse
@@ -2111,9 +2111,9 @@ Panel {
             readonly property bool current: panel.playingJellyfin === modelData.id
             Rectangle {
                 anchors.fill: parent
-                color: row.current ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.10) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent")
+                color: row.current ? Theme.tint(0.10) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent")
             }
-            Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent }
+            Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
             Rectangle { visible: !row.current; anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
             MouseArea {
                 id: rowMouse
@@ -2140,7 +2140,7 @@ Panel {
                     width: parent.width
                     elide: Text.ElideRight
                     text: row.modelData.name
-                    color: row.current ? Theme.accent : Theme.text()
+                    color: row.current ? Theme.accent() : Theme.text()
                     font.family: Theme.body
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
@@ -2176,7 +2176,7 @@ Panel {
                 anchors.margins: 6
                 anchors.leftMargin: jellyHdr.visible ? jellyHdr.width + 10 : 6
                 text: "PLAYING"
-                color: Theme.accent
+                color: Theme.accent()
                 font.family: Theme.display
                 font.pixelSize: 11
                 font.weight: Font.Bold
@@ -2191,7 +2191,7 @@ Panel {
                     width: parent.width
                     elide: Text.ElideRight
                     text: tile.modelData.name
-                    color: tile.current ? Theme.accent : Theme.text()
+                    color: tile.current ? Theme.accent() : Theme.text()
                     font.family: Theme.body
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
@@ -2293,7 +2293,7 @@ Panel {
             width: ListView.view.width
             height: 79
             readonly property bool current: panel.playingTwitch === modelData.id
-            Rectangle { anchors.fill: parent; color: row.current ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.10) : (recMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent") }
+            Rectangle { anchors.fill: parent; color: row.current ? Theme.tint(0.10) : (recMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent") }
             Rectangle { anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
             Thumb {
                 id: thumb
@@ -2309,7 +2309,7 @@ Panel {
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow
                     width: parent.width; maximumLineCount: 2; wrapMode: Text.WordWrap; elide: Text.ElideRight
                     text: row.modelData.title
-                    color: row.current ? Theme.accent : Theme.text(); font.family: Theme.body; font.pixelSize: 13; font.weight: Font.DemiBold; lineHeight: 1.1 }
+                    color: row.current ? Theme.accent() : Theme.text(); font.family: Theme.body; font.pixelSize: 13; font.weight: Font.DemiBold; lineHeight: 1.1 }
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow
                     width: parent.width; elide: Text.ElideRight
                     text: [panel.viewers(row.modelData.views) + " views", row.modelData.game, panel.ago(row.modelData.published)].filter((t) => t).join(" · ")
@@ -2334,7 +2334,7 @@ Panel {
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow
                     width: parent.width; maximumLineCount: 2; wrapMode: Text.WordWrap; elide: Text.ElideRight
                     text: tile.modelData.title
-                    color: tile.current ? Theme.accent : Theme.text(); font.family: Theme.body; font.pixelSize: 12; font.weight: Font.DemiBold; lineHeight: 1.05 }
+                    color: tile.current ? Theme.accent() : Theme.text(); font.family: Theme.body; font.pixelSize: 12; font.weight: Font.DemiBold; lineHeight: 1.05 }
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow
                     width: parent.width; elide: Text.ElideRight
                     text: [panel.viewers(tile.modelData.views) + " views", panel.ago(tile.modelData.published)].filter((t) => t).join(" · ")
@@ -2386,7 +2386,7 @@ Panel {
                 y: -7
                 width: 28; height: 30
                 icon: "bookmark"; iconSize: 14; filled: tile.modelData.quick
-                color: tile.modelData.quick ? Theme.accent : Theme.dim()
+                color: tile.modelData.quick ? Theme.accent() : Theme.dim()
                 tip: tile.modelData.quick ? "The bookmark list" : "Make this the bookmark list"
                 onClicked: Library.makeQuick(tile.modelData.id)
             }
@@ -2421,7 +2421,7 @@ Panel {
                 anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
                 width: 34; height: 34
                 icon: "bookmark"; iconSize: 15; filled: row.modelData.quick
-                color: row.modelData.quick ? Theme.accent : Theme.dim()
+                color: row.modelData.quick ? Theme.accent() : Theme.dim()
                 tip: row.modelData.quick ? "The bookmark list" : "Make this the bookmark list"
                 onClicked: Library.makeQuick(row.modelData.id)
             }
@@ -2453,7 +2453,7 @@ Panel {
             width: parent.width
             height: 3
             color: "#3a3842"
-            Rectangle { width: parent.width * (mark ? mark.p : 0); height: 3; color: Theme.accent }
+            Rectangle { width: parent.width * (mark ? mark.p : 0); height: 3; color: Theme.accent() }
         }
         Rectangle {
             visible: !!mark && mark.done
@@ -2462,7 +2462,7 @@ Panel {
             anchors.margins: 4
             width: 18
             height: 18
-            color: Theme.accent
+            color: Theme.accent()
             HudIcon { anchors.centerIn: parent; name: "check"; size: 12; lineWidth: 2.6; color: "#0c0c0f" }
         }
     }
@@ -2478,7 +2478,7 @@ Panel {
         anchors.margins: 4
         width: hdrLabel.implicitWidth + 8
         height: hdrLabel.implicitHeight + 2
-        color: Theme.accent
+        color: Theme.accent()
         Text {
             id: hdrLabel
             anchors.centerIn: parent
@@ -2502,7 +2502,7 @@ Panel {
         icon: "bookmark"
         iconSize: 15
         filled: on
-        color: on ? Theme.accent : Theme.dim()
+        color: on ? Theme.accent() : Theme.dim()
         tip: on ? "Remove from the bookmark list" : "Bookmark (into “" + panel.quickName + "”)"
         onClicked: Library.toggleQuick(JSON.stringify(video))
     }
@@ -2519,7 +2519,7 @@ Panel {
             width: parent.width
             height: 3
             color: "#3a3842"
-            Rectangle { width: parent.width * (item ? item.percent : 0) / 100; height: 3; color: Theme.accent }
+            Rectangle { width: parent.width * (item ? item.percent : 0) / 100; height: 3; color: Theme.accent() }
         }
         Rectangle {
             visible: !!item && (item.played || item.unplayed > 0)
@@ -2528,7 +2528,7 @@ Panel {
             anchors.margins: 4
             width: Math.max(18, unplayedText.implicitWidth + 8)
             height: 18
-            color: item && item.played ? Theme.accent : Qt.rgba(0, 0, 0, 0.75)
+            color: item && item.played ? Theme.accent() : Qt.rgba(0, 0, 0, 0.75)
             HudIcon { visible: !!(item && item.played); anchors.centerIn: parent; name: "check"; size: 12; lineWidth: 2.6; color: "#0c0c0f" }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                 id: unplayedText
@@ -2551,7 +2551,7 @@ Panel {
         height: 30
         icon: "check"
         iconSize: 15
-        color: item && item.played ? Theme.accent : Theme.dim()
+        color: item && item.played ? Theme.accent() : Theme.dim()
         tip: item && item.played ? "Mark as not watched" : "Mark as watched"
         onClicked: Jellyfin.setPlayed(item.id, !item.played)
     }
@@ -2614,7 +2614,7 @@ Panel {
             id: siteText
             anchors.verticalCenter: parent.verticalCenter
             text: parent.label.toUpperCase()
-            color: !parent.enabled ? Theme.dim() : parent.current ? Theme.accent : (siteMouse.containsMouse ? Theme.text() : Theme.muted())
+            color: !parent.enabled ? Theme.dim() : parent.current ? Theme.accent() : (siteMouse.containsMouse ? Theme.text() : Theme.muted())
             font.family: Theme.display
             font.pixelSize: 14
             font.weight: Font.Bold
@@ -2637,7 +2637,7 @@ Panel {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 2
-            color: Theme.accent
+            color: Theme.accent()
         }
         MouseArea {
             id: siteMouse
@@ -2682,7 +2682,7 @@ Panel {
             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                 visible: !searchIcon
                 text: label.toUpperCase()
-                color: current ? Theme.accent : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
+                color: current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
                 font.family: Theme.display
                 font.pixelSize: 13
                 font.weight: Font.Bold
@@ -2702,7 +2702,7 @@ Panel {
                 name: "search"
                 size: 15
                 lineWidth: 2
-                color: current ? Theme.accent : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
+                color: current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
             }
         }
         Rectangle {
@@ -2710,7 +2710,7 @@ Panel {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 2
-            color: Theme.accent
+            color: Theme.accent()
         }
         MouseArea {
             id: tabMouse
@@ -2762,7 +2762,7 @@ Panel {
         function focusInput() { input.forceActiveFocus() }
         height: 32
         color: "#1b1a20"
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent : "#3a3842" }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : "#3a3842" }
         TextInput {
             id: input
             anchors.fill: parent
@@ -2770,7 +2770,7 @@ Panel {
             anchors.rightMargin: 10
             verticalAlignment: TextInput.AlignVCenter
             color: Theme.text()
-            selectionColor: Theme.accent
+            selectionColor: Theme.accent()
             selectedTextColor: "#0c0c0f"
             font.family: Theme.body
             font.pixelSize: 13

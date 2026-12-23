@@ -52,7 +52,7 @@ Column {
             Row {
                 visible: !!tab.pr && tab.pr.total != null
                 spacing: 10
-                AUi.Figure { text: tab.pr && tab.pr.total != null ? Math.round(tab.pr.total * 100) + " %" : ""; color: Theme.accent; font.pixelSize: 30 }
+                AUi.Figure { text: tab.pr && tab.pr.total != null ? Math.round(tab.pr.total * 100) + " %" : ""; color: Theme.accent(); font.pixelSize: 30 }
                 AUi.Note {
                     anchors.verticalCenter: parent.verticalCenter
                     width: tab.half - 110
@@ -84,7 +84,7 @@ Column {
                         }
                         AUi.Line { id: pct; anchors.right: parent.right; text: modelData.text; color: modelData.p >= 1 ? "#7fdc9a" : Theme.muted(); font.pixelSize: 11 }
                     }
-                    AUi.Bar { width: parent.width; value: modelData.p; colour: modelData.p >= 1 ? "#7fdc9a" : Theme.accent }
+                    AUi.Bar { width: parent.width; value: modelData.p; colour: modelData.p >= 1 ? "#7fdc9a" : Theme.accent() }
                 }
             }
         }
@@ -127,7 +127,7 @@ Column {
                             anchors.right: parent.right
                             visible: modelData.gain > 0
                             text: "+" + modelData.gain + (modelData.kind === "daevanion" ? " points" : " GS")
-                            color: Theme.accent
+                            color: Theme.accent()
                             font.pixelSize: 11
                         }
                     }
@@ -206,7 +206,7 @@ Column {
                     if (own === tab.gs.total) return "= " + tab.ui.fmt(tab.gs.total) + ", the game's own number"
                     return "Sum " + tab.ui.fmt(tab.gs.total) + "; the game says " + tab.ui.fmt(own) + " (" + tab.ui.plusMinus(own - tab.gs.total) + ", a part not read)"
                 }
-                color: tab.gs && tab.snap.profile && tab.snap.profile.gs === tab.gs.total ? "#7fdc9a" : Theme.accentLight
+                color: tab.gs && tab.snap.profile && tab.snap.profile.gs === tab.gs.total ? "#7fdc9a" : Theme.accentLight()
                 font.pixelSize: 11
             }
             AUi.Note {
