@@ -102,7 +102,6 @@ Column {
             dp: true
             value: view.amount
             placeholder: "amount"
-            start: 1
             onEdited: (v) => view.amount = v === null || v < 0 ? 0 : v
         }
         Repeater {

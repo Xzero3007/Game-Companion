@@ -1,9 +1,9 @@
 import QtQuick
 import "../theme.js" as Theme
 
-// A min or max for a stat line of the price check: typed (needs the
-// overlay unlocked for keys) or turned with the mouse wheel (works locked
-// too). Empty means no bound.
+// A min or max for a stat line of the price check, typed (needs the
+// overlay unlocked for keys). Empty means no bound. The mouse wheel does
+// not change it: the wheel over a field scrolls the list (MN, 2026-12-23).
 Rectangle {
     id: field
     property var value: null
@@ -19,11 +19,6 @@ Rectangle {
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: input.activeFocus ? Theme.accent() : Theme.edge }
 
     function shown(v) { return v === null || v === undefined || v === "" ? "" : String(Math.round(v * 100) / 100) }
-    function step() {
-        const v = typeof value === "number" ? Math.abs(value) : 0
-        if (dp) return v >= 10 ? 1 : 0.1
-        return v >= 200 ? 5 : 1
-    }
     function send(text) {
         const t = String(text).trim().replace(",", ".")
         if (t === "") { field.edited(null); return }
@@ -61,17 +56,4 @@ Rectangle {
             style: Theme.textStyle(); styleColor: Theme.shadow
         }
     }
-    // The wheel: up raises, down lowers; from empty it starts at the line's value.
-    WheelHandler {
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        onWheel: (event) => {
-            const dir = event.angleDelta.y > 0 ? 1 : event.angleDelta.y < 0 ? -1 : 0
-            if (dir === 0) return
-            const base = typeof field.value === "number" ? field.value : (typeof field.start === "number" ? field.start : 0)
-            const n = base + dir * field.step()
-            field.edited(field.dp ? Math.round(n * 100) / 100 : Math.round(n))
-        }
-    }
-    /// Where the wheel starts from an empty field (the line's own value).
-    property var start: null
 }

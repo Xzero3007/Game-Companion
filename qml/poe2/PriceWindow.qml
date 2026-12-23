@@ -147,20 +147,6 @@ Panel {
         const t = s.value > 0 ? s.text.replace(/^#(%?) to /, "+#$1 to ") : s.text
         return t.replace(/#/g, s.value !== null ? statAmount(s.value) : "#")
     }
-    // Whether the wheel at (x, y) of the list is over a min/max field.
-    function overField(item, x, y) {
-        let it = item
-        let px = x, py = y
-        for (let depth = 0; it && depth < 12; depth++) {
-            const c = it.childAt(px, py)
-            if (!c) return false
-            if (c.objectName === "rangeField") return c.visible
-            const p = it.mapToItem(c, px, py)
-            px = p.x; py = p.y
-            it = c
-        }
-        return false
-    }
 
     // The game's rarity colours.
     function rarityColour(rarity) {
@@ -485,7 +471,6 @@ Panel {
             WheelScroll {
                 flick: page
                 step: 90
-                passAt: function (x, y) { const p = mapToItem(page.contentItem, x, y); return win.overField(page.contentItem, p.x, p.y) }
             }
             Flickable {
                 id: page
@@ -918,7 +903,6 @@ Panel {
                                             visible: row.hasRange
                                             placeholder: "min"
                                             value: row.st ? row.st.min : null
-                                            start: row.st ? row.st.value : null
                                             dp: !!row.st && row.st.dp
                                             dimmed: row.off
                                             onEdited: (n) => win.store.setRange(row.st.index, n, undefined)
@@ -927,7 +911,6 @@ Panel {
                                             visible: row.hasRange
                                             placeholder: "max"
                                             value: row.st ? row.st.max : null
-                                            start: row.st ? row.st.value : null
                                             dp: !!row.st && row.st.dp
                                             dimmed: row.off
                                             onEdited: (n) => win.store.setRange(row.st.index, undefined, n)
