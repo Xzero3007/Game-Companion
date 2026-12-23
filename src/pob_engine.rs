@@ -23,6 +23,9 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
 
 const GLUE: &str = include_str!("pob_engine.lua");
+/// The judgement of the open build (MY BUILD, whether a point works, the
+/// advice under CONFIG), loaded after the glue.
+const JUDGE: &str = include_str!("pob_judge.lua");
 
 /// PoB's folder (with `src/` and `runtime/lua/`).
 pub fn data_dir() -> Option<PathBuf> {
@@ -301,7 +304,15 @@ fn start_lua(send: impl Fn(&str) + Clone + Send + 'static) -> Result<mlua::Lua, 
     g.set("gc_delete_build", lua.create_function(|_, rel: String| {
         Ok(builds_dir().is_some_and(|dir| delete_build(&dir, &rel)))
     }).map_err(e)?).map_err(e)?;
-    lua.load(GLUE).set_name("pob_engine.lua").exec().map_err(e)?;
+    for (name, text) in [("pob_engine.lua", GLUE), ("pob_judge.lua", JUDGE)] {
+        // A debug build can try these files without being built again.
+        #[cfg(debug_assertions)]
+        if let Some(text) = std::env::var_os("GC_LUA_DIR").and_then(|d| std::fs::read_to_string(PathBuf::from(d).join(name)).ok()) {
+            lua.load(text).set_name(name).exec().map_err(e)?;
+            continue;
+        }
+        lua.load(text).set_name(name).exec().map_err(e)?;
+    }
     Ok(lua)
 }
 
@@ -1118,6 +1129,68 @@ pub(crate) mod tests {
         *BUILDS.lock().unwrap() = None;
         let immune = reply(&out, 3)["value"].clone();
         assert!(immune["inoculated"] == true && stat(&immune, "ChaosResist") == Some(100.0), "{immune}");
+    }
+
+    /// The build judged (src/pob_judge.lua; MN, 2026-12-23): points for a
+    /// mana flask do nothing beside Lavianga's Spirits, the settings are
+    /// advised from the build and from what the person said, another build
+    /// is measured without touching the open one, and a better tree keeps
+    /// what must stay.
+    #[test]
+    fn pob_engine_judges_the_build() {
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        *BUILDS.lock().unwrap() = Some(test_builds());
+        let spirits = "Rarity: UNIQUE\nLavianga's Spirits\nGargantuan Mana Flask\nThis Flask cannot be Used but applies its Effect constantly\n75% reduced Amount Recovered";
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 2, "fn": "node", "args": { "id": 46972 } }),
+            serde_json::json!({ "id": 3, "fn": "wear", "args": { "slot": "Flask 2", "item": spirits, "replace": true } }),
+            serde_json::json!({ "id": 4, "fn": "node", "args": { "id": 46972 } }),
+            serde_json::json!({ "id": 5, "fn": "config" }),
+            serde_json::json!({ "id": 6, "fn": "summary" }),
+            serde_json::json!({ "id": 7, "fn": "measure", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 8, "fn": "summary" }),
+            serde_json::json!({ "id": 9, "fn": "asif", "args": { "take": [{ "id": 61338, "set": 0 }], "give": [41905] } }),
+            serde_json::json!({ "id": 10, "fn": "summary" }),
+            serde_json::json!({ "id": 11, "fn": "profile", "args": { "profile": { "crit": "yes" } } }),
+            serde_json::json!({ "id": 12, "fn": "config" }),
+            serde_json::json!({ "id": 13, "fn": "setconfig", "args": { "on": ["conditionEnemyChilled"] } }),
+            serde_json::json!({ "id": 14, "fn": "undo", "args": {} }),
+            serde_json::json!({ "id": 15, "fn": "retree", "args": { "goal": "damage", "points": 1, "attribute": "Intelligence", "notables": true, "resists": true, "keep": [41905] } }),
+        ]);
+        *BUILDS.lock().unwrap() = None;
+        let value = |id: u64| {
+            let r = reply(&out, id);
+            assert_eq!(r["kind"], "reply", "{id}: {r}");
+            r["value"].clone()
+        };
+        // The same point: it works with a flask one uses, not with this one.
+        assert_eq!(value(2)["judged"]["says"], "yes", "{}", value(2));
+        let judged = value(4)["judged"].clone();
+        assert!(judged["says"] == "no" && judged["why"].as_str().unwrap().contains("Lavianga's Spirits"), "{judged}");
+        assert!(value(4)["now"]["Mana"].as_f64().unwrap() > 0.0);
+
+        let advice = |config: &serde_json::Value, var: &str| {
+            let sections = config["sections"].as_array().unwrap();
+            let options = sections.iter().flat_map(|s| s["options"].as_array().unwrap());
+            options.clone().find(|o| o["var"] == var).unwrap()["advice"].clone()
+        };
+        let crit = advice(&value(5), "conditionCritRecently");
+        assert!(crit["says"] == "off" && crit["why"].as_str().unwrap().contains("Controlled Destruction"), "{crit}");
+        assert_eq!(advice(&value(12), "conditionCritRecently")["says"], "on");
+
+        // Another build measured, other points tried: the open one stays.
+        assert!(value(7)["dps"].as_f64().unwrap() > 0.0 && value(7)["about"]["skill"] == "Arc", "{}", value(7));
+        assert_eq!(value(6), value(8));
+        assert!(value(9)["delta"]["dps"].as_f64().unwrap() > 0.0);
+        assert_eq!(value(6), value(10));
+        // Several settings at once are one step back.
+        assert!(value(13)["undo"] == true);
+        assert_eq!(value(14)["stats"], value(10)["stats"]);
+        // Gravedigger does nothing here, and is kept all the same.
+        for step in value(15)["steps"].as_array().unwrap() {
+            assert!(step["out"].as_array().unwrap().iter().all(|p| p["id"] != 41905), "{step}");
+        }
     }
 
     /// The build changed in the planner: points taken and given back, undo,

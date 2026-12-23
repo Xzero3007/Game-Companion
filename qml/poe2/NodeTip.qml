@@ -24,6 +24,14 @@ Item {
     /// What a click does, and what it changes: [{ text, up }].
     property string click: ""
     property var changes: []
+    /// The numbers it moves: [{ label, now, then, up }].
+    property var numbers: []
+    /// What it does for this build (src/pob_judge.lua): { says: "yes", "no",
+    /// "part" or "unsure", why, lines: [{ ok, why }] }, or null.
+    property var judged: null
+    readonly property var verdict: !judged ? null : ({ yes: ["WORKS IN YOUR BUILD", "#7fdc9a"], part: ["WORKS ONLY IN PART", "#f2c46b"], no: ["DOES NOTHING FOR YOU", "#ff6b5e"] })[judged.says] || null
+    /// A line of the point that does nothing: grey, struck through.
+    function dead(i) { const l = judged && judged.lines ? judged.lines[i] : null; return !!l && l.ok === false }
     /// The point's middle and how far the tip keeps from it.
     property real atX: 0
     property real atY: 0
@@ -107,12 +115,32 @@ Item {
             model: tip.lines
             delegate: Text {
                 required property string modelData
+                required property int index
                 width: body.width
                 wrapMode: Text.WordWrap
                 text: modelData
-                color: "#9a9aff"
+                color: tip.dead(index) ? "#77777f" : "#9a9aff"
+                font.strikeout: tip.dead(index)
                 font.family: Theme.body
                 font.pixelSize: 14
+            }
+        }
+        // Whether it does something for this build, and why (MN, 2026-12-23:
+        // mana flask points beside Lavianga's Spirits).
+        Rectangle {
+            visible: !!tip.verdict
+            width: parent.width
+            height: said.implicitHeight + 14
+            color: tip.verdict ? Qt.rgba(tint.r, tint.g, tint.b, 0.13) : "transparent"
+            property color tint: tip.verdict ? tip.verdict[1] : "#000000"
+            Rectangle { width: 3; height: parent.height; color: parent.tint }
+            Column {
+                id: said
+                x: 12; y: 7
+                width: parent.width - 20
+                spacing: 2
+                Text { text: tip.verdict ? tip.verdict[0] : ""; color: tip.verdict ? tip.verdict[1] : "#ffffff"; font.family: Theme.display; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 1.2 }
+                Text { width: parent.width; wrapMode: Text.WordWrap; text: tip.judged ? tip.judged.why : ""; color: "#dcdce0"; font.family: Theme.body; font.pixelSize: 13 }
             }
         }
         Text {
@@ -156,6 +184,24 @@ Item {
             color: Theme.muted()
             font.family: Theme.body
             font.pixelSize: 12
+        }
+        Repeater {
+            model: tip.numbers
+            delegate: Item {
+                id: number
+                required property var modelData
+                width: body.width
+                height: 19
+                Text { width: parent.width - values.width - 8; elide: Text.ElideRight; text: number.modelData.label; color: "#dcdce0"; font.family: Theme.body; font.pixelSize: 13 }
+                Row {
+                    id: values
+                    anchors.right: parent.right
+                    spacing: 6
+                    Text { text: number.modelData.now; color: "#9a9aa0"; font.family: Theme.body; font.pixelSize: 13 }
+                    Text { text: "→"; color: "#77777f"; font.family: Theme.body; font.pixelSize: 13 }
+                    Text { text: number.modelData.then; color: number.modelData.up ? "#7fdc9a" : "#ff8a7d"; font.family: Theme.body; font.pixelSize: 13; font.weight: Font.DemiBold }
+                }
+            }
         }
         Flow {
             width: parent.width

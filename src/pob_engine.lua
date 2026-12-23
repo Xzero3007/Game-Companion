@@ -275,6 +275,8 @@ end
 local loaded = false
 
 local commands = { }
+-- The judgement of the build (pob_judge.lua): `judgePoint`, `advise`.
+local judge
 
 -- ------------------------------------------------- the campaign's rewards
 
@@ -693,6 +695,16 @@ function commands.node(a)
 		reach = node.alloc or way ~= nil, path = path, delta = deltas(base, out), set = (node.alloc and node.allocMode) or set }
 	-- A weapon set cannot hold it, or its way is not free for it.
 	if not node.alloc and set > 0 and wholeOnly(node) then reply.whole = true end
+	-- What the numbers are now, and whether the point itself (without its
+	-- way) does something for this build.
+	reply.now = { dps = dps(base) }
+	for _, k in ipairs(DELTAS) do reply.now[k] = num(statOf(base, k)) end
+	local alone = out
+	if reply.points > 1 then
+		local fine, one = pcall(calcFunc, node.alloc and { removeNodes = { [node] = true } } or { addNodes = { [node] = true } })
+		alone = fine and one or nil
+	end
+	reply.judged = judge.judgePoint(node, alone and deltas(base, alone) or nil)
 	return reply
 end
 
@@ -1552,6 +1564,7 @@ local function configView()
 						group = heading, tip = configTip(v), asks = ASKS[v.var],
 						changed = cur ~= nil and cur ~= def or nil,
 					}
+					if kind == "check" then o.advice = judge.advise(v.var) end
 					if kind == "check" then
 						o.value = cur and true or false
 					elseif kind == "number" then
@@ -1700,7 +1713,16 @@ function commands.setconfig(a)
 	end
 	local tab = build.configTab
 	local input = configSet().input
-	if a.reset then
+	if a.on then
+		-- Several switches on at once (the ones CONFIG advises), one undo.
+		local any = false
+		for _, v in ipairs(configList()) do
+			for _, var in ipairs(a.on) do
+				if v.var == var and v.type == "check" and not input[var] then input[var], any = true, true end
+			end
+		end
+		if not any then error("They are all on already.") end
+	elseif a.reset then
 		local name, inside, any = tostring(a.section or ""), false, false
 		for _, v in ipairs(configList()) do
 			if v.section then
@@ -1970,6 +1992,18 @@ function commands.retree(a, progress)
 	local spec = build.spec
 	local goal = tostring(a.goal or "both")
 	local budget = math.max(0, math.min(math.floor(tonumber(a.points) or 10), 40))
+	-- What must stay: points the person locked, the notables they have, and
+	-- the resistances as they are.
+	local locked = { }
+	for _, id in ipairs(a.keep or { }) do locked[tonumber(id) or 0] = true end
+	local function stays(n) return locked[n.id] or a.notables and (n.type == "Notable" or n.type == "Keystone") end
+	local function resistFalls(from, out)
+		if not a.resists then return false end
+		for _, k in ipairs({ "FireResist", "ColdResist", "LightningResist", "ChaosResist" }) do
+			if num(out[k]) < num(from[k]) - 0.01 then return true end
+		end
+		return false
+	end
 	local before = signature(spec)
 	local saved = spec:CreateUndoState()
 	local mode = spec.allocMode
@@ -1997,7 +2031,7 @@ function commands.retree(a, progress)
 						local set, fine = { }, true
 						for _, n in ipairs(deps) do
 							set[n] = true
-							if not plainNode(n) or (n.allocMode or 0) ~= 0
+							if not plainNode(n) or stays(n) or (n.allocMode or 0) ~= 0
 								or (n.type == "Socket" and (spec.jewels[n.id] or 0) ~= 0) then fine = false end
 						end
 						if fine then
@@ -2077,7 +2111,7 @@ function commands.retree(a, progress)
 						end
 						if held then
 							local okCalc, out = pcall(calcFunc, { addNodes = add.set, removeNodes = take and take.set or nil })
-							if okCalc and out and not broken(base, out) and not tooDear(origin, out, goal) then
+							if okCalc and out and not broken(base, out) and not tooDear(origin, out, goal) and not resistFalls(origin, out) then
 								-- The first of equals wins: the same answer every time.
 								local w = worth(base, out, goal)
 								if not best or w > best.worth + 1e-9 then best = { add = add, take = take, worth = w, delta = deltas(base, out) } end
@@ -3982,6 +4016,19 @@ function commands.takeall(a)
 	if count == 0 then error("None of these points hangs on your tree yet.") end
 	return treeChanged()
 end
+
+-- What the judgement of the build (pob_judge.lua, loaded next) works with.
+gc_parts = {
+	commands = commands, num = num, plain = plain, deltas = deltas, summary = summary, mainSkill = mainSkill, itemView = itemView,
+	gemLines = gemLines, gemFlags = gemFlags, typeName = typeName, flagsOf = flagsOf, dealt = dealt, weaponsHeld = weaponsHeld,
+	found = found, roleOf = roleOf, wordPattern = wordPattern,
+	build = function() return build end,
+	loaded = function() return loaded end,
+	open = function(file) return commands.load({ file = file }) end,
+	setAside = function() return { history = history, future = future, treePlan = treePlan } end,
+	putBack = function(state) history, future, treePlan, loaded = state.history, state.future, state.treePlan, true end,
+}
+judge = gc_parts
 
 function gc_command(line)
 	local m = json.decode(line)

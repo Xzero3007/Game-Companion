@@ -2,6 +2,7 @@ import QtQuick
 import GameCompanion
 import ".."
 import "../theme.js" as Theme
+import "waykit.js" as Way
 
 // The planner's STRONGER tab (MN, 2026-12-12: "der rechner muss durchrechnen
 // wie ich am stärksten werde, welche items ich brauche"). One button works
@@ -24,11 +25,11 @@ Item {
     property var icons: ({})
     property var needIcons: function (names) { }
     property var setTints: ["#ff3b30", "#35e05a", "#4fa8ff"]
-    /// The step of the better tree that is pictured.
+    /// The step of the better tree that stands out (0: all).
     property int treeStep: 0
     onPlanChanged: {
         if (!plan) return
-        if (plan.tree && treeStep >= plan.tree.steps.length) treeStep = 0
+        treeStep = 0
         const names = []
         const groups = plan.skills ? plan.skills.groups : []
         for (let i = 0; i < groups.length; i++) {
@@ -44,18 +45,6 @@ Item {
         if (store.shown && store.tab === "stronger") store.needTree()
     }
     function pictureOf(item) { return item ? icons[item.title || ""] || icons[item.base] || "" : "" }
-    /// The points before step `n` (0: as they are now; steps.length: all done).
-    function allocAt(tree, n) {
-        const on = {}
-        const from = tree.before || []
-        for (let i = 0; i < from.length; i++) on[from[i]] = true
-        for (let k = 0; k < n; k++) {
-            tree.steps[k].out.forEach(function (p) { delete on[p.id] })
-            tree.steps[k].into.forEach(function (p) { on[p.id] = true })
-        }
-        return Object.keys(on).map(Number)
-    }
-    function idsOf(list) { return list.map(function (p) { return p.id }) }
     /// A number of the build before and after a change: [label, now, then].
     function beforeAfter(delta) {
         if (!delta || !build) return []
@@ -184,6 +173,28 @@ Item {
         font.family: Theme.body
         font.pixelSize: 11
     }
+    // A setting to switch on or off.
+    component Tick: Item {
+        id: tick
+        property string text: ""
+        property bool on: false
+        signal clicked
+        width: parent ? parent.width : 0
+        height: 22
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 16; height: 16
+            color: "transparent"
+            border.width: 1
+            border.color: tick.on ? Theme.accent() : "#6a6772"
+            Rectangle { visible: tick.on; anchors.centerIn: parent; width: 8; height: 8; color: Theme.accent() }
+        }
+        Text { x: 25; anchors.verticalCenter: parent.verticalCenter; text: tick.text; color: tick.on ? Theme.text() : Theme.textSoft(); font.family: Theme.body; font.pixelSize: 13 }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tick.clicked() }
+        Accessible.role: Accessible.CheckBox
+        Accessible.checked: on
+        Accessible.name: text
+    }
     component Small: TextButton {
         height: 24
         pixelSize: 11
@@ -252,26 +263,23 @@ Item {
         }
         Text { visible: numbers.list.length === 0; text: "No number changes much."; color: Theme.dim(); font.family: Theme.body; font.pixelSize: 12 }
     }
-    // A picture of the tree round a step's points.
-    component StepTree: PassiveTree {
-        still: true
-        tree: page.store ? page.store.tree : null
-        art: page.store ? page.store.treeArt : null
-        ascendancy: page.build ? page.build.ascendancy : ""
-        attrs: page.build && page.build.attrs ? page.build.attrs : ({})
-        sets: page.build && page.build.sets ? page.build.sets.nodes : ({})
-        jewels: page.build && page.build.jewels ? page.build.jewels : ({})
-        setTints: page.setTints
-    }
-
     // The goal, the points to move, the button.
     Item {
         id: side
         x: 12
         width: 250
         height: parent.height
+        Flickable {
+        id: settings
+        width: parent.width - 6
+        height: parent.height
+        contentHeight: settingsColumn.implicitHeight + 10
+        clip: true
+        interactive: false
+        boundsBehavior: Flickable.StopAtBounds
         Column {
-            width: parent.width - 12
+            id: settingsColumn
+            width: parent.width - 6
             spacing: 6
             Item { width: 1; height: 6 }
             Header { text: "STRONGER IN" }
@@ -309,11 +317,40 @@ Item {
                 }
             }
             Note { text: "How many passive points the tree may give back and place better. Points you have not spent yet are spent first." }
+            Item { width: 1; height: 6 }
+            Header { text: "IT MAY CHANGE" }
+            Repeater {
+                model: [["mayTree", "Passives"], ["mayGems", "Support gems"], ["mayGear", "Gear"]]
+                delegate: Tick { required property var modelData; text: modelData[1]; on: !!page.store && page.store[modelData[0]]; onClicked: page.store[modelData[0]] = !on }
+            }
+            Item { width: 1; height: 6 }
+            Header { text: "MUST STAY" }
+            Repeater {
+                model: [["keepNotables", "All notables I have"], ["keepResists", "Resistances never lower"]]
+                delegate: Tick { required property var modelData; text: modelData[1]; on: !!page.store && page.store[modelData[0]]; onClicked: page.store[modelData[0]] = !on }
+            }
+            Note { text: (page.store && page.store.lockedPoints.length > 0 ? page.store.lockedPoints.length + (page.store.lockedPoints.length === 1 ? " point is" : " points are") + " locked and stay. " : "") + "Right-click a point under TREE to lock it." }
+            Column {
+                width: parent.width
+                spacing: 6
+                visible: !!page.build && !!page.build.sets && page.build.sets.count > 1
+                Item { width: 1; height: 2 }
+                Header { text: "WITH WEAPON SET" }
+                Row {
+                    spacing: 6
+                    Repeater {
+                        model: page.build && page.build.sets ? page.build.sets.count : 0
+                        delegate: Chip { required property int index; text: ["I", "II", "III"][index]; on: page.build.sets.active === index + 1; onClicked: if (!on) page.store.holdSet(index + 1) }
+                    }
+                }
+            }
             Item { width: 1; height: 8 }
             TextButton {
+                readonly property bool can: !!page.store && !!page.store.build && !page.store.planBusy && (page.store.mayTree || page.store.mayGems || page.store.mayGear)
+                visible: true
                 text: page.store && page.store.planBusy ? "Working…" : page.plan ? "Work it out again" : "Work it out"
-                opacity: page.store && page.store.build && !page.store.planBusy ? 1 : 0.4
-                onClicked: if (page.store && page.store.build && !page.store.planBusy) page.store.workOut()
+                opacity: can ? 1 : 0.4
+                onClicked: if (can) page.store.workOut()
             }
             Note {
                 visible: !!page.store && page.store.planBusy
@@ -333,6 +370,8 @@ Item {
                     + "; each offer is then tried in your build."
             }
         }
+        }
+        WheelScroll { anchors.fill: settings; flick: settings; step: 80 }
         Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.divider }
     }
 
@@ -434,94 +473,109 @@ Item {
                             visible: row.kind === "tree"
                             width: parent.width
                             spacing: 2
-                            readonly property var step: row.tree ? row.tree.steps[Math.min(page.treeStep, row.tree.steps.length - 1)] : null
                             id: treeBody
-                            Say {
-                                text: "In " + (row.tree ? row.tree.steps.length : 0) + " steps, each pictured below. Nothing changes in the game: do the steps there, or press \"Take this tree\" to keep it here in the planner."
-                            }
+                            Say { text: "Follow the numbers on the map. Nothing changes in the game: do it there, or press \"Take this tree\" to keep it here in the planner." }
                             Item { width: 1; height: 4 }
-                            Row {
-                                spacing: 8
-                                visible: !!row.tree && row.tree.steps.length > 1
-                                Small { text: "‹"; width: 26; pad: 0; opacity: page.treeStep > 0 ? 1 : 0.35; onClicked: if (page.treeStep > 0) page.treeStep--; Accessible.name: "The step before" }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: "Step " + (page.treeStep + 1) + " of " + (row.tree ? row.tree.steps.length : 0); color: Theme.text(); font.family: Theme.body; font.pixelSize: 13; font.weight: Font.DemiBold }
-                                Small { text: "›"; width: 26; pad: 0; opacity: row.tree && page.treeStep < row.tree.steps.length - 1 ? 1 : 0.35; onClicked: if (row.tree && page.treeStep < row.tree.steps.length - 1) page.treeStep++; Accessible.name: "The next step" }
-                            }
-                            Item { width: 1; height: 4 }
+                            // One map with every step, the list beside it (MN,
+                            // 2026-12-23: "definitiv B").
                             Loader {
                                 width: parent.width
-                                active: row.kind === "tree" && page.visible && !!treeBody.step
+                                active: row.kind === "tree" && page.visible && !!row.tree
                                 sourceComponent: Row {
-                                    id: treePanes
-                                    readonly property var step: treeBody.step
-                                    readonly property var points: step ? page.idsOf(step.out).concat(page.idsOf(step.into)) : []
-                                    readonly property real each: (width - 2 * 30) / 3
-                                    readonly property real tall: Math.max(p1.needs, p2.needs, p3.needs)
-                                    spacing: 5
-                                    StepPane {
-                                        id: p1
-                                        width: treePanes.each; height: treePanes.tall
-                                        number: 1; title: "NOW"
-                                        StepTree { width: parent.width; height: 230; around: treePanes.points; alloc: page.allocAt(row.tree, page.treeStep) }
-                                        Say { text: treePanes.step && treePanes.step.out.length > 0 ? "You have " + page.names(treePanes.step.out) + "." : "These points are not taken yet, and you have points left." }
+                                    id: oneMap
+                                    readonly property var steps: Way.planSteps(row.tree)
+                                    readonly property var give: { const l = []; for (let i = 0; i < steps.length; i++) l.push.apply(l, steps[i].give); return l }
+                                    /// All steps in view, or the one picked.
+                                    function show() {
+                                        const ids = []
+                                        for (let i = 0; i < steps.length; i++) if (page.treeStep === 0 || steps[i].n === page.treeStep) ids.push.apply(ids, steps[i].ids.concat(steps[i].give))
+                                        map.goToAll(ids)
                                     }
-                                    Arrow { width: 20; y: treePanes.tall / 2 - 14 }
-                                    StepPane {
-                                        id: p2
-                                        width: treePanes.each; height: treePanes.tall
-                                        number: 2; title: "DO THIS"; tint: Theme.accent()
-                                        StepTree { width: parent.width; height: 230; around: treePanes.points; alloc: page.allocAt(row.tree, page.treeStep); giveIds: treePanes.step ? page.idsOf(treePanes.step.out) : []; takeIds: treePanes.step ? page.idsOf(treePanes.step.into) : [] }
-                                        Say {
-                                            visible: !!treePanes.step && treePanes.step.out.length > 0
-                                            textFormat: Text.StyledText
-                                            text: treePanes.step ? "<font color=\"#ff6b5e\"><b>× Give back</b></font> " + page.names(treePanes.step.out) : ""
+                                    spacing: 14
+                                    PassiveTree {
+                                        id: map
+                                        width: oneMap.width - 14 - 320
+                                        height: 480
+                                        tree: page.store ? page.store.tree : null
+                                        art: page.store ? page.store.treeArt : null
+                                        ascendancy: page.build ? page.build.ascendancy : ""
+                                        attrs: page.build && page.build.attrs ? page.build.attrs : ({})
+                                        sets: page.build && page.build.sets ? page.build.sets.nodes : ({})
+                                        jewels: page.build && page.build.jewels ? page.build.jewels : ({})
+                                        setTints: page.setTints
+                                        alloc: row.tree.before || []
+                                        way: oneMap.steps
+                                        wayGive: oneMap.give
+                                        wayAt: page.treeStep
+                                        locked: page.store ? page.store.lockedPoints : []
+                                        onFittedChanged: if (fitted) oneMap.show()
+                                        onWayAtChanged: oneMap.show()
+                                        NodeTip {
+                                            readonly property var node: map.hoverNode
+                                            visible: !!node
+                                            name: node ? node.name : ""
+                                            kind: node ? node.kind : ""
+                                            lines: node ? node.sd : []
+                                            taken: !!node && map.allocSet[node.id] === true
+                                            atX: node ? map.screenX(node) : 0
+                                            atY: node ? map.screenY(node) : 0
+                                            z: 5
                                         }
-                                        Say {
-                                            textFormat: Text.StyledText
-                                            text: treePanes.step ? "<font color=\"#46d97a\"><b>+ Take</b></font> " + page.names(treePanes.step.into) : ""
+                                        Row {
+                                            anchors.right: parent.right
+                                            anchors.bottom: parent.bottom
+                                            anchors.margins: 8
+                                            spacing: 6
+                                            Small { text: "−"; width: 26; pad: 0; onClicked: map.zoomAt(map.width / 2, map.height / 2, 0.8); Accessible.name: "Further away" }
+                                            Small { text: "+"; width: 26; pad: 0; onClicked: map.zoomAt(map.width / 2, map.height / 2, 1.25); Accessible.name: "Nearer" }
+                                        }
+                                        Column {
+                                            x: 10; y: 10
+                                            spacing: 3
+                                            Text { text: "● take, in the order of the numbers"; color: map.wayTint; font.family: Theme.body; font.pixelSize: 12; font.weight: Font.Medium }
+                                            Text { visible: oneMap.give.length > 0; text: "× give back"; color: "#ff6b5e"; font.family: Theme.body; font.pixelSize: 12; font.weight: Font.Medium }
                                         }
                                     }
-                                    Arrow { width: 20; y: treePanes.tall / 2 - 14 }
-                                    StepPane {
-                                        id: p3
-                                        width: treePanes.each; height: treePanes.tall
-                                        number: 3; title: "RESULT"; tint: "#46d97a"
-                                        StepTree { width: parent.width; height: 230; around: treePanes.points; alloc: page.allocAt(row.tree, page.treeStep + 1) }
-                                        Text {
+                                    Column {
+                                        id: order
+                                        width: 320
+                                        spacing: 4
+                                        Item {
                                             width: parent.width
-                                            wrapMode: Text.WordWrap
-                                            text: treePanes.step ? page.pct(treePanes.step.worth) + " " + page.goalWord(row.tree.goal) : ""
-                                            color: "#7fdc9a"
-                                            font.family: Theme.body; font.pixelSize: 15; font.weight: Font.DemiBold
+                                            height: 24
+                                            Header { anchors.verticalCenter: parent.verticalCenter; text: "IN THIS ORDER" }
+                                            Small { anchors.right: parent.right; visible: page.treeStep !== 0; text: "Show all"; onClicked: page.treeStep = 0 }
                                         }
-                                        Numbers { width: parent.width; visible: !!treePanes.step && !!treePanes.step.delta; list: treePanes.step ? page.beforeAfter(treePanes.step.delta).slice(0, 5) : [] }
+                                        Repeater {
+                                            model: row.tree ? row.tree.steps : []
+                                            delegate: Rectangle {
+                                                id: stepLine
+                                                required property var modelData
+                                                required property int index
+                                                readonly property bool now: page.treeStep === index + 1
+                                                width: order.width
+                                                height: stepText.implicitHeight + 12
+                                                color: now ? Qt.rgba(1, 1, 1, 0.1) : stepArea.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+                                                Rectangle {
+                                                    x: 6
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: 22; height: 22; radius: 11
+                                                    color: stepLine.now ? "#ffffff" : map.wayTint
+                                                    Text { anchors.centerIn: parent; text: String(stepLine.index + 1); color: "#05070a"; font.family: Theme.body; font.pixelSize: 12; font.weight: Font.Bold }
+                                                }
+                                                Column {
+                                                    id: stepText
+                                                    x: 38; y: 6
+                                                    width: parent.width - 38 - 62
+                                                    spacing: 2
+                                                    Say { visible: stepLine.modelData.out.length > 0; textFormat: Text.StyledText; text: "<font color=\"#ff6b5e\"><b>×</b></font> " + page.names(stepLine.modelData.out) }
+                                                    Say { textFormat: Text.StyledText; text: "<font color=\"#5ee6ff\"><b>+</b></font> " + page.names(stepLine.modelData.into); color: Theme.text() }
+                                                }
+                                                Text { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: page.pct(stepLine.modelData.worth); color: "#7fdc9a"; font.family: Theme.body; font.pixelSize: 13; font.weight: Font.DemiBold }
+                                                MouseArea { id: stepArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.treeStep = stepLine.now ? 0 : stepLine.index + 1; Accessible.role: Accessible.Button; Accessible.name: "Show step " + (stepLine.index + 1) }
+                                            }
+                                        }
                                     }
-                                }
-                            }
-                            Item { width: 1; height: 6 }
-                            Header { text: "ALL STEPS" }
-                            Repeater {
-                                model: row.tree ? row.tree.steps : []
-                                delegate: Rectangle {
-                                    id: stepLine
-                                    required property var modelData
-                                    required property int index
-                                    width: parent.width
-                                    height: stepText.implicitHeight + 8
-                                    color: page.treeStep === index ? Qt.rgba(1, 1, 1, 0.08) : stepArea.containsMouse ? Qt.rgba(1, 1, 1, 0.04) : "transparent"
-                                    Text {
-                                        id: stepText
-                                        x: 8; y: 4
-                                        width: parent.width - 16
-                                        wrapMode: Text.WordWrap
-                                        textFormat: Text.StyledText
-                                        text: (stepLine.index + 1) + ".  " + (stepLine.modelData.out.length > 0 ? "<font color=\"#ff6b5e\">Give back</font> " + page.names(stepLine.modelData.out) + ", then " : "")
-                                            + "<font color=\"#46d97a\">take</font> " + page.names(stepLine.modelData.into) + "  <font color=\"" + Theme.accent() + "\">" + page.pct(stepLine.modelData.worth) + "</font>"
-                                        color: Theme.textSoft()
-                                        font.family: Theme.body
-                                        font.pixelSize: 12
-                                    }
-                                    MouseArea { id: stepArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.treeStep = stepLine.index; Accessible.role: Accessible.Button; Accessible.name: "Show step " + (stepLine.index + 1) }
                                 }
                             }
                             Item { width: 1; height: 4 }

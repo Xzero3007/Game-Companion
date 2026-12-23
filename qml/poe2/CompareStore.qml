@@ -1,5 +1,6 @@
 import QtQuick
 import GameCompanion
+import "waykit.js" as Way
 
 // The planner's builds side by side (MN, 2026-12-23): the person's own one
 // first, and any of the others laid over the open one, each in a colour of
@@ -69,6 +70,72 @@ QtObject {
             store.plans = all
         }, function (e) { delete store.asked[file]; if (planner.build) planner.fail(e) })
     }
+    // -------------------------------------------- the builds' numbers
+
+    /// file -> what the engine worked out for it (`measure`): stats, about.
+    property var numbers: ({})
+    property var counting: ({})
+    /// Whether something shows them (the strip under the tree, COMPARE).
+    property bool wantNumbers: false
+    onWantNumbersChanged: count()
+    onLayersChanged: { count(); if (wayFile && on[wayFile] === undefined) wayFile = "" }
+    /// One after the other: each takes the engine a moment.
+    function count() {
+        if (!wantNumbers || !planner || !planner.build || Object.keys(counting).length > 0) return
+        for (let i = 0; i < layers.length; i++) {
+            const file = layers[i].file
+            if (numbers[file]) continue
+            counting = { [file]: true }
+            planner.engine("measure", { file: file }).then(function (m) {
+                const all = Object.assign({}, store.numbers)
+                all[file] = m
+                store.counting = ({})
+                store.numbers = all
+            }, function (e) {
+                const all = Object.assign({}, store.numbers)
+                all[file] = { error: String(e.message || e) }
+                store.counting = ({})
+                store.numbers = all
+            })
+            return
+        }
+    }
+
+    // ------------------------------------------- the view, the way there
+
+    /// "map": all on one map; "side": the open build and one other beside it.
+    property string view: prefs.plannerCompareView === "side" ? "side" : "map"
+    function setView(v) { view = v; Poe2.setPref("plannerCompareView", JSON.stringify(v)) }
+    readonly property bool commonGrey: prefs.plannerCommonGrey === true
+    function setCommonGrey(on) { Poe2.setPref("plannerCommonGrey", JSON.stringify(on)) }
+    /// The numbers under the tree are folded away.
+    readonly property bool folded: prefs.plannerNumbersFolded === true
+    function setFolded(on) { Poe2.setPref("plannerNumbersFolded", JSON.stringify(on)) }
+    /// The build whose way is shown in the open tree ("": none), and the way.
+    property string wayFile: ""
+    readonly property var wayLayer: { for (let i = 0; i < layers.length; i++) if (layers[i].file === wayFile) return layers[i]; return null }
+    readonly property var way: {
+        if (!wayLayer || !planner.tree || !planner.build) return null
+        const mine = {}
+        for (let i = 0; i < planner.build.alloc.length; i++) mine[planner.build.alloc[i]] = true
+        return Way.way(planner.tree, mine, wayLayer.ids, wayLayer.sets)
+    }
+    property int wayAt: 0
+    onWayFileChanged: wayAt = 0
+    /// What the open build would have at the way's end ({ delta }).
+    property var wayEnd: null
+    onWayChanged: { wayEnd = null; if (way && way.steps.length > 0) wayLater.restart() }
+    property Timer wayLater: Timer {
+        interval: 400
+        onTriggered: {
+            const w = store.way
+            if (!w || !store.planner.build) return
+            const take = []
+            for (let i = 0; i < w.steps.length; i++) for (let k = 0; k < w.steps[i].ids.length; k++) take.push({ id: w.steps[i].ids[k], set: store.wayLayer.sets[w.steps[i].ids[k]] || 0 })
+            store.planner.engine("asif", { take: take, give: w.give }).then(function (r) { if (store.way === w) store.wayEnd = r }, function () { })
+        }
+    }
+
     function readAll() { for (const f in on) if (f !== open) read(f) }
     /// The builds laid over the open one: [{ file, name, tint, plan, ids }].
     readonly property var layers: {
@@ -76,16 +143,26 @@ QtObject {
         for (let i = 0; i < tabs.length; i++) {
             const t = tabs[i], p = plans[t.file]
             if (!t.tint || !p) continue
-            const ids = {}
-            for (let k = 0; k < p.nodes.length; k++) ids[p.nodes[k].id] = true
-            out.push({ file: t.file, name: t.name, tint: t.tint, plan: p, ids: ids })
+            const ids = {}, sets = {}
+            for (let k = 0; k < p.nodes.length; k++) { ids[p.nodes[k].id] = true; if (p.nodes[k].set) sets[p.nodes[k].id] = p.nodes[k].set }
+            out.push({ file: t.file, name: t.name, tint: t.tint, plan: p, ids: ids, sets: sets, numbers: store.numbers[t.file] || null })
         }
         return out
     }
     /// The points of the open build against one layer: both, only the open
     /// one's, only the layer's.
     function counts(layer) {
-        const alloc = planner && planner.build ? planner.build.alloc : []
+        let alloc = planner && planner.build ? planner.build.alloc : []
+        // The campaign's rewards are no points of the tree.
+        if (planner && planner.tree) {
+            const real = {}
+            planner.tree.nodes.forEach(function (n) { if (n.kind !== "ClassStart" && n.kind !== "AscendClassStart") real[n.id] = true })
+            alloc = alloc.filter(function (id) { return real[id] })
+            let both = 0, all = 0
+            for (const id in layer.ids) if (real[id]) all++
+            for (let i = 0; i < alloc.length; i++) if (layer.ids[alloc[i]]) both++
+            return { both: both, mine: alloc.length - both, theirs: all - both }
+        }
         let both = 0
         for (let i = 0; i < alloc.length; i++) if (layer.ids[alloc[i]]) both++
         return { both: both, mine: alloc.length - both, theirs: layer.plan.nodes.length - both }
@@ -95,6 +172,7 @@ QtObject {
     onOpenChanged: {
         // The one just left may have been changed while it was open.
         if (wasOpen && plans[wasOpen]) { const all = Object.assign({}, plans); delete all[wasOpen]; plans = all }
+        if (wasOpen && numbers[wasOpen]) { const all = Object.assign({}, numbers); delete all[wasOpen]; numbers = all }
         wasOpen = open
         readAll()
     }
@@ -105,6 +183,7 @@ QtObject {
         if (gone) on = o
         // A file saved anew under its name is read anew.
         plans = ({})
+        numbers = ({})
         readAll()
     }
     property Connections builds: Connections {
@@ -118,5 +197,7 @@ QtObject {
         const parts = planner ? planner.demo.split(",") : []
         for (let i = 0; i < parts.length; i++) if (parts[i].indexOf("over=") === 0) { const o = Object.assign({}, on); o[parts[i].slice(5)] = Object.keys(o).length; on = o }
             else if (parts[i].indexOf("over-focus=") === 0) focus = parts[i].slice(11)
+            else if (parts[i] === "over-side") view = "side"
+            else if (parts[i].indexOf("over-way=") === 0) wayFile = parts[i].slice(9)
     }
 }

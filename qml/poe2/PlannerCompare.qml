@@ -187,6 +187,15 @@ Item {
                 font.pixelSize: 12
             }
 
+            Title { text: "IN NUMBERS" }
+            Rectangle {
+                width: Math.min(column.width, list.width - 8)
+                height: numbers.implicitHeight + 20
+                color: Theme.card()
+                border.color: Theme.divider
+                CompareNumbers { id: numbers; x: 14; y: 10; width: parent.width - 28; full: true; store: page.store; compare: page.compare }
+            }
+
             Title { text: "SKILLS AND GEMS" }
             Repeater {
                 model: page.skillRows

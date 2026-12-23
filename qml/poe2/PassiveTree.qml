@@ -52,12 +52,54 @@ Item {
     Component.onCompleted: canvas.bring()
     /// Both pictures anew.
     function draw() { canvas.requestPaint(); marks.requestPaint() }
-    /// Other builds laid over it: [{ name, tint, ids: { id: true } }], and
-    /// what stands out: "all", "same" (every one has it), "mine", "theirs".
+    /// Other builds laid over it: [{ name, tint, ids: { id: true }, sets:
+    /// { id: weapon set } }], and what stands out: "all", "same" (every one
+    /// has it), "mine", "theirs". Only what differs is drawn in their
+    /// colours; a way all share is drawn once, as the open build's (MN,
+    /// 2026-12-23), or in grey (`commonGrey`).
     property var layers: []
     property string focusOn: "all"
+    property bool commonGrey: false
+    /// Compared with `layers`, but only this build is drawn (side by side).
+    property bool bare: false
     onLayersChanged: canvas.requestPaint()
     onFocusOnChanged: canvas.requestPaint()
+    onCommonGreyChanged: canvas.requestPaint()
+    /// Whether each of the builds has a point.
+    function shared(id) {
+        if (layers.length === 0 || !allocSet[id]) return false
+        for (let i = 0; i < layers.length; i++) if (!layers[i].ids[id]) return false
+        return true
+    }
+    /// A way to follow: [{ n, ids, end }] (waykit.js), numbered at each
+    /// step's end; `wayGive` the points to give back; `wayAt` the step that
+    /// stands out (0: all).
+    property var way: []
+    property var wayGive: []
+    property int wayAt: 0
+    onWayChanged: marks.requestPaint()
+    onWayGiveChanged: marks.requestPaint()
+    onWayAtChanged: marks.requestPaint()
+    readonly property color wayTint: "#5ee6ff"
+    /// The links of one step, up to where it hangs on the tree.
+    function wayLinks(step) {
+        const own = {}, held = {}
+        for (let i = 0; i < step.ids.length; i++) own[step.ids[i]] = true
+        for (let k = 0; k < way.length && way[k].n < step.n; k++) for (let i = 0; i < way[k].ids.length; i++) held[way[k].ids[i]] = true
+        const gone = {}
+        for (let i = 0; i < wayGive.length; i++) gone[wayGive[i]] = true
+        const has = function (id) { return own[id] || held[id] || allocSet[id] && !gone[id] }
+        return tree ? tree.links.filter(function (l) { return (own[l[0]] || own[l[1]]) && has(l[0]) && has(l[1]) }) : []
+    }
+    /// Taken points that do nothing for the build (ids), and the ones the
+    /// person locked (they stay).
+    property var bad: []
+    property var locked: []
+    onBadChanged: marks.requestPaint()
+    onLockedChanged: marks.requestPaint()
+    /// Tells a second view beside it where this one looks.
+    signal looked(real x, real y, real zoom)
+    function look(x, y, z) { if (cx === x && cy === y && zoom === z) return; cx = x; cy = y; zoom = z; draw() }
     /// How strong a point of any of the builds is drawn (0 to 1).
     function strength(id) {
         if (layers.length === 0 || focusOn === "all") return 1
@@ -169,11 +211,11 @@ Item {
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
         for (let i = 0; i < nodes.length; i++) {
             const n = nodes[i]
-            if (still ? around.indexOf(n.id) < 0 : !allocSet[n.id] || n.asc !== "") continue
+            if (still ? around.indexOf(n.id) < 0 : n.asc !== "" || !(allocSet[n.id] || layers.some(function (l) { return l.ids[n.id] }))) continue
             x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y)
         }
         if (x0 === Infinity) { x0 = tree.box[0]; y0 = tree.box[1]; x1 = tree.box[2]; y1 = tree.box[3] }
-        const pad = still ? 420 : 2500
+        const pad = still ? 420 : 1100
         x0 -= pad; y0 -= pad; x1 += pad; y1 += pad
         zoom = Math.min(width / (x1 - x0), height / (y1 - y0))
         cx = (x0 + x1) / 2
@@ -181,6 +223,7 @@ Item {
         if (still) zoom = Math.min(zoom, 0.3)
         fitted = (alloc || []).length > 0
         draw()
+        looked(cx, cy, zoom)
     }
     /// Where a point stands in the view.
     function screenX(n) { return (n.x - cx) * zoom + width / 2 }
@@ -193,6 +236,37 @@ Item {
         cy = n.y
         zoom = Math.max(zoom, 0.14)
         draw()
+        looked(cx, cy, zoom)
+    }
+    /// Brings several points into view, with room round them.
+    function goToAll(ids) {
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+        for (let i = 0; i < ids.length; i++) {
+            const n = byId[ids[i]]
+            if (n) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y) }
+        }
+        if (x0 === Infinity || width <= 0) return
+        cx = (x0 + x1) / 2
+        cy = (y0 + y1) / 2
+        zoom = Math.max(0.03, Math.min(0.16, width / (x1 - x0 + 1600), height / (y1 - y0 + 1600)))
+        draw()
+        looked(cx, cy, zoom)
+    }
+    /// Links as one path of a picture.
+    function trace(ctx, list) {
+        ctx.beginPath()
+        for (let i = 0; i < list.length; i++) {
+            const l = list[i], a = byId[l[0]], b = byId[l[1]]
+            if (!a || !b) continue
+            ctx.moveTo(screenX(a), screenY(a))
+            if (l.length === 5) {
+                const a0 = Math.atan2(a.y - l[3], a.x - l[2])
+                let d = Math.atan2(b.y - l[3], b.x - l[2]) - a0
+                while (d > Math.PI) d -= 2 * Math.PI
+                while (d < -Math.PI) d += 2 * Math.PI
+                ctx.arc((l[2] - cx) * zoom + width / 2, (l[3] - cy) * zoom + height / 2, l[4] * zoom, a0, a0 + d, d < 0)
+            } else ctx.lineTo(screenX(b), screenY(b))
+        }
     }
     function zoomAt(px, py, factor) {
         const z = Math.max(0.006, Math.min(0.6, zoom * factor))
@@ -203,6 +277,7 @@ Item {
         cx = tx - (px - width / 2) / z
         cy = ty - (py - height / 2) / z
         draw()
+        looked(cx, cy, zoom)
     }
     /// The node under a point of the view, or null.
     function nodeAt(px, py) {
@@ -281,7 +356,7 @@ Item {
             // Links by what they are: free, within reach, the build's, and
             // each weapon set's; the brighter ones later, over a soft glow.
             const kinds = [[], [], [], [], [], []], faint = [[], [], [], [], [], []]
-            const over = view.layers.map(function () { return { on: [], faint: [] } })
+            const over = {}, common = []
             const links = view.tree.links
             for (let i = 0; i < links.length; i++) {
                 const l = links[i]
@@ -291,49 +366,25 @@ Item {
                 const onA = taken[a.id], onB = taken[b.id]
                 const set = Math.max(sets[a.id] || 0, sets[b.id] || 0)
                 const strong = view.layers.length === 0 || Math.max(view.strength(a.id), view.strength(b.id)) === 1
+                // Whose way it is: the open build's keeps its own colours.
                 const kind = onA && onB ? (set > 0 ? 2 + Math.min(set, 3) : 2) : onA || onB ? 1 : 0
+                if (kind >= 2 && view.commonGrey && view.shared(a.id) && view.shared(b.id)) { common.push(l); continue }
                 if (strong || kind === 0) kinds[kind].push(l); else faint[kind].push(l)
-                for (let k = 0; k < over.length; k++) if (view.layers[k].ids[a.id] && view.layers[k].ids[b.id]) (strong ? over[k].on : over[k].faint).push(l)
-            }
-            // A list of links as one path; `shift` screen pixels to the side,
-            // so that several builds' lines run beside each other.
-            const beside = function (list, shift) {
-                ctx.beginPath()
-                for (let i = 0; i < list.length; i++) {
-                    const l = list[i], a = view.byId[l[0]], b = view.byId[l[1]]
-                    const off = view.layers.length === 1 && !(taken[a.id] && taken[b.id]) ? 0 : shift
-                    if (l.length === 5) {
-                        const a0 = Math.atan2(a.y - l[3], a.x - l[2])
-                        let d = Math.atan2(b.y - l[3], b.x - l[2]) - a0
-                        while (d > Math.PI) d -= 2 * Math.PI
-                        while (d < -Math.PI) d += 2 * Math.PI
-                        const r = Math.max(1, l[4] * z + off), mx = sx(l[2]), my = sy(l[3])
-                        ctx.moveTo(mx + Math.cos(a0) * r, my + Math.sin(a0) * r)
-                        ctx.arc(mx, my, r, a0, a0 + d, d < 0)
-                    } else {
-                        let dx = b.x - a.x, dy = b.y - a.y
-                        const far = Math.hypot(dx, dy) || 1
-                        const way = dx > 0 || (dx === 0 && dy > 0) ? 1 : -1
-                        const nx = -dy / far * way * off, ny = dx / far * way * off
-                        ctx.moveTo(sx(a.x) + nx, sy(a.y) + ny)
-                        ctx.lineTo(sx(b.x) + nx, sy(b.y) + ny)
-                    }
+                if (kind >= 2 || view.bare) continue
+                const who = []
+                let theirSet = 0
+                for (let k = 0; k < view.layers.length; k++) {
+                    const y = view.layers[k]
+                    if (!y.ids[a.id] || !y.ids[b.id]) continue
+                    who.push(k)
+                    if (y.sets) theirSet = Math.max(theirSet, y.sets[a.id] || 0, y.sets[b.id] || 0)
                 }
+                if (who.length === 0) continue
+                const key = who.join(",") + "|" + theirSet + "|" + strong
+                if (!over[key]) over[key] = { who: who, set: theirSet, strong: strong, list: [] }
+                over[key].list.push(l)
             }
-            const path = function (list) {
-                ctx.beginPath()
-                for (let i = 0; i < list.length; i++) {
-                    const l = list[i], a = view.byId[l[0]], b = view.byId[l[1]]
-                    ctx.moveTo(sx(a.x), sy(a.y))
-                    if (l.length === 5) {
-                        const a0 = Math.atan2(a.y - l[3], a.x - l[2])
-                        let d = Math.atan2(b.y - l[3], b.x - l[2]) - a0
-                        while (d > Math.PI) d -= 2 * Math.PI
-                        while (d < -Math.PI) d += 2 * Math.PI
-                        ctx.arc(sx(l[2]), sy(l[3]), l[4] * z, a0, a0 + d, d < 0)
-                    } else ctx.lineTo(sx(b.x), sy(b.y))
-                }
-            }
+            const path = function (list) { view.trace(ctx, list) }
             const looks = [["#4d4738", 5, 1], ["#a5682c", 7, 1.3], ["#fbe9a9", 11, 2.2], [view.setTints[0], 14, 3], [view.setTints[1], 14, 3], [view.setTints[2], 14, 3]]
             ctx.lineCap = "round"
             // No spikes where a line meets a flat bend.
@@ -362,14 +413,46 @@ Item {
                 ctx.stroke()
             }
 
-            // The other builds' lines, each beside the open one's.
-            const step = Math.max(3.2, 13 * z)
-            for (let k = 0; k < over.length; k++) {
-                const shift = step * (Math.floor(k / 2) + 1) * (k % 2 === 0 ? 1 : -1)
-                ctx.strokeStyle = view.layers[k].tint
-                ctx.lineWidth = Math.max(2, 8 * z)
-                if (over[k].faint.length > 0) { ctx.globalAlpha = 0.22; beside(over[k].faint, shift); ctx.stroke(); ctx.globalAlpha = 1 }
-                if (over[k].on.length > 0) { beside(over[k].on, shift); ctx.stroke() }
+            if (common.length > 0) {
+                path(common)
+                ctx.strokeStyle = "#8f8f98"
+                ctx.lineWidth = Math.max(2, 9 * z)
+                ctx.stroke()
+            }
+
+            // Where the other builds go another way: a dark edge, the
+            // build's colour, and a core in the weapon set's red or green.
+            // A way that several of them share is striped in their colours.
+            for (const key in over) {
+                const o = over[key]
+                const w = Math.max(o.set > 0 ? 7.5 : 3.4, (o.set > 0 ? 20 : 15) * z)
+                ctx.globalAlpha = o.strong ? 1 : 0.22
+                path(o.list)
+                ctx.strokeStyle = "#05070a"
+                ctx.lineWidth = w + 3
+                ctx.stroke()
+                ctx.lineWidth = w
+                ctx.strokeStyle = view.layers[o.who[0]].tint
+                ctx.stroke()
+                if (o.who.length > 1) {
+                    ctx.lineCap = "butt"
+                    for (let k = 1; k < o.who.length; k++) {
+                        // Dash lengths are in line widths here.
+                        ctx.setLineDash([2.4, 2.4 * (o.who.length - 1)])
+                        ctx.lineDashOffset = -2.4 * (k - 1)
+                        ctx.strokeStyle = view.layers[o.who[k]].tint
+                        ctx.stroke()
+                    }
+                    ctx.setLineDash([])
+                    ctx.lineDashOffset = 0
+                    ctx.lineCap = "round"
+                }
+                if (o.set > 0) {
+                    ctx.lineWidth = w * 0.45
+                    ctx.strokeStyle = view.setTints[Math.min(o.set, 3) - 1]
+                    ctx.stroke()
+                }
+                ctx.globalAlpha = 1
             }
 
             // Points.
@@ -382,7 +465,11 @@ Item {
                 const set = on ? sets[n.id] || 0 : 0
                 const attr = on ? view.attrs[n.id] : undefined
                 const there = []
-                for (let k = 0; k < view.layers.length; k++) if (view.layers[k].ids[n.id]) there.push(view.layers[k].tint)
+                let theirSet = 0
+                for (let k = 0; k < view.layers.length && !view.bare; k++) if (view.layers[k].ids[n.id]) {
+                    there.push(view.layers[k].tint)
+                    if (view.layers[k].sets) theirSet = Math.max(theirSet, view.layers[k].sets[n.id] || 0)
+                }
                 const strong = on || there.length > 0 ? view.strength(n.id) : 1
                 let r = Math.max(n.kind === "Normal" ? 1.5 : 2.5, view.kindRadius(n.kind) * z)
                 if (n.kind === "ClassStart" || n.kind === "AscendClassStart") {
@@ -432,9 +519,25 @@ Item {
                     ctx.stroke()
                     ctx.globalAlpha = 1
                 }
-                // A point only others have: their colours share a ring. One of
-                // the open build's own shows it by the lines beside it.
-                if (there.length > 0 && !on) {
+                // A point only others have: their colours share a ring, with
+                // the weapon set's red or green inside it.
+                if (there.length > 0 && !on && n.kind === "Normal" && z < 0.07) {
+                    // Far out a small point is a dot on its line, no ring.
+                    ctx.globalAlpha = strong
+                    ctx.beginPath()
+                    ctx.arc(x, y, Math.max(3.4, 34 * z), 0, 2 * Math.PI)
+                    ctx.fillStyle = "#05070a"
+                    ctx.fill()
+                    for (let k = 0; k < there.length; k++) {
+                        ctx.beginPath()
+                        ctx.moveTo(x, y)
+                        ctx.arc(x, y, Math.max(2.6, 28 * z), -Math.PI / 2 + 2 * Math.PI * k / there.length, -Math.PI / 2 + 2 * Math.PI * (k + 1) / there.length)
+                        ctx.closePath()
+                        ctx.fillStyle = there[k]
+                        ctx.fill()
+                    }
+                    ctx.globalAlpha = 1
+                } else if (there.length > 0 && !on) {
                     const wide = Math.max(2.4, 9 * z), far = r + Math.max(1.5, 3 * z) + (set > 0 ? wide : 0) + wide / 2
                     ctx.globalAlpha = strong
                     ctx.lineWidth = wide
@@ -443,6 +546,13 @@ Item {
                         ctx.beginPath()
                         ctx.arc(x, y, far, -Math.PI / 2 + 2 * Math.PI * k / there.length, -Math.PI / 2 + 2 * Math.PI * (k + 1) / there.length)
                         ctx.strokeStyle = there[k]
+                        ctx.stroke()
+                    }
+                    if (theirSet > 0) {
+                        ctx.beginPath()
+                        ctx.arc(x, y, Math.max(1, far - wide * 0.9), 0, 2 * Math.PI)
+                        ctx.lineWidth = Math.max(1.6, wide * 0.7)
+                        ctx.strokeStyle = view.setTints[Math.min(theirSet, 3) - 1]
                         ctx.stroke()
                     }
                     ctx.lineCap = "round"
@@ -491,6 +601,38 @@ Item {
                 ctx.stroke()
                 return { x: x, y: y, r: r }
             }
+            // The way to follow: its lines and points, a number at each step's
+            // end, a red cross on what is given back.
+            const wide = Math.max(3.2, 13 * z)
+            for (let i = 0; i < view.way.length; i++) {
+                const step = view.way[i]
+                const strong = view.wayAt === 0 || view.wayAt === step.n
+                ctx.globalAlpha = strong ? 1 : 0.4
+                ctx.lineCap = "round"
+                view.trace(ctx, view.wayLinks(step))
+                ctx.strokeStyle = "#05070a"
+                ctx.lineWidth = wide + 3
+                ctx.stroke()
+                ctx.strokeStyle = view.wayTint
+                ctx.lineWidth = wide
+                ctx.stroke()
+                for (let k = 0; k < step.ids.length; k++) {
+                    const p = view.byId[step.ids[k]]
+                    if (z < 0.07 && p && p.kind === "Normal") ring(p.id, 2.4, -8, 1.5, "#05070a", view.wayTint)
+                    else ring(step.ids[k], 3.5, 2, 2.4, view.wayTint)
+                }
+            }
+            ctx.globalAlpha = 1
+            for (let i = 0; i < view.wayGive.length; i++) {
+                const small = z < 0.07
+                const at = ring(view.wayGive[i], small ? 4.5 : 6, small ? -6 : 3, small ? 1.6 : 2.4, "#ff4b3e", small ? "#3a0f0c" : undefined)
+                if (!at) continue
+                const c = at.r * 0.55
+                ctx.beginPath()
+                ctx.moveTo(at.x - c, at.y - c); ctx.lineTo(at.x + c, at.y + c)
+                ctx.moveTo(at.x + c, at.y - c); ctx.lineTo(at.x - c, at.y + c)
+                ctx.stroke()
+            }
             for (let i = 0; i < (view.next || []).length; i++) ring(view.next[i], 6, 4, 2.5, Theme.accent())
             for (let i = 0; i < view.found.length; i++) ring(view.found[i], 10, 6, 3, "#ffffff", "rgba(255,255,255,0.3)")
             if (view.foundAt >= 0) ring(view.foundAt, 16, 14, 3, Theme.accentLight())
@@ -518,6 +660,27 @@ Item {
                 ctx.fillStyle = "#ffffff"
                 ctx.font = "bold 14px " + Theme.body
                 ctx.fillText(text, bx, by + 0.5)
+            }
+            for (let i = 0; i < view.bad.length; i++) badge(ring(view.bad[i], 6, 3, 2, "#ff6b5e"), "!", "#d12f24")
+            for (let i = 0; i < view.locked.length; i++) badge(ring(view.locked[i], 6, 3, 2.4, "#ffffff"), "■", "#4a4852")
+            // The numbers last: nothing may cover them. The first is on top.
+            ctx.font = "bold 13px " + Theme.body
+            for (let i = view.way.length - 1; i >= 0; i--) {
+                const step = view.way[i], n = view.byId[step.end]
+                if (!n || !view.shownNode(n)) continue
+                const x = view.screenX(n), y = view.screenY(n)
+                if (x < -20 || y < -20 || x > width + 20 || y > height + 20) continue
+                const now = view.wayAt === step.n
+                const bx = x, by = y - Math.max(6, view.kindRadius(n.kind) * z * view.grow) - 13
+                ctx.beginPath()
+                ctx.arc(bx, by, now ? 14 : 11, 0, 2 * Math.PI)
+                ctx.fillStyle = now ? "#ffffff" : view.wayTint
+                ctx.fill()
+                ctx.lineWidth = 2
+                ctx.strokeStyle = "#05070a"
+                ctx.stroke()
+                ctx.fillStyle = "#05070a"
+                ctx.fillText(String(step.n), bx, by + 0.5)
             }
             for (let i = 0; i < view.giveIds.length; i++) badge(ring(view.giveIds[i], 8, 4, 3, "#ff4b3e", "rgba(255,75,62,0.25)"), "×", "#d12f24")
             for (let i = 0; i < view.takeIds.length; i++) badge(ring(view.takeIds[i], 8, 4, 3, "#46d97a", "rgba(70,217,122,0.25)"), "+", "#1f9a4d")
@@ -572,6 +735,7 @@ Item {
             canvas.x = 0
             canvas.y = 0
             view.draw()
+            view.looked(view.cx, view.cy, view.zoom)
         }
         onExited: if (view.hoverId >= 0) { view.hoverId = -1; view.hoverNode = null; view.hovered(-1); marks.requestPaint() }
         onWheel: (w) => view.zoomAt(w.x, w.y, w.angleDelta.y > 0 ? 1.25 : 0.8)

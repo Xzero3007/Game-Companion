@@ -29,7 +29,7 @@ Item {
     }
     /// Whether it is known to change nothing in this build.
     function idle(entry) { return !!worth && !!entry && entry.kind === "check" && worth[entry.var] !== undefined && brings(entry).length === 0 }
-    readonly property var idleOnes: section && worth ? section.options.filter(function (o) { return page.idle(o) && !o.changed }) : []
+    readonly property var idleOnes: section && worth ? section.options.filter(function (o) { return page.idle(o) && !o.changed && !(o.advice && o.advice.says === "on" && o.value !== true) }) : []
     property bool showIdle: false
     onSectionChanged: if (!section) showIdle = false
     /// The open section in two columns of about the same length: those
@@ -37,6 +37,9 @@ Item {
     readonly property var columns: {
         let list = section ? section.options : []
         if (worth && idleOnes.length > 0) list = list.filter(function (o) { return idleOnes.indexOf(o) < 0 })
+        // What to tick or untick first, then what only the person knows.
+        const rank = function (o) { const a = o.advice; return !a ? 3 : a.says === "on" ? (o.value === true ? 2 : 0) : a.says === "off" ? (o.value === true ? 0 : 4) : 1 }
+        if (list.some(function (o) { return !!o.advice })) list = list.map(function (o, i) { return { o: o, i: i } }).sort(function (a, b) { return rank(a.o) - rank(b.o) || a.i - b.i }).map(function (x) { return x.o })
         const half = Math.ceil(list.length / 2)
         return list.length > 7 ? [list.slice(0, half), list.slice(half)] : [list, []]
     }
@@ -250,6 +253,42 @@ Item {
                 }
             }
         }
+        // What the planner found in the build about it (src/pob_judge.lua).
+        Row {
+            id: advice
+            readonly property var a: row.entry && row.entry.advice ? row.entry.advice : null
+            readonly property bool set: !!row.entry && row.entry.value === true
+            /// Set the way it advises, or not at all.
+            readonly property bool fits: !!a && (a.says === "you" || (a.says === "on") === set)
+            visible: !!a
+            x: 9
+            spacing: 8
+            Rectangle {
+                width: adviceText.implicitWidth + 14
+                height: 19
+                color: "transparent"
+                border.width: 1
+                border.color: adviceText.color
+                Text {
+                    id: adviceText
+                    anchors.centerIn: parent
+                    text: !advice.a ? "" : advice.a.says === "you" ? "YOUR CALL" : advice.a.says === "on" ? (advice.set ? "RIGHT: LEAVE IT ON" : "TICK IT") : advice.set ? "BETTER OFF" : "LEAVE IT OFF"
+                    color: !advice.a ? Theme.dim() : advice.a.says === "you" ? "#f2c46b" : !advice.fits && advice.set ? "#ff6b5e" : advice.a.says === "on" ? "#7fdc9a" : Theme.muted()
+                    font.family: Theme.display
+                    font.pixelSize: 11
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1
+                }
+            }
+            Text {
+                width: row.width - 18 - adviceText.implicitWidth - 24
+                wrapMode: Text.WordWrap
+                text: advice.a ? advice.a.why : ""
+                color: Theme.textSoft()
+                font.family: Theme.body
+                font.pixelSize: 12
+            }
+        }
         Text {
             visible: row.says.length > 0
             x: 9
@@ -414,6 +453,16 @@ Item {
                     height: 22; pixelSize: 10; pad: 8
                     onClicked: page.store.resetConfig(page.section.name)
                 }
+            }
+            Row {
+                visible: !!page.store && page.store.advised.length > 0
+                spacing: 10
+                TextButton {
+                    text: page.store ? "Tick the " + (page.store.advised.length === 1 ? "one" : page.store.advised.length) + " I recommend" : ""
+                    height: 26; pixelSize: 11; pad: 10
+                    onClicked: page.store.followAdvice()
+                }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: "Read from your build and what you said under MY BUILD. Undo takes it back."; color: Theme.muted(); font.family: Theme.body; font.pixelSize: 12 }
             }
             Note {
                 visible: !!page.section && page.section.name === "Quest Rewards"

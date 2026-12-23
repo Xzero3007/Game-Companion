@@ -241,6 +241,7 @@ QtObject {
                 store.ideaBusy = false
                 store.trials = ({})
                 store.config = null
+                store.about = null
                 store.itemEdit = null
                 store.judged = true
                 if (store.wanted) store.error = "Path of Building's engine stopped (" + why + "). Open the planner again to start it."
@@ -328,6 +329,9 @@ QtObject {
         configStale = false
         itemEdit = null
         if (!b.sets || treeSet > b.sets.count) treeSet = 0
+        about = null
+        aboutStale = true
+        engine("profile", { profile: profile }).then(function (a) { store.about = a; store.aboutStale = false }, function (e) { Companion.log("poe2", "planner: about failed: " + e.message) })
         Companion.log("poe2", "planner: build loaded, " + b.points + " points" + (file ? ", from the planner's folder" : ", from a code"))
         if (tab === "builds" && !demoBuilds) tab = "character"
         // GC_DEMO=planner-take: Eldritch Battery taken with its way, once.
@@ -459,6 +463,8 @@ QtObject {
         else if ((tab === "character" || tab === "compare") && detailsStale) { details(); compareCopy() }
         else if (tab === "adviser") showAdviser()
         else if (tab === "config") showConfig()
+        else if (tab === "mine") { needTree(); needDetails() }
+        askAbout()
     }
     /// The build changed here (points, class, level, skills, items, an
     /// undo): kept at once, and every number that shows is asked anew.
@@ -482,6 +488,8 @@ QtObject {
         // The settings that matter follow the build (a new skill has its own).
         if (b.config) { const c = b.config; delete b.config; configStale = false; gotConfig(c) }
         else { configStale = true; showConfig() }
+        aboutStale = true
+        aboutLater.restart()
         if (!b.sets || treeSet > b.sets.count) treeSet = 0
     }
     // ------------------------------------------------- changing the tree
@@ -753,6 +761,56 @@ QtObject {
             if (store.demoConfig) { store.demoConfig = false; store.setConfig("conditionEnemyShocked", true) }
         }, fail)
     }
+    // -------------------------------------------- MY BUILD: what it is
+
+    /// What the engine read out of the build (its skill, damage, crits,
+    /// flasks, ailments, points that do nothing: src/pob_judge.lua), or null.
+    property var about: null
+    /// What the person said about the open build, kept with it: { fight,
+    /// moves, hit, crit, mana, life, damage, ailments, infusions, curses }.
+    readonly property var profile: demoOn ? demoProfile : (prefs.plannerProfile || {})[source] || {}
+    property var demoProfile: ({})
+    /// One answer (nothing: as the planner found it). Tooltips, CONFIG and
+    /// the marked points follow at once.
+    function say(key, value) {
+        const p = Object.assign({}, profile)
+        if (value === undefined) delete p[key]; else p[key] = value
+        if (demoOn) demoProfile = p
+        else {
+            const all = Object.assign({}, prefs.plannerProfile || {})
+            if (Object.keys(p).length > 0) all[source] = p; else delete all[source]
+            Poe2.setPref("plannerProfile", JSON.stringify(all))
+        }
+        tellProfile(p)
+    }
+    function tellProfile(p) {
+        if (!build) return
+        engine("profile", { profile: p }).then(function (a) { store.about = a }, fail)
+        nodeInfo = null
+        configStale = true
+        showConfig()
+    }
+    /// Read anew a moment after a change, while a tab shows it.
+    property Timer aboutLater: Timer { interval: 500; onTriggered: store.askAbout() }
+    property bool aboutStale: true
+    function askAbout() {
+        if (!build || !aboutStale || ["mine", "tree", "compare"].indexOf(tab) < 0) return
+        aboutStale = false
+        engine("about").then(function (a) { store.about = a }, function (e) { Companion.log("poe2", "planner: about failed: " + e.message) })
+    }
+    /// The open section's switches the planner would turn on, not on yet.
+    readonly property var advised: {
+        const out = []
+        const sections = config ? config.sections : []
+        for (let i = 0; i < sections.length; i++) if (sections[i].name === configSection) sections[i].options.forEach(function (o) { if (o.advice && o.advice.says === "on" && o.value !== true) out.push(o["var"]) })
+        return out
+    }
+    function followAdvice() {
+        if (!build || advised.length === 0) return
+        error = ""
+        engine("setconfig", { on: advised }).then(edited, fail)
+    }
+
     /// One setting: true or false, a number (nothing: Path of Building's
     /// usual value), or a choice by its place in the list.
     function setConfig(name, value) {
@@ -777,6 +835,23 @@ QtObject {
     property string goal: "both"
     /// How many passive points a rebuild of the tree may give back.
     property int respec: 10
+    /// What it may change, and what must stay as it is.
+    property bool mayTree: true
+    property bool mayGems: true
+    property bool mayGear: true
+    property bool keepNotables: false
+    property bool keepResists: true
+    /// Points of the tree the person locked for this build (a right click).
+    readonly property var lockedPoints: demoOn ? demoLocked : (prefs.plannerLocked || {})[source] || []
+    property var demoLocked: []
+    function toggleLock(id) {
+        if (!build || build.alloc.indexOf(id) < 0) return
+        const list = lockedPoints.indexOf(id) >= 0 ? lockedPoints.filter(function (x) { return x !== id }) : lockedPoints.concat([id])
+        if (demoOn) { demoLocked = list; return }
+        const all = Object.assign({}, prefs.plannerLocked || {})
+        if (list.length > 0) all[source] = list; else delete all[source]
+        Poe2.setPref("plannerLocked", JSON.stringify(all))
+    }
     /// What was worked out: { goal, tree (the engine's `retree`), skills
     /// (`resupport`), slots: [`slotmods`] }; `planStale` once the build
     /// changed after it.
@@ -805,16 +880,18 @@ QtObject {
         error = ""
         offers = ({})
         function stop(e) { store.planBusy = false; store.fail(e) }
-        engine("retree", { goal: asked, points: respec, attribute: attribute }, function (p) { store.planDone = p.done || 0 }).then(function (t) {
+        const tree = mayTree ? engine("retree", { goal: asked, points: respec, attribute: attribute, keep: lockedPoints, notables: keepNotables, resists: keepResists }, function (p) { store.planDone = p.done || 0 }) : Promise.resolve(null)
+        const gems = mayGems, gear = mayGear
+        tree.then(function (t) {
             out.tree = t
             store.plan = Object.assign({}, out)
             store.planStep = "The skills"
             store.planDone = 0
-            return store.engine("resupport", {}, function (p) { store.planDone = p.done || 0 })
+            return gems ? store.engine("resupport", {}, function (p) { store.planDone = p.done || 0 }) : null
         }).then(function (k) {
             out.skills = k
             store.plan = Object.assign({}, out)
-            const slots = store.wornSlots.slice()
+            const slots = gear ? store.wornSlots.slice() : []
             const status = store.price && store.price.prefs.listingType ? store.price.prefs.listingType : "securable"
             function next() {
                 if (slots.length === 0) {
@@ -1253,6 +1330,8 @@ QtObject {
     // tabs, planner-copy adds a copied ring, planner-wear puts it on as
     // Ring 2, planner-main makes the third skill the main one, planner-take
     // takes a keystone in the tree, planner-new opens "New character",
+    // planner-mine opens MY BUILD, "over=<build>" lays one over the open
+    // one (CompareStore; over-side beside it, "over-way=<build>" the way),
     // planner-pick the supports for the first skill, planner-stronger
     // works out what to do next, planner-offers also asks the helmet's
     // offers (the kit answers with made-up listings, no network),
@@ -1273,6 +1352,7 @@ QtObject {
         demoKept = open || parts.indexOf("planner-verdict") >= 0 ? { file: "Stormweaver test" } : { code: Poe2.engineDemoCode() }
         if (parts.indexOf("planner-tree") >= 0) tab = "tree"
         if (parts.indexOf("planner-compare") >= 0) tab = "compare"
+        if (parts.indexOf("planner-mine") >= 0) tab = "mine"
         demoWear = parts.indexOf("planner-wear") >= 0
         if (parts.indexOf("planner-copy") >= 0 || demoWear) lastCopy = demoRing
         demoMain = parts.indexOf("planner-main") >= 0

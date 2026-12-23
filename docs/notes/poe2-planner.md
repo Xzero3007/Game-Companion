@@ -32,15 +32,47 @@ MN's feedback of 2026-12-23, asked for point by point.
 - `CompareStore.qml`: the tabs (own build first, settings `plannerMine`), the
   ones laid over it with a colour each (`plannerOver`, four at most), read
   with the engine's `peek { file }` from their files without opening them.
-- Over the tree: a coloured line beside the gold one means both have it; only
-  points the open build lacks get rings.
+- One map (MN: "Eine Karte A"): the open build stays gold; a way all share is
+  not drawn again. Only where another build goes elsewhere is its colour, with
+  a red or green core for a weapon set, striped where several go
+  (`PassiveTree.layers`, each with `ids` and `sets`). "Grey what all share"
+  is variant B as a switch. "Side by side": a second tree that follows the
+  first (`looked`/`look`), what both share in grey.
+- "My way to <build>" (`waykit.js` `way`): steps that end at a notable,
+  keystone or socket, the nearest first, numbered in cyan, red crosses on
+  what is given back; at the end the engine's `asif` says what it brings.
+- `CompareNumbers.qml` under the tree and on top of COMPARE: DPS, EHP, life,
+  resistances, ailments, stronger/weaker in words. Another build's numbers:
+  the engine's `measure` (the open build's fields set aside and put back,
+  its undo with them), one build after the other, kept until it changes.
 - `PlannerCompare.qml` (COMPARE): skills, gear and notables side by side; one
   click takes a gem, a skill or a piece over, Undo gives it back.
 
+## MY BUILD, and what is judged by it
+
+- `src/pob_judge.lua` (loaded after pob_engine.lua, shares its locals through
+  `gc_parts`): `facts()` reads skill, damage, crits, flasks, ailments and
+  every gear, gem and point line; `NEEDS` says per line what it needs
+  (judged yes/no/part, with the reason), `ADVICE` per CONFIG switch on/off/you
+  and why. It goes by the wording, PoB gives the numbers. A new pattern goes
+  into these two tables.
+- Example that started it: mana flask points beside Lavianga's Spirits
+  ("cannot be Used but applies its Effect constantly") do nothing.
+- `PlannerMine.qml` (MY BUILD): what was found, corrected there; what only the
+  person knows (fights, moving, hit); the taken points that do nothing (red
+  "!" in the tree). Answers per build in the settings' `plannerProfile`, sent
+  with `profile` on load. Points locked by a right click: `plannerLocked`.
+- `NodeTip.qml` shows the verdict and each number before and after.
+- CONFIG: the advice with its reason beside each switch, the ones to change
+  first; "Tick the N I recommend" (`setconfig { on }`, one undo).
+- Lua without a rebuild: debug builds read both files from `GC_LUA_DIR=src`.
+
 ## STRONGER and CONFIG
 
-- `StepPane.qml`, `GemRow.qml`: each proposal as three pictures, now, do this,
-  result. A tree proposal goes step by step (`retree` steps carry `delta`).
+- STRONGER: one map with the numbered steps and the list beside it; settings
+  at the left (goal, points to move, what may change, what must stay, weapon
+  set). `retree` takes `keep`, `notables`, `resists`. Gems and gear:
+  `StepPane.qml`, `GemRow.qml` as three pictures, now, do this, result.
 - CONFIG: each setting says what it asks (`ASKS`, else PoB's note) and what it
   brings (`configworth { section }`); the ones that change nothing are folded
   away.
@@ -51,5 +83,6 @@ MN's feedback of 2026-12-23, asked for point by point.
 
 `GC_POB_BUILDS=<folder>` with several builds; `GC_DEMO`: `planner-tree`,
 `tree-find=<words>`, `tree-best=<stat>`, `tree-on=<id>`, `planner-compare`,
-`over=<file>` (more than once), `over-focus=theirs`. The kit's pictures need
+`planner-mine`, `over=<file>` (more than once), `over-focus=theirs`,
+`over-side`, `over-way=<file>`. Test: `node tools/poe2-way-test.js`. The kit's pictures need
 some 20 s in a debug build.

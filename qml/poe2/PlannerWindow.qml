@@ -95,7 +95,12 @@ Panel {
     }
     /// Life brings nothing to a character who has chosen Chaos Inoculation.
     readonly property bool inoculated: !!build && build.inoculated === true
-    CompareStore { id: compareStore; planner: win.store; follow: win.follow }
+    CompareStore {
+        id: compareStore
+        planner: win.store
+        follow: win.follow
+        wantNumbers: win.visible && (win.tab === "compare" || (win.tab === "tree" && !folded))
+    }
     /// The price check's store: the items' and emotions' pictures.
     property var pictures: null
     // The pictures of the gear (MN, 2026-12-23): name -> address, asked of
@@ -168,13 +173,17 @@ Panel {
         return list.slice(0, 14)
     }
     readonly property var deltaNames: [["dps", "DPS"], ["Life", "Life"], ["EnergyShield", "ES"], ["Mana", "Mana"], ["Spirit", "Spirit"], ["Armour", "Armour"], ["Evasion", "Evasion"], ["FireResist", "Fire res"], ["ColdResist", "Cold res"], ["LightningResist", "Lightning res"], ["ChaosResist", "Chaos res"], ["TotalEHP", "EHP"], ["Str", "Str"], ["Dex", "Dex"], ["Int", "Int"]]
-    function deltaLines(d) {
-        if (!d) return []
+    /// The numbers a click on a point moves: before and after.
+    function beforeAfter(info) {
+        const d = info && info.delta ? info.delta : null, now = info && info.now ? info.now : {}
+        if (!d || info.reach === false) return []
         const out = []
         for (let i = 0; i < deltaNames.length; i++) {
-            const v = d[deltaNames[i][0]]
-            if (v === undefined || Math.abs(v) < 0.05) continue
-            out.push({ text: (v > 0 ? "+" : "") + win.format(deltaNames[i][0] === "dps" ? "FullDPS" : deltaNames[i][0], v) + " " + deltaNames[i][1], up: v > 0 })
+            const key = deltaNames[i][0], v = d[key]
+            if (v === undefined || Math.abs(v) < 0.05 || now[key] === undefined) continue
+            const as = key === "dps" ? "FullDPS" : key
+            const a = win.format(as, now[key]), b = win.format(as, now[key] + v)
+            if (a !== b) out.push({ label: deltaNames[i][1], now: a, then: b, up: v > 0 })
         }
         return out
     }
@@ -601,6 +610,7 @@ Panel {
                     }
                 }
                 Tab { name: "character"; label: "CHARACTER" }
+                Tab { name: "mine"; label: "MY BUILD" }
                 Tab { name: "tree"; label: "TREE" }
                 Tab { name: "compare"; label: "COMPARE" }
                 Tab { name: "stronger"; label: "STRONGER" }
@@ -660,6 +670,14 @@ Panel {
             }
 
             // STRONGER: what to do next (a better tree, supports, gear).
+            // MY BUILD: what the build is, corrected where the planner erred.
+            PlannerMine {
+                visible: win.tab === "mine"
+                width: parent.width - 230
+                height: parent.height
+                store: win.store
+                onShowPoint: (id) => { win.store.tab = "tree"; Qt.callLater(treeView.goTo, id) }
+            }
             // COMPARE: the ticked builds beside the open one.
             PlannerCompare {
                 visible: win.tab === "compare"
@@ -1426,10 +1444,58 @@ Panel {
                 height: parent.height
 
                 // The passive tree.
+                Column {
+                width: parent.width - 270
+                height: parent.height
+                // How the other builds are shown.
+                Item {
+                    id: compareBar
+                    width: parent.width
+                    height: visible ? compareChips.height + 14 : 0
+                    visible: compareStore.layers.length > 0
+                    Flow {
+                        id: compareChips
+                        x: 8; y: 7
+                        width: parent.width - 16
+                        spacing: 6
+                        Chip { text: "One map"; on: compareStore.view === "map"; onClicked: compareStore.setView("map") }
+                        Chip { text: "Side by side"; on: compareStore.view === "side"; onClicked: compareStore.setView("side") }
+                        Chip {
+                            visible: compareStore.view === "map"
+                            text: "Grey what all share"
+                            on: compareStore.commonGrey
+                            onClicked: compareStore.setCommonGrey(!on)
+                        }
+                        Repeater {
+                            model: compareStore.layers
+                            delegate: Chip {
+                                required property var modelData
+                                text: "My way to " + (modelData.name.length > 22 ? modelData.name.slice(0, 21) + "…" : modelData.name)
+                                dot: modelData.tint
+                                on: compareStore.wayFile === modelData.file
+                                onClicked: { compareStore.wayFile = on ? "" : modelData.file }
+                                Accessible.name: "Show my way to " + modelData.name
+                            }
+                        }
+                    }
+                }
+                Row {
+                width: parent.width
+                height: parent.height - compareBar.height - numbersBox.height
+                spacing: 4
                 PassiveTree {
                     id: treeView
-                    width: parent.width - 270
+                    width: otherTree.visible ? (parent.width - 4) / 2 : parent.width
                     height: parent.height
+                    // Another width: the same place stays in the middle.
+                    bare: otherTree.visible
+                    commonGrey: compareStore.layers.length > 0 && (compareStore.commonGrey || bare)
+                    way: compareStore.way ? compareStore.way.steps : []
+                    wayGive: compareStore.way ? compareStore.way.give : []
+                    wayAt: compareStore.wayAt
+                    bad: win.store && win.store.about && compareStore.layers.length === 0 ? win.store.about.bad.filter(function (b) { return b.says === "no" }).map(function (b) { return b.id }) : []
+                    locked: win.store ? win.store.lockedPoints : []
+                    onLooked: (x, y, z) => { if (otherTree.visible) otherTree.look(x, y, z) }
                     tree: win.store ? win.store.tree : null
                     alloc: win.build ? win.build.alloc : []
                     power: win.store ? win.store.power : null
@@ -1437,7 +1503,7 @@ Panel {
                     attrs: win.build && win.build.attrs ? win.build.attrs : ({})
                     sets: win.build && win.build.sets ? win.build.sets.nodes : ({})
                     setTints: win.setTints
-                    layers: compareStore.layers
+                    layers: otherTree.visible ? [otherTree.other] : compareStore.wayFile ? [] : compareStore.layers
                     focusOn: compareStore.focus
                     jewels: win.build && win.build.jewels ? win.build.jewels : ({})
                     art: win.store ? win.store.treeArt : null
@@ -1451,7 +1517,7 @@ Panel {
                     onHovered: (id) => { if (win.store) win.store.hover(id) }
                     onFittedChanged: if (fitted && win.store && win.store.demoHover >= 0 && byId[win.store.demoHover]) { goTo(win.store.demoHover); hoverNode = byId[win.store.demoHover]; hoverId = win.store.demoHover; hovered(hoverId) }
                     onPicked: (id) => { if (win.store) win.store.take(id) }
-                    onSwitched: (id) => { if (win.store) win.store.switchAttribute(id) }
+                    onSwitched: (id) => { if (win.store && win.build) { if (attrs[id]) win.store.switchAttribute(id); else win.store.toggleLock(id) } }
                     NodeTip {
                         id: nodeTip
                         readonly property var node: treeView.hoverNode
@@ -1475,13 +1541,14 @@ Panel {
                             if (n.reach === false) return n.whole ? "It counts for the whole character: pick Both to take it."
                                 : to ? "No way to it for weapon set " + to + "." : "Not reachable from your tree."
                             const count = n.points + (n.points === 1 ? " point" : " points")
-                            return (n.alloc ? "Click gives back " + count : "Click takes " + count + (to ? " for weapon set " + to : "")) + (changes.length > 0 ? ":" : ". No change in your numbers.")
+                            return (n.alloc ? "Click gives back " + count : "Click takes " + count + (to ? " for weapon set " + to : "")) + (nodeTip.numbers.length > 0 ? ":" : ". No change in your numbers.")
                         }
-                        changes: info ? win.deltaLines(info.delta) : []
+                        numbers: win.beforeAfter(info)
+                        judged: info && !jewel && info.judged ? info.judged : null
                         atX: node ? treeView.screenX(node) : 0
                         atY: node ? treeView.screenY(node) : 0
                         others: node ? compareStore.layers.filter(function (l) { return l.ids[nodeTip.node.id] === true }) : []
-                        compared: compareStore.layers.length > 0
+                        compared: compareStore.layers.length > 0 && !otherTree.visible
                         gap: node ? Math.max(22, treeView.kindRadius(node.kind) * treeView.zoom * treeView.grow + 16) : 30
                         z: 5
                         onRecipeChanged: if (recipe.length > 0) win.needEmotions()
@@ -1499,11 +1566,81 @@ Panel {
                         anchors.bottom: parent.bottom
                         anchors.margins: 8
                         visible: !!treeView.tree
-                        text: "Click a point to take it or give it back · right-click turns an attribute point · drag to move · wheel to zoom"
+                        width: parent.width - 16
+                        elide: Text.ElideRight
+                        text: "Click: take or give back · right-click: turn an attribute point, lock any other · drag to move · wheel to zoom"
                         color: Theme.dim()
                         font.family: Theme.body
                         font.pixelSize: 10
                     }
+                }
+
+                // The other build's tree, in step with this one.
+                PassiveTree {
+                    id: otherTree
+                    readonly property var other: compareStore.wayLayer || compareStore.layers[0] || null
+                    visible: compareStore.view === "side" && !!other && !compareStore.wayFile
+                    width: visible ? (parent.width - 4) / 2 : 0
+                    height: parent.height
+                    tree: visible ? treeView.tree : null
+                    art: treeView.art
+                    ascendancy: other ? other.plan.ascendancy || "" : ""
+                    alloc: other ? other.plan.nodes.map(function (n) { return n.id }) : []
+                    sets: other ? other.sets : ({})
+                    setTints: win.setTints
+                    bare: true
+                    commonGrey: true
+                    layers: other ? [{ name: "", tint: "#fbe9a9", ids: treeView.allocSet, sets: treeView.sets }] : []
+                    onVisibleChanged: if (visible) Qt.callLater(function () { otherTree.look(treeView.cx, treeView.cy, treeView.zoom); otherTree.draw() })
+                    onFittedChanged: if (fitted) Qt.callLater(function () { otherTree.look(treeView.cx, treeView.cy, treeView.zoom) })
+                    onLooked: (x, y, z) => { if (visible && fitted) treeView.look(x, y, z) }
+                    NodeTip {
+                        readonly property var node: otherTree.hoverNode
+                        visible: !!node
+                        name: node ? node.name : ""
+                        kind: node ? node.kind : ""
+                        lines: node ? node.sd : []
+                        taken: !!node && otherTree.allocSet[node.id] === true
+                        takenText: !node ? "" : !taken ? "Not in this build" : otherTree.sets[node.id] ? "Allocated for weapon set " + win.setNames[otherTree.sets[node.id] - 1] : "Allocated in this build"
+                        atX: node ? otherTree.screenX(node) : 0
+                        atY: node ? otherTree.screenY(node) : 0
+                        z: 5
+                    }
+                    Rectangle {
+                        width: otherName.implicitWidth + 20
+                        height: 26
+                        color: Qt.rgba(0, 0, 0, 0.7)
+                        Text { id: otherName; anchors.centerIn: parent; text: otherTree.other ? otherTree.other.name : ""; color: otherTree.other ? otherTree.other.tint : "white"; font.family: Theme.body; font.pixelSize: 13; font.weight: Font.DemiBold }
+                    }
+                }
+                }
+                // Below: the builds in numbers, or the way's steps.
+                Rectangle {
+                    id: numbersBox
+                    readonly property real most: Math.max(170, Math.min(236, parent.height * 0.36))
+                    width: parent.width
+                    visible: compareStore.layers.length > 0
+                    height: visible ? (compareStore.folded ? 28 : Math.min(most, numbers.implicitHeight + 38)) : 0
+                    color: Theme.card()
+                    Rectangle { width: parent.width; height: 1; color: Theme.divider }
+                    Header { x: 12; y: 8; text: "COMPARED WITH YOUR BUILD" }
+                    TextButton { anchors.right: parent.right; anchors.rightMargin: 8; y: 4; text: compareStore.folded ? "Show" : "Hide"; height: 20; pixelSize: 10; pad: 8; onClicked: compareStore.setFolded(!compareStore.folded) }
+                    TextButton { anchors.right: parent.right; anchors.rightMargin: 66; y: 4; text: "Skills and gear"; height: 20; pixelSize: 10; pad: 8; onClicked: win.store.tab = "compare" }
+                    Flickable {
+                        id: numbersFlick
+                        visible: !compareStore.folded
+                        x: 12; y: 30
+                        width: parent.width - 24
+                        height: parent.height - 34
+                        contentHeight: numbers.implicitHeight
+                        clip: true
+                        interactive: false
+                        boundsBehavior: Flickable.StopAtBounds
+                        CompareNumbers { id: numbers; width: numbersFlick.width; store: win.store; compare: compareStore }
+                    }
+                    WheelScroll { anchors.fill: numbersFlick; flick: numbersFlick; step: 60 }
+                    ScrollMark { flick: numbersFlick }
+                }
                 }
 
                 // The heatmap, the best next points, the hovered node.
@@ -1524,6 +1661,70 @@ Panel {
                             id: sideColumn
                             width: side.width - 8
                             spacing: 6
+                            // The way to another build, step by step.
+                            Column {
+                                id: wayList
+                                readonly property var way: compareStore.way
+                                width: parent.width
+                                visible: !!way
+                                spacing: 5
+                                topPadding: 6
+                                Header { text: "MY WAY THERE" }
+                                Text {
+                                    width: parent.width
+                                    wrapMode: Text.WordWrap
+                                    textFormat: Text.StyledText
+                                    text: {
+                                        const w = wayList.way
+                                        if (!w) return ""
+                                        let n = 0
+                                        for (let i = 0; i < w.steps.length; i++) n += w.steps[i].ids.length
+                                        return n === 0 ? "You have every point of it already." : "<font color='#5ee6ff'><b>Take " + n + "</b></font> along the numbers" + (w.give.length > 0 ? ", <font color='#ff6b5e'><b>give back " + w.give.length + "</b></font> (red crosses)" : "") + ". Your build has " + win.build.points + " of " + win.build.allowed + " points."
+                                            + (w.far > 0 ? " " + w.far + " more hang on nothing of yours (another ascendancy or class)." : "")
+                                    }
+                                    color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 12
+                                }
+                                ChangeFlow { width: parent.width; visible: !!compareStore.wayEnd; lead: "At the end:"; list: compareStore.wayEnd ? win.store.changes(compareStore.wayEnd.delta, 6) : [] }
+                                Repeater {
+                                    model: wayList.way ? wayList.way.steps : []
+                                    delegate: Rectangle {
+                                        id: wayStep
+                                        required property var modelData
+                                        readonly property var end: treeView.byId[modelData.end]
+                                        readonly property bool now: compareStore.wayAt === modelData.n
+                                        width: wayList.width
+                                        height: 28
+                                        color: now ? Qt.rgba(1, 1, 1, 0.1) : wayArea.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+                                        Rectangle {
+                                            x: 3
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 20; height: 20; radius: 10
+                                            color: wayStep.now ? "#ffffff" : "#5ee6ff"
+                                            Text { anchors.centerIn: parent; text: String(wayStep.modelData.n); color: "#05070a"; font.family: Theme.body; font.pixelSize: 11; font.weight: Font.Bold }
+                                        }
+                                        Text {
+                                            x: 30
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: parent.width - 30 - wayCost.implicitWidth - 12
+                                            elide: Text.ElideRight
+                                            textFormat: Text.StyledText
+                                            text: (wayStep.end ? wayStep.end.name : "") + (wayStep.modelData.set > 0 ? "  <font color='" + win.setTints[wayStep.modelData.set - 1] + "'><b>" + win.setNames[wayStep.modelData.set - 1] + "</b></font>" : "")
+                                            color: Theme.text(); font.family: Theme.body; font.pixelSize: 12
+                                        }
+                                        Text { id: wayCost; anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: wayStep.modelData.ids.length + (wayStep.modelData.ids.length === 1 ? " pt" : " pts"); color: Theme.muted(); font.family: Theme.body; font.pixelSize: 11 }
+                                        MouseArea {
+                                            id: wayArea
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: { compareStore.wayAt = wayStep.now ? 0 : wayStep.modelData.n; if (!wayStep.now) return; treeView.goToAll(wayStep.modelData.ids) }
+                                            Accessible.role: Accessible.Button
+                                            Accessible.name: "Show step " + wayStep.modelData.n
+                                        }
+                                    }
+                                }
+                                Rectangle { width: parent.width; height: 1; color: Theme.divider }
+                            }
                             // Search: what matches lights up in the tree.
                             Item {
                                 width: parent.width
@@ -1660,14 +1861,31 @@ Panel {
                                     }
                                 }
                             }
-                            Text {
+                            // What the lines mean, each drawn.
+                            Column {
                                 width: parent.width
-                                visible: compareStore.layers.length > 0
-                                wrapMode: Text.WordWrap
-                                text: "Light gold: the open build. A coloured line beside the gold one: both have it. A coloured line with rings: only that build has it."
-                                color: Theme.dim()
-                                font.family: Theme.body
-                                font.pixelSize: 11
+                                visible: compareStore.layers.length > 0 && !compareStore.wayFile
+                                topPadding: 4
+                                spacing: 5
+                                Repeater {
+                                    model: [["#fbe9a9", "", "", "Your way, alone or with others"], [compareStore.layers.length > 0 ? compareStore.layers[0].tint : "", "", "", "Only that build goes here"],
+                                        [compareStore.layers.length > 0 ? compareStore.layers[0].tint : "", win.setTints[0], "", "… only with weapon set I"], [compareStore.layers.length > 0 ? compareStore.layers[0].tint : "", win.setTints[1], "", "… only with weapon set II"]]
+                                        .concat(compareStore.layers.length > 1 ? [[compareStore.layers[0].tint, "", compareStore.layers[1].tint, "Striped: both of them, not you"]] : [])
+                                    delegate: Row {
+                                        id: legend
+                                        required property var modelData
+                                        spacing: 9
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 30; height: legend.modelData[1] ? 8 : 5
+                                            color: legend.modelData[0] || "transparent"
+                                            clip: true
+                                            Row { visible: legend.modelData[2] !== ""; x: 6; spacing: 6; Repeater { model: 2; delegate: Rectangle { width: 6; height: 5; color: legend.modelData[2] || "transparent" } } }
+                                            Rectangle { visible: legend.modelData[1] !== ""; anchors.centerIn: parent; width: parent.width; height: 3; color: legend.modelData[1] || "transparent" }
+                                        }
+                                        Text { width: sideColumn.width - 39; elide: Text.ElideRight; text: legend.modelData[3]; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 12 }
+                                    }
+                                }
                             }
                             // The tree's points, level, attribute choice, class.
                             Item {
