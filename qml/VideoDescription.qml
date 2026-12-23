@@ -39,7 +39,7 @@ Rectangle {
     }
 
     visible: !!video
-    color: "#131217"
+    color: Theme.menu()
     border.color: Theme.divider
 
     Connections {

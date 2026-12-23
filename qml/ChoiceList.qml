@@ -35,7 +35,7 @@ Item {
     }
     Rectangle {
         id: box
-        color: "#16151b"
+        color: Theme.menu()
         border.color: Theme.accent()
         Flickable {
             id: flick

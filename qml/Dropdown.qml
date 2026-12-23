@@ -67,7 +67,7 @@ Item {
         y: dd.height + 2
         width: dd.width
         height: Math.min(list.contentHeight, 240)
-        color: "#16151b"
+        color: Theme.menu()
         border.color: Theme.divider
         ListView {
             id: list

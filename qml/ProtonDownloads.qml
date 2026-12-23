@@ -332,7 +332,7 @@ Column {
             x: 16
             width: parent.width - 32
             height: visible ? notes.implicitHeight + 16 : 0
-            color: "#141318"
+            color: Theme.card()
             border.color: "#2a2830"
             Text { style: Theme.textStyle(); styleColor: Theme.shadow
                 id: notes
@@ -556,7 +556,7 @@ Column {
                     y: line.y + line.height
                     width: parent.width - 34 - 16
                     height: rowNotesText.implicitHeight + 16
-                    color: "#141318"
+                    color: Theme.card()
                     border.color: "#2a2830"
                     Text { style: Theme.textStyle(); styleColor: Theme.shadow
                         id: rowNotesText

@@ -70,7 +70,7 @@ Panel {
                 text: {
                     if (!win.store) return ""
                     if (!win.store.hasBuild) return "Pick the mod that helps you when the well offers three. With a build in the planner, each line also shows what it brings."
-                    if (win.store.gains) return "Pick the mod that helps your build when the well offers three. Gold: what a line brings on " + win.store.worn + ", from the planner."
+                    if (win.store.gains) return "Pick the mod that helps your build when the well offers three. At the right of a line: what it brings your build on " + win.store.worn + "."
                     if (win.store.gainsFor !== "") return "Your build wears nothing there in the planner, so there are no numbers for these lines."
                     return win.store.engineReady ? "Pick the mod that helps your build when the well offers three." : "Working out what each line brings your build…"
                 }
@@ -96,7 +96,7 @@ Panel {
                                 required property var modelData
                                 width: (wellsFlick.width - 20) / 3
                                 height: Math.max(wellsFlick.height, lordColumn.height + 20)
-                                color: "#141318"
+                                color: Theme.card()
                                 Column {
                                     id: lordColumn
                                     x: 12; y: 10
@@ -121,7 +121,8 @@ Panel {
                                             required property var modelData
                                             readonly property string gain: win.store ? win.store.gainText(modelData.id) : ""
                                             width: lordColumn.width
-                                            height: Math.max(30, modText.height + 12)
+                                            // As tall as the taller side: a gain never runs into the next row.
+                                            height: Math.max(34, modText.height + 14, side.height + 12)
                                             Rectangle { width: parent.width; height: 1; color: Theme.rowLine }
                                             Column {
                                                 id: modText
@@ -138,9 +139,10 @@ Panel {
                                                 id: side
                                                 anchors.right: parent.right
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                width: 62
-                                                NumberText { width: parent.width; visible: mod.gain !== ""; horizontalAlignment: Text.AlignRight; text: mod.gain; color: Theme.accentLight(); font.pixelSize: 13; wrapMode: Text.WordWrap }
-                                                NoteText { width: parent.width; horizontalAlignment: Text.AlignRight; text: mod.modelData.side; font.pixelSize: 10; color: Theme.muted() }
+                                                width: mod.gain !== "" ? 104 : 40
+                                                spacing: 1
+                                                NumberText { width: parent.width; visible: mod.gain !== ""; horizontalAlignment: Text.AlignRight; text: mod.gain; color: Theme.accentLight(); font.pixelSize: 14; wrapMode: Text.NoWrap; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10 }
+                                                NoteText { width: parent.width; horizontalAlignment: Text.AlignRight; text: mod.modelData.side; font.pixelSize: 11; color: Theme.muted() }
                                             }
                                         }
                                     }
@@ -242,8 +244,8 @@ Panel {
                             readonly property var cost: win.store.data ? RK.emotionCost(win.store.data, modelData.e, win.store.prices) : null
                             readonly property var shownCost: cost === null ? null : win.store.money(cost)
                             width: notableList.width
-                            height: notableText.height + 18
-                            color: on ? Theme.tint(0.08) : "#141318"
+                            height: Math.max(notableText.height, notableSide.height) + 18
+                            color: on ? Theme.tint(0.08) : Theme.card()
                             border.color: on ? Theme.accent() : "transparent"
                             Column {
                                 id: notableText
@@ -255,6 +257,7 @@ Panel {
                                 NoteText { width: parent.width; text: notable.modelData.x.join("\n") }
                             }
                             Column {
+                                id: notableSide
                                 anchors.right: parent.right
                                 anchors.rightMargin: 10
                                 anchors.verticalCenter: parent.verticalCenter
@@ -393,7 +396,7 @@ Panel {
                         readonly property var cost: modelData.price ? win.store.money(modelData.price.divine) : null
                         width: runeList.width
                         height: Math.max(56, runeText.height + 16)
-                        color: "#141318"
+                        color: Theme.card()
                         border.color: on ? Theme.accent() : "transparent"
                         Rectangle {
                             id: runePicture

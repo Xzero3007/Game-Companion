@@ -1766,7 +1766,7 @@ Item {
         anchors.bottomMargin: win.compact ? win.overMargin(height) : 40
         width: Math.min(380, win.width - 8)
         height: Math.min(upNextHead.height + upNextView.contentHeight + 2, win.compact ? win.overRoom - 8 : win.height - 80)
-        color: "#16151b"
+        color: Theme.menu()
         border.color: Theme.divider
         // Clicks and the wheel stay here (not the video's drag below).
         MouseArea { anchors.fill: parent; hoverEnabled: true; onWheel: (w) => w.accepted = true }

@@ -502,7 +502,7 @@ Panel {
                 y: parent.height + 2
                 width: parent.width
                 height: Math.max(30, resultsCol.height)
-                color: "#16151b"
+                color: Theme.menu()
                 border.color: Theme.divider
                 Column {
                     id: resultsCol

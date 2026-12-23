@@ -164,7 +164,7 @@ Column {
         id: sysBox
         width: parent.width
         height: sysColumn.implicitHeight + 20
-        color: "#15151a"
+        color: Theme.menu()
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.07) }
         Column {
             id: sysColumn

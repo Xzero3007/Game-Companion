@@ -45,6 +45,8 @@ function tone(id) { return TONES[id || GC.Companion.tone] || TONES.neutral }
 function toned(rgb, alpha) { return Qt.rgba(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, alpha) }
 function card(id) { const t = tone(id); return toned(t.light, t.card) }
 function headerTint(id) { const t = tone(id); return toned(t.light, t.header) }
+// A menu's or a small window's ground: solid, a step above the panel's.
+function menu() { return Qt.lighter(toned(tone().ground, 1), 1.12) }
 // The grounds step up in brightness (MN, 2026-12-23: "leicht andere töne
 // von schwarz damit es besser leserlich wird"): the panel, its header, a
 // card in it, a control's edge.

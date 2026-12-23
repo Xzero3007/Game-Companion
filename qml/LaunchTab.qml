@@ -332,7 +332,7 @@ Column {
             visible: tab.openToken !== null
             width: parent.width
             height: visible ? detail.implicitHeight + 20 : 0
-            color: "#15151a"
+            color: Theme.menu()
             readonly property var c: tab.openToken
             readonly property var t: c ? c.token : null
             readonly property var look: Launch.status(c ? c.status : "ok")
