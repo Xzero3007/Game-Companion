@@ -47,7 +47,8 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   line with the tier's range in brackets, its tier, the stat line that
   searches for it, or "in the totals"/"in the item's values"); without it
   EE2's stat lines in VALUES, LINES, TOTALS. Min/max per line
-  (`RangeField`, wheel works locked). EE2's settings in `PriceSettings.qml`
+  (`RangeField`, typed only; the wheel over it scrolls the list, MN
+  2026-12-23: it changed the price by accident). EE2's settings in `PriceSettings.qml`
   (window ⚙ and Settings → Plugins → PoE 2), kept in settings.poe2,
   handed to the kit by `setPrefs`. The league is chosen there too (its
   list asked only while PoE 2 runs and the settings show; QA, 0.8.65; MN,
