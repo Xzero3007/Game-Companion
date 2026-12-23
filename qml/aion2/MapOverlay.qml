@@ -189,7 +189,7 @@ Item {
             height: parent.height
             icon: "close"
             iconSize: 10
-            tip: "Hide the overlay map (Alt+M, or right-click MAP)"
+            tip: "Hide the overlay map (its game key, or right-click MAP)"
             onClicked: ov.source.changeOverlay({ on: false })
         }
     }

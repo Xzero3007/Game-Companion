@@ -2,6 +2,7 @@ import QtQuick
 import GameCompanion
 import "theme.js" as Theme
 import "plugins.js" as Plugins
+import "gamekeys.js" as GameKeys
 import "aion2"
 import "poe2"
 
@@ -205,19 +206,11 @@ Overlay {
         function onGamesRequested() { root.gamesOpen = true }
         function onGameRequested(id) { Games.launch(id) }
         function onVideoRequested() { root.playFromBrave() }
-        // Alt+M (KDE's shortcuts): the overlay map, while the Map plugin is on.
-        // Alt+B and Alt+N: Brave and Legcord over the game.
+        // Alt+B and Alt+N: Brave and Legcord over the game. The game keys:
+        // what the person chose for the running game (gamekeys.js).
         function onShortcutPressed(id) {
-            if (id === "map-overlay" && root.mapUsable) mapPanel.toggleOverlay()
-            else if (id === "brave" || id === "legcord") Apps.toggle(id, nativeWindow.screenName)
-            // Alt+C: the last item copied in PoE 2 goes to the crafting
-            // helper (the copy itself opened the price check: it closes).
-            else if (id === "poe2-craft" && craftStore.on) {
-                if (priceStore.shown) priceStore.close()
-                craftStore.take()
-            }
-            else if (id === "poe2-ring") root.toggleRing()
-            else if (id === "poe2-sheets" && sheetsStore.on) sheetsStore.shown = !sheetsStore.shown
+            if (id === "brave" || id === "legcord") Apps.toggle(id, nativeWindow.screenName)
+            else if (GameKeys.isGameKey(id)) root.doGameKey(GameKeys.actionOf(root.gameKeys, root.keysOf, id))
         }
         function onUpdatesRequested() {
             root.settingsOpen = true
@@ -779,14 +772,21 @@ Overlay {
         }
     }
 
-    // The ring of PoE 2's windows round the mouse (Alt+X). KWin says once
-    // where the mouse is; without an answer in 300 ms it opens in the
-    // middle of the screen.
-    property bool ringOpen: nativeWindow.demo.split(",").indexOf("ring") >= 0
+    // The ring round the mouse (its game key, Alt+X), on the desktop and in
+    // every game: the running game's windows inside, Game Companion's
+    // outside. KWin says once where the mouse is; without an answer in
+    // 300 ms (or with the mouse on another screen) it opens in the middle.
+    property bool ringOpen: false
+    /// GC_DEMO=ring: PoE 2's; ring,ring-desktop: without a game;
+    /// ring,ring-aion2.
+    readonly property bool ringDemo: nativeWindow.demo.split(",").indexOf("ring") >= 0
+    readonly property string ringGame: !ringDemo ? keysOf : nativeWindow.demo.indexOf("ring-desktop") >= 0 ? "other" : nativeWindow.demo.indexOf("ring-aion2") >= 0 ? "aion2" : "poe2"
+    Timer { running: root.ringDemo; interval: 500; onTriggered: root.toggleRing() }
     property bool ringAsked: false
+    property point ringAt: Qt.point(0, 0)
     function toggleRing() {
         if (ringOpen) { ringOpen = false; return }
-        if (Games.runningKnown !== "poe2" || !Plugins.loads(plugins, "poe2") || ringAsked) return
+        if (ringAsked) return
         ringAsked = true
         if (Apps.askPointer(nativeWindow.screenName)) ringLate.restart()
         else openRing(-1, -1)
@@ -795,10 +795,8 @@ Overlay {
         if (!ringAsked) return
         ringAsked = false
         ringLate.stop()
-        const mx = x < 0 ? root.width / 2 : x, my = y < 0 ? root.height / 2 : y
-        ring.x = Math.round(Math.max(0, Math.min(root.width - ring.width, mx - ring.width / 2)))
-        ring.y = Math.round(Math.max(0, Math.min(root.height - ring.height, my - ring.height / 2)))
-        ring.over = -2
+        ringAt = Qt.point(x < 0 ? root.width / 2 : x, y < 0 ? root.height / 2 : y)
+        ring.away()
         ringOpen = true
     }
     Timer { id: ringLate; interval: 300; onTriggered: root.openRing(-1, -1) }
@@ -810,25 +808,38 @@ Overlay {
         wanted: root.ringOpen
         stack: 8
         lockItem: ring
-        part: PoeRing {
+        part: HudRing {
             id: ring
-            x: Math.round((root.width - width) / 2)
-            y: Math.round((root.height - height) / 2)
-            parts: root.ringParts
+            x: Math.round(Math.max(0, Math.min(root.width - width, root.ringAt.x - width / 2)))
+            y: Math.round(Math.max(0, Math.min(root.height - height, root.ringAt.y - height / 2)))
+            inside: root.ringOpen ? root.ringParts("inside") : []
+            outside: root.ringOpen ? root.ringParts("outside") : []
             onClosed: root.ringOpen = false
-            onPicked: (id) => { root.ringOpen = false; root.togglePoe2(id) }
+            onPicked: (id) => { root.ringOpen = false; root.pickFromRing(id) }
         }
     }
-    readonly property var ringParts: !ringOpen ? [] : [
-        { id: "poe2.price", label: "Price", icon: "price", open: priceStore.shown },
-        { id: "poe2.craft", label: "Craft", icon: "craft", open: craftStore.shown },
-        { id: "poe2.planner", label: "Planner", icon: "tree", open: plannerStore.shown },
-        { id: "poe2.waystones", label: "Waystones", icon: "waystone", open: waystoneStore.shown },
-        { id: "poe2.session", label: "Session", icon: "history", open: sessionOpen },
-        { id: "poe2.roadmap", label: "Roadmap", icon: "map", open: roadStore.shown },
-        { id: "poe2.sheets", label: "Sheets", icon: "bookmark", open: sheetsStore.shown },
-        { id: "radio", label: "Radio", icon: "radio", open: radioOpen }
-    ].filter((p) => p.id === "radio" || Plugins.choice(plugins, p.id).on)
+    /// What a ring shows: chosen for the game, its plugin on.
+    function ringParts(which) {
+        const chosen = GameKeys.ringChosen(gameKeys, ringGame, which)
+        if (which === "inside" && !Plugins.loads(plugins, ringGame)) return []
+        const open = { "poe2.price": priceStore.shown, "poe2.craft": craftStore.shown, "poe2.planner": plannerStore.shown, "poe2.waystones": waystoneStore.shown,
+            "poe2.session": sessionOpen, "poe2.roadmap": roadStore.shown, "poe2.sheets": sheetsStore.shown, "poe2.reference": referenceStore.shown, "poe2.filter": filterStore.shown,
+            "aion2.dps": dpsOpen, "aion2.map": mapOpen, "aion2.overlay": mapPanel.settings.overlay.on, "aion2.market": marketOpen, "aion2.characters": charactersOpen,
+            "aion2.timers": scheduleOpen, "aion2.boss": bossOpen, "aion2.loot": lootOpen, "aion2.armory": armoryOpen,
+            "games": Companion.shown && gamesOpen, "radio": Companion.shown && radioOpen, "streams": Companion.shown && streamsOpen, "sound": Companion.shown && soundOpen, "settings": Companion.shown && settingsOpen, "lock": !Companion.locked }
+        const label = { "lock": Companion.locked ? "Unlock" : "Lock", "hide": Companion.shown ? "Hide hub" : "Show hub" }
+        return GameKeys.ringAll(ringGame, which)
+            .filter((p) => chosen.indexOf(p.id) >= 0 && (!GameKeys.pluginOf(p.id) || Plugins.choice(plugins, GameKeys.pluginOf(p.id)).on))
+            .map((p) => ({ id: p.id, label: label[p.id] || p.label, icon: p.id === "lock" && !Companion.locked ? "unlock" : p.icon, open: open[p.id] === true }))
+    }
+    /// A part of the ring, or a game key's action. A panel of the hub that
+    /// is opened while the hub is hidden brings the hub with it.
+    function pickFromRing(id) {
+        if (id === "brave" || id === "legcord") Apps.toggle(id, nativeWindow.screenName)
+        else if (id === "lock") Companion.toggleLocked()
+        else if (id === "hide") Companion.toggleShown()
+        else doGameKey(id)
+    }
 
     // Reading the worn gear into the planner's build, a small window
     // beside the game's inventory.
@@ -911,6 +922,43 @@ Overlay {
         ]
         const runs = Games.runningKnown === "poe2"
         return all.filter((e) => e.open || (runs && Plugins.inBar(root.plugins, e.id)))
+    }
+    readonly property var gameKeys: { try { return JSON.parse(Companion.gameKeys) } catch (e) { return {} } }
+    /// Whose game keys count now.
+    readonly property string keysOf: GameKeys.gameOf(Games.runningKnown, Games.running)
+    /// Does what a game key stands for in the running game.
+    function doGameKey(action) {
+        const hidden = !Companion.shown
+        const hub = ["radio", "streams", "sound", "games", "settings"].indexOf(action) >= 0
+        if (action === "radio") radioOpen = hidden || !radioOpen
+        else if (action === "streams") streamsOpen = hidden || !streamsOpen
+        else if (action === "sound") soundOpen = hidden || !soundOpen
+        else if (action === "games") gamesOpen = hidden || !gamesOpen
+        else if (action === "settings") settingsOpen = hidden || !settingsOpen
+        if (hub) { if (hidden) Companion.toggleShown(); return }
+        if (action === "ring") toggleRing()
+        // The last item copied in PoE 2 goes to the crafting helper (the
+        // copy itself opened the price check: it closes).
+        else if (action === "poe2.take") {
+            if (!craftStore.on) return
+            if (priceStore.shown) priceStore.close()
+            craftStore.take()
+        }
+        else if (action === "aion2.overlay") { if (mapUsable) mapPanel.toggleOverlay() }
+        else if (action.indexOf("aion2.") === 0) {
+            if (!Aion2.active) return
+            const id = action.slice(6)
+            if (!Plugins.choice(plugins, id === "loot" ? "aion2.inventory" : action).on) return
+            if (id === "dps") { dpsOpen = fromRow("dps", dpsOpen); dpsClosed = !dpsOpen }
+            else if (id === "map") mapOpen = fromRow("map", mapOpen)
+            else if (id === "market") marketOpen = fromRow("market", marketOpen)
+            else if (id === "characters") charactersOpen = fromRow("characters", charactersOpen)
+            else if (id === "timers") scheduleOpen = fromRow("schedule", scheduleOpen)
+            else if (id === "boss") bossOpen = fromRow("boss", bossOpen)
+            else if (id === "loot") lootOpen = fromRow("loot", lootOpen)
+            else if (id === "armory") armoryOpen = fromRow("armory", armoryOpen)
+        }
+        else if (poe2On(action)) togglePoe2(action)
     }
     /// Opens or closes a PoE 2 window by its plugin's id (the row, the ring).
     function togglePoe2(id) {

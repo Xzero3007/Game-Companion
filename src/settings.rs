@@ -88,6 +88,10 @@ pub struct Settings {
     /// Whether a game's package loads when the game runs, by the
     /// package's id; one not listed loads.
     pub packages: BTreeMap<String, bool>,
+    /// What the game keys do, by game ("poe2", "aion2", a library game's id,
+    /// "other"): the shortcut's id and the action's (`qml/gamekeys.js`; one
+    /// not listed does what it does by default).
+    pub game_keys: BTreeMap<String, BTreeMap<String, String>>,
     /// Brave and Legcord over the game (Settings → Apps), by the app's id
     /// (`apps::APPS`); one not listed takes the defaults.
     pub apps: BTreeMap<String, crate::apps::AppChoice>,
@@ -531,6 +535,7 @@ impl Default for Settings {
             games: Default::default(),
             plugins: BTreeMap::new(),
             packages: BTreeMap::new(),
+            game_keys: BTreeMap::new(),
             apps: BTreeMap::new(),
             apps_over_full: true,
             proton_restart_steam: true,

@@ -2,6 +2,7 @@ import QtQuick
 import GameCompanion
 import "theme.js" as Theme
 import "plugins.js" as Plugins
+import "gamekeys.js" as GameKeys
 import "aion2/timekit.js" as TK
 import "playerkeys.js" as PK
 import "poe2"
@@ -18,6 +19,8 @@ Panel {
         : nativeWindow.demo.indexOf("sponsor") >= 0 || nativeWindow.demo.indexOf("jellyfin") >= 0 || nativeWindow.demo.indexOf("hwdec") >= 0
         || nativeWindow.demo.indexOf("ytsettings") >= 0 || nativeWindow.demo.indexOf("tvsync") >= 0 ? "streams" : "general"
     property var keys: JSON.parse(Companion.shortcuts)
+    /// What the game keys do in each game (gamekeys.js).
+    readonly property var gameKeys: { try { return JSON.parse(Companion.gameKeys) } catch (e) { return {} } }
     readonly property var layouts: JSON.parse(Companion.layouts)
     /// The layout being renamed ("" for none).
     property string renaming: ""
@@ -55,11 +58,18 @@ Panel {
         if (nativeWindow.demo.indexOf("startmenu") >= 0) startChoice.open = true
         if (nativeWindow.demo.indexOf("appsettings") >= 0) tab = "apps"
     }
-    // GC_DEMO=settings,ytsettings,mysearches: scrolled to the Trending searches.
+    // GC_DEMO=settings,ytsettings,mysearches: scrolled to the Trending searches;
+    // settings,shortcuts,ringparts: to what the ring holds.
     Timer {
-        running: nativeWindow.demo.indexOf("mysearches") >= 0
+        running: nativeWindow.demo.indexOf("mysearches") >= 0 || nativeWindow.demo.indexOf("ringparts") >= 0
         interval: 300
         onTriggered: scroller.contentY = Math.max(0, scroller.contentHeight - scroller.height)
+    }
+
+    ChoiceList {
+        id: keyChoices
+        parent: settings
+        anchors.fill: parent
     }
 
     Column {
@@ -1804,7 +1814,7 @@ Panel {
                     width: parent.width
                     spacing: 6
                     Repeater {
-                        model: settings.keys
+                        model: settings.keys.filter((k) => !GameKeys.isGameKey(k.id))
                         delegate: Item {
                             required property var modelData
                             width: parent.width
@@ -1845,7 +1855,15 @@ Panel {
                             }
                         }
                     }
-                    Hint { text: "KDE keeps the keys. Change them in System Settings → Keyboard → Shortcuts → Game Companion." }
+                    GameKeysSettings {
+                        width: parent.width
+                        keys: settings.keys
+                        kept: settings.gameKeys
+                        plugins: JSON.parse(Companion.plugins)
+                        choices: keyChoices
+                        game: nativeWindow.demo.indexOf("keys-aion2") >= 0 ? "aion2" : nativeWindow.demo.indexOf("keys-poe2") >= 0 ? "poe2" : GameKeys.gameOf(Games.runningKnown, Games.running)
+                    }
+                    Hint { text: "KDE keeps the keys themselves: change them in System Settings → Keyboard → Shortcuts → Game Companion." }
                     Item {
                         width: parent.width
                         height: 40
@@ -2200,7 +2218,7 @@ Panel {
                 Text { style: Theme.textStyle(); styleColor: Theme.shadow
                     id: keyText
                     anchors.centerIn: parent
-                    text: (settings.keyOf("map-overlay") || "Alt+M").toUpperCase()
+                    text: (GameKeys.keyFor(settings.keys, settings.gameKeys, "aion2", "aion2.overlay") || "—").toUpperCase()
                     color: Theme.textSoft()
                     font.family: Theme.display
                     font.pixelSize: 11
