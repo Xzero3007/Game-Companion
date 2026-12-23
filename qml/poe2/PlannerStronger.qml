@@ -510,6 +510,8 @@ Item {
                                         locked: page.store ? page.store.lockedPoints : []
                                         onFittedChanged: if (fitted) oneMap.show()
                                         onWayAtChanged: oneMap.show()
+                                        // The window made wider, or laid out only now.
+                                        onWidthChanged: Qt.callLater(oneMap.show)
                                         NodeTip {
                                             readonly property var node: map.hoverNode
                                             visible: !!node
