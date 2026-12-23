@@ -2,6 +2,7 @@ import QtQuick
 import GameCompanion
 import ".."
 import "../theme.js" as Theme
+import "../gamekeys.js" as GameKeys
 import "craftkit.js" as CK
 
 // The PoE 2 crafting helper over the game (MN, 2026-12-12; design
@@ -101,12 +102,11 @@ Panel {
         for (let i = 0; i < e.length; i++) names.push(e[i].n)
         needIcons(names)
     }
-    /// The Craft key as KDE bound it ("Alt+C").
+    /// The game key that brings a copied item here, as KDE bound it ("Alt+C").
     readonly property string craftKey: {
-        let list = []
-        try { list = JSON.parse(Companion.shortcuts) } catch (e) { }
-        for (let i = 0; i < list.length; i++) if (list[i].id === "poe2-craft" && list[i].key) return list[i].key
-        return "the Craft key"
+        let keys = [], kept = {}
+        try { keys = JSON.parse(Companion.shortcuts); kept = JSON.parse(Companion.gameKeys) } catch (e) { }
+        return GameKeys.keyFor(keys, kept, "poe2", "poe2.take") || "the Craft key (Settings, Shortcuts)"
     }
     readonly property string headline: {
         if (!st || !route) return ""

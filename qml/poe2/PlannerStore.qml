@@ -364,6 +364,17 @@ QtObject {
         }, fail)
     }
     /// Saves the open build over itself (after a change made here).
+    /// A newer copy of the open build (the person's character, copied again
+    /// on poe.ninja) takes its place, under the same name.
+    function renew(code) {
+        const file = source
+        if (!code || !file || demoOn || busy) return
+        busy = true
+        error = ""
+        engine("load", { code: code }).then(function (b) {
+            store.engine("save", { name: file, replace: true }).then(function () { store.loaded(b, file); store.listBuilds(null) }, function (e) { store.loaded(b, ""); store.fail(e) })
+        }, fail)
+    }
     function saveNow() {
         if (!build || !source || demoOn) return
         engine("save", { name: source, replace: true }).then(function () { }, fail)
