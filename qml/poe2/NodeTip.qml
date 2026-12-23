@@ -29,9 +29,13 @@ Item {
     /// What it does for this build (src/pob_judge.lua): { says: "yes", "no",
     /// "part" or "unsure", why, lines: [{ ok, why }] }, or null.
     property var judged: null
-    readonly property var verdict: !judged ? null : ({ yes: ["WORKS IN YOUR BUILD", "#7fdc9a"], part: ["WORKS ONLY IN PART", "#f2c46b"], no: ["DOES NOTHING FOR YOU", "#ff6b5e"] })[judged.says] || null
-    /// A line of the point that does nothing: grey, struck through.
+    readonly property var verdict: !judged ? null : ({ yes: ["WORKS IN YOUR BUILD", "#7fdc9a"], part: ["THE REST WORKS IN YOUR BUILD", "#7fdc9a"], no: ["DOES NOT WORK IN YOUR BUILD, BECAUSE", "#ff6b5e"] })[judged.says] || null
+    /// What the point by itself is worth to this build: [{ text, up }].
+    property var own: []
+    /// A line of the point that does nothing: on red, with the reason.
     function dead(i) { const l = judged && judged.lines ? judged.lines[i] : null; return !!l && l.ok === false }
+    /// The reason under a dead line, once for lines that share it.
+    function reason(i) { return dead(i) && !(dead(i + 1) && judged.lines[i + 1].why === judged.lines[i].why) ? judged.lines[i].why || "" : "" }
     /// The point's middle and how far the tip keeps from it.
     property real atX: 0
     property real atY: 0
@@ -113,22 +117,46 @@ Item {
         spacing: 4
         Repeater {
             model: tip.lines
-            delegate: Text {
+            // A line that does nothing for this build stands on red, never
+            // struck through: it has to stay readable (MN, 2026-12-23).
+            delegate: Rectangle {
+                id: line
                 required property string modelData
                 required property int index
+                readonly property bool dead: tip.dead(index)
                 width: body.width
-                wrapMode: Text.WordWrap
-                text: modelData
-                color: tip.dead(index) ? "#77777f" : "#9a9aff"
-                font.strikeout: tip.dead(index)
-                font.family: Theme.body
-                font.pixelSize: 14
+                readonly property string why: tip.reason(index)
+                height: lineText.implicitHeight + (dead ? 8 : 0) + (why ? because.implicitHeight + 4 : 0)
+                color: dead ? "#4d1a1a" : "transparent"
+                Rectangle { visible: line.dead; width: 3; height: parent.height; color: "#ff4b3e" }
+                Text {
+                    id: lineText
+                    x: line.dead ? 12 : 0
+                    y: line.dead ? 4 : 0
+                    width: parent.width - 2 * x
+                    wrapMode: Text.WordWrap
+                    text: line.modelData
+                    color: line.dead ? "#f4dedb" : "#9a9aff"
+                    font.family: Theme.body
+                    font.pixelSize: 14
+                }
+                Column {
+                    id: because
+                    visible: line.why.length > 0
+                    x: 12
+                    y: lineText.y + lineText.implicitHeight + 4
+                    width: parent.width - 24
+                    Text { text: "DOES NOT WORK IN YOUR BUILD, BECAUSE"; color: "#ff8a7d"; font.family: Theme.display; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1.1 }
+                    Text { width: parent.width; wrapMode: Text.WordWrap; text: line.why; color: "#ffffff"; font.family: Theme.body; font.pixelSize: 13 }
+                }
             }
         }
         // Whether it does something for this build, and why (MN, 2026-12-23:
         // mana flask points beside Lavianga's Spirits).
         Rectangle {
-            visible: !!tip.verdict
+            // All dead: the red lines above have said it; "the rest works"
+            // only where something shows that it does.
+            visible: !!tip.verdict && (tip.judged.says === "yes" || (tip.judged.says === "part" && (tip.own.length > 0 || tip.judged.lines.some(function (l) { return l.ok === true }))))
             width: parent.width
             height: said.implicitHeight + 14
             color: tip.verdict ? Qt.rgba(tint.r, tint.g, tint.b, 0.13) : "transparent"
@@ -140,7 +168,17 @@ Item {
                 width: parent.width - 20
                 spacing: 2
                 Text { text: tip.verdict ? tip.verdict[0] : ""; color: tip.verdict ? tip.verdict[1] : "#ffffff"; font.family: Theme.display; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 1.2 }
-                Text { width: parent.width; wrapMode: Text.WordWrap; text: tip.judged ? tip.judged.why : ""; color: "#dcdce0"; font.family: Theme.body; font.pixelSize: 13 }
+                Text { width: parent.width; wrapMode: Text.WordWrap; visible: text.length > 0; text: tip.judged && tip.judged.says === "yes" ? tip.judged.why || "" : ""; color: "#dcdce0"; font.family: Theme.body; font.pixelSize: 13 }
+                Flow {
+                    width: parent.width
+                    spacing: 10
+                    visible: tip.own.length > 0
+                    Text { text: tip.taken ? "It gives you:" : "It would give you:"; color: "#dcdce0"; font.family: Theme.body; font.pixelSize: 13 }
+                    Repeater {
+                        model: tip.own
+                        delegate: Text { required property var modelData; text: modelData.text; color: modelData.up ? "#7fdc9a" : "#ff8a7d"; font.family: Theme.body; font.pixelSize: 14; font.weight: Font.DemiBold }
+                    }
+                }
             }
         }
         Text {

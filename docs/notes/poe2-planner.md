@@ -48,6 +48,12 @@ MN's feedback of 2026-12-23, asked for point by point.
 - `PlannerCompare.qml` (COMPARE): skills, gear and notables side by side; one
   click takes a gem, a skill or a piece over, Undo gives it back.
 
+- `TreeLook.qml` (MN, 2026-12-23: "zu fett"): line width (`treeLines`, 55 % of
+  what was first built) and step number size (`treeNumbers`, 80 %), beside the
+  tree, in STRONGER and in Settings → Plugins → Path of Exile 2. Numbers never
+  lie on each other: `placeNumbers` in `waykit.js`, a thin line leads back to a
+  point its number could not sit at.
+
 ## MY BUILD, and what is judged by it
 
 - `src/pob_judge.lua` (loaded after pob_engine.lua, shares its locals through
@@ -62,7 +68,10 @@ MN's feedback of 2026-12-23, asked for point by point.
   person knows (fights, moving, hit); the taken points that do nothing (red
   "!" in the tree). Answers per build in the settings' `plannerProfile`, sent
   with `profile` on load. Points locked by a right click: `plannerLocked`.
-- `NodeTip.qml` shows the verdict and each number before and after.
+- `NodeTip.qml`: a line that does nothing stands on red with "Does not work in
+  your build, because" and the reason under it, never struck through (MN has
+  to be able to read it); what works gets a green box with what the point by
+  itself is worth (`node`'s `own`), then each number before and after a click.
 - CONFIG: the advice with its reason beside each switch, the ones to change
   first; "Tick the N I recommend" (`setconfig { on }`, one undo).
 - Lua without a rebuild: debug builds read both files from `GC_LUA_DIR=src`.

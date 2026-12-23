@@ -1166,6 +1166,7 @@ pub(crate) mod tests {
         };
         // The same point: it works with a flask one uses, not with this one.
         assert_eq!(value(2)["judged"]["says"], "yes", "{}", value(2));
+        assert!(value(2)["own"].is_object(), "what the point itself is worth");
         let judged = value(4)["judged"].clone();
         assert!(judged["says"] == "no" && judged["why"].as_str().unwrap().contains("Lavianga's Spirits"), "{judged}");
         assert!(value(4)["now"]["Mana"].as_f64().unwrap() > 0.0);

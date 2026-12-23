@@ -330,6 +330,9 @@ Item {
                 delegate: Tick { required property var modelData; text: modelData[1]; on: !!page.store && page.store[modelData[0]]; onClicked: page.store[modelData[0]] = !on }
             }
             Note { text: (page.store && page.store.lockedPoints.length > 0 ? page.store.lockedPoints.length + (page.store.lockedPoints.length === 1 ? " point is" : " points are") + " locked and stay. " : "") + "Right-click a point under TREE to lock it." }
+            Item { width: 1; height: 6 }
+            Header { text: "THE MAP" }
+            TreeLook { width: parent.width }
             Column {
                 width: parent.width
                 spacing: 6

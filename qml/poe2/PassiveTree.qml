@@ -2,6 +2,7 @@ import QtQuick
 import GameCompanion
 import ".."
 import "../theme.js" as Theme
+import "waykit.js" as Way
 
 // The passive tree of the build planner, looking as in the game (MN,
 // 2026-12-23): Path of Building's tree data (the engine's `tree`) and the
@@ -81,6 +82,15 @@ Item {
     onWayGiveChanged: marks.requestPaint()
     onWayAtChanged: marks.requestPaint()
     readonly property color wayTint: "#5ee6ff"
+    /// How wide lines, dots and rings are drawn, 1 as first built (MN,
+    /// 2026-12-23: "zu fett"; Settings → Plugins → Path of Exile 2).
+    readonly property real thick: { let v = 55; try { v = Number(JSON.parse(Poe2.prefs).treeLines) || 55 } catch (e) { } return Math.max(20, Math.min(150, v)) / 100 }
+    onThickChanged: draw()
+    /// The step numbers' radius in pixels (settings "treeNumbers", percent).
+    readonly property real numberSize: { let v = 80; try { v = Number(JSON.parse(Poe2.prefs).treeNumbers) || 80 } catch (e) { } return 11 * Math.max(50, Math.min(150, v)) / 100 }
+    onNumberSizeChanged: marks.requestPaint()
+    /// Where the numbers went last, worked out again only for another view.
+    property var numberSpots: ({ key: "", at: [] })
     /// The links of one step, up to where it hangs on the tree.
     function wayLinks(step) {
         const own = {}, held = {}
@@ -394,13 +404,13 @@ Item {
                 path(faint[k])
                 ctx.globalAlpha = 0.25
                 ctx.strokeStyle = looks[k][0]
-                ctx.lineWidth = Math.max(looks[k][2] * 0.7, looks[k][1] * z)
+                ctx.lineWidth = Math.max(1, Math.max(looks[k][2] * 0.7, looks[k][1] * z) * view.thick)
                 ctx.stroke()
                 ctx.globalAlpha = 1
             }
             for (let k = 0; k < kinds.length; k++) {
                 if (kinds[k].length === 0) continue
-                const w = Math.max(looks[k][2], looks[k][1] * z)
+                const w = Math.max(looks[k][2], looks[k][1] * z) * (k >= 2 ? view.thick : 1)
                 path(kinds[k])
                 ctx.strokeStyle = looks[k][0]
                 if (k >= 2) {
@@ -416,7 +426,7 @@ Item {
             if (common.length > 0) {
                 path(common)
                 ctx.strokeStyle = "#8f8f98"
-                ctx.lineWidth = Math.max(2, 9 * z)
+                ctx.lineWidth = Math.max(1, Math.max(2, 9 * z) * view.thick)
                 ctx.stroke()
             }
 
@@ -425,11 +435,12 @@ Item {
             // A way that several of them share is striped in their colours.
             for (const key in over) {
                 const o = over[key]
-                const w = Math.max(o.set > 0 ? 7.5 : 3.4, (o.set > 0 ? 20 : 15) * z)
+                // A weapon set's core needs three pixels round it to be seen.
+                const w = Math.max(o.set > 0 ? 3.6 : 1.4, Math.max(o.set > 0 ? 7.5 : 3.4, (o.set > 0 ? 20 : 15) * z) * view.thick)
                 ctx.globalAlpha = o.strong ? 1 : 0.22
                 path(o.list)
                 ctx.strokeStyle = "#05070a"
-                ctx.lineWidth = w + 3
+                ctx.lineWidth = w + 1 + 2 * view.thick
                 ctx.stroke()
                 ctx.lineWidth = w
                 ctx.strokeStyle = view.layers[o.who[0]].tint
@@ -523,22 +534,23 @@ Item {
                 // the weapon set's red or green inside it.
                 if (there.length > 0 && !on && n.kind === "Normal" && z < 0.07) {
                     // Far out a small point is a dot on its line, no ring.
+                    const dot = 0.45 + 0.55 * view.thick
                     ctx.globalAlpha = strong
                     ctx.beginPath()
-                    ctx.arc(x, y, Math.max(3.4, 34 * z), 0, 2 * Math.PI)
+                    ctx.arc(x, y, Math.max(3.4, 34 * z) * dot, 0, 2 * Math.PI)
                     ctx.fillStyle = "#05070a"
                     ctx.fill()
                     for (let k = 0; k < there.length; k++) {
                         ctx.beginPath()
                         ctx.moveTo(x, y)
-                        ctx.arc(x, y, Math.max(2.6, 28 * z), -Math.PI / 2 + 2 * Math.PI * k / there.length, -Math.PI / 2 + 2 * Math.PI * (k + 1) / there.length)
+                        ctx.arc(x, y, Math.max(2.6, 28 * z) * dot, -Math.PI / 2 + 2 * Math.PI * k / there.length, -Math.PI / 2 + 2 * Math.PI * (k + 1) / there.length)
                         ctx.closePath()
                         ctx.fillStyle = there[k]
                         ctx.fill()
                     }
                     ctx.globalAlpha = 1
                 } else if (there.length > 0 && !on) {
-                    const wide = Math.max(2.4, 9 * z), far = r + Math.max(1.5, 3 * z) + (set > 0 ? wide : 0) + wide / 2
+                    const wide = Math.max(1.2, Math.max(2.4, 9 * z) * view.thick), far = r + Math.max(1.5, 3 * z) + (set > 0 ? wide : 0) + wide / 2
                     ctx.globalAlpha = strong
                     ctx.lineWidth = wide
                     ctx.lineCap = "butt"
@@ -551,7 +563,7 @@ Item {
                     if (theirSet > 0) {
                         ctx.beginPath()
                         ctx.arc(x, y, Math.max(1, far - wide * 0.9), 0, 2 * Math.PI)
-                        ctx.lineWidth = Math.max(1.6, wide * 0.7)
+                        ctx.lineWidth = Math.max(1.2, wide * 0.7)
                         ctx.strokeStyle = view.setTints[Math.min(theirSet, 3) - 1]
                         ctx.stroke()
                     }
@@ -562,7 +574,7 @@ Item {
                 if (set > 0) {
                     ctx.beginPath()
                     ctx.arc(x, y, r + Math.max(1, 3 * z), 0, 2 * Math.PI)
-                    ctx.lineWidth = Math.max(2, 9 * z)
+                    ctx.lineWidth = Math.max(1.2, Math.max(2, 9 * z) * view.thick)
                     ctx.strokeStyle = view.setTints[Math.min(set, 3) - 1]
                     ctx.stroke()
                 }
@@ -603,7 +615,7 @@ Item {
             }
             // The way to follow: its lines and points, a number at each step's
             // end, a red cross on what is given back.
-            const wide = Math.max(3.2, 13 * z)
+            const wide = Math.max(1.3, Math.max(3.2, 13 * z) * view.thick)
             for (let i = 0; i < view.way.length; i++) {
                 const step = view.way[i]
                 const strong = view.wayAt === 0 || view.wayAt === step.n
@@ -611,7 +623,7 @@ Item {
                 ctx.lineCap = "round"
                 view.trace(ctx, view.wayLinks(step))
                 ctx.strokeStyle = "#05070a"
-                ctx.lineWidth = wide + 3
+                ctx.lineWidth = wide + 1 + 2 * view.thick
                 ctx.stroke()
                 ctx.strokeStyle = view.wayTint
                 ctx.lineWidth = wide
@@ -619,13 +631,13 @@ Item {
                 for (let k = 0; k < step.ids.length; k++) {
                     const p = view.byId[step.ids[k]]
                     if (z < 0.07 && p && p.kind === "Normal") ring(p.id, 2.4, -8, 1.5, "#05070a", view.wayTint)
-                    else ring(step.ids[k], 3.5, 2, 2.4, view.wayTint)
+                    else ring(step.ids[k], 3.5, 2, Math.max(1.2, 2.4 * view.thick), view.wayTint)
                 }
             }
             ctx.globalAlpha = 1
             for (let i = 0; i < view.wayGive.length; i++) {
                 const small = z < 0.07
-                const at = ring(view.wayGive[i], small ? 4.5 : 6, small ? -6 : 3, small ? 1.6 : 2.4, "#ff4b3e", small ? "#3a0f0c" : undefined)
+                const at = ring(view.wayGive[i], small ? 3 + 1.5 * view.thick : 6, small ? -6 : 3, small ? 1.4 : Math.max(1.4, 2.4 * view.thick), "#ff4b3e", small ? "#3a0f0c" : undefined)
                 if (!at) continue
                 const c = at.r * 0.55
                 ctx.beginPath()
@@ -664,24 +676,46 @@ Item {
             for (let i = 0; i < view.bad.length; i++) badge(ring(view.bad[i], 6, 3, 2, "#ff6b5e"), "!", "#d12f24")
             for (let i = 0; i < view.locked.length; i++) badge(ring(view.locked[i], 6, 3, 2.4, "#ffffff"), "■", "#4a4852")
             // The numbers last: nothing may cover them. The first is on top.
-            ctx.font = "bold 13px " + Theme.body
-            for (let i = view.way.length - 1; i >= 0; i--) {
-                const step = view.way[i], n = view.byId[step.end]
+            // A thin line leads to a point its number could not sit at.
+            const steps = [], size = view.numberSize
+            for (let i = 0; i < view.way.length; i++) {
+                const n = view.byId[view.way[i].end]
                 if (!n || !view.shownNode(n)) continue
                 const x = view.screenX(n), y = view.screenY(n)
-                if (x < -20 || y < -20 || x > width + 20 || y > height + 20) continue
-                const now = view.wayAt === step.n
-                const bx = x, by = y - Math.max(6, view.kindRadius(n.kind) * z * view.grow) - 13
+                if (x < -5 || y < -5 || x > width + 5 || y > height + 5) continue
+                steps.push({ n: view.way[i].n, x: x, y: y, r: Math.max(5, view.kindRadius(n.kind) * z * view.grow + 2) })
+            }
+            const key = [z, view.cx, view.cy, width, height, size, view.wayGive.length, steps.map((s) => s.n + ":" + Math.round(s.x) + ":" + Math.round(s.y)).join()].join()
+            if (view.numberSpots.key !== key) {
+                const off = []
+                const keepOff = function (id, r) { const n = view.byId[id]; if (n && view.shownNode(n)) off.push({ x: view.screenX(n), y: view.screenY(n), r: r }) }
+                for (let i = 0; i < view.way.length; i++) for (let k = 0; k < view.way[i].ids.length; k++) keepOff(view.way[i].ids[k], 3)
+                for (let i = 0; i < view.wayGive.length; i++) keepOff(view.wayGive[i], 5)
+                view.numberSpots = { key: key, at: Way.placeNumbers(steps, size, off, width, height) }
+            }
+            const spots = view.numberSpots.at
+            for (let i = 0; i < steps.length; i++) {
+                if (!spots[i].far) continue
                 ctx.beginPath()
-                ctx.arc(bx, by, now ? 14 : 11, 0, 2 * Math.PI)
+                ctx.moveTo(spots[i].x, spots[i].y)
+                ctx.lineTo(steps[i].x, steps[i].y)
+                ctx.lineWidth = 3; ctx.strokeStyle = "#05070a"; ctx.stroke()
+                ctx.lineWidth = 1.2; ctx.strokeStyle = "#ffffff"; ctx.stroke()
+            }
+            for (let i = steps.length - 1; i >= 0; i--) {
+                const now = view.wayAt === steps[i].n
+                ctx.beginPath()
+                ctx.arc(spots[i].x, spots[i].y, size, 0, 2 * Math.PI)
                 ctx.fillStyle = now ? "#ffffff" : view.wayTint
                 ctx.fill()
-                ctx.lineWidth = 2
+                ctx.lineWidth = 1.5
                 ctx.strokeStyle = "#05070a"
                 ctx.stroke()
                 ctx.fillStyle = "#05070a"
-                ctx.fillText(String(step.n), bx, by + 0.5)
+                ctx.font = "bold " + Math.max(8, Math.round(size * 1.25)) + "px " + Theme.body
+                ctx.fillText(String(steps[i].n), spots[i].x, spots[i].y + 0.5)
             }
+            ctx.font = "bold 12px " + Theme.body
             for (let i = 0; i < view.giveIds.length; i++) badge(ring(view.giveIds[i], 8, 4, 3, "#ff4b3e", "rgba(255,75,62,0.25)"), "×", "#d12f24")
             for (let i = 0; i < view.takeIds.length; i++) badge(ring(view.takeIds[i], 8, 4, 3, "#46d97a", "rgba(70,217,122,0.25)"), "+", "#1f9a4d")
             // What a click would take (white) or give back (red).

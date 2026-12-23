@@ -2,7 +2,7 @@
 // (qml/poe2/waykit.js).
 const fs = require("fs"), path = require("path"), assert = require("assert")
 const src = fs.readFileSync(path.join(__dirname, "../qml/poe2/waykit.js"), "utf8").replace(".pragma library", "")
-const kit = new Function(src + "\nreturn { way, planSteps }")()
+const kit = new Function(src + "\nreturn { way, planSteps, placeNumbers }")()
 // 1 (start) - 2 - 3 - 4(notable) ; 2 - 5 - 6 ; 3 - 7(notable) ; 9 apart
 const node = (id, kind) => ({ id, kind: kind || "Normal", x: 0, y: 0 })
 const tree = {
@@ -23,4 +23,12 @@ assert.strictEqual(kit.way(tree, set(1, 2), set(1, 2, 9)).far, 1)
 const p = kit.planSteps({ steps: [{ out: [{ id: 5 }], into: [{ id: 3 }, { id: 4 }] }] })
 assert.deepStrictEqual(p, [{ n: 1, ids: [3, 4], give: [5], end: 4, set: 0 }])
 assert.deepStrictEqual(kit.planSteps(null), [])
+// Numbers: straight above a lone point; crowded ones never lie on each other.
+const lone = kit.placeNumbers([{ x: 100, y: 100, r: 5 }], 10, [], 400, 400)[0]
+assert.ok(Math.abs(lone.x - 100) < 0.01 && lone.y === 82 && !lone.far)
+const crowd = []
+for (let i = 0; i < 15; i++) crowd.push({ x: 200 + (i % 4) * 7, y: 200 + Math.floor(i / 4) * 7, r: 4 })
+const spots = kit.placeNumbers(crowd, 10, crowd, 400, 400)
+for (let i = 0; i < spots.length; i++) for (let k = 0; k < i; k++)
+    assert.ok(Math.hypot(spots[i].x - spots[k].x, spots[i].y - spots[k].y) >= 20, i + " lies on " + k)
 console.log("way ok")

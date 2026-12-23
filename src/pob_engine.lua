@@ -704,7 +704,13 @@ function commands.node(a)
 		local fine, one = pcall(calcFunc, node.alloc and { removeNodes = { [node] = true } } or { addNodes = { [node] = true } })
 		alone = fine and one or nil
 	end
-	reply.judged = judge.judgePoint(node, alone and deltas(base, alone) or nil)
+	local own = alone and deltas(base, alone) or nil
+	reply.judged = judge.judgePoint(node, own)
+	-- What the point itself is worth, taken or not.
+	if own then
+		reply.own = { }
+		for k, v in pairs(own) do reply.own[k] = node.alloc and -v or v end
+	end
 	return reply
 end
 

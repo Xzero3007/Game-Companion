@@ -185,6 +185,8 @@ Panel {
                         on: chosen
                         onToggled: Poe2.setPref("classLook", JSON.stringify(!chosen))
                     }
+                    Text { visible: pluginsPage.pack.id === "poe2"; text: "Passive tree in the planner"; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 13; style: Theme.textStyle(); styleColor: Theme.shadow }
+                    TreeLook { visible: pluginsPage.pack.id === "poe2"; width: Math.min(parent.width, 420) }
                     Hint {
                         visible: pluginsPage.pack.plugins.length === 0
                         text: "No plugins in this package yet."

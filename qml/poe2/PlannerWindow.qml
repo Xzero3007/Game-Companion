@@ -1545,6 +1545,7 @@ Panel {
                         }
                         numbers: win.beforeAfter(info)
                         judged: info && !jewel && info.judged ? info.judged : null
+                        own: info && info.own && !jewel ? win.store.changes(info.own, 8) : []
                         atX: node ? treeView.screenX(node) : 0
                         atY: node ? treeView.screenY(node) : 0
                         others: node ? compareStore.layers.filter(function (l) { return l.ids[nodeTip.node.id] === true }) : []
@@ -1725,6 +1726,8 @@ Panel {
                                 }
                                 Rectangle { width: parent.width; height: 1; color: Theme.divider }
                             }
+                            Header { text: "HOW THE TREE IS DRAWN" }
+                            TreeLook { width: parent.width }
                             // Search: what matches lights up in the tree.
                             Item {
                                 width: parent.width

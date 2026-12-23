@@ -75,3 +75,32 @@ function planSteps(plan) {
         return { n: i + 1, ids: into, give: s.out.map(function (p) { return p.id }), end: into[into.length - 1], set: 0 }
     })
 }
+
+// Where the step numbers go, so that none lies on another (MN, 2026-12-23:
+// "schritt 1 und 14 überlagern sich"). `points`: [{ x, y, r }], the first
+// placed first; `size`: a number's radius; `off`: [{ x, y, r }] it should
+// rather not cover. Gives [{ x, y, far }], `far` where a line has to lead
+// back to the point. Straight above the point when that is free.
+function placeNumbers(points, size, off, width, height) {
+    const placed = []
+    for (let i = 0; i < points.length; i++) {
+        const p = points[i]
+        let best = null, least = Infinity
+        for (let ringNo = 0; ringNo < 9 && least > ringNo * size; ringNo++) {
+            const d = p.r + size + 3 + ringNo * size
+            for (let a = 0; a < 16; a++) {
+                const turn = (a % 2 ? 1 : -1) * Math.ceil(a / 2) * Math.PI / 8 - Math.PI / 2
+                const x = p.x + Math.cos(turn) * d, y = p.y + Math.sin(turn) * d
+                let cost = ringNo * size + a * 0.1
+                if (x < size + 2 || y < size + 2 || x > width - size - 2 || y > height - size - 2) cost += 400
+                for (let k = 0; k < placed.length; k++)
+                    if (Math.hypot(placed[k].x - x, placed[k].y - y) < 2 * size + 3) cost += 1000
+                for (let k = 0; k < off.length && cost < least; k++)
+                    if (Math.hypot(off[k].x - x, off[k].y - y) < size + off[k].r) cost += size * 0.7
+                if (cost < least) { least = cost; best = { x: x, y: y, far: ringNo > 0 } }
+            }
+        }
+        placed.push(best)
+    }
+    return placed
+}

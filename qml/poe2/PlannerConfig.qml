@@ -117,7 +117,16 @@ Item {
         }
         Item {
             width: parent.width
-            height: Math.max(26, label.implicitHeight + 6)
+            height: Math.max(30, label.implicitHeight + 10)
+            // From the question to its box, so the eye finds which belongs
+            // to which (MN, 2026-12-23).
+            Rectangle {
+                anchors.bottom: parent.bottom
+                x: 9
+                width: parent.width - 9
+                height: 1
+                color: labelMouse.containsMouse ? Theme.accent() : "#5a5862"
+            }
             Rectangle {
                 // Changed from what Path of Building starts with.
                 visible: !!row.entry && !!row.entry.changed
