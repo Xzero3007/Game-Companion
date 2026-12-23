@@ -105,7 +105,7 @@ Item {
         default property alias content: inside.data
         readonly property real needs: inside.implicitHeight + 16
         width: page.cellWidth
-        color: Theme.card
+        color: Theme.card()
         border.color: Theme.divider
         Rectangle { width: 3; height: parent.height; color: cell.tint }
         Column { id: inside; x: 12; y: 8; width: parent.width - 20; spacing: 4 }

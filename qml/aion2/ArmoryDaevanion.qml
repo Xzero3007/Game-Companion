@@ -164,7 +164,7 @@ Column {
                         radius: kind === "start" ? 10 : 2
                         color: kind === "start" ? Qt.rgba(1, 1, 1, 0.75) : isPick ? Qt.rgba(1, 1, 1, 0.3)
                             : n.open ? (kind === "off" ? Qt.rgba(242 / 255, 196 / 255, 107 / 255, 0.55) : kind === "skill" ? Qt.rgba(195 / 255, 155 / 255, 1, 0.5) : Qt.rgba(1, 1, 1, 0.16))
-                            : Theme.card
+                            : Theme.card()
                         border.width: kind === "start" || (n.open && !isPick && !way) ? 0 : (isPick || way || nodeMouse.containsMouse ? 2 : 1)
                         border.color: isPick || way || nodeMouse.containsMouse ? "#ffffff" : kind === "off" ? Qt.rgba(242 / 255, 196 / 255, 107 / 255, 0.75) : kind === "skill" ? Qt.rgba(195 / 255, 155 / 255, 1, 0.75) : Qt.rgba(1, 1, 1, 0.18)
                         Text {

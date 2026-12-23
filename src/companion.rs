@@ -47,6 +47,7 @@ pub mod qobject {
         /// How bright the bar's and the player row's white and grey text
         /// is, 0.4 to 1.
         #[qproperty(f64, text_level)]
+        #[qproperty(QString, tone)]
         /// How bright the bar's and the player row's gold is, 0.4 to 1.
         #[qproperty(f64, accent_level)]
         /// The class look's colours while PoE 2 runs ("" = gold): the
@@ -196,6 +197,10 @@ pub mod qobject {
         #[qinvokable]
         fn save_wheel_speed(self: Pin<&mut Companion>, percent: i32);
 
+        /// Sets and keeps the windows' look (settings.rs `TONES`).
+        #[qinvokable]
+        fn save_tone(self: Pin<&mut Companion>, tone: &QString);
+
         /// Sets and keeps how bright the white and grey text is.
         #[qinvokable]
         fn save_text_level(self: Pin<&mut Companion>, level: f64);
@@ -308,6 +313,7 @@ pub struct CompanionRust {
     tray: bool,
     alpha: f64,
     text_level: f64,
+    tone: QString,
     accent_level: f64,
     class_accent: QString,
     class_accent_light: QString,
@@ -358,6 +364,7 @@ impl Default for CompanionRust {
             tray,
             alpha,
             text_level,
+            tone: QString::from(&settings::read(|s| s.tone.clone())),
             accent_level,
             class_accent: QString::default(),
             class_accent_light: QString::default(),
@@ -795,6 +802,12 @@ impl qobject::Companion {
         let percent = settings::clamp_wheel_speed(percent);
         settings::change(|s| s.wheel_speed = percent);
         self.set_wheel_speed(percent as i32);
+    }
+
+    fn save_tone(self: Pin<&mut Self>, tone: &QString) {
+        let tone = settings::known_tone(&tone.to_string());
+        settings::change(|s| s.tone = tone.into());
+        self.set_tone(QString::from(tone));
     }
 
     fn save_text_level(self: Pin<&mut Self>, level: f64) {

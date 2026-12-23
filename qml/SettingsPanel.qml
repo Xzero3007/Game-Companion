@@ -743,6 +743,46 @@ Panel {
                     Hint { text: "One notch of the wheel, − / + and the player's " + PK.shown("Up") + " " + PK.shown("Down") + " keys change every volume by this much." }
 
                     Item { width: 1; height: 6 }
+                    Label { text: "Window colour" }
+                    // Each look as a small window of its own colours.
+                    Row {
+                        id: tones
+                        width: parent.width
+                        spacing: 8
+                        Repeater {
+                            model: [{ id: "neutral", name: "Neutral" }, { id: "slate", name: "Slate" }, { id: "warm", name: "Warm" }]
+                            delegate: Rectangle {
+                                id: look
+                                required property var modelData
+                                readonly property bool on: Companion.tone === modelData.id
+                                width: (tones.width - 2 * tones.spacing) / 3
+                                height: 78
+                                color: Theme.panel(1, modelData.id)
+                                border.width: on ? 2 : 1
+                                border.color: on ? Theme.accent() : lookMouse.containsMouse ? Theme.textSoft() : Theme.edge
+                                Rectangle {
+                                    x: 2; y: 2
+                                    width: parent.width - 4; height: 24
+                                    color: Theme.headerTint(look.modelData.id)
+                                    Text { x: 8; anchors.verticalCenter: parent.verticalCenter; text: look.modelData.name.toUpperCase(); color: look.on ? Theme.accent() : Theme.text(); font.family: Theme.display; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1.4 }
+                                }
+                                Rectangle {
+                                    x: 10; y: 34
+                                    width: parent.width - 20; height: 34
+                                    color: Theme.card(look.modelData.id)
+                                    border.color: Theme.divider
+                                    Text { x: 8; anchors.verticalCenter: parent.verticalCenter; text: "Text"; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 12 }
+                                }
+                                MouseArea { id: lookMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Companion.saveTone(look.modelData.id) }
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.name: look.modelData.name
+                                Accessible.checked: look.on
+                            }
+                        }
+                    }
+                    Hint { text: "The ground of the bar and of every window. Changes at once." }
+
+                    Item { width: 1; height: 6 }
                     Label { text: "Panel opacity" }
                     Level {
                         from: 0.05

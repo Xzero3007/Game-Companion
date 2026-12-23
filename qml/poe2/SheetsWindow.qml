@@ -179,7 +179,7 @@ Panel {
                             readonly property string pic: it.pic || ""
                             width: noteColumn.width
                             height: pic ? picture.height + 12 : edit.height + 16
-                            color: Theme.card
+                            color: Theme.card()
                             border.color: edit.activeFocus ? Theme.accent() : "transparent"
                             TextEdit {
                                 id: edit

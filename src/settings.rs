@@ -24,6 +24,8 @@ pub struct Settings {
     /// How bright the white and grey text of the bar and the player row
     /// is, 0.4 to 1 (as designed; panels stay as designed).
     pub text_level: f64,
+    /// The windows' look: "neutral", "slate" or "warm" (qml/theme.js).
+    pub tone: String,
     /// How bright the gold of the bar and the player row is, 0.4 to 1.
     pub accent_level: f64,
     /// How far a mouse-wheel notch scrolls the lists, in percent of a
@@ -509,6 +511,7 @@ impl Default for Settings {
         Self {
             alpha: DEFAULT_ALPHA,
             text_level: 1.0,
+            tone: "neutral".into(),
             accent_level: 1.0,
             wheel_speed: 100,
             accent_presets: DEFAULT_TEXT_PRESETS.to_vec(),
@@ -568,6 +571,7 @@ impl Settings {
             .unwrap_or_default();
         settings.alpha = clamp_alpha(settings.alpha);
         settings.text_level = clamp_text_level(settings.text_level);
+        settings.tone = known_tone(&settings.tone).into();
         settings.alpha_presets = presets(&settings.alpha_presets, &DEFAULT_ALPHA_PRESETS, clamp_alpha);
         settings.text_presets = presets(&settings.text_presets, &DEFAULT_TEXT_PRESETS, clamp_text_level);
         settings.accent_level = clamp_text_level(settings.accent_level);
@@ -621,6 +625,13 @@ pub fn clamp_video_boost(db: i32) -> u8 {
 pub fn clamp_wheel_speed(percent: i32) -> u32 {
     percent.clamp(50, 500) as u32
 }
+
+/// The windows' look by its name; an unknown one is the usual one.
+pub fn known_tone(tone: &str) -> &'static str {
+    TONES.into_iter().find(|t| *t == tone).unwrap_or(TONES[0])
+}
+
+pub const TONES: [&str; 3] = ["neutral", "slate", "warm"];
 
 /// Keeps the text brightness where text can still be read.
 pub fn clamp_text_level(level: f64) -> f64 {
@@ -726,9 +737,10 @@ mod tests {
         assert_eq!(clamp_alpha(f64::NAN), DEFAULT_ALPHA);
         assert_eq!(clamp_alpha(0.01), MIN_ALPHA);
         assert_eq!(clamp_alpha(0.1), 0.1);
-        std::fs::write(&path, r#"{"text_level": 0.1, "alpha_presets": [0.3], "bar": {"offset": 1e9, "scale": 9}}"#).unwrap();
+        std::fs::write(&path, r#"{"text_level": 0.1, "tone": "pink", "alpha_presets": [0.3], "bar": {"offset": 1e9, "scale": 9}}"#).unwrap();
         let s = Settings::load_from(&path);
         assert_eq!(s.text_level, MIN_TEXT_LEVEL);
+        assert_eq!((s.tone.as_str(), known_tone("slate")), ("neutral", "slate"));
         assert_eq!(s.alpha_presets, vec![0.3, 0.6, 0.2]);
         assert_eq!(s.text_presets, DEFAULT_TEXT_PRESETS.to_vec());
         assert_eq!(s.bar, BarSettings { offset: 10_000.0, scale: 1.0 });

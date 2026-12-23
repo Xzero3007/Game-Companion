@@ -59,7 +59,7 @@ Item {
                         required property var modelData
                         width: page.width
                         height: siteText.height + 20
-                        color: Theme.card
+                        color: Theme.card()
                         Column {
                             id: siteText
                             x: 12

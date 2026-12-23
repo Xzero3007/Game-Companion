@@ -60,7 +60,7 @@ Rectangle {
         id: head
         width: parent.width
         height: 36
-        color: Theme.headerTint
+        color: Theme.headerTint()
         Text {
             anchors.left: parent.left
             anchors.leftMargin: 12

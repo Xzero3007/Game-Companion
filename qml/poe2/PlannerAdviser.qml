@@ -209,7 +209,7 @@ Item {
         })
         width: parent ? parent.width : 0
         height: body.implicitHeight + 16
-        color: Theme.card
+        color: Theme.card()
         border.color: Theme.divider
         Column {
             id: body

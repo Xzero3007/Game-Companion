@@ -18,7 +18,7 @@ Flow {
             readonly property color tint: modelData.open ? "#fbe9a9" : modelData.tint ? modelData.tint : "#6a6772"
             width: Math.min(name.implicitWidth, 240) + (box.visible ? 26 : 0) + (own.visible ? own.width + 8 : 0) + 24
             height: 30
-            color: modelData.open ? Qt.rgba(1, 1, 1, 0.1) : area.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card
+            color: modelData.open ? Qt.rgba(1, 1, 1, 0.1) : area.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card()
             border.color: modelData.open || modelData.tint ? tint : Theme.divider
             Rectangle { width: parent.width; height: 2; color: tab.tint; visible: tab.modelData.open || !!tab.modelData.tint }
             MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (!tab.modelData.open) tabs.picked(tab.modelData.file) }

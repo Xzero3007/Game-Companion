@@ -491,7 +491,7 @@ Panel {
             anchors.rightMargin: 14
             anchors.bottomMargin: 14
             color: card.running ? Theme.tint(0.10)
-                : faceHover.hovered ? Qt.rgba(1, 1, 1, 0.06) : Theme.card
+                : faceHover.hovered ? Qt.rgba(1, 1, 1, 0.06) : Theme.card()
             Rectangle {
                 width: parent.width
                 height: 2

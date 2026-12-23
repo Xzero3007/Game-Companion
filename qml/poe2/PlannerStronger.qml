@@ -381,7 +381,7 @@ Item {
                     readonly property var found: slot && page.store ? (page.store.offers[slot.slot] || null) : null
                     width: column.width
                     height: body.implicitHeight + 20
-                    color: Theme.card
+                    color: Theme.card()
                     border.color: Theme.divider
                     Column {
                         id: body

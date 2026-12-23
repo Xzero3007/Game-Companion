@@ -329,7 +329,7 @@ Panel {
                                     readonly property var shownCost: cost === null ? null : win.store.money(cost)
                                     width: 320
                                     height: 52
-                                    color: keptArea.containsMouse || win.store.chosen === modelData.n ? Qt.rgba(1, 1, 1, 0.1) : Theme.card
+                                    color: keptArea.containsMouse || win.store.chosen === modelData.n ? Qt.rgba(1, 1, 1, 0.1) : Theme.card()
                                     MouseArea { id: keptArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { win.store.query = ""; win.store.own = []; win.store.chosen = keptRow.modelData.n } }
                                     NoteText { x: 10; y: 5; width: parent.width - 130; elide: Text.ElideRight; wrapMode: Text.NoWrap; text: keptRow.modelData.n; color: Theme.text(); font.weight: Font.DemiBold }
                                     Row {

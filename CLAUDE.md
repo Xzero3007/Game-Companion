@@ -53,7 +53,8 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   under the bar (square status dots, bar-style volume); panels with square
   corners, no gold line on top (MN, 2026-11-14: removed everywhere),
   capitals headers, underline tabs; panel ground
-  `rgba(12,12,15,0.9)` (the opacity setting); body text Inter. Purple
+  by the chosen look (`TONES` in qml/theme.js: neutral, slate, warm; MN,
+  2026-12-23; Settings → Display) with the opacity setting; body text Inter. Purple
   `#9b6be8` / `#c4a8f0` tags the game module.
 - **Nothing is sent without the person's yes.** No account, no pop-ups, no
   links out. Allowed so far (for the coming modules): the radio stations'

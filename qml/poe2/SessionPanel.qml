@@ -110,7 +110,7 @@ Panel {
         property bool wordy: false
         width: (tiles.width - tiles.spacing * 2) / 3
         height: 52
-        color: Theme.card
+        color: Theme.card()
         border.color: Theme.divider
         Column {
             anchors.left: parent.left

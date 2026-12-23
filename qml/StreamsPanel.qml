@@ -1157,7 +1157,7 @@ Panel {
                     required property var modelData
                     width: parent.width
                     height: 30
-                    color: newsMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card
+                    color: newsMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card()
                     Rectangle { width: 2; height: parent.height; color: Theme.red }
                     Row {
                         x: 12
@@ -1496,7 +1496,7 @@ Panel {
             readonly property bool fav: panel.favs.indexOf((modelData.login || "").toLowerCase()) >= 0
             Rectangle {
                 anchors.fill: parent
-                color: row.current ? Theme.tint(0.10) : (rowMouse.containsMouse ? Theme.card : "transparent")
+                color: row.current ? Theme.tint(0.10) : (rowMouse.containsMouse ? Theme.card() : "transparent")
             }
             Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
             Rectangle { visible: !row.current; anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
@@ -1607,7 +1607,7 @@ Panel {
             readonly property var mark: Library.revision >= 0 ? JSON.parse(Library.mark(modelData.id)) : null
             Rectangle {
                 anchors.fill: parent
-                color: row.current ? Theme.tint(0.10) : (rowMouse.containsMouse ? Theme.card : "transparent")
+                color: row.current ? Theme.tint(0.10) : (rowMouse.containsMouse ? Theme.card() : "transparent")
             }
             Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
             Rectangle { visible: !row.current; anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
@@ -1705,7 +1705,7 @@ Panel {
             required property var modelData
             width: ListView.view.width
             height: 58
-            Rectangle { anchors.fill: parent; color: rowMouse.containsMouse ? Theme.card : "transparent" }
+            Rectangle { anchors.fill: parent; color: rowMouse.containsMouse ? Theme.card() : "transparent" }
             Rectangle { anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
             MouseArea {
                 id: rowMouse
@@ -2111,7 +2111,7 @@ Panel {
             readonly property bool current: panel.playingJellyfin === modelData.id
             Rectangle {
                 anchors.fill: parent
-                color: row.current ? Theme.tint(0.10) : (rowMouse.containsMouse ? Theme.card : "transparent")
+                color: row.current ? Theme.tint(0.10) : (rowMouse.containsMouse ? Theme.card() : "transparent")
             }
             Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
             Rectangle { visible: !row.current; anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
@@ -2264,7 +2264,7 @@ Panel {
             required property var modelData
             width: ListView.view.width
             height: 79
-            Rectangle { anchors.fill: parent; color: catRowMouse.containsMouse ? Theme.card : "transparent" }
+            Rectangle { anchors.fill: parent; color: catRowMouse.containsMouse ? Theme.card() : "transparent" }
             Rectangle { anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
             Thumb { id: art; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 48; height: 64; source: row.modelData.picture }
             Column {
@@ -2293,7 +2293,7 @@ Panel {
             width: ListView.view.width
             height: 79
             readonly property bool current: panel.playingTwitch === modelData.id
-            Rectangle { anchors.fill: parent; color: row.current ? Theme.tint(0.10) : (recMouse.containsMouse ? Theme.card : "transparent") }
+            Rectangle { anchors.fill: parent; color: row.current ? Theme.tint(0.10) : (recMouse.containsMouse ? Theme.card() : "transparent") }
             Rectangle { anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
             Thumb {
                 id: thumb
@@ -2399,7 +2399,7 @@ Panel {
             required property var modelData
             width: ListView.view.width
             height: 79
-            Rectangle { anchors.fill: parent; color: plMouse.containsMouse ? Theme.card : "transparent" }
+            Rectangle { anchors.fill: parent; color: plMouse.containsMouse ? Theme.card() : "transparent" }
             Rectangle { anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
             MouseArea { id: plMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.openPlaylist(row.modelData) }
             Thumb { id: thumb; x: 14; anchors.verticalCenter: parent.verticalCenter; source: row.modelData.picture; PlaylistCount { item: row.modelData } }

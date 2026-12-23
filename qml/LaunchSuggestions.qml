@@ -560,7 +560,7 @@ Column {
         readonly property bool usable: view.usable(s)
         width: listColumn.width
         height: Math.max(rowColumn.implicitHeight, code.height) + 20
-        color: on ? Theme.tint(0.05) : rowMouse.containsMouse ? Theme.card : "transparent"
+        color: on ? Theme.tint(0.05) : rowMouse.containsMouse ? Theme.card() : "transparent"
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.05) }
         MouseArea {
             id: rowMouse
@@ -708,7 +708,7 @@ Column {
         height: Math.max(34, radioColumn.implicitHeight + 10, radioCode.height + 12)
         Rectangle {
             anchors.fill: parent
-            color: radio.on && radio.label !== "Off" ? Theme.tint(0.05) : radioMouse.containsMouse ? Theme.card : "transparent"
+            color: radio.on && radio.label !== "Off" ? Theme.tint(0.05) : radioMouse.containsMouse ? Theme.card() : "transparent"
         }
         MouseArea {
             id: radioMouse

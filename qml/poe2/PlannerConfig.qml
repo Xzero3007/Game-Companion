@@ -341,7 +341,7 @@ Item {
                     readonly property bool current: !!page.section && page.section.name === modelData.name
                     width: parent.width
                     height: 30
-                    color: current ? Theme.tint(0.1) : (pickMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card)
+                    color: current ? Theme.tint(0.1) : (pickMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card())
                     border.color: current ? Theme.accent() : Theme.divider
                     Text {
                         anchors.left: parent.left

@@ -34,19 +34,26 @@ var shadow = Qt.rgba(0, 0, 0, 0.9)
 function textStyle() { return GC.Companion.alpha < 0.5 ? 1 : 0 }
 var track = "#4a4752"
 var trackDark = "#2a2830"
+// The looks to choose from (MN, 2026-12-23; Settings → Display): the panel's
+// ground, and the see-through light a card and a header lay over it.
+var TONES = {
+    neutral: { ground: [20, 21, 27], light: [255, 255, 255], card: 0.055, header: 0.06 },
+    slate: { ground: [25, 30, 40], light: [155, 190, 250], card: 0.1, header: 0.085 },
+    warm: { ground: [30, 27, 23], light: [170, 147, 123], card: 0.1, header: 0.105 }
+}
+function tone(id) { return TONES[id || GC.Companion.tone] || TONES.neutral }
+function toned(rgb, alpha) { return Qt.rgba(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, alpha) }
+function card(id) { const t = tone(id); return toned(t.light, t.card) }
+function headerTint(id) { const t = tone(id); return toned(t.light, t.header) }
 // The grounds step up in brightness (MN, 2026-12-23: "leicht andere töne
 // von schwarz damit es besser leserlich wird"): the panel, its header, a
 // card in it, a control's edge.
 var divider = Qt.rgba(1, 1, 1, 0.13)
 var rowLine = Qt.rgba(1, 1, 1, 0.08)
-var headerTint = Qt.rgba(1, 1, 1, 0.06)
-var card = Qt.rgba(1, 1, 1, 0.055)
 var edge = "#5b5868"
 
 var display = "Rajdhani"
 var body = "Inter"
 
 // The panels' dark ground, as solid as the user set it (0.05 to 1).
-function panel(alpha) {
-    return Qt.rgba(20 / 255, 21 / 255, 27 / 255, alpha)
-}
+function panel(alpha, id) { return toned(tone(id).ground, alpha) }

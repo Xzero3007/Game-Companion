@@ -445,7 +445,7 @@ Panel {
         property var entry: null
         readonly property var item: entry ? entry.item : null
         height: cardColumn.implicitHeight + 16
-        color: Theme.card
+        color: Theme.card()
         border.color: entry && win.copySlots[entry.slot] ? Theme.accent() : Theme.divider
         Column {
             id: cardColumn
@@ -948,7 +948,7 @@ Panel {
                                     readonly property bool taken: modelData.used !== ""
                                     width: pickColumn.width
                                     height: 38
-                                    color: pickMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card
+                                    color: pickMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card()
                                     border.color: Theme.divider
                                     Rectangle {
                                         width: 2
@@ -1063,7 +1063,7 @@ Panel {
                         anchors.bottom: editButtons.top
                         anchors.bottomMargin: 8
                         width: parent.width
-                        color: Theme.card
+                        color: Theme.card()
                         border.color: itemText.activeFocus ? Theme.accent() : Theme.edge
                         Flickable {
                             id: editFlick
@@ -1170,7 +1170,7 @@ Panel {
                                     readonly property bool pickable: modelData.active && modelData.on && !modelData.main
                                     width: skillColumn.width
                                     height: groupColumn.implicitHeight + 14
-                                    color: modelData.main ? Theme.tint(0.07) : (groupMouse.containsMouse && pickable ? Qt.rgba(1, 1, 1, 0.06) : Theme.card)
+                                    color: modelData.main ? Theme.tint(0.07) : (groupMouse.containsMouse && pickable ? Qt.rgba(1, 1, 1, 0.06) : Theme.card())
                                     border.color: Theme.divider
                                     Rectangle { visible: group.modelData.main; width: 2; height: parent.height; color: Theme.accent() }
                                     MouseArea {
@@ -2030,7 +2030,7 @@ Panel {
                                 readonly property bool current: !!win.build && win.store.source === modelData.file
                                 width: buildColumn.width
                                 height: 46
-                                color: current ? Theme.tint(0.07) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card)
+                                color: current ? Theme.tint(0.07) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card())
                                 border.color: Theme.divider
                                 Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
                                 Column {
