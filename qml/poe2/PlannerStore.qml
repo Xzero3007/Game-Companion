@@ -1,5 +1,6 @@
 import QtQuick
 import GameCompanion
+import "verdict.js" as Verdict
 
 // The PoE 2 build planner's brain (MN, 2026-12-12; plan
 // poe2-planner/plan.md in the project folder): Path of Building
@@ -78,9 +79,46 @@ QtObject {
     property bool demoSets: false
     property bool demoItemText: false
     property bool demoEdit: false
+    /// The planner plugin is switched on.
+    property bool enabled: true
     readonly property bool hasKept: !!(kept.file || kept.code)
     /// Whether something needs the engine now.
-    readonly property bool wanted: shown || (craft !== null && craft.shown && hasKept)
+    readonly property bool wanted: shown || (craft !== null && craft.shown && hasKept) || (hasKept && (judging || warm))
+
+    // ------------------------------- the price check's "wear it or sell it"
+
+    /// The item the price check shows (`price.wearText`) is compared with
+    /// what the kept build wears; the engine stays ten minutes after the
+    /// last one, so the next item is answered at once.
+    readonly property string judgeText: enabled && price && price.wearText ? price.wearText : ""
+    readonly property bool judging: judgeText !== ""
+    property bool warm: false
+    property Timer cooling: Timer { interval: 600000; onTriggered: store.warm = false }
+    onJudgingChanged: if (judging) { cooling.stop(); warm = true } else cooling.restart()
+    /// verdict.js's answer with the changes as texts, or null; `judged` once
+    /// the engine has answered, `wornNow` after "Wear in planner".
+    property var verdict: null
+    property bool judged: false
+    property bool wornNow: false
+    onJudgeTextChanged: { verdict = null; judged = false; wornNow = false; judge() }
+    function judge() {
+        if (!judging || !build || engineState !== "ready" || wornNow) return
+        const asked = judgeText
+        engine("compare", { item: asked }).then(function (r) {
+            if (store.judgeText !== asked || !store.build) return
+            const v = r.build ? Verdict.judge(r.slots, store.build.dps, store.stat("TotalEHP"), store.price.view ? store.price.view.needs : 0, store.build.level) : null
+            if (v) v.changes = store.changes(v.delta, 6)
+            store.verdict = v
+            store.judged = true
+        }, function (e) { if (store.judgeText === asked) store.judged = true })
+    }
+    /// The judged item put on in the planner's build (undone there).
+    function wearJudged() {
+        if (!build || !verdict || busy || wornNow) return
+        busy = true
+        wornNow = true
+        engine("wear", { slot: verdict.slot, item: judgeText }).then(edited, function (e) { store.wornNow = false; store.fail(e) })
+    }
 
     function engine(fn, args, progress) {
         return new Promise(function (resolve, reject) {
@@ -126,6 +164,7 @@ QtObject {
                 store.trials = ({})
                 store.config = null
                 store.itemEdit = null
+                store.judged = true
                 if (store.wanted) store.error = "Path of Building's engine stopped (" + why + "). Open the planner again to start it."
             }
         }
@@ -227,6 +266,7 @@ QtObject {
         showTree()
         fitCraft()
         compareCopy()
+        judge()
     }
     /// Takes a PoB code in: loaded, then kept in the planner's folder under
     /// `name` (or its class and level) and opened from there.
@@ -323,6 +363,7 @@ QtObject {
         details()
         fitCraft()
         compareCopy()
+        judge()
         heatLater.restart()
         if (hoverId >= 0) hoverTimer.restart()
         if (picking) askGems()
@@ -1034,8 +1075,9 @@ QtObject {
     readonly property string demoRing: "Item Class: Rings\nRarity: Rare\nSkull Turn\nTopaz Ring\n--------\nRequires: Level 40\n--------\nItem Level: 75\n--------\n+30% to Lightning Resistance (implicit)\n--------\n+88 to maximum Life\n+31% to Fire Resistance\n30% increased Lightning Damage\n"
     Component.onCompleted: if (demoOn) {
         const parts = demo.split(",")
-        const open = parts.some(function (p) { return p === "planner" || p.indexOf("planner-") === 0 })
-        demoKept = open ? { file: "Stormweaver test" } : { code: Poe2.engineDemoCode() }
+        const open = parts.some(function (p) { return p === "planner" || (p.indexOf("planner-") === 0 && p !== "planner-verdict") })
+        // price,gloves,planner-verdict: the price check beside the test character.
+        demoKept = open || parts.indexOf("planner-verdict") >= 0 ? { file: "Stormweaver test" } : { code: Poe2.engineDemoCode() }
         if (parts.indexOf("planner-tree") >= 0) tab = "tree"
         demoWear = parts.indexOf("planner-wear") >= 0
         if (parts.indexOf("planner-copy") >= 0 || demoWear) lastCopy = demoRing

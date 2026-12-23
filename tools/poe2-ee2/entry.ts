@@ -3,7 +3,7 @@
 // requests, bundled by build.mjs into qml/poe2/ee2kit.js. Only this file
 // and shims/ are Game Companion's; everything under @/ is EE2's unchanged
 // (apart from the few patches build.mjs lists).
-import { setHost, HostApi } from "./shims/host";
+import { setHost, HostApi, host as gcHost } from "./shims/host";
 import { setLanguage, setLeague, AppConfig } from "./shims/config";
 import * as Data from "@/assets/data";
 import { parseClipboard, ParsedItem, ItemRarity, ItemCategory } from "@/parser";
@@ -24,6 +24,8 @@ import { Host } from "@/web/background/IPC";
 import { useLeagues } from "@/web/background/Leagues";
 import { useI18n } from "./shims/i18n";
 import * as Ninja from "./ninja";
+import * as Value from "./value";
+import { propAt20Quality, QUALITY_STATS } from "@/parser/calc-q20";
 
 // The languages whose data Game Companion ships, told apart by the copied
 // text's first line (as EE2's own LANGUAGE_DETECTOR does).
@@ -77,6 +79,8 @@ let leaguesLoaded = false;
 export const ninjaRead = Ninja.readOverview;
 export const ninjaNorm = Ninja.normalised;
 export const ninjaAll = Ninja.inAll;
+/** The estimate's own steps (for the tests). */
+export const estimate = Value;
 
 export function setup(h: HostApi) {
   setHost(h);
@@ -328,11 +332,87 @@ export function view(): any {
     // The "at least N of these" group: N and how many mods are in it.
     anyMin: Math.min(c.anyMin, Math.max(1, anyStats(c).length)),
     anyCount: anyStats(c).length,
+    // A unique's rolls in their ranges, a weapon's damage per second, and
+    // the ticked lines' minimums 15% lower ("nobody sells one like this").
+    rolls: rollsOf(c),
+    weapon: weaponOf(it),
+    lower: lowerOf(c),
+    // Gear a build can wear (the planner compares it with what is worn).
+    wearable: !c.blank && !it.isUnidentified && WEARABLE.indexOf(String(it.category)) >= 0,
+    // The level its wearer needs (0 when the text names none).
+    needs: it.requires && it.requires.level ? it.requires.level : 0,
     listingType: f.trade.listingType,
     currency: f.trade.currency || "",
     advanced: hasModInfo(it),
     mods: hasModInfo(it) ? modsOf(it, p.stats) : [],
   };
+}
+
+/**
+ * How good a unique's rolls are: each rolled line's place in its range in
+ * percent, and their average. The ranges come with the advanced copy
+ * (Alt held); null without them.
+ */
+function rollsOf(c: Checked): { pct: number; lines: Array<{ index: number; text: string; value: number; low: number; high: number; pct: number }> } | null {
+  if (c.item.rarity !== ItemRarity.Unique || c.item.isUnidentified) return null;
+  const lines: any[] = [];
+  let sum = 0;
+  preset(c).stats.forEach((s, index) => {
+    const r = s.roll;
+    const tag = s.tag as string;
+    if (!r || !r.bounds || typeof r.goodness !== "number" || tag === "property" || tag === "pseudo") return;
+    const pct = Math.max(0, Math.min(1, r.goodness));
+    sum += pct;
+    lines.push({ index, text: s.text, value: r.value, low: r.bounds.min, high: r.bounds.max, pct: Math.round(pct * 100) });
+  });
+  return lines.length ? { pct: Math.round((sum / lines.length) * 100), lines } : null;
+}
+
+/** A weapon's damage per second as it is, and at 20% quality; null for the rest. */
+function weaponOf(it: ParsedItem): any {
+  const speed = it.weaponAS || 0;
+  if (!speed || (!it.weaponPHYSICAL && !it.weaponELEMENTAL && !it.weaponCHAOS)) return null;
+  const phys = (it.weaponPHYSICAL || 0) * speed;
+  const phys20 = it.weaponPHYSICAL ? propAt20Quality(it.weaponPHYSICAL, QUALITY_STATS.PHYSICAL_DAMAGE, it).roll.value * speed : 0;
+  const ele = (it.weaponELEMENTAL || 0) * speed;
+  const chaos = (it.weaponCHAOS || 0) * speed;
+  return { total: phys + ele + chaos, total20: phys20 + ele + chaos, physical: phys, physical20: phys20, elemental: ele, chaos };
+}
+
+const WEARABLE = [
+  "Helmet", "Body Armour", "Gloves", "Boots", "Shield", "Amulet", "Belt", "Ring", "Jewel", "Quiver", "Claw", "Bow", "Sceptre", "Wand",
+  "Staff", "Warstaff", "Dagger", "One Hand Axe", "Two Hand Axe", "One Hand Mace", "Two Hand Mace", "One Hand Sword", "Two Hand Sword",
+  "Crossbow", "Focus", "Spear", "Flail", "Buckler", "Talisman", "Trap", "Tower Shield", "Targe", "Crest Shield",
+];
+
+const LOWER = 0.85;
+
+/** The ticked lines whose bound 15% lower differs: what "Search 15% lower" would ask. */
+function lowerOf(c: Checked): Array<{ index: number; text: string; from: number; to: number }> {
+  const out: any[] = [];
+  preset(c).stats.forEach((s, index) => {
+    // Skill levels, Spirit and movement speed set the price: they stay.
+    if (s.disabled || !s.roll || Value.isKeyLine(s.statRef)) return;
+    const upper = typeof s.roll.min !== "number";
+    const from = upper ? s.roll.max : s.roll.min;
+    if (typeof from !== "number") return;
+    const to = Value.lowered(from, LOWER, s.roll.dp, upper);
+    if (to !== from) out.push({ index, text: s.text, from, to });
+  });
+  return out;
+}
+
+/** Lowers every ticked line's bound by 15% (MN, 2026-12-23). */
+export function lowerAll() {
+  if (!current) return view();
+  const list = lowerOf(current);
+  const stats = preset(current).stats;
+  for (let i = 0; i < list.length; i++) {
+    const roll = stats[list[i].index].roll!;
+    if (typeof roll.min === "number") roll.min = list[i].to;
+    else roll.max = list[i].to;
+  }
+  return view();
 }
 
 // The item's mods as the game's advanced copy lists them (MN: "what is on
@@ -675,9 +755,11 @@ export function setExact(on: boolean) {
  * EE2's trade request with the "at least N of these" mods taken out of the
  * must-haves and put into a group of the trade site's kind "count".
  */
-function request(c: Checked): any {
+function request(c: Checked, stats?: StatFilter[]): any {
   const p = preset(c);
-  const req: any = createTradeRequest(p.filters, p.stats, c.item);
+  const req: any = createTradeRequest(p.filters, stats || p.stats, c.item);
+  // A wider search of the value estimate: its own lines, no choice groups.
+  if (stats) return req;
   if (c.blank) blankFilters(c, req);
   const any = anyStats(c);
   const groups = req && req.query && req.query.stats;
@@ -825,6 +907,133 @@ function shownItem(d: any) {
   return { title: d.title || [], rarity: d.rarity || "", icon: pictureOf(d.icon && d.icon.url), blocks };
 }
 
+// ------------------------------------------------- what an item is worth
+
+function askOf(r: any, one: string): Value.Ask {
+  const known = ninjaNow ? ninjaNow.byId[r.priceCurrency] : null;
+  const amount = r.priceAmount;
+  const at = r.indexedAt ? Date.parse(r.indexedAt) : NaN;
+  return {
+    id: r.id,
+    seller: r.accountName || "",
+    div: !(amount > 0) || r.isMine ? null : known ? amount * known.div : !ninjaNow && r.priceCurrency === one ? amount : null,
+    currency: r.priceCurrency,
+    hours: isNaN(at) ? null : (Date.now() - at) / 3600000,
+    instant: !!r.isInstantBuyout,
+  };
+}
+
+/** One search's listings as asks. Without poe.ninja's rates only the most common currency counts. */
+function asksOf(results: any[]): { asks: Value.Ask[]; one: string } {
+  const count: Record<string, number> = {};
+  let one = "";
+  const list = results.filter((r) => r != null && !r.gone);
+  if (!ninjaNow) {
+    for (let i = 0; i < list.length; i++) {
+      const cur = list[i].priceCurrency;
+      if (!(list[i].priceAmount > 0)) continue;
+      count[cur] = (count[cur] || 0) + 1;
+      if (!one || count[cur] > count[one]) one = cur;
+    }
+  }
+  return { asks: list.map((r) => askOf(r, one)), one };
+}
+
+/** One step of how the price was looked for. */
+interface Step { text: string; sellers: number; least: boolean; why?: string }
+interface Found { asks: Value.Ask[]; one: string; list: Value.Ask[]; bait: string[]; total: number }
+
+function found(results: any[], total: number): Found {
+  const a = asksOf(results);
+  const s = Value.sellers(a.asks);
+  return { asks: a.asks, one: a.one, list: s.asks, bait: s.bait, total };
+}
+
+/**
+ * The estimate shown under "What it is worth": from the search itself
+ * (`exact`) where it has sellers, else from a wider one (`wide`, `least`:
+ * those items lack something, so it is a minimum). `any`: every copy of a
+ * unique, whatever its rolls.
+ */
+function valueOf(exact: Found, wide: Found | null, least: boolean, any: Found | null, basis: string, steps: Step[]): any {
+  const from = wide || exact;
+  const chaos = !!ninjaNow && ninjaNow.chaos > 0 && Value.inChaos(from.asks);
+  const money = (div: number | null, one = from.one) => {
+    if (div === null) return null;
+    if (!ninjaNow) return { amount: div, currency: one };
+    if (chaos) return { amount: div * ninjaNow.chaos, currency: "chaos" };
+    return div >= 1 ? { amount: div, currency: "divine" } : { amount: div * ninjaNow.exalted, currency: "exalted" };
+  };
+  const estimate = Value.middle(from.list, wide ? 12 : 5);
+  const avg = Value.average(from.list);
+  const sell = Value.ask(from.asks, from.list, estimate);
+  return {
+    basis,
+    least,
+    sellers: from.list.length,
+    exact: exact.list.length ? { price: money(Value.middle(exact.list, 5), exact.one), n: exact.list.length } : null,
+    similar: wide && wide.list.length ? { price: money(estimate), n: wide.list.length } : null,
+    any: any && any.list.length ? { price: money(Value.middle(any.list, 5), any.one), n: any.list.length } : null,
+    average: avg ? { price: money(avg.div), low: money(avg.low), high: money(avg.high), n: avg.n } : null,
+    ask: sell ? { quick: money(sell.quick), recent: sell.recent, patient: money(sell.patient) } : null,
+    steps,
+  };
+}
+
+const ENOUGH = 3;
+
+/** How much a line says about the price: skill levels, Spirit and speed first, then the item's values, then high tiers. */
+function weight(s: StatFilter): number {
+  if (Value.isKeyLine(s.statRef)) return 4;
+  const tag = s.tag as string;
+  if (tag === "property") return /DPS|Armour|Evasion|Energy Shield|Runic Ward|Spirit/.test(s.statRef) ? 3 : 1;
+  if (tag === "implicit" || tag === "rune" || tag === "added-rune" || tag === "enchant") return 0.2;
+  let best = 0;
+  const src = s.sources || [];
+  for (let i = 0; i < src.length; i++) if (typeof src[i].modifier.info.tier === "number") best = Math.max(best, 3 - src[i].modifier.info.tier!);
+  return best > 0 ? best : tag === "pseudo" ? 0.8 : 0.5;
+}
+
+/** A copy of the lines where only `keep` are ticked, at `f` of their roll (key lines stay as asked). */
+function widened(stats: StatFilter[], keep: StatFilter[], f: number): StatFilter[] {
+  return stats.map((s) => {
+    const on = keep.indexOf(s) >= 0;
+    const out: StatFilter = { ...s, disabled: !on };
+    if (!on || !s.roll) return out;
+    const roll = { ...s.roll };
+    if (f < 1 && !Value.isKeyLine(s.statRef)) {
+      if (typeof roll.min === "number") roll.min = Math.min(roll.min, Value.lowered(roll.value, f, roll.dp));
+      if (typeof roll.max === "number") roll.max = Math.max(roll.max, Value.lowered(roll.value, f, roll.dp, true));
+    }
+    out.roll = roll;
+    return out;
+  });
+}
+
+/** The wider searches for an item whose own search found too few sellers, in order. */
+function ladder(c: Checked): Array<{ text: string; stats: StatFilter[]; least: boolean; basis: string }> {
+  const stats = preset(c).stats;
+  const on = stats.filter((s) => !s.disabled);
+  if (!on.length) return [];
+  const none = widened(stats, [], 1);
+  if (c.item.rarity === ItemRarity.Unique) return [{ text: "Every copy, whatever its rolls", stats: none, least: false, basis: "copies" }];
+  const sorted = on.slice().sort((a, b) => weight(b) - weight(a));
+  let strong = sorted.filter((s) => weight(s) >= 1);
+  if (!strong.length) strong = sorted;
+  const n = strong.length;
+  const out = [{ text: n === on.length ? "The same lines, rolls a little lower" : n === 1 ? "The strongest line, a little lower" : "The " + n + " strongest lines, a little lower", stats: widened(stats, strong, 0.8), least: n * 2 < on.length, basis: "similar" }];
+  if (n >= 4) out.push({ text: "Without the weakest of them", stats: widened(stats, strong.slice(0, n - 1), 0.7), least: true, basis: "similar" });
+  if (n >= 3) out.push({ text: "Only the two strongest lines", stats: widened(stats, strong.slice(0, 2), 0.8), least: true, basis: "core" });
+  // Nobody at all: what the bare base costs, the floor its mods add to.
+  out.push({ text: "The same without any lines", stats: none, least: true, basis: "floor" });
+  return out;
+}
+
+/** The names of the lines a step of the ladder kept (for the window). */
+function keptLines(stats: StatFilter[]): string[] {
+  return stats.filter((s) => !s.disabled).map((s) => s.text.replace("#", s.roll ? String(s.roll.min === undefined || s.roll.min === "" ? s.roll.max : s.roll.min) : "#"));
+}
+
 function trade(r: any) {
   const norm = Ninja.normalised(ninjaNow, r.priceAmount, r.priceCurrency);
   return {
@@ -902,7 +1111,14 @@ export async function search(update: (r: any) => void): Promise<any> {
   // the first twenty at once, then tens until enough sellers show.
   const fetched: PricingResult[] = [];
   let total = 0;
-  const snapshot = (done: boolean, error = "") => ({ kind, done, error, total, ninja, listed: grouped(fetched).map(trade) });
+  // The estimate, once the search is in (null while it is not).
+  let value: any = null;
+  let bait: string[] = [];
+  let widening = false;
+  const snapshot = (done: boolean, error = "") => ({
+    kind, done, error, total, ninja, value, widening,
+    listed: grouped(fetched).map((r) => ({ ...trade(r), bait: bait.indexOf(r.id) >= 0 })),
+  });
   try {
     const result = await requestTradeResultList(request(c), p.filters.trade.league);
     if (run !== c.run || current !== c) return null;
@@ -934,9 +1150,84 @@ export async function search(update: (r: any) => void): Promise<any> {
     update(out);
     return out;
   }
+  // What it is worth: from these sellers, or from wider searches where
+  // they are too few (each asks the trade site once more, within its limits).
+  const own = found(fetched, total);
+  bait = own.bait;
+  const ticked = p.stats.some((s) => !s.disabled);
+  const unique = c.item.rarity === ItemRarity.Unique;
+  const plain = c.item.rarity === ItemRarity.Normal || c.item.isUnidentified || !p.stats.length;
+  let basis = ticked || plain || unique ? "exact" : "base";
+  const steps: Step[] = [{ text: ticked ? "Your ticked lines" : plain || unique ? "This item" : "The base, no line ticked", sellers: own.list.length, least: basis === "base" }];
+  value = valueOf(own, null, basis === "base", null, basis, steps);
+  // The person's own list of wanted mods is searched as it stands.
+  const byHand = !!c.blank || p.stats.some((s) => added.has(s));
+  const rungs = byHand || !(c.item.rarity === ItemRarity.Rare || c.item.rarity === ItemRarity.Magic || unique) ? [] : ladder(c);
+  if (rungs.length && (unique || own.list.length < ENOUGH)) {
+    widening = true;
+    update(snapshot(true));
+    let wide: Found | null = null;
+    let any: Found | null = null;
+    let least = false;
+    let kept: string[] = [];
+    for (let i = 0; i < rungs.length; i++) {
+      const rung = rungs[i];
+      // The bare base only where nothing at all was found.
+      if (rung.basis === "floor" && (wide || own).list.length > 0) break;
+      let f: Found;
+      try {
+        try {
+          f = await wider(request(c, rung.stats), p.filters.trade.league);
+        } catch (e) {
+          // The site's request limit: a short wait is waited out, once.
+          const wait = /Retry after (\d+) second/.exec(String((e as Error).message || e));
+          if (!wait || Number(wait[1]) > 12) throw e;
+          await new Promise<void>((done) => { gcHost.timer((Number(wait[1]) + 1) * 1000, () => done()); });
+          if (run !== c.run || current !== c) return null;
+          f = await wider(request(c, rung.stats), p.filters.trade.league);
+        }
+      } catch (e) {
+        if (run !== c.run || current !== c) return null;
+        // Mostly the site's request limit: what is known so far stands.
+        steps.push({ text: rung.text, sellers: -1, least: rung.least, why: String((e as Error).message || e) });
+        break;
+      }
+      if (run !== c.run || current !== c) return null;
+      steps.push({ text: rung.text, sellers: f.list.length, least: rung.least });
+      if (unique) {
+        any = f;
+        // Too few copies rolled like it: every copy; a good roll is worth more than the middle one.
+        if (own.list.length < ENOUGH && f.list.length > own.list.length) {
+          const rolls = rollsOf(c);
+          wide = f; basis = rung.basis; least = !!rolls && rolls.pct >= 60;
+        }
+      } else if (f.list.length > (wide || own).list.length) {
+        wide = f; basis = rung.basis; least = rung.least; kept = keptLines(rung.stats);
+      }
+      value = valueOf(own, wide, least, any, basis, steps);
+      value.lines = kept;
+      if (unique || (wide || own).list.length >= ENOUGH) break;
+      update(snapshot(true));
+    }
+    widening = false;
+  }
   const out = snapshot(true);
   update(out);
   return out;
+}
+
+/** One wider search: its first ten listings, ten more while they come from too few sellers. */
+async function wider(req: any, league: string): Promise<Found> {
+  const result = await requestTradeResultList(req, league);
+  const opts = { accountName: AppConfig().accountName };
+  const got: any[] = [];
+  let f = found(got, result.total);
+  for (let at = 0; at < 20 && at < result.result.length; at += 10) {
+    got.push(...(await requestResults(result.id, result.result.slice(at, at + 10), opts)));
+    f = found(got, result.total);
+    if (f.list.length >= 6) break;
+  }
+  return f;
 }
 
 const API_FETCH_LIMIT = 100;

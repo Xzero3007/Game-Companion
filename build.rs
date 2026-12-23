@@ -83,6 +83,7 @@ fn main() {
         QmlFile::from("qml/poe2/PriceWindow.qml"),
         QmlFile::from("qml/poe2/PriceSettings.qml"),
         QmlFile::from("qml/poe2/PriceChoices.qml"),
+        QmlFile::from("qml/poe2/PriceWorth.qml"),
         QmlFile::from("qml/poe2/ItemPicture.qml"),
         QmlFile::from("qml/poe2/ModPicker.qml"),
         QmlFile::from("qml/poe2/BasePicker.qml"),
@@ -177,6 +178,7 @@ fn main() {
             "qml/aion2/buildkit.js",
             "qml/poe2/sessionkit.js",
             "qml/poe2/craftkit.js",
+            "qml/poe2/verdict.js",
             "qml/poe2/waystonekit.js",
             "qml/poe2/guide.js",
         ]);

@@ -61,6 +61,14 @@ Column {
     }
     PriceChoices {
         width: ps.width
+        label: "Wear or sell"
+        hint: "Compares gear you copy with what your build in the planner wears. Path of Building's engine starts for it and ends ten minutes after the last item."
+        options: [{ id: true, name: "On" }, { id: false, name: "Off" }]
+        current: ps.p.verdict !== false
+        onChosen: (v) => ps.choose("verdict", v)
+    }
+    PriceChoices {
+        width: ps.width
         label: "poe.ninja prices"
         hint: "Asks poe.ninja for the league's currency prices (once in 30 minutes, when an item is checked): each listing's price in exalted or divine orbs, and a currency's own price."
         options: [{ id: true, name: "On" }, { id: false, name: "Off" }]

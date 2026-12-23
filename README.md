@@ -340,7 +340,11 @@ of Stealth, `planner-try` tries a skill in the build, `planner-config`
 opens the settings with a shocked enemy, `planner-sets` takes a point for
 weapon set II, `planner-itemtext` opens the main hand's text,
 `planner-edit` shows the gear and skills with their edit buttons; a demo
-saves nothing and sends nothing) and `craft,plannerfit`.
+saves nothing and sends nothing) and `craft,plannerfit`. The price check's
+views: `price,gloves,results,planner-verdict` (wear or sell, beside the test
+character), `price,unique,results` (a unique's rolls),
+`price,gloves,results,least` (only similar items are sold),
+`price,nohits,results` (nobody sells one).
 `GC_NO_TRAY=1` starts without the tray icon.
 
 ## How it is built
@@ -372,7 +376,9 @@ PoE 2 price check: the item parser, filters and trade requests
 stat data (`data/poe2/`) come from Exiled Exchange 2
 (`Kvan7/Exiled-Exchange-2`, MIT, a fork of Awakened PoE Trade by Alexander
 Drozdov); see `NOTICE-ExiledExchange2.txt`. Prices are asked from the
-official trade site (www.pathofexile.com) only.
+official trade site (www.pathofexile.com) only. The value estimate
+(`tools/poe2-ee2/value.ts`, part of `ee2kit.js`) is adapted from 9SKY Overlay
+(`berkayerdinc/9sky-overlay`, GPL-3.0-only); that part is GPL-3.0-only.
 
 PoE 2 crafting helper: the mod pool (`data/poe2/craft.json`, built by
 `tools/poe2-craft/build.py`) comes from Path of Building Community (PoE 2)

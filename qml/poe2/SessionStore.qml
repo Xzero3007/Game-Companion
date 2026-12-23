@@ -226,7 +226,7 @@ QtObject {
             addCurrency(ninja.id, view.name, stackOf(text))
             return
         }
-        const listed = result && result.kind === "trade" ? (result.listed || []).slice(0, 5) : []
+        const listed = result && result.kind === "trade" ? (result.listed || []).filter(function (l) { return !l.bait }).slice(0, 5) : []
         const prices = listed.map(function (l) { return { amount: Number(l.amount) || 0, currency: String(l.currency || "") } }).filter(function (p) { return p.amount > 0 })
         const div = SK.medianDiv(prices, rates)
         changeLoot(function (s, now) { SK.addItem(s, { t: now, name: view.name, div: div, how: div == null ? "" : "listings" }) })

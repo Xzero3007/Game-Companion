@@ -13,6 +13,8 @@ function run(EE2, host, items, log, done) {
     // The trade site's real limit headers (several windows per rule).
     var limits = function (n) { return { "x-rate-limit-policy": "trade-search-request-limit", "x-rate-limit-rules": "Ip", "x-rate-limit-ip": "8:1:60,15:2:300,60:300:1800", "x-rate-limit-ip-state": n + ":1:0," + n + ":2:0," + n + ":300:0" } }
     var searches = 0
+    // A made-up market for the estimate: { search(query), item(id) }.
+    var market = null
     // poe.ninja's currency overview, shaped as its answer (made-up prices).
     var ninja = { core: { items: [], rates: { exalted: 500, chaos: 7 }, primary: "divine", secondary: "chaos" },
         lines: [{ id: "divine", primaryValue: 1 }, { id: "exalted", primaryValue: 0.002, sparkline: { totalChange: 5.5, data: [] } },
@@ -23,6 +25,8 @@ function run(EE2, host, items, log, done) {
         if (url.indexOf("https://poe.ninja/poe2/api/economy/exchange/current/overview?league=Standard&type=Currency") === 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify(ninja) })
         if (url.indexOf("/data/leagues") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: [{ id: "Standard", text: "Standard" }, { id: "Hardcore", text: "Hardcore" }, { id: "Rise of the Abyssal", text: "Rise of the Abyssal" }] }) })
         if (url.indexOf("/data/stats") >= 0 || url.indexOf("/data/items") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: [] }) })
+        if (market && url.indexOf("/search/") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify(market.search(JSON.parse(body).query)) })
+        if (market && url.indexOf("/fetch/") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: url.split("/fetch/")[1].split("?")[0].split(",").map(market.item) }) })
         if (url.indexOf("/search/") >= 0) return Promise.resolve({ status: 200, headers: limits(++searches), body: JSON.stringify({ id: "q1", total: 2, result: ["a", "b"] }) })
         if (url.indexOf("/fetch/") >= 0) return Promise.resolve({ status: 200, headers: { "x-rate-limit-rules": "Ip", "x-rate-limit-ip": "12:4:10,16:12:300", "x-rate-limit-ip-state": "1:4:0,1:12:0" }, body: JSON.stringify({ result: [listing("a", 3, "exalted", "Seller1"), listing("b", 1, "divine", "Seller2")] }) })
         if (url.indexOf("/exchange/") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ id: "x1", total: 1, result: { r1: { id: "r1", listing: { indexed: new Date().toISOString(), account: { name: "Bulk1", lastCharacterName: "B", online: { league: "Standard" } }, offers: [{ exchange: { currency: "exalted", amount: 3 }, item: { currency: "x", amount: 1, stock: 20 } }] } } } }) })
@@ -209,6 +213,75 @@ function run(EE2, host, items, log, done) {
             w = EE2.removeStat(before)
             if (w.stats.length !== before + 3 || w.anyCount !== 2 || w.stats[before].group !== "wanted") failed.push("wanted: move and remove")
             if (EE2.removeStat(0).stats.length !== before + 3) failed.push("wanted: an item's own line was removed")
+        }).then(function () {
+            // ---- What an item is worth.
+            var E = EE2.estimate
+            var ask = function (id, div, currency, hours, instant) { return { id: id, seller: id, div: div, currency: currency, hours: hours, instant: !!instant } }
+            var six = [ask("lure", 0.001, "chance", 1), ask("a", 0.08, "exalted", 5), ask("b", 0.082, "exalted", 100), ask("c", 0.085, "exalted", 90), ask("d", 0.09, "exalted", 90), ask("e", 0.12, "exalted", 90), ask("f", 0.2, "exalted", 90)]
+            var s = E.sellers(six)
+            if (s.bait.join() !== "lure" || s.asks.length !== 6) failed.push("estimate: the lure was counted " + JSON.stringify(s.bait))
+            if (E.middle(s.asks, 5) !== 0.085) failed.push("estimate: middle of the five cheapest " + E.middle(s.asks, 5))
+            // Far too cheap in a main currency: bait, unless an instant buyout stood for an hour.
+            var low = [ask("x", 0.01, "exalted", 0.1), ask("a", 1, "divine", 5), ask("b", 1.1, "divine", 5), ask("c", 1.2, "divine", 5)]
+            if (E.sellers(low).bait.join() !== "x") failed.push("estimate: a typo's price was counted")
+            low[0] = ask("x", 0.01, "exalted", 3, true)
+            if (E.sellers(low).bait.length !== 0) failed.push("estimate: a standing buyout was called bait")
+            // One seller's ten copies are one ask.
+            if (E.sellers([ask("a", 1, "divine", 1), { id: "z", seller: "a", div: 2, currency: "divine", hours: 1, instant: false }]).asks.length !== 1) failed.push("estimate: a seller counted twice")
+            var q = E.ask(six, s.asks, 0.085)
+            if (q.quick !== 0.08 || !q.recent || q.patient !== 0.12) failed.push("estimate: ask " + JSON.stringify(q))
+            if (!E.inChaos([ask("a", 1, "chaos"), ask("b", 1, "chaos"), ask("c", 1, "divine")]) || E.inChaos([ask("a", 1, "chaos"), ask("b", 1, "chaos")])) failed.push("estimate: chaos")
+            if (E.lowered(100, 0.85, false) !== 85 || E.lowered(4, 0.85, false) !== 4 || E.lowered(-20, 0.85, false) !== -23 || E.lowered(1.5, 0.8, true) !== 1.2 || E.lowered(100, 0.85, false, true) !== 115) failed.push("estimate: lowered")
+            return EE2.check(items.HighDamageRareItem, "Standard")
+        }).then(function (v) {
+            log("weapon: " + JSON.stringify(v.weapon))
+            if (!v.weapon || !(v.weapon.total > 0) || v.weapon.total20 < v.weapon.total) failed.push("weapon values")
+            // Nobody sells all its lines; five sell the two strongest.
+            for (var i = 0; i < v.stats.length; i++) if (!v.stats[i].hidden) EE2.setStat(i, false)
+            var asked = []
+            market = {
+                search: function (query) {
+                    var n = query.stats.reduce(function (t, g) { return t + (g.disabled ? 0 : g.filters.filter(function (f) { return !f.disabled }).length) }, 0)
+                    var eq = query.filters && query.filters.equipment_filters ? Object.keys(query.filters.equipment_filters.filters).length : 0
+                    asked.push(n + "+" + eq)
+                    var hit = n + eq <= 2
+                    return { id: "m" + asked.length, total: hit ? 5 : 0, result: hit ? ["m1", "m2", "m3", "m4", "m5"] : [] }
+                },
+                item: function (id) { var k = Number(id.slice(1)); return listing(id, 10 * k, "chaos", "S" + k) },
+            }
+            return new Promise(function (res) { host.timer(4000, res) }).then(function () { return EE2.search(function () { }) }).then(function (r) {
+                var w = r.value
+                log("estimate: asked " + asked.join(" ") + " · " + JSON.stringify(w))
+                if (r.error || !w || !w.least || w.exact || !w.similar || w.similar.n !== 4 || w.steps[0].sellers !== 0 || w.steps[w.steps.length - 1].sellers !== 4) failed.push("estimate: the wider search")
+                // All sellers ask chaos: so does the estimate (the middle of 20 to 50; 10 is bait).
+                if (!w.similar || w.similar.price.currency !== "chaos" || Math.abs(w.similar.price.amount - 30 * 0.98) > 0.01) failed.push("estimate: in chaos " + JSON.stringify(w.similar))
+                if (w.lines.length !== 2) failed.push("estimate: the kept lines")
+                // The person's ticks and minimums are left as they were.
+                var after = EE2.view()
+                if (after.stats.some(function (x, k) { return !x.hidden && x.disabled })) failed.push("estimate: the wider search changed the ticks")
+                var from = after.lower
+                var then = EE2.lowerAll()
+                if (!from.length || !from.every(function (l) { return then.stats[l.index].min === l.to || then.stats[l.index].max === l.to })) failed.push("15% lower")
+                log("lower: " + from.map(function (l) { return l.text + " " + l.from + " > " + l.to }).join("; "))
+            })
+        }).then(function () { return EE2.check(items.UniqueItem, "Hardcore") }).then(function (v) {
+            log("rolls: " + JSON.stringify(v.rolls))
+            if (!v.rolls || v.rolls.lines.length !== 2 || v.rolls.lines[1].pct !== 60 || v.rolls.lines[0].pct !== 30 || v.rolls.pct !== 45) failed.push("unique rolls")
+            for (var i = 0; i < v.stats.length; i++) if (v.stats[i].text.indexOf("Lightning Resistance") > 0 && !v.stats[i].hidden) EE2.setStat(i, false)
+            market = {
+                search: function (query) {
+                    var on = query.stats.some(function (g) { return !g.disabled && g.filters.some(function (f) { return !f.disabled }) })
+                    return on ? { id: "u1", total: 3, result: ["m4", "m5", "m6"] } : { id: "u2", total: 6, result: ["m1", "m2", "m3", "m4", "m5", "m6"] }
+                },
+                item: function (id) { var k = Number(id.slice(1)); return listing(id, 10 * k, "exalted", "S" + k) },
+            }
+            return new Promise(function (res) { host.timer(4000, res) }).then(function () { return EE2.search(function () { }) })
+        }).then(function (r) {
+            var w = r.value
+            log("unique estimate: " + JSON.stringify(w))
+            market = null
+            if (!w || w.least || !w.exact || w.exact.price.amount !== 50 || !w.any || w.any.price.amount !== 40 || w.similar) failed.push("unique estimate")
+        }).then(function () {
             log("requests: " + answers.map(function (u) { return u.replace(/\?.*/, "").replace("https://www.pathofexile.com", "") }).join(" "))
             if (failed.length) log("FAILED: " + failed.join(" | "))
             done(failed.length === 0)

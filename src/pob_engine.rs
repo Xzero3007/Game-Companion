@@ -390,6 +390,8 @@ fn start(said: impl Fn(String) + Send + 'static, gone: impl FnOnce(String) + Sen
     unsafe {
         cmd.pre_exec(|| {
             libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+            // It also works while a game runs (the price check's verdict): the game goes first.
+            libc::setpriority(libc::PRIO_PROCESS, 0, 10);
             Ok(())
         });
     }

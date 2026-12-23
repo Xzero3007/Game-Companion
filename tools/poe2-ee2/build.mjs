@@ -37,6 +37,10 @@ const PATCHES = {
   "src/web/price-check/trade/RateLimiter.ts": [
     ["stack = shallowReactive<ResourceHandle[]>([]);", "stack: ResourceHandle[] = [];"],
   ],
+  // When a listing was made (the value estimate counts the last days' ones).
+  "src/web/price-check/trade/pathofexile-trade.ts": [
+    ["      relativeDate:\n        DateTime.fromISO(result.listing.indexed)", "      indexedAt: result.listing.indexed,\n      relativeDate:\n        DateTime.fromISO(result.listing.indexed)"],
+  ],
   // Look-behind: the character in front is captured instead (group 1) and
   // given back by the replacement.
   "src/parser/stat-translations.ts": [

@@ -639,6 +639,7 @@ Overlay {
             id: priceWindow
             store: priceStore
             session: sessionStore
+            planner: plannerStore
             defaultX: Math.max(24, root.width - width - 80)
             defaultY: 160
             onCloseClicked: priceStore.close()
@@ -695,6 +696,7 @@ Overlay {
         id: plannerStore
         demo: nativeWindow.demo
         craft: Plugins.choice(root.plugins, "poe2.planner").on ? craftStore : null
+        enabled: Plugins.loads(root.plugins, "poe2") && Plugins.choice(root.plugins, "poe2.planner").on
         // The trade search for a slot's offers goes through the price check's kit.
         price: priceStore
     }
