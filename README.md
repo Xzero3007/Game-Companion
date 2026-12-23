@@ -18,9 +18,12 @@ to the game.
 - **Global shortcuts through KDE**, suggested as:
   - `Alt+Q`: lock or unlock the overlay
   - `Alt+Y`: hide or show the hub (pinned things stay)
-  - `Alt+M`: show or hide the AION 2 overlay map
-  - `Alt+C`: PoE 2, bring the item you last copied (Ctrl+Alt+C in the game)
-    into the crafting helper
+  - `Alt+B`, `Alt+N`: Brave or Legcord over the game
+  - four **game keys**, `Alt+X`, `Alt+C`, `Alt+V` and `Alt+M`: what they do
+    depends on the running game and is chosen per game under Settings →
+    Shortcuts. As they come: PoE 2 has the ring on Alt+X, the item you last
+    copied (Ctrl+Alt+C in the game) into the crafting helper on Alt+C and the
+    cheat sheets on Alt+V; AION 2 has the overlay map on Alt+X and Alt+M.
 
   Plasma asks once to confirm them. Change them in System Settings →
   Keyboard → Shortcuts → Game Companion.
@@ -37,7 +40,7 @@ to the game.
   Plugins → AION 2 → Event Timers → SETTINGS: the sources (Aion 2 Timers is
   off until switched on), the server time, how long before, the sound.
 - **Overlay map** (AION 2): a small map that follows you over the game, as
-  the old meter's. Right-click MAP in the game row or press `Alt+M`.
+  the old meter's. Right-click MAP in the game row or press its game key (`Alt+M`).
   Unlocked, its title strip picks S, M, L or XL and closes it, it moves by
   the strip, the corner sizes it and the wheel zooms; locked, only the map
   shows and clicks go to the game. Settings → Plugins → AION 2 → Map →

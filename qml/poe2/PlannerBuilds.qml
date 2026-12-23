@@ -105,6 +105,7 @@ Item {
                             topPadding: 4
                             spacing: 8
                             TextButton { text: "Follow this build"; height: 32; onClicked: view.follow.startFollowing() }
+                            TextButton { visible: view.follow.canRenew; text: "Update my character"; height: 32; onClicked: view.follow.renew() }
                             TextButton { text: "Only look"; height: 32; onClicked: view.follow.onlyLook() }
                         }
                     }

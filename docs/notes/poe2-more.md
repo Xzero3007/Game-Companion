@@ -84,7 +84,8 @@ anew), `keep`, `ahead` (own character against the followed plan), `takeall`.
 `fromGuide` reads a `.build`: points by `stringId`, gems by `gameId`. The
 followed plan is kept in `.../poe2/session/follow.json`; the price check
 names what the build wears in the slot, the roadmap its next point or gem.
-Demos `planner-find`, `planner-follow`.
+"Update my character" puts what was copied in place of the open build of the
+same class (`PlannerStore.renew`). Demos `planner-find`, `planner-follow`.
 
 **Class look** (`ClassLook.qml`, `LookHeader.qml`, `data/poe2/looks.json`
 from `tools/poe2-looks/build.py`): while PoE 2 runs, the accent is the

@@ -43,6 +43,16 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
 
 - `src/companion.rs`: the `Companion` QML singleton (CXX-Qt). The shortcut
   thread queues onto the Qt thread (`qt_thread().queue`).
+- Game keys (MN, 2026-12-23, "je nach spiel die selben tasten"): KDE binds
+  a key to one action only, so `poe2-ring`, `poe2-craft`, `poe2-sheets` and
+  `map-overlay` are keys without an action; `qml/gamekeys.js` says what each
+  does in the running game (`settings.game_keys`, Settings → Shortcuts,
+  `GameKeysSettings.qml`; a game without a module falls back to "other").
+  Their ids stay: KDE files the person's keys under them and asks again only
+  for a new id (xdg-desktop-portal-kde `BindShortcuts`). KDE's dialog drops
+  a key that is taken unless it is typed in once more, so key 4 opens PoE 2's
+  ring too. Which parts the ring has: `Poe2.prefs.ring`. Test:
+  `node tools/gamekeys-test.js`; demos `settings,shortcuts`, `,keys-aion2`.
 - `src/shortcuts.rs`: the GlobalShortcuts portal, adapted from the meter's
   `hotkeys.rs`; ids `lock` (Alt+Q) and `toggle` (Alt+Y, hides the hub),
   the person's own KDE keys (2026-11-12). App id

@@ -75,6 +75,9 @@ pub mod qobject {
         /// The plugin choices as JSON: {"plugins": {id: {on, place}},
         /// "packages": {id: load}}.
         #[qproperty(QString, plugins)]
+        /// What the game keys do in each game, as JSON
+        /// (`settings.game_keys`).
+        #[qproperty(QString, game_keys)]
         /// The saved layouts' names, as a JSON list.
         #[qproperty(QString, layouts)]
         /// Goes up when a layout is loaded: panels then take their places again.
@@ -108,6 +111,10 @@ pub mod qobject {
         /// ("bar" or "hidden").
         #[qinvokable]
         fn set_plugin(self: Pin<&mut Companion>, id: &QString, on: bool, place: &QString);
+
+        /// Sets what a game key (a shortcut's id) does in a game.
+        #[qinvokable]
+        fn set_game_key(self: Pin<&mut Companion>, game: &QString, key: &QString, action: &QString);
 
         /// Whether a game's package loads with the game.
         #[qinvokable]
@@ -313,6 +320,7 @@ pub struct CompanionRust {
     shortcuts: QString,
     pins: QString,
     plugins: QString,
+    game_keys: QString,
     layouts: QString,
     layout_revision: i32,
     shortcut_state: Vec<(&'static str, shortcuts::Status)>,
@@ -362,6 +370,7 @@ impl Default for CompanionRust {
             shortcuts: QString::from(&shortcuts_json(&shortcut_state)),
             pins: QString::from(&pins),
             plugins: QString::from(&settings::read(plugins_json)),
+            game_keys: QString::from(&settings::read(game_keys_json)),
             layouts: QString::from(&layouts),
             layout_revision: 0,
             shortcut_state,
@@ -377,6 +386,10 @@ fn layouts_json(layouts: &std::collections::BTreeMap<String, settings::Layout>) 
 
 fn numbers_json(values: &[f64]) -> String {
     serde_json::to_string(values).unwrap_or_else(|_| "[]".into())
+}
+
+fn game_keys_json(s: &settings::Settings) -> String {
+    serde_json::to_string(&s.game_keys).unwrap_or_else(|_| "{}".into())
 }
 
 fn plugins_json(s: &settings::Settings) -> String {
@@ -730,6 +743,19 @@ impl qobject::Companion {
             plugins_json(s)
         });
         self.set_plugins(QString::from(&json));
+    }
+
+    fn set_game_key(self: Pin<&mut Self>, game: &QString, key: &QString, action: &QString) {
+        let (game, key, action) = (game.to_string(), key.to_string(), action.to_string());
+        let known = shortcuts::ALL.iter().any(|s| s.id == key);
+        if !known || game.is_empty() || game.len() > 200 || action.is_empty() || action.len() > 64 {
+            return;
+        }
+        let json = settings::change(|s| {
+            s.game_keys.entry(game).or_default().insert(key, action);
+            game_keys_json(s)
+        });
+        self.set_game_keys(QString::from(&json));
     }
 
     fn set_package(self: Pin<&mut Self>, id: &QString, load: bool) {

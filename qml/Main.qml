@@ -2,6 +2,7 @@ import QtQuick
 import GameCompanion
 import "theme.js" as Theme
 import "plugins.js" as Plugins
+import "gamekeys.js" as GameKeys
 import "aion2"
 import "poe2"
 
@@ -205,19 +206,11 @@ Overlay {
         function onGamesRequested() { root.gamesOpen = true }
         function onGameRequested(id) { Games.launch(id) }
         function onVideoRequested() { root.playFromBrave() }
-        // Alt+M (KDE's shortcuts): the overlay map, while the Map plugin is on.
-        // Alt+B and Alt+N: Brave and Legcord over the game.
+        // Alt+B and Alt+N: Brave and Legcord over the game. The game keys:
+        // what the person chose for the running game (gamekeys.js).
         function onShortcutPressed(id) {
-            if (id === "map-overlay" && root.mapUsable) mapPanel.toggleOverlay()
-            else if (id === "brave" || id === "legcord") Apps.toggle(id, nativeWindow.screenName)
-            // Alt+C: the last item copied in PoE 2 goes to the crafting
-            // helper (the copy itself opened the price check: it closes).
-            else if (id === "poe2-craft" && craftStore.on) {
-                if (priceStore.shown) priceStore.close()
-                craftStore.take()
-            }
-            else if (id === "poe2-ring") root.toggleRing()
-            else if (id === "poe2-sheets" && sheetsStore.on) sheetsStore.shown = !sheetsStore.shown
+            if (id === "brave" || id === "legcord") Apps.toggle(id, nativeWindow.screenName)
+            else if (GameKeys.isGameKey(id)) root.doGameKey(GameKeys.actionOf(root.gameKeys, root.keysOf, id))
         }
         function onUpdatesRequested() {
             root.settingsOpen = true
@@ -782,11 +775,13 @@ Overlay {
     // The ring of PoE 2's windows round the mouse (Alt+X). KWin says once
     // where the mouse is; without an answer in 300 ms it opens in the
     // middle of the screen.
-    property bool ringOpen: nativeWindow.demo.split(",").indexOf("ring") >= 0
+    property bool ringOpen: false
+    readonly property bool ringDemo: nativeWindow.demo.split(",").indexOf("ring") >= 0
+    Timer { running: root.ringDemo; interval: 500; onTriggered: root.toggleRing() }
     property bool ringAsked: false
     function toggleRing() {
         if (ringOpen) { ringOpen = false; return }
-        if (Games.runningKnown !== "poe2" || !Plugins.loads(plugins, "poe2") || ringAsked) return
+        if ((Games.runningKnown !== "poe2" && !ringDemo) || !Plugins.loads(plugins, "poe2") || ringAsked) return
         ringAsked = true
         if (Apps.askPointer(nativeWindow.screenName)) ringLate.restart()
         else openRing(-1, -1)
@@ -819,16 +814,16 @@ Overlay {
             onPicked: (id) => { root.ringOpen = false; root.togglePoe2(id) }
         }
     }
-    readonly property var ringParts: !ringOpen ? [] : [
-        { id: "poe2.price", label: "Price", icon: "price", open: priceStore.shown },
-        { id: "poe2.craft", label: "Craft", icon: "craft", open: craftStore.shown },
-        { id: "poe2.planner", label: "Planner", icon: "tree", open: plannerStore.shown },
-        { id: "poe2.waystones", label: "Waystones", icon: "waystone", open: waystoneStore.shown },
-        { id: "poe2.session", label: "Session", icon: "history", open: sessionOpen },
-        { id: "poe2.roadmap", label: "Roadmap", icon: "map", open: roadStore.shown },
-        { id: "poe2.sheets", label: "Sheets", icon: "bookmark", open: sheetsStore.shown },
-        { id: "radio", label: "Radio", icon: "radio", open: radioOpen }
-    ].filter((p) => p.id === "radio" || Plugins.choice(plugins, p.id).on)
+    readonly property var ringParts: {
+        if (!ringOpen) return []
+        let chosen = null
+        try { chosen = JSON.parse(Poe2.prefs).ring } catch (e) { }
+        chosen = GameKeys.ringChosen(chosen)
+        const open = { "poe2.price": priceStore.shown, "poe2.craft": craftStore.shown, "poe2.planner": plannerStore.shown, "poe2.waystones": waystoneStore.shown,
+            "poe2.session": sessionOpen, "poe2.roadmap": roadStore.shown, "poe2.sheets": sheetsStore.shown, "poe2.reference": referenceStore.shown, "poe2.filter": filterStore.shown, "radio": radioOpen }
+        return GameKeys.RING.filter((p) => chosen.indexOf(p.id) >= 0 && (p.id === "radio" || Plugins.choice(plugins, p.id).on))
+            .map((p) => ({ id: p.id, label: p.label, icon: p.icon, open: open[p.id] }))
+    }
 
     // Reading the worn gear into the planner's build, a small window
     // beside the game's inventory.
@@ -911,6 +906,39 @@ Overlay {
         ]
         const runs = Games.runningKnown === "poe2"
         return all.filter((e) => e.open || (runs && Plugins.inBar(root.plugins, e.id)))
+    }
+    readonly property var gameKeys: { try { return JSON.parse(Companion.gameKeys) } catch (e) { return {} } }
+    /// Whose game keys count now.
+    readonly property string keysOf: GameKeys.gameOf(Games.runningKnown, Games.running)
+    /// Does what a game key stands for in the running game.
+    function doGameKey(action) {
+        if (action === "radio") radioOpen = !radioOpen
+        else if (action === "streams") streamsOpen = !streamsOpen
+        else if (action === "sound") soundOpen = !soundOpen
+        else if (action === "games") gamesOpen = !gamesOpen
+        else if (action === "poe2.ring") toggleRing()
+        // The last item copied in PoE 2 goes to the crafting helper (the
+        // copy itself opened the price check: it closes).
+        else if (action === "poe2.take") {
+            if (!craftStore.on) return
+            if (priceStore.shown) priceStore.close()
+            craftStore.take()
+        }
+        else if (action === "aion2.overlay") { if (mapUsable) mapPanel.toggleOverlay() }
+        else if (action.indexOf("aion2.") === 0) {
+            if (!Aion2.active) return
+            const id = action.slice(6)
+            if (!Plugins.choice(plugins, id === "loot" ? "aion2.inventory" : action).on) return
+            if (id === "dps") { dpsOpen = fromRow("dps", dpsOpen); dpsClosed = !dpsOpen }
+            else if (id === "map") mapOpen = fromRow("map", mapOpen)
+            else if (id === "market") marketOpen = fromRow("market", marketOpen)
+            else if (id === "characters") charactersOpen = fromRow("characters", charactersOpen)
+            else if (id === "timers") scheduleOpen = fromRow("schedule", scheduleOpen)
+            else if (id === "boss") bossOpen = fromRow("boss", bossOpen)
+            else if (id === "loot") lootOpen = fromRow("loot", lootOpen)
+            else if (id === "armory") armoryOpen = fromRow("armory", armoryOpen)
+        }
+        else if (poe2On(action)) togglePoe2(action)
     }
     /// Opens or closes a PoE 2 window by its plugin's id (the row, the ring).
     function togglePoe2(id) {

@@ -96,6 +96,15 @@ QtObject {
         planner.load(found.code, foundName)
         found = null
     }
+    /// The open build is of the same class, and not the followed one: what
+    /// was copied can be its newer state.
+    readonly property bool canRenew: !!found && !!planner && !!planner.build && planner.source !== "" && !(follow && follow.file === planner.source)
+        && planner.build.class === found.plan.class
+    function renew() {
+        if (!canRenew) return
+        planner.renew(found.code)
+        found = null
+    }
     function startFollowing() {
         if (!found || !planner) return
         const f = found, name = foundName
