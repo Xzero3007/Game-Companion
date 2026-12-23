@@ -16,6 +16,7 @@ var KEYS = [
 
 // `plugin`: the action needs that plugin switched on.
 var COMMON = [
+    { id: "ring", name: "Ring round the mouse" },
     { id: "none", name: "Nothing" },
     { id: "radio", name: "Radio" },
     { id: "streams", name: "TV" },
@@ -24,7 +25,6 @@ var COMMON = [
 ]
 var ACTIONS = {
     poe2: [
-        { id: "poe2.ring", name: "Ring round the mouse" },
         { id: "poe2.take", name: "Copied item into Craft", plugin: "poe2.craft" },
         { id: "poe2.sheets", name: "Sheets", plugin: "poe2.sheets" },
         { id: "poe2.price", name: "Price Check", plugin: "poe2.price" },
@@ -49,12 +49,14 @@ var ACTIONS = {
     ]
 }
 
-// Key 4 opens the ring too: KDE may still hold the person's Alt+X for what
-// used to be the AION 2 map's shortcut. The same the other way round.
+// The ring's key is the same everywhere, on the desktop too (MN,
+// 2026-12-23). Key 4 opens it as well, except in AION 2: KDE may still hold
+// the person's Alt+X for what used to be the AION 2 map's shortcut.
 var DEFAULTS = {
-    poe2: { "poe2-ring": "poe2.ring", "poe2-craft": "poe2.take", "poe2-sheets": "poe2.sheets", "map-overlay": "poe2.ring" },
-    aion2: { "poe2-ring": "aion2.overlay", "map-overlay": "aion2.overlay" }
+    poe2: { "poe2-craft": "poe2.take", "poe2-sheets": "poe2.sheets" },
+    aion2: { "map-overlay": "aion2.overlay" }
 }
+var DEFAULT = { "poe2-ring": "ring", "map-overlay": "ring" }
 
 function isGameKey(id) {
     for (var i = 0; i < KEYS.length; i++) if (KEYS[i].id === id) return true
@@ -68,7 +70,7 @@ function gameOf(known, running) {
 }
 
 /// What can be put on a key in a game.
-function actionsFor(game) { return (ACTIONS[game] || []).concat(COMMON) }
+function actionsFor(game) { return [COMMON[0]].concat(ACTIONS[game] || [], COMMON.slice(1)) }
 
 /// What a key does in a game: the choice, else (for a game without a module)
 /// that for every other game, else the default.
@@ -79,7 +81,7 @@ function actionOf(kept, game, key) {
         var list = actionsFor(game)
         for (var i = 0; i < list.length; i++) if (list[i].id === own) return own
     }
-    return DEFAULTS[game] && DEFAULTS[game][key] ? DEFAULTS[game][key] : "none"
+    return DEFAULTS[game] && DEFAULTS[game][key] ? DEFAULTS[game][key] : DEFAULT[key] || "none"
 }
 
 /// The key that does `action` in a game, as KDE shows it ("Alt+X"); "" when
@@ -92,35 +94,72 @@ function keyFor(keys, kept, game, action) {
     return ""
 }
 
-// The ring's parts (Settings → Shortcuts): all there are, and those that
-// show until the person chooses.
-var RING = [
-    { id: "poe2.price", label: "Price", icon: "price" },
-    { id: "poe2.craft", label: "Craft", icon: "craft" },
-    { id: "poe2.planner", label: "Planner", icon: "tree" },
-    { id: "poe2.waystones", label: "Waystones", icon: "waystone" },
-    { id: "poe2.session", label: "Session", icon: "history" },
-    { id: "poe2.roadmap", label: "Roadmap", icon: "map" },
-    { id: "poe2.sheets", label: "Sheets", icon: "bookmark" },
-    { id: "poe2.reference", label: "Refs", icon: "book" },
-    { id: "poe2.filter", label: "Filter", icon: "eye" },
-    { id: "radio", label: "Radio", icon: "radio" }
+// The ring's parts, chosen per game like the keys: the game's own windows
+// (the inner ring) and Game Companion's (the outer one, the only one without
+// a game's module). `first: false` shows only once chosen.
+var INSIDE = {
+    poe2: [
+        { id: "poe2.price", label: "Price", icon: "price" },
+        { id: "poe2.craft", label: "Craft", icon: "craft" },
+        { id: "poe2.planner", label: "Planner", icon: "tree" },
+        { id: "poe2.waystones", label: "Waystones", icon: "waystone" },
+        { id: "poe2.session", label: "Session", icon: "history" },
+        { id: "poe2.roadmap", label: "Roadmap", icon: "map" },
+        { id: "poe2.sheets", label: "Sheets", icon: "bookmark" },
+        { id: "poe2.reference", label: "Refs", icon: "book" },
+        { id: "poe2.filter", label: "Filter", icon: "eye" }
+    ],
+    aion2: [
+        { id: "aion2.dps", label: "DPS", icon: "dps" },
+        { id: "aion2.map", label: "Map", icon: "map" },
+        { id: "aion2.overlay", label: "Overlay", icon: "pin", first: false },
+        { id: "aion2.market", label: "Market", icon: "market" },
+        { id: "aion2.characters", label: "Chars", icon: "characters" },
+        { id: "aion2.timers", label: "Schedule", icon: "schedule" },
+        { id: "aion2.boss", label: "Boss", icon: "swords" },
+        { id: "aion2.loot", label: "Loot", icon: "loot" },
+        { id: "aion2.armory", label: "Armory", icon: "armory" }
+    ]
+}
+var OUTSIDE = [
+    { id: "games", label: "Games", icon: "games" },
+    { id: "radio", label: "Radio", icon: "radio" },
+    { id: "streams", label: "TV", icon: "tv" },
+    { id: "sound", label: "Sound", icon: "equalizer" },
+    { id: "brave", label: "Brave", icon: "browser" },
+    { id: "legcord", label: "Legcord", icon: "headset" },
+    { id: "lock", label: "Lock", icon: "lock" },
+    { id: "settings", label: "Settings", icon: "settings" },
+    { id: "hide", label: "Hub", icon: "hide" }
 ]
-var RING_FIRST = ["poe2.price", "poe2.craft", "poe2.planner", "poe2.waystones", "poe2.session", "poe2.roadmap", "poe2.sheets", "radio"]
 /// Fewer parts would not be a ring.
 var RING_LEAST = 3
 
-function ringChosen(ring) {
-    if (!ring || ring.length === undefined) return RING_FIRST
-    var out = []
-    for (var i = 0; i < RING.length; i++) if (ring.indexOf(RING[i].id) >= 0) out.push(RING[i].id)
-    return out.length >= RING_LEAST ? out : RING_FIRST
+/// All parts a ring can have in a game: `which` is "inside" or "outside".
+function ringAll(game, which) { return which === "inside" ? INSIDE[game] || [] : OUTSIDE }
+
+/// The ids chosen for a ring (`kept[game]["ring-inside"]`: "a,b,c"), a game
+/// without a module taking those of "other".
+function ringChosen(kept, game, which) {
+    var all = ringAll(game, which), key = "ring-" + which, out = [], i
+    var own = kept && kept[game] ? kept[game][key] : ""
+    if (!own && !ACTIONS[game] && kept && kept.other) own = kept.other[key]
+    var ids = own ? own.split(",") : null
+    for (i = 0; i < all.length; i++) if (ids ? ids.indexOf(all[i].id) >= 0 : all[i].first !== false) out.push(all[i].id)
+    if (ids && out.length < Math.min(RING_LEAST, all.length)) return ringChosen(null, game, which)
+    return out
 }
 /// The choice with one part put in or taken out (kept as it is at the least).
-function ringWith(ring, id) {
-    var now = ringChosen(ring).slice()
+function ringWith(kept, game, which, id) {
+    var now = ringChosen(kept, game, which)
     var at = now.indexOf(id)
     if (at < 0) now.push(id)
     else if (now.length > RING_LEAST) now.splice(at, 1)
-    return now
+    return now.join(",")
+}
+/// The plugin a part or action belongs to ("" for Game Companion's own).
+function pluginOf(id) {
+    if (id === "aion2.overlay") return "aion2.map"
+    if (id === "aion2.loot") return "aion2.inventory"
+    return id.indexOf(".") > 0 ? id : ""
 }

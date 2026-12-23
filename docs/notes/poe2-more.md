@@ -45,11 +45,14 @@ clipboard only on the button, which works only unlocked (only the surface
 with the keyboard may read it). Demos `sheets`, `sheets-rewards`,
 `sheets-waystones`, `sheets-notes`.
 
-**Ring** (`PoeRing.qml`; key Alt+X, shortcut `poe2-ring`, only while PoE 2
-runs): Wayland tells no app where the mouse is outside its own windows, so
+**Ring** (`qml/HudRing.qml`; key Alt+X, shortcut `poe2-ring`; since the evening
+of 2026-12-23 on the desktop and in every game, MN: the game's windows in the
+inner ring, Game Companion's in the outer one, without a game's module one ring;
+parts per game in `gamekeys.js` `INSIDE`/`OUTSIDE`, chosen in Settings →
+Shortcuts): Wayland tells no app where the mouse is outside its own windows, so
 `Apps.askPointer` runs a one-off KWin script (`apps::pointer_body`,
 `workspace.cursorPos`, read only); its answer places the ring, after 300 ms
-without one it opens in the middle of the screen. One surface of 480 px, no
+without one it opens in the middle of the screen. One surface of up to 612 px, no
 animation, takes clicks also while locked, gone after a click. Demo `ring`.
 Not testable offscreen: the pointer's place (needs KWin).
 

@@ -6,7 +6,7 @@ import "gamekeys.js" as GameKeys
 
 // Settings → Shortcuts: what the four game keys do, one choice per game
 // (MN, 2026-12-23: "je nach spiel ... die selben tasten belegen"), and what
-// the ring of Path of Exile 2 shows.
+// the ring round the mouse shows there.
 Column {
     id: page
     property var keys: []
@@ -27,11 +27,10 @@ Column {
         const nameOf = (id) => { const g = library.find((x) => x.id === id); return g ? g.name : id }
         add(Games.runningKnown === "poe2" || Games.runningKnown === "aion2" ? "" : Games.running, Games.runningName)
         for (const id in page.kept) add(id, nameOf(id))
-        out.push({ id: "other", name: "Every other game" })
+        out.push({ id: "other", name: "Desktop and other games" })
         return out
     }
     readonly property var actions: GameKeys.actionsFor(game).filter((a) => !a.plugin || Plugins.choice(plugins, a.plugin).on)
-    readonly property var ring: { try { return GameKeys.ringChosen(JSON.parse(Poe2.prefs).ring) } catch (e) { return GameKeys.ringChosen(null) } }
 
     function nameOf(action) {
         const list = GameKeys.actionsFor(game)
@@ -99,21 +98,28 @@ Column {
         }
     }
 
-    Head { visible: page.game === "poe2"; text: "THE RING SHOWS" }
-    Flow {
-        visible: page.game === "poe2"
-        width: parent.width
+    component RingChoice: Flow {
+        id: choice
+        property string which
+        readonly property var chosen: GameKeys.ringChosen(page.kept, page.game, which)
+        width: page.width
         spacing: 6
         Repeater {
-            model: GameKeys.RING
+            model: GameKeys.ringAll(page.game, choice.which)
             Chip {
                 required property var modelData
+                visible: !GameKeys.pluginOf(modelData.id) || Plugins.choice(page.plugins, GameKeys.pluginOf(modelData.id)).on
                 text: modelData.label
                 icon: modelData.icon
-                on: page.ring.indexOf(modelData.id) >= 0
-                onClicked: Poe2.setPref("ring", JSON.stringify(GameKeys.ringWith(page.ring, modelData.id)))
+                on: choice.chosen.indexOf(modelData.id) >= 0
+                onClicked: Companion.setGameKey(page.game, "ring-" + choice.which, GameKeys.ringWith(page.kept, page.game, choice.which, modelData.id))
             }
         }
     }
-    Line { visible: page.game === "poe2"; text: "At least three. A plugin switched off under Plugins stays out of the ring." }
+    readonly property bool hasInside: GameKeys.ringAll(game, "inside").length > 0
+    Head { visible: page.hasInside; text: "INNER RING: THE GAME" }
+    RingChoice { visible: page.hasInside; which: "inside" }
+    Head { text: page.hasInside ? "OUTER RING: GAME COMPANION" : "THE RING" }
+    RingChoice { which: "outside" }
+    Line { text: "What the ring round the mouse shows here. At least three parts stay in a ring." }
 }

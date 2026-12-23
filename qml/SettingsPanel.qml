@@ -58,9 +58,10 @@ Panel {
         if (nativeWindow.demo.indexOf("startmenu") >= 0) startChoice.open = true
         if (nativeWindow.demo.indexOf("appsettings") >= 0) tab = "apps"
     }
-    // GC_DEMO=settings,ytsettings,mysearches: scrolled to the Trending searches.
+    // GC_DEMO=settings,ytsettings,mysearches: scrolled to the Trending searches;
+    // settings,shortcuts,ringparts: to what the ring holds.
     Timer {
-        running: nativeWindow.demo.indexOf("mysearches") >= 0
+        running: nativeWindow.demo.indexOf("mysearches") >= 0 || nativeWindow.demo.indexOf("ringparts") >= 0
         interval: 300
         onTriggered: scroller.contentY = Math.max(0, scroller.contentHeight - scroller.height)
     }
@@ -1860,7 +1861,7 @@ Panel {
                         kept: settings.gameKeys
                         plugins: JSON.parse(Companion.plugins)
                         choices: keyChoices
-                        game: nativeWindow.demo.indexOf("keys-aion2") >= 0 ? "aion2" : Games.running ? GameKeys.gameOf(Games.runningKnown, Games.running) : "poe2"
+                        game: nativeWindow.demo.indexOf("keys-aion2") >= 0 ? "aion2" : nativeWindow.demo.indexOf("keys-poe2") >= 0 ? "poe2" : GameKeys.gameOf(Games.runningKnown, Games.running)
                     }
                     Hint { text: "KDE keeps the keys themselves: change them in System Settings → Keyboard → Shortcuts → Game Companion." }
                     Item {

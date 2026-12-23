@@ -21,9 +21,12 @@ to the game.
   - `Alt+B`, `Alt+N`: Brave or Legcord over the game
   - four **game keys**, `Alt+X`, `Alt+C`, `Alt+V` and `Alt+M`: what they do
     depends on the running game and is chosen per game under Settings →
-    Shortcuts. As they come: PoE 2 has the ring on Alt+X, the item you last
-    copied (Ctrl+Alt+C in the game) into the crafting helper on Alt+C and the
-    cheat sheets on Alt+V; AION 2 has the overlay map on Alt+X and Alt+M.
+    Shortcuts. As they come: Alt+X opens the **ring** round the mouse, on the
+    desktop and in every game: the running game's windows in the inner ring,
+    Game Companion's own parts in the outer one (which parts, is chosen there
+    too). In PoE 2, Alt+C brings the item you last copied (Ctrl+Alt+C in the
+    game) into the crafting helper and Alt+V shows the cheat sheets; in AION 2,
+    Alt+M shows the overlay map.
 
   Plasma asks once to confirm them. Change them in System Settings →
   Keyboard → Shortcuts → Game Companion.
@@ -219,8 +222,7 @@ to the game.
   Souls offers, instilling, rune rewards), "Roadmap" (the campaign act by
   act, following the game's log), "Sheets" (cheat sheets and your own notes,
   Alt+V), "Loot Filter" (why an item shows, and your own rule for it; a copy
-  of the filter is kept first). Alt+X opens a ring of these windows round the
-  mouse. The planner's BUILDS tab takes over builds you copy on poe.ninja,
+  of the filter is kept first). Alt+X opens the ring with these windows in it. The planner's BUILDS tab takes over builds you copy on poe.ninja,
   Mobalytics or Maxroll and tells you the next step on the way to the one you
   follow; with it the overlay takes on your class's colour and picture (off
   under Settings, Plugins).
@@ -359,7 +361,7 @@ character), `price,unique,results` (a unique's rolls),
 `price,nohits,results` (nobody sells one), `price,rates,holding`. More of
 PoE 2: `reference` (with `instilling`, `runes`), `roadmap`, `roadmap-strip`,
 `gear`, `sheets` (`sheets-rewards`, `sheets-waystones`, `sheets-notes`),
-`ring`, `filter`, `planner-find`, `planner-follow`, and `look=Stormweaver`
+`ring` (with `ring-desktop`, `ring-aion2`), `filter`, `planner-find`, `planner-follow`, and `look=Stormweaver`
 beside another one for the class look.
 `GC_NO_TRAY=1` starts without the tray icon.
 

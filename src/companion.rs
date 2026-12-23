@@ -112,7 +112,8 @@ pub mod qobject {
         #[qinvokable]
         fn set_plugin(self: Pin<&mut Companion>, id: &QString, on: bool, place: &QString);
 
-        /// Sets what a game key (a shortcut's id) does in a game.
+        /// Sets what a game key (a shortcut's id) does in a game, or which
+        /// parts its ring has ("ring-inside", "ring-outside": ids, commas).
         #[qinvokable]
         fn set_game_key(self: Pin<&mut Companion>, game: &QString, key: &QString, action: &QString);
 
@@ -747,8 +748,8 @@ impl qobject::Companion {
 
     fn set_game_key(self: Pin<&mut Self>, game: &QString, key: &QString, action: &QString) {
         let (game, key, action) = (game.to_string(), key.to_string(), action.to_string());
-        let known = shortcuts::ALL.iter().any(|s| s.id == key);
-        if !known || game.is_empty() || game.len() > 200 || action.is_empty() || action.len() > 64 {
+        let known = shortcuts::ALL.iter().any(|s| s.id == key) || matches!(key.as_str(), "ring-inside" | "ring-outside");
+        if !known || game.is_empty() || game.len() > 200 || action.is_empty() || action.len() > 400 {
             return;
         }
         let json = settings::change(|s| {

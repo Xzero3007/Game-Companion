@@ -92,7 +92,7 @@ fn main() {
         QmlFile::from("qml/poe2/NoteText.qml"),
         QmlFile::from("qml/poe2/NumberText.qml"),
         QmlFile::from("qml/poe2/WindowTabs.qml"),
-        QmlFile::from("qml/poe2/PoeRing.qml"),
+        QmlFile::from("qml/HudRing.qml"),
         QmlFile::from("qml/poe2/SheetsStore.qml"),
         QmlFile::from("qml/poe2/SheetsWindow.qml"),
         QmlFile::from("qml/poe2/FilterStore.qml"),

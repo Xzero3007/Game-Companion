@@ -39,11 +39,11 @@ pub struct Shortcut {
 pub const ALL: [Shortcut; 8] = [
     Shortcut { id: "lock", description: "Lock or unlock the overlay (locked, clicks go to the game)", trigger: "ALT+q" },
     Shortcut { id: "toggle", description: "Hide or show the hub (pinned things stay)", trigger: "ALT+y" },
-    Shortcut { id: "map-overlay", description: "Game key 4: what you chose for the running game", trigger: "ALT+m" },
+    Shortcut { id: "map-overlay", description: "Game key 4: what you chose for the running game (AION 2: the overlay map)", trigger: "ALT+m" },
     Shortcut { id: "brave", description: "Show Brave over the game, or hide it", trigger: "ALT+b" },
     Shortcut { id: "legcord", description: "Show Legcord over the game, or hide it", trigger: "ALT+n" },
     Shortcut { id: "poe2-craft", description: "Game key 2: what you chose for the running game (PoE 2: the copied item into Craft)", trigger: "ALT+c" },
-    Shortcut { id: "poe2-ring", description: "Game key 1: what you chose for the running game (PoE 2: the ring, AION 2: the overlay map)", trigger: "ALT+x" },
+    Shortcut { id: "poe2-ring", description: "Game key 1: what you chose for the running game (as it comes: the ring round the mouse)", trigger: "ALT+x" },
     Shortcut { id: "poe2-sheets", description: "Game key 3: what you chose for the running game (PoE 2: the cheat sheets)", trigger: "ALT+v" },
 ];
 
