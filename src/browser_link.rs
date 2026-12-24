@@ -11,6 +11,12 @@
 //!
 //! The switch in Settings → Streams → YouTube writes (or removes) the small
 //! file that tells Brave where this program is.
+//!
+//! PoE 2 builds come the same way (MN, 2026-12-24): on a build's page on
+//! Mobalytics or poe.ninja the extension reads the Path of Building code
+//! (or catches the build file the page makes) and sends `{"build": …}`;
+//! the host checks it, leaves it in the runtime folder and tells the
+//! running copy, whose planner takes it (`take_build`).
 
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -23,8 +29,15 @@ pub const HOST_NAME: &str = "io.github.xzero3007.game_companion";
 /// The extension's id, fixed by the public key in its manifest.json.
 pub const EXTENSION_ID: &str = "dnpaojfplahphdfbdhmjbkfjdeajgmld";
 
-/// The largest message taken from Brave (one id is about 30 bytes).
-const MAX_MESSAGE: u32 = 4096;
+/// The largest message taken from Brave (a video id is about 30 bytes, a
+/// build's code or file up to a few hundred KB).
+const MAX_MESSAGE: u32 = 4 << 20;
+
+/// The largest build file taken (the game's .build, JSON).
+const MAX_BUILD_FILE: usize = 3 << 20;
+
+/// Where a build from Brave waits for the planner, in the runtime folder.
+const BUILD_INBOX: &str = "game-companion-build.json";
 
 /// A video asked for before QML could take it (a start with `--open`, or a
 /// link from Brave while the app was starting).
@@ -100,10 +113,17 @@ fn write_message(out: &mut impl Write, value: &Value) -> std::io::Result<()> {
 }
 
 /// What to answer: `{"open": id}` hands the video to the running copy (or
-/// starts one with it); `{"ping": true}` only says the host is there.
+/// starts one with it); `{"build": …}` leaves a build for the planner;
+/// `{"ping": true}` only says the host is there.
 fn answer(message: &Value, dir: &Path, start: impl Fn(&str) -> Result<(), String>) -> Value {
     if message.get("ping").is_some() {
         return json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") });
+    }
+    if let Some(build) = message.get("build") {
+        return match clean_build(build).and_then(|b| leave_build(dir, &b)) {
+            Ok(()) => json!({ "ok": true, "running": crate::instance::ask_to_take_build(dir) }),
+            Err(e) => json!({ "ok": false, "error": e }),
+        };
     }
     let Some(id) = message.get("open").and_then(Value::as_str) else {
         return json!({ "ok": false, "error": "unknown request" });
@@ -118,6 +138,70 @@ fn answer(message: &Value, dir: &Path, start: impl Fn(&str) -> Result<(), String
         Ok(()) => json!({ "ok": true, "started": true }),
         Err(e) => json!({ "ok": false, "error": e }),
     }
+}
+
+/// A build from Brave as the planner may take it: `page` (the build's own
+/// page, `poe2_files::build_page_ok`), `name` (the page's title, short,
+/// plain), and a Path of Building `code` or the game's build `file`
+/// (JSON); `ask` (the token of the planner's update, hex) when the app
+/// asked for it. Anything else is left out.
+fn clean_build(build: &Value) -> Result<Value, String> {
+    let page = build.get("page").and_then(Value::as_str).unwrap_or_default();
+    if !crate::poe2_files::build_page_ok(page) {
+        return Err("not a build's page on Mobalytics or poe.ninja".into());
+    }
+    let name: String = build.get("name").and_then(Value::as_str).unwrap_or_default().chars().filter(|c| !c.is_control()).take(120).collect();
+    let mut out = json!({ "page": page, "name": name.trim() });
+    if let Some(code) = build.get("code").and_then(Value::as_str) {
+        if !crate::poe2_files::is_code(code) {
+            return Err("that is not a Path of Building code".into());
+        }
+        out["code"] = json!(code.trim());
+    } else if let Some(file) = build.get("file").and_then(Value::as_str) {
+        let object = file.len() <= MAX_BUILD_FILE && serde_json::from_str::<Value>(file).is_ok_and(|v| v.is_object());
+        if !object {
+            return Err("that is not a build file".into());
+        }
+        out["file"] = json!(file);
+    } else {
+        return Err("no build in the message".into());
+    }
+    if let Some(ask) = build.get("ask").and_then(Value::as_str) {
+        if (16..=32).contains(&ask.len()) && ask.bytes().all(|b| b.is_ascii_hexdigit()) {
+            out["ask"] = json!(ask);
+        }
+    }
+    Ok(out)
+}
+
+/// Leaves a build where the planner takes it (the latest wins), readable
+/// by this user only.
+fn leave_build(dir: &Path, build: &Value) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let part = dir.join(format!(".{BUILD_INBOX}.part"));
+    let write = || -> std::io::Result<()> {
+        let mut file = std::fs::OpenOptions::new().create(true).truncate(true).write(true).mode(0o600).open(&part)?;
+        file.write_all(build.to_string().as_bytes())?;
+        std::fs::rename(&part, dir.join(BUILD_INBOX))
+    };
+    write().map_err(|e| {
+        let _ = std::fs::remove_file(&part);
+        format!("the build could not be handed over: {e}")
+    })
+}
+
+/// The build from Brave waiting for the planner (once, as JSON), "" for none.
+pub fn take_build() -> String {
+    take_build_in(&crate::instance::runtime_dir())
+}
+
+fn take_build_in(dir: &Path) -> String {
+    let path = dir.join(BUILD_INBOX);
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let _ = std::fs::remove_file(&path);
+    // Checked again: the file could have been put there by something else.
+    serde_json::from_str::<Value>(&text).ok().and_then(|v| clean_build(&v).ok()).map(|v| v.to_string()).unwrap_or_default()
 }
 
 /// Starts Game Companion with the video, in a process group of its own so
@@ -184,7 +268,7 @@ fn host_file(profile: &Path) -> PathBuf {
 fn host_manifest(program: &Path) -> String {
     let value = json!({
         "name": HOST_NAME,
-        "description": "Game Companion: plays YouTube links from Brave",
+        "description": "Game Companion: plays YouTube links from Brave and takes PoE 2 builds",
         "path": program,
         "type": "stdio",
         "allowed_origins": [format!("chrome-extension://{EXTENSION_ID}/")],
@@ -404,6 +488,51 @@ mod tests {
         crate::instance::remove_socket(&dir);
         let a = answer(&json!({ "open": "dQw4w9WgXcQ" }), &dir, |_| Err("no".into()));
         assert_eq!(a["error"], "no");
+    }
+
+    fn code() -> String {
+        format!("eN{}", "aZ09-_".repeat(60))
+    }
+
+    #[test]
+    fn a_build_waits_for_the_planner() {
+        let dir = scratch("build");
+        let page = "https://mobalytics.gg/poe-2/builds/stormweaver-ice-nova";
+        let none = |_: &str| -> Result<(), String> { panic!("no start for a build") };
+        // Nobody runs: kept, said so.
+        let a = answer(&json!({ "build": { "page": page, "name": "Ice\nNova", "code": code(), "ask": "0123456789abcdef", "extra": 1 } }), &dir, none);
+        assert_eq!(a, json!({ "ok": true, "running": false }));
+        let got: Value = serde_json::from_str(&take_build_in(&dir)).unwrap();
+        assert_eq!(got, json!({ "page": page, "name": "IceNova", "code": code(), "ask": "0123456789abcdef" }));
+        assert_eq!(take_build_in(&dir), "", "taken once");
+        // A copy runs: told.
+        let listener = crate::instance::bind(&dir).unwrap();
+        let file = r#"{"ascendancy":"Stormweaver","passives":[]}"#;
+        let a = answer(&json!({ "build": { "page": page, "file": file, "ask": "xyz" } }), &dir, none);
+        assert_eq!(a, json!({ "ok": true, "running": true }));
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut said = String::new();
+        stream.read_to_string(&mut said).unwrap();
+        assert_eq!(said, "build\n");
+        let got: Value = serde_json::from_str(&take_build_in(&dir)).unwrap();
+        assert_eq!(got["file"], file);
+        assert!(got.get("ask").is_none(), "a bad token is left out");
+        drop(listener);
+        crate::instance::remove_socket(&dir);
+        // Refused: other pages, no build, not a code, not a build file.
+        for bad in [
+            json!({ "page": "https://example.com/poe-2/builds/x", "code": code() }),
+            json!({ "page": page }),
+            json!({ "page": page, "code": "hello" }),
+            json!({ "page": page, "file": "[1,2]" }),
+            json!({ "page": page, "file": "not json" }),
+        ] {
+            assert_eq!(answer(&json!({ "build": bad }), &dir, none)["ok"], false);
+        }
+        assert_eq!(take_build_in(&dir), "");
+        // Something else left there is checked too.
+        std::fs::write(dir.join(BUILD_INBOX), r#"{"page":"https://evil.example/x","code":"eN"}"#).unwrap();
+        assert_eq!(take_build_in(&dir), "");
     }
 
     #[test]

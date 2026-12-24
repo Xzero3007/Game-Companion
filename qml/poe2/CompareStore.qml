@@ -53,10 +53,14 @@ QtObject {
     }
     function nameOf(file) { return String(file).replace(/\.xml$/, "").replace(/^.*\//, "") }
 
-    /// The tabs: the own build first, then the others by name.
+    /// The followed build's file ("": none).
+    readonly property string followed: follow && follow.follow ? follow.follow.file || "" : ""
+    /// The tabs: the person's character first, then the followed build,
+    /// then the others by name.
     readonly property var tabs: {
-        const list = files.map(function (b) { return { file: b.file, name: store.nameOf(b.file), mine: b.file === store.mine, open: b.file === store.open, tint: store.on[b.file] !== undefined && b.file !== store.open ? store.tints[store.on[b.file]] : "" } })
-        list.sort(function (a, b) { return a.mine !== b.mine ? (a.mine ? -1 : 1) : a.name.localeCompare(b.name) })
+        const list = files.map(function (b) { return { file: b.file, name: store.nameOf(b.file), mine: b.file === store.mine, followed: b.file === store.followed && b.file !== store.mine, open: b.file === store.open, tint: store.on[b.file] !== undefined && b.file !== store.open ? store.tints[store.on[b.file]] : "" } })
+        const rank = function (t) { return t.mine ? 0 : t.followed ? 1 : 2 }
+        list.sort(function (a, b) { return rank(a) - rank(b) || a.name.localeCompare(b.name) })
         return list
     }
 

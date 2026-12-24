@@ -115,3 +115,37 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   (closed), shorts, embed click; app running and not running (started with
   --open, ended with exit code 0); not set up (error and fallback). Brave's
   own host folder is still to be confirmed on the Arch bench or by MN.
+
+## PoE 2 builds from Brave (MN, 2026-12-24)
+
+- Plan: project folder `game-companion/browser-builds/plan.md` (MN: "liest
+  sich gut"; poe2perfect, github.com/ReSenpai/poe2perfect, hides
+  Mobalytics' PoB box; not forked: its NOTICE wants another name, and the
+  store copy keeps its updates).
+- The same extension (1.1.0) on `mobalytics.gg` and `poe.ninja/poe2/`:
+  `builds-page.js` runs in the page's world (`world: MAIN`, document_start)
+  and only listens: `pobCode` in the site's own fetch answers, what the
+  site copies (poe.ninja's Path of Building button), and, only while
+  `builds.js` sets `data-gc-catch` on `<html>`, the build file the page
+  saves (Blob kept by `URL.createObjectURL`, `a[download]` click left out
+  of the downloads). It tells `builds.js` by `gc-build:*` events.
+  `builds.js` (isolated world) shows the button bottom right on a build's
+  page (closed shadow root): "Send to Game Companion" sends the page's
+  code, else the caught `.build`; on Mobalytics the code comes from the
+  `__PRELOADED_STATE__` script of the page as loaded (moved within the
+  site: it asks for a reload). `#gc-update=<token>` in the address (the
+  planner's "Update from its page") is taken at document_start and taken
+  out of the address; then it runs by itself (retries 18 s while the page
+  loads) and the worker closes the tab once the host took it.
+- Host: `{"build": {page, name, code | file, ask}}` checked by
+  `browser_link::clean_build` (page `poe2_files::build_page_ok`, code
+  `is_code`, file a JSON object up to 3 MB, ask 16 to 32 hex), left in
+  `$XDG_RUNTIME_DIR/game-companion-build.json` (0600, latest wins), "build"
+  on the instance socket (`Request::Build`, `Companion.buildArrived`,
+  `takeBuild`, checked again). Not running: it waits for the next start.
+- The poe.ninja character page's exact shape and its button are not
+  known from the sandbox (the sites answer 403): `build_page_ok` takes any
+  `poe2/builds|profile/…/character/<name>[/…]` page; check on MN's PC.
+- Check: Playwright's Chromium with the extension and the debug app as
+  host, made-up pages through `ctx.route` (project folder
+  `game-companion/browser-builds/e2e/builds-e2e.js`, 13 checks).

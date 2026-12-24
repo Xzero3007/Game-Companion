@@ -27,6 +27,15 @@ pub mod qobject {
         #[qinvokable]
         fn open_site(self: &Poe2Files, url: &QString) -> bool;
 
+        /// Opens a build's own page in the browser (on a click); with a
+        /// token, as an update the Brave extension answers.
+        #[qinvokable]
+        fn open_build_page(self: &Poe2Files, page: &QString, token: &QString) -> bool;
+
+        /// Whether an address is a build's own page (kept with a build).
+        #[qinvokable]
+        fn build_page_ok(self: &Poe2Files, page: &QString) -> bool;
+
         /// What a copied text is: "code", "link" or "".
         #[qinvokable]
         fn kind_of(self: &Poe2Files, text: &QString) -> QString;
@@ -145,6 +154,16 @@ fn tree_sheets() -> String {
 impl qobject::Poe2Files {
     fn open_site(&self, url: &QString) -> bool {
         crate::poe2_files::open_site(&url.to_string()).is_ok()
+    }
+
+    fn open_build_page(&self, page: &QString, token: &QString) -> bool {
+        let result = crate::poe2_files::open_build_page(&page.to_string(), &token.to_string());
+        crate::log::write("poe2", &format!("a build's page opened{}: {result:?}", if token.is_empty() { "" } else { " for an update" }));
+        result.is_ok()
+    }
+
+    fn build_page_ok(&self, page: &QString) -> bool {
+        crate::poe2_files::build_page_ok(&page.to_string())
     }
 
     fn kind_of(&self, text: &QString) -> QString {

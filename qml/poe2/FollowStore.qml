@@ -17,8 +17,8 @@ QtObject {
     property var road: null
 
     readonly property var sites: [
-        { id: "ninja", name: "poe.ninja", what: "What the players at the top really wear and use.", how: "Open a character there and copy its Path of Building code.", url: "https://poe.ninja/poe2/builds", host: "poe.ninja" },
-        { id: "mobalytics", name: "Mobalytics", what: "Written guides, step by step, from level 1 to maps.", how: "In a guide: download its build file, then \"Build file\" below.", url: "https://mobalytics.gg/poe-2/builds", host: "mobalytics.gg" },
+        { id: "ninja", name: "poe.ninja", what: "What the players at the top really wear and use.", how: "Open a character there and press \"Send to Game Companion\" at the bottom right (the Brave extension), or copy its Path of Building code.", url: "https://poe.ninja/poe2/builds", host: "poe.ninja" },
+        { id: "mobalytics", name: "Mobalytics", what: "Written guides, step by step, from level 1 to maps.", how: "In a guide: press \"Send to Game Companion\" at the bottom right (the Brave extension takes its code or its build file), or download its build file and use \"Build file\" below.", url: "https://mobalytics.gg/poe-2/builds", host: "mobalytics.gg" },
         { id: "maxroll", name: "Maxroll", what: "Guides for levelling and for maps.", how: "In a guide: copy its Path of Building link or code.", url: "https://maxroll.gg/poe2/build-guides", host: "maxroll.gg" }
     ]
     /// "find", "follow" or "mine": the BUILDS tab's page.
@@ -88,7 +88,7 @@ QtObject {
         else if (kind === "link") { updating = file; Poe2Files.loadLink(text) }
         else planner.error = text ? "What you copied is no Path of Building code and no link to one. On poe.ninja, open your character and copy its Path of Building code." : "Nothing copied yet. Copy your character's Path of Building code on poe.ninja, then press this again."
     }
-    function look(text, where) {
+    function look(text, where, name, page) {
         if (!planner) return
         busy = true
         error = ""
@@ -96,7 +96,11 @@ QtObject {
         planner.engine("look", { text: text }).then(function (r) {
             store.busy = false
             r.from = where
+            if (name) r.name = name
+            r.page = page || ""
             store.found = r
+            // Sent from a page: shown where it can be taken over.
+            if (r.page) { store.planner.tab = "builds"; store.page = "find" }
             // The engine put the open build back: its undo starts anew.
             if (store.planner.build) store.planner.engine("summary").then(function (b) { store.planner.build = b }, function () { })
         }, function (e) { store.busy = false; store.error = String(e.message || e) })
@@ -105,7 +109,8 @@ QtObject {
     readonly property string foundName: nameOf(found)
     function onlyLook() {
         if (!found || !planner) return
-        planner.load(found.code, foundName)
+        const page = found.page
+        planner.load(found.code, foundName, function (file) { if (page) store.setPage(file, page) })
         found = null
     }
     /// The person's own builds of that class, the one marked as theirs
@@ -113,18 +118,30 @@ QtObject {
     /// when another build is open.
     readonly property var renewable: {
         if (!found || !planner) return []
-        let mine = ""
-        try { mine = JSON.parse(Poe2.prefs).plannerMine || "" } catch (e) { }
-        return planner.ofClass(found.plan.class, mine || planner.source, follow ? follow.file : "")
+        const list = planner.ofClass(found.plan.class, mine || planner.source, follow ? follow.file : "")
+        // The build this page was taken for before comes first.
+        const page = found.page
+        if (page) list.sort(function (a, b) { return (store.pages[b.file] === page) - (store.pages[a.file] === page) })
+        return list
     }
     function renew(file) {
         if (!found || !planner || !file) return
-        planner.renew(found.code, file)
+        if (found.page) setPage(file, found.page)
+        planner.renew(found.code, file, file !== mine)
         found = null
     }
     property Connections names: Connections {
         target: store.planner
         function onRenamed(from, to) { if (store.follow && store.follow.file === from) store.setFollow(Object.assign({}, store.follow, { file: to })) }
+    }
+    /// What was taken over is the newer state of the followed build.
+    readonly property bool followRenewable: !!found && !!follow && !!follow.file && !!follow.plan && found.plan.class === follow.plan.class
+    function renewFollow() {
+        if (!followRenewable || !planner) return
+        const f = found
+        found = null
+        renewFrom(f.code, { file: follow.file, role: "follow" }, f.from)
+        if (f.page) setPage(follow.file, f.page)
     }
     function startFollowing() {
         if (!found || !planner) return
@@ -132,6 +149,7 @@ QtObject {
         busy = true
         planner.engine("keep", { code: f.code, name: name }).then(function (k) {
             store.busy = false
+            if (f.page) store.setPage(k.file, f.page)
             store.setFollow({ name: name, from: f.from, file: k.file, plan: f.plan })
             store.found = null
             store.page = "follow"
@@ -143,6 +161,146 @@ QtObject {
         ahead = null
         if (!demoOn) Poe2Log.keep("follow", JSON.stringify(f))
         measure()
+    }
+
+    // ------------------------------------- a build's page (MN, 2026-12-24)
+    // Each build can keep the page it comes from (a Mobalytics guide, a
+    // poe.ninja character). "Open page" opens it in the browser; "Update"
+    // opens it with a token that Game Companion's Brave extension answers:
+    // it reads the page's Path of Building code (or catches its build
+    // file) and hands it back (src/browser_link.rs), and the build is
+    // renewed in place. A build sent from a page by hand comes in as found.
+
+    readonly property var prefs: { try { return JSON.parse(Poe2.prefs) } catch (e) { return {} } }
+    /// The person's character (never changed here).
+    readonly property string mine: String(prefs.plannerMine || "")
+    /// file -> its page.
+    readonly property var pages: prefs.plannerPages || ({})
+    function pageOf(file) { return file && pages[file] ? String(pages[file]) : "" }
+    function setPage(file, page) {
+        if (!file || demoOn) return
+        const all = Object.assign({}, pages)
+        if (page) all[file] = page; else delete all[file]
+        Poe2.setPref("plannerPages", JSON.stringify(all))
+    }
+    /// What a build is to the person: "mine", "follow" or "".
+    function roleOf(file) { return !file ? "" : file === mine ? "mine" : follow && follow.file === file ? "follow" : "" }
+    /// A build's page from a copied link; "" or why not.
+    function linkPage(win, file) {
+        const text = String(win.clipboardText() || "").trim().replace(/[?#].*$/, "")
+        if (!Poe2Files.buildPageOk(text)) return text ? "What you copied is no build page of Mobalytics or poe.ninja. Copy the address of the build's page in Brave, then press this again." : "Nothing copied. Copy the address of the build's page in Brave, then press this again."
+        setPage(file, text)
+        return ""
+    }
+    function openPage(file) {
+        const page = pageOf(file)
+        if (page && !Poe2Files.openBuildPage(page, "")) updateNote = "The page could not be opened."
+    }
+
+    /// The update asked of Brave: { token, file, role } or null.
+    property var asking: null
+    /// What the last update from a page did, or why it did not.
+    property string updateNote: ""
+    property bool updateFailed: false
+    function say(text, failed) { updateNote = text; updateFailed = !!failed }
+    function updateFromPage(file) {
+        const page = pageOf(file)
+        if (!page || !planner || asking) return
+        const why = Companion.braveBuildsReady()
+        if (why) { say("Brave is not ready for this: " + why, true); return }
+        let token = ""
+        for (let i = 0; i < 24; i++) token += "0123456789abcdef"[Math.floor(Math.random() * 16)]
+        asking = { token: token, file: file, role: roleOf(file) }
+        say("Waiting for Brave: the page opens, is read and closes again.", false)
+        if (!Poe2Files.openBuildPage(page, token)) { asking = null; say("The page could not be opened.", true); return }
+        waiting.restart()
+    }
+    property Timer waiting: Timer {
+        interval: 90000
+        onTriggered: if (store.asking) {
+            store.asking = null
+            store.say("Brave gave no build back. In Brave, open brave://extensions and press the reload arrow on \u201cGame Companion\u201d (it needs version 1.1), then press Update again. If the page asks you to log in or to prove you are human, do that first.", true)
+        }
+    }
+    function nameOfFile(file) { return String(file).replace(/^.*\//, "") }
+
+    /// A build came from Brave (src/browser_link.rs).
+    function arrived(b) {
+        const text = b.code || b.file
+        if (!text || !planner) return
+        const host = /^https:\/\/(?:www\.)?([^/]+)/.exec(b.page)
+        const where = host ? host[1] : "Brave"
+        const a = asking
+        if (a && b.ask === a.token) {
+            asking = null
+            waiting.stop()
+            setPage(a.file, b.page)
+            renewFrom(text, a, where)
+            return
+        }
+        // Sent by hand from a page: shown as found, to update, follow or add.
+        planner.shown = true
+        planner.tab = "builds"
+        page = "find"
+        look(text, where, b.name, b.page)
+    }
+    /// Renews `a.file` with what the page gave (a code, or a build file
+    /// turned into one first).
+    function renewFrom(text, a, where) {
+        const isCode = Poe2Files.kindOf(text) === "code"
+        if (a.role !== "follow" && isCode) {
+            renewing = { file: a.file, where: where }
+            say("", false)
+            planner.renew(text, a.file, a.role !== "mine")
+            return
+        }
+        planner.engine("look", { text: text }).then(function (r) {
+            if (a.role !== "follow") {
+                store.renewing = { file: a.file, where: where }
+                store.say("", false)
+                store.planner.renew(r.code, a.file, a.role !== "mine")
+                return
+            }
+            if (store.follow && store.follow.plan && r.plan.class !== store.follow.plan.class) {
+                store.say("The page now holds a " + r.plan.class + ", the build you follow is a " + store.follow.plan.class + ": nothing was changed.", true)
+                return
+            }
+            store.planner.engine("keep", { code: r.code, name: a.file, replace: true }).then(function (k) {
+                const f = store.follow
+                store.setFollow({ name: f ? f.name : store.nameOfFile(k.file), from: where, file: k.file, plan: r.plan })
+                store.planner.listBuilds(null)
+                store.planner.renewed(k.file)
+                store.say("Updated the build you follow from " + where + ".", false)
+            }, function (e) { store.say(String(e.message || e), true) })
+        }, function (e) { store.say(String(e.message || e), true) })
+    }
+    // GC_DEMO=planner,own-builds,brave-update: "Update from its page" for
+    // the person's character once the planner's build is in (a check with
+    // a stand-in xdg-open and a build handed back by hand).
+    property bool braveDemo: demo.indexOf("brave-update") >= 0
+    property Connections braveDemoRun: Connections {
+        target: store.braveDemo ? store.planner : null
+        function onBuildChanged() { if (store.braveDemo && store.planner.build) { store.braveDemo = false; store.updateFromPage(store.mine) } }
+    }
+    /// An update from a page under way: said once the file is written
+    /// (not when it was held back as another build).
+    property var renewing: null
+    property Connections renewDone: Connections {
+        target: store.planner
+        function onRenewed(file) {
+            const r = store.renewing
+            if (r && r.file === file) { store.renewing = null; store.say("Updated \u201c" + store.nameOfFile(file) + "\u201d from " + r.where + ".", false) }
+        }
+        function onRenewDoubtChanged() { if (store.planner.renewDoubt) store.renewing = null }
+    }
+    property Connections fromBrave: Connections {
+        target: Companion
+        function onBuildArrived() { store.takeArrived() }
+    }
+    function takeArrived() {
+        const text = Companion.takeBuild()
+        if (!text) return
+        try { arrived(JSON.parse(text)) } catch (e) { }
     }
 
     // --------------------------------------------------------- following
@@ -193,6 +351,8 @@ QtObject {
     }
     Component.onCompleted: {
         if (demoOn) { page = demo.indexOf("planner-follow") >= 0 ? "follow" : "find"; return }
+        // A build sent while Game Companion was not running.
+        Qt.callLater(takeArrived)
         try {
             const f = JSON.parse(Poe2Log.load("follow") || "null")
             if (f && f.plan && f.plan.nodes) { follow = f; page = "follow" }

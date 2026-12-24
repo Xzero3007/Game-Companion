@@ -269,8 +269,13 @@ QtObject {
             store.listBuilds(function () {
                 // A kept build that is gone from the folder (removed by
                 // hand) is no error: the builds show, as on a first start.
-                const file = store.kept.file ? String(store.kept.file) : ""
-                const there = file && store.builds && store.builds.builds.some(function (b) { return b.file === file })
+                // The person's own character opens first (MN, 2026-12-24:
+                // "es ist nicht mehr mein eigener als Standard"); another
+                // build stays open only until the planner closes.
+                const has = function (f) { return !!f && !!store.builds && store.builds.builds.some(function (b) { return b.file === f }) }
+                const mine = store.demoOn ? "" : String(store.prefs.plannerMine || "")
+                const file = has(mine) ? mine : store.kept.file ? String(store.kept.file) : ""
+                const there = has(file)
                 if (there) store.loadFile(file, false)
                 else if (store.kept.code) store.load(String(store.kept.code), "")
                 else store.tab = "builds"
@@ -356,7 +361,7 @@ QtObject {
     }
     /// Takes a PoB code in: loaded, then kept in the planner's folder under
     /// `name` (or its class and level) and opened from there.
-    function load(code, name) {
+    function load(code, name, done) {
         code = String(code || "").trim()
         if (!code) return
         busy = true
@@ -368,6 +373,7 @@ QtObject {
                 Poe2.setPref("planner", JSON.stringify({ file: kept.file }))
                 store.loaded(b, kept.file)
                 store.listBuilds(null)
+                if (done) done(kept.file)
             }, function (e) { store.loaded(b, ""); store.fail(e) })
         }, fail)
     }
@@ -382,10 +388,34 @@ QtObject {
     /// again on poe.ninja) takes its place: same name, and what was said
     /// about it, its locks, pins and CONFIG stay (MN, 2026-12-24: an update
     /// made a second build).
-    function renew(code, file) {
+    /// An update that looks like another build (MN, 2026-12-24: a code of
+    /// another character copied by mistake went over his own): { code,
+    /// file, notMine, same (share of points alike, 0 to 100) } until the
+    /// person says "Update anyway" or lets it be.
+    property var renewDoubt: null
+    function renewAnyway() { const d = renewDoubt; renewDoubt = null; if (d) renew(d.code, d.file, d.notMine, true) }
+    function renew(code, file, notMine, sure) {
         code = String(code || "").trim()
         file = file || source
         if (!code || !file || demoOn || busy) return
+        renewDoubt = null
+        if (!sure) {
+            // First compared with what the file holds: the points they share.
+            busy = true
+            error = ""
+            Promise.all([engine("look", { text: code }), engine("peek", { file: file })]).then(function (both) {
+                store.busy = false
+                const ids = function (list) { const out = {}; (list || []).forEach(function (n) { out[n.id] = true }); return out }
+                const a = ids(both[0].plan.nodes), b = ids(both[1].nodes)
+                const na = Object.keys(a).length, nb = Object.keys(b).length
+                let same = 0
+                for (const id in a) if (b[id]) same++
+                const share = Math.max(na, nb) > 0 ? Math.round(100 * same / Math.max(na, nb)) : 100
+                if (share >= 60) { store.renew(code, file, notMine, true); return }
+                store.renewDoubt = { code: code, file: file, notMine: !!notMine, same: share, level: both[0].plan.level, was: both[1].level }
+            }, function (e) { store.busy = false; store.fail(e) })
+            return
+        }
         const was = source, known = (builds ? builds.builds : []).filter(function (b) { return b.file === file })[0]
         busy = true
         error = ""
@@ -400,8 +430,11 @@ QtObject {
             store.engine("save", { name: file, replace: true, before: true }).then(function (k) {
                 store.lastRenew = k.before ? { file: file, code: k.before, from: known && known.level ? known.level : 0, to: b.level } : null
                 Poe2.setPref("planner", JSON.stringify({ file: file }))
-                // What one updates is one's own.
-                Poe2.setPref("plannerMine", JSON.stringify(file))
+                // The person's character is fixed (MN, 2026-12-24: it moved
+                // to another build while comparing): an update marks it only
+                // when none is marked yet; else only "Make this my
+                // character" changes it.
+                if (!notMine && !store.prefs.plannerMine) Poe2.setPref("plannerMine", JSON.stringify(file))
                 store.loaded(b, file)
                 store.listBuilds(null)
                 store.renewed(file)
@@ -440,7 +473,7 @@ QtObject {
         error = ""
         engine("rename", { file: file, name: name }).then(function (k) {
             const to = k.file, p = store.prefs
-            const keyed = ["plannerProfile", "plannerLocked", "plannerPins", "plannerOver"]
+            const keyed = ["plannerProfile", "plannerLocked", "plannerPins", "plannerOver", "plannerPages"]
             for (let i = 0; i < keyed.length; i++) {
                 const all = p[keyed[i]]
                 if (!all || all[file] === undefined) continue

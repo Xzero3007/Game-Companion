@@ -101,3 +101,23 @@ carries the class's picture. The pictures are Path of Building's
 a fixed commit and kept in `~/.cache/game-companion/poe2/classes`. Off under
 Settings → Plugins → Path of Exile 2 "Class look". Demo
 `price,gloves,results,look=Stormweaver`.
+
+**A build's page, your character fixed** (MN, 2026-12-24). Each build may
+keep its page (settings `plannerPages`, by file, moves on rename): set when
+a build sent from Brave is taken over, or by "Link its page" (a copied
+address, `poe2_files::build_page_ok`). My builds, the Follow page and the
+tabs' row offer "Update from its page" (`FollowStore.updateFromPage`: a
+24-digit token, `Poe2Files.openBuildPage(page, token)` opens
+`page#gc-update=token` through xdg-open, 90 s wait; the build that comes
+back with the token renews that file: `planner.renew(code, file, notMine)`,
+a followed build through `keep { replace }` and `setFollow`) and "Open its
+page". A build sent by hand shows as JUST TAKEN OVER on Find. The
+character (`plannerMine`) opens whenever the planner starts and changes
+only by "Make this my character" (asked twice); an update no longer marks
+it (it did, and MN's mark moved while comparing). `renew` first compares
+the code with the file (`look` and `peek`): under 60 % of the points alike
+it is held back (`renewDoubt`, "Update anyway" / "Leave it"; MN's own build
+was overwritten with a copied code of another character). Tabs: MY
+CHARACTER first, FOLLOWING second. Check: `GC_DEMO=planner,own-builds,
+brave-update` with a stand-in xdg-open (project folder
+`game-companion/browser-builds/e2e/`).
