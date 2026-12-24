@@ -1022,12 +1022,12 @@ function asksOf(results: any[]): { asks: Value.Ask[]; one: string } {
 
 /** One step of how the price was looked for. */
 interface Step { text: string; sellers: number; least: boolean; why?: string }
-interface Found { asks: Value.Ask[]; one: string; list: Value.Ask[]; bait: string[]; total: number }
+interface Found { asks: Value.Ask[]; one: string; list: Value.Ask[]; bait: string[]; total: number; results: any[] }
 
 function found(results: any[], total: number): Found {
   const a = asksOf(results);
   const s = Value.sellers(a.asks);
-  return { asks: a.asks, one: a.one, list: s.asks, bait: s.bait, total };
+  return { asks: a.asks, one: a.one, list: s.asks, bait: s.bait, total, results };
 }
 
 /**
@@ -1198,9 +1198,19 @@ export async function search(update: (r: any) => void): Promise<any> {
   let value: any = null;
   let bait: string[] = [];
   let widening = false;
+  // The wider search the estimate stands on, its listings shown as the
+  // direct ones are (MN, 2026-12-24: "die gegenstände sehen ... mit denen
+  // verglichen wird").
+  let similar: { text: string; lines: string[]; total: number; found: Found } | null = null;
   const snapshot = (done: boolean, error = "") => ({
     kind, done, error, total, ninja, value, widening,
     listed: grouped(fetched).map((r) => ({ ...trade(r), bait: bait.indexOf(r.id) >= 0 })),
+    similar: similar ? {
+      text: similar.text,
+      lines: similar.lines,
+      total: similar.total,
+      listed: grouped(similar.found.results).map((r) => ({ ...trade(r), bait: similar!.found.bait.indexOf(r.id) >= 0 })),
+    } : null,
   });
   try {
     const result = await requestTradeResultList(request(c), p.filters.trade.league);
@@ -1284,8 +1294,10 @@ export async function search(update: (r: any) => void): Promise<any> {
           const rolls = rollsOf(c);
           wide = f; basis = rung.basis; least = !!rolls && rolls.pct >= 60;
         }
+        if (f.list.length) similar = { text: rung.text, lines: [], total: f.total, found: f };
       } else if (f.list.length > (wide || own).list.length) {
         wide = f; basis = rung.basis; least = rung.least; kept = keptLines(rung.stats);
+        similar = { text: rung.text, lines: kept, total: f.total, found: f };
       }
       value = valueOf(own, wide, least, any, basis, steps);
       value.lines = kept;
