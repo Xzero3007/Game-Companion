@@ -382,6 +382,6 @@ QtObject {
         if (demo.indexOf("new") >= 0) { shown = true; return }
         // GC_DEMO=price,rates: the rates page with made-up numbers.
         if (demo.indexOf("rates") >= 0) { shown = true; rates = demoRates; return }
-        check(demo.indexOf("unique") >= 0 ? demoUnique : demo.indexOf("unid") >= 0 ? demoUnid : demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demoItem)
+        check(demo.indexOf("unique") >= 0 ? demoUnique : demo.indexOf("unid") >= 0 ? demoUnid : demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demo.indexOf("sanctified") >= 0 ? demoItem + "--------\nSanctified\n" : demoItem)
     }
 }

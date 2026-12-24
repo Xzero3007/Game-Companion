@@ -271,6 +271,7 @@ Panel {
                     if (win.v.baseType) parts.push(win.v.baseType)
                     if (win.v.itemLevel) parts.push("Item level " + win.v.itemLevel)
                     if (win.v.corrupted) parts.push("Corrupted")
+                    if (win.v.sanctified) parts.push("Sanctified")
                     if (win.v.unidentified) parts.push("Unidentified")
                     return parts.join(" · ")
                 }
@@ -282,6 +283,29 @@ Panel {
         }
         }
 
+        // A Sanctified item can no longer be changed (MN, 2026-12-24: bought
+        // one and could not instil it): said plainly before anything else.
+        Rectangle {
+            width: parent.width
+            height: sanctText.implicitHeight + 12
+            visible: win.v !== null && win.v.sanctified === true && !win.baseOpen && !win.ratesOpen
+            color: Qt.rgba(0.85, 0.22, 0.2, 0.16)
+            border.color: Theme.red
+            border.width: 1
+            Text {
+                id: sanctText
+                x: 8
+                y: 6
+                width: parent.width - 16
+                wrapMode: Text.WordWrap
+                textFormat: Text.StyledText
+                text: "<b>SANCTIFIED</b> · it can no longer be instilled, and most crafting (orbs, omens, essences) no longer works on it. It stays as it is: wear it or sell it."
+                color: Theme.text()
+                font.family: Theme.body
+                font.pixelSize: 12
+                style: Theme.textStyle(); styleColor: Theme.shadow
+            }
+        }
         Text {
             width: parent.width
             visible: text.length > 0
@@ -602,8 +626,8 @@ Panel {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: parent.width - 158 - 96
                                     elide: Text.ElideRight
-                                    text: listing.modelData.bait ? "not counted: bait" : listing.modelData.account + (listing.modelData.itemLevel ? " · ilvl " + listing.modelData.itemLevel : "")
-                                    color: listing.modelData.bait ? "#ee6a62" : listing.modelData.mine ? Theme.accent() : Theme.textSoft()
+                                    text: listing.modelData.bait ? "not counted: bait" : (listing.modelData.sanctified ? "SANCTIFIED · " : "") + listing.modelData.account + (listing.modelData.itemLevel ? " · ilvl " + listing.modelData.itemLevel : "")
+                                    color: listing.modelData.bait || listing.modelData.sanctified ? "#ee6a62" : listing.modelData.mine ? Theme.accent() : Theme.textSoft()
                                     font.family: Theme.body
                                     font.pixelSize: 11
                                     style: Theme.textStyle(); styleColor: Theme.shadow
@@ -675,7 +699,7 @@ Panel {
                                 active: listing.open && !!listing.modelData.item
                                 width: parent.width
                                 visible: active
-                                sourceComponent: ListedItem { item: listing.modelData.item; note: listing.modelData.corrupted ? "Corrupted" : ""; store: win.store }
+                                sourceComponent: ListedItem { item: listing.modelData.item; note: [listing.modelData.corrupted ? "Corrupted" : "", listing.modelData.sanctified ? "Sanctified: cannot be instilled or crafted any more" : ""].filter(function (x) { return x !== "" }).join(" · "); store: win.store }
                             }
                         }
                     }

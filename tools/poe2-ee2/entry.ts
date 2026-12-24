@@ -163,6 +163,8 @@ interface Checked {
   corrupt?: string;
   /** Only this base ("exact") or any base of its kind. */
   exact?: boolean;
+  /** Leave Sanctified items out of the search (they can no longer be changed). */
+  noSanct?: boolean;
 }
 let current: Checked | null = null;
 
@@ -235,6 +237,9 @@ function open(item: ParsedItem, league: string, choices: Data.BaseType[]): any {
     defaultAllSelected: prefs.defaultAllSelected,
   });
   current = { item, presets, run: 0, league, choices, anyMin: 1 };
+  // MN, 2026-12-24, bought a Sanctified amulet that could not be instilled:
+  // the search leaves them out unless the checked item is one itself.
+  current.noSanct = !item.isSanctified;
   // poe.ninja's prices, asked in the background (the search waits for them).
   if (prefs.ninja) Ninja.load(league);
   const f = preset(current).filters;
@@ -297,6 +302,7 @@ export function view(): any {
   if (f.corrupted && !c.blank) filters.push({ key: "corrupted", label: f.corrupted.value ? "Corrupted" : "Not corrupted", value: null, max: null, disabled: false, fixed: true });
   if (f.unidentified) filters.push({ key: "unidentified", label: "Unidentified", value: null, max: null, disabled: !!f.unidentified.disabled });
   // The rarity can be chosen for all but uniques (`cycle`: a click takes the next).
+  if (sanctOk(c)) filters.push({ key: "sanctified", label: "Not sanctified", value: null, max: null, disabled: !c.noSanct });
   if (f.rarity && f.rarity.value) filters.push({ key: "rarity", label: RARITY[f.rarity.value] || f.rarity.value, value: null, max: null, disabled: false, fixed: true, cycle: RARITIES.indexOf(f.rarity.value) >= 0 });
   return {
     name: it.info.name,
@@ -310,6 +316,8 @@ export function view(): any {
     category: it.category || "",
     itemLevel: it.itemLevel || 0,
     corrupted: !!it.isCorrupted,
+    // Sanctified: can no longer be instilled, and most crafting cannot touch it.
+    sanctified: !!it.isSanctified,
     // The search from nothing: its own switches for corruption and the base.
     blank: !!c.blank,
     corrupt: c.blank ? c.corrupt || "no" : "",
@@ -397,6 +405,28 @@ const WEARABLE = [
 ];
 
 const LOWER = 0.85;
+
+/**
+ * Whether the search can leave Sanctified items out: gear, or a search
+ * from nothing (only a Rare can be Sanctified, by a Divine Orb under an
+ * Omen of Sanctification).
+ */
+function sanctOk(c: Checked) {
+  if (c.blank) return true;
+  return api(c) !== "bulk" && c.item.rarity !== "Unique" && WEARABLE.indexOf(String(c.item.category)) >= 0;
+}
+
+/** The trade site's own filter for Sanctified items, set or taken away. */
+function sanctFilter(c: Checked, req: any) {
+  const q = req && req.query;
+  if (!q || !sanctOk(c)) return;
+  if (!q.filters) q.filters = {};
+  const misc = q.filters.misc_filters || (q.filters.misc_filters = { filters: {} });
+  if (!misc.filters) misc.filters = {};
+  if (c.noSanct) misc.filters.sanctified = { option: "false" };
+  else delete misc.filters.sanctified;
+  if (!Object.keys(misc.filters).length) delete q.filters.misc_filters;
+}
 
 /** The ticked lines whose bound 15% lower differs: what "Search 15% lower" would ask. */
 function lowerOf(c: Checked): Array<{ index: number; text: string; from: number; to: number }> {
@@ -769,6 +799,7 @@ export function setExact(on: boolean) {
 function request(c: Checked, stats?: StatFilter[]): any {
   const p = preset(c);
   const req: any = createTradeRequest(p.filters, stats || p.stats, c.item);
+  sanctFilter(c, req);
   // A wider search of the value estimate: its own lines, no choice groups.
   if (stats) return req;
   if (c.blank) blankFilters(c, req);
@@ -794,6 +825,10 @@ function request(c: Checked, stats?: StatFilter[]): any {
 /** Switches an item filter (item level, quality …) on or off, or sets its value. */
 export function setFilter(key: string, disabled: boolean, value?: number) {
   if (!current) return view();
+  if (key === "sanctified") {
+    if (sanctOk(current)) current.noSanct = !disabled;
+    return view();
+  }
   const f = preset(current).filters as any;
   const v = f[key];
   if (v && typeof v === "object") {
@@ -1099,6 +1134,8 @@ function trade(r: any) {
     quality: r.quality || "",
     level: r.level || "",
     corrupted: !!r.corrupted,
+    // EE2 marks a Sanctified listing by a tag in the site's sanctified colour.
+    sanctified: !!(r.displayItem && (r.displayItem.itemTags || []).some((t: any) => t.color === 8732)),
     instant: !!r.isInstantBuyout,
     mine: !!r.isMine,
   };

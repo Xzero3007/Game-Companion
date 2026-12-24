@@ -591,8 +591,7 @@ disk, no new host). The six league materials have no picture in EE2
 0.16.5's data and show their names. Demos: `GC_DEMO=craft,group`,
 `craft,guide`, `craft,guide=bench` (pictures need a first run that fetches
 them, then `GC_SCREENSHOT_DELAY=9000`). German illustrated versions for
-MN: project folder `poe2-guides/`. Not confirmed anywhere: what
-Sanctification does, corruption odds, what Greater and Perfect Forgemarks
+MN: project folder `poe2-guides/`. Not confirmed anywhere: corruption odds, what Greater and Perfect Forgemarks
 do better, whether one reforge takes several Bloodmarks.
 
 **Crafter: the route is a proposal** (MN, 2026-12-20: "dein Weg ist ein
@@ -671,3 +670,5 @@ Starts: "Stormweaver (energy shield)" (MN plays one), "Safe for any build",
 - **Wear it or sell it**: `PlannerStore.judge` asks the engine's `compare` for `PriceStore.wearText` (gear, English client text), `verdict.js` picks the best slot and the word: wear (sum of damage and effective hit pool at least +1%, neither under -5%), mixed "YOUR CALL", even, sell. The planner need not be open: with a kept build the engine starts for the first item and stays 10 minutes after the last (`warm`, one single-shot timer; it waits on stdin, no load); it runs at nice 10. Off: Settings → PoE 2 → "Wear or sell". "Wear in planner" wears it in the kept build (undo there).
 - `relativeDate` is only a text, so build.mjs patches `indexedAt` into EE2's listings.
 - Tests: `node tools/poe2-ee2/test/run.js` (a made-up market), `node tools/poe2-verdict-test.js`. Demos: README. Not seen from the sandbox: the real trade site's answers (403 here), so how often its limits end the ladder.
+
+**Sanctified items** (MN, 2026-12-24: bought a Sanctified amulet and could not instil it). Only a Rare can be Sanctified (a Divine Orb under an Omen of Sanctification multiplies each mod by 78% to 122%); after that it can no longer be instilled and most crafting no longer works on it (poe2db.tw/us/Sanctified_Items; "Item is Sanctified" in the game). A checked Sanctified item shows a red SANCTIFIED box under its name; a Sanctified listing says "SANCTIFIED ·" in red on its row and in its opened item (EE2 tags it with colour 8732). The search leaves them out with the trade site's own filter `misc_filters.sanctified = false` (EE2's id; EE2 itself set it only for Normal/Magic/Rare checks and not for corrupted ones nor "Not unique" searches): the chip "Not sanctified" for gear that is no unique and for the search from nothing, on unless the checked item is Sanctified itself (`noSanct`, `sanctOk`, `sanctFilter` in entry.ts; also in the value estimate's wider search). Demo: `GC_DEMO=price,sanctified,results`.
