@@ -719,9 +719,9 @@ pub(crate) mod tests {
         assert!(dir.join("etc pass wd.xml").is_file());
         assert_eq!(build_name("  .hidden  name  "), "hidden name");
         // Another name: never over another build, never out of the folder.
-        let xml = "<PathOfBuilding2><Build level=\"1\"/></PathOfBuilding2>";
-        let a = save_build(&dir, "To rename", xml, false).unwrap();
-        let b = save_build(&dir, "In the way", xml, false).unwrap();
+        let small = "<PathOfBuilding2><Build level=\"1\"/></PathOfBuilding2>";
+        let a = save_build(&dir, "To rename", small, false).unwrap();
+        let b = save_build(&dir, "In the way", small, false).unwrap();
         assert!(rename_build(&dir, &a, &b).is_err());
         assert!(rename_build(&dir, &a, " / ").is_err());
         assert!(rename_build(&dir, "../x", "y").is_err());
