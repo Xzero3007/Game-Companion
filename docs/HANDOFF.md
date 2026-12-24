@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.128 beta (2026-12-24): #290 PoE 2: builds from Brave into the planner; the own character stays fixed.
 - 0.8.127 beta (2026-12-24): #287 PoE 2 price check: Sanctified items are marked and left out of the search.
 - 0.8.126 beta (2026-12-24): #286 PoE 2 planner: advice on the whole build, pins in the tree, update and rename builds, base values; dropdowns take clicks again.
 - 0.8.125 beta (2026-12-23): #284 Price check: the wheel over a number field scrolls the list, values are typed only.
