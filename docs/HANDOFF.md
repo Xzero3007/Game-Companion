@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.130 beta (2026-12-24): #292 Brave builds: poe.ninja's code field, only the planner's own requests are answered.
 - 0.8.129 beta (2026-12-24): #293 A YouTube link plays when it starts Game Companion again.
 - 0.8.128 beta (2026-12-24): #290 PoE 2: builds from Brave into the planner; the own character stays fixed.
 - 0.8.127 beta (2026-12-24): #287 PoE 2 price check: Sanctified items are marked and left out of the search.
