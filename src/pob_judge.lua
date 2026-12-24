@@ -41,13 +41,21 @@ end
 
 -- ---------------------------------------------------- what the build does
 
+-- A gem of the build, also a skill an item or a point grants that is no gem
+-- of its own (PoB then has only the skill).
+local function gemOf(gem)
+	if gem.gemData then return gem.gemData end
+	local e = gem.grantedEffect
+	return e and { id = gem.skillId, name = plain(e.name or ""), grantedEffect = e } or nil
+end
+
 -- Everything of the build that says something: { name, kind, lines }.
 local function sources()
 	local build, list = E.build(), { }
 	for _, g in ipairs(build.skillsTab.socketGroupList or { }) do
 		if g.enabled ~= false then
 			for _, gem in ipairs(g.gemList or { }) do
-				local d = gem.gemData
+				local d = gemOf(gem)
 				if d and gem.enabled ~= false then
 					list[#list + 1] = { name = d.name, kind = "gem", support = d.grantedEffect.support and true or nil, lines = E.gemLines(gem.gemId or d.id or d.name, d, 20) }
 				end
@@ -62,8 +70,8 @@ local function sources()
 			list[#list + 1] = { name = v.name, kind = "item", lines = lines }
 		end
 	end
-	for id, node in pairs(build.spec.allocNodes) do
-		if #(node.sd or { }) > 0 then list[#list + 1] = { name = plain(node.dn or ""), kind = "point", id = id, lines = node.sd } end
+	for id, node in pairs(E.heldNodes()) do
+		if #(node.sd or { }) > 0 then list[#list + 1] = { name = plain(node.dn or ""), kind = "point", id = id, lines = node.sd, notable = node.type == "Notable" or node.type == "Keystone" } end
 	end
 	for _, s in ipairs(list) do
 		s.low = { }
@@ -78,7 +86,7 @@ local function ownTypes()
 	for _, g in ipairs(E.build().skillsTab.socketGroupList or { }) do
 		if g.enabled ~= false then
 			for _, gem in ipairs(g.gemList or { }) do
-				local d = gem.gemData
+				local d = gemOf(gem)
 				if d and gem.enabled ~= false and not d.grantedEffect.support then
 					for name in pairs(E.gemFlags(gem.gemId or d.id or d.name, d).has) do
 						types[name] = true
@@ -403,23 +411,64 @@ local function skillKind(word, flag, what)
 	return { { word }, function(f)
 		if f.types[flag] then return true, f.first[flag] .. " is one." end
 		return false, "None of your skills is " .. what .. "."
-	end }
+	end, any = "kind" }
+end
+-- Something of the build that names the word without using it or making it
+-- stronger: it may give it in words the planner does not know.
+local function naming(f, word, skip)
+	local pats = { E.wordPattern(word) }
+	for _, s in ipairs(f.sources) do
+		if s.id == nil or s.id ~= skip then
+			for _, l in ipairs(s.low) do
+				local at = E.found(l, pats)
+				if at and not has(l, "against you", "lose ", "maximum number of", "minions?", "allies", "companions?") then
+					local role = E.roleOf(l, at)
+					if role ~= "uses" and role ~= "scales" then return s.name end
+				end
+			end
+		end
+	end
+end
+-- What else of the build changes it ("66% less effect of Archon Buffs").
+local function changing(f, word, skip)
+	local pats = { E.wordPattern(word) }
+	for _, s in ipairs(f.sources) do
+		if s.kind == "point" and s.id ~= skip and s.notable then
+			for _, l in ipairs(s.low) do
+				local at = E.found(l, pats)
+				if at and E.roleOf(l, at) == "scales" then return s.name end
+			end
+		end
+	end
 end
 local function given(words, word, what)
 	return { words, function(f, l, skip)
 		-- The line gives it itself.
 		local at = E.found(l, { E.wordPattern(word) })
-		if at and (E.roleOf(l, at) == "makes" or l:sub(1, at - 1):find("^you have $")) then return true end
+		if at and (E.roleOf(l, at) == "makes" or l:sub(1, at - 1):find("^you have $")) and not has(l, "minions?", "allies", "companions?", "if you would gain", "when you gain") then
+			local by = changing(f, word, skip)
+			return true, "It gives you " .. what .. " itself" .. (by and ", and " .. by .. " changes how it works." or ".")
+		end
+		-- "Endurance, Frenzy and Power Charge Duration": any of them will do.
+		if has(l, "charge") and has(l, "power") and has(l, "frenzy") then
+			for _, c in ipairs({ "Power Charge", "Frenzy Charge", "Endurance Charge" }) do
+				local g = giver(f, c, skip)
+				if #g > 0 then return true, "You get " .. c .. "s from " .. g[1] .. "." end
+			end
+		end
 		local g = giver(f, word, skip)
 		if #g > 0 then return true, "You get " .. what .. " from " .. listed({ g[1], g[2] }) .. "." end
+		if naming(f, word, skip) then return nil end
 		return false, "Nothing in your gear, gems or tree gives " .. what .. "."
 	end }
 end
+-- `any`: a line may name several weapons ("with Maces or Swords"); one held
+-- is enough.
 local function weapon(word, types, what)
 	return { { word }, function(f)
 		for _, t in ipairs(types) do if f.weapons[t] then return true end end
 		return false, "You hold no " .. what .. "."
-	end }
+	end, any = "weapon" }
 end
 
 local MELEE_ONE = { "One Hand Mace", "One Hand Sword", "One Hand Axe", "Dagger", "Claw", "Spear", "Flail" }
@@ -471,20 +520,28 @@ local NEEDS = {
 	end },
 	-- Kinds of damage. Damage gained "as extra" needs none of its own kind.
 	{ { "damage", "penetrat" }, function(f, l)
-		if has(l, "as extra", "extra %a+ damage", "damage taken", "taken as", "minions? ", "companions? ", "allies ", "converted", "thorns", "as %a+ damage", "damage from hits is taken", "damage reduction", "deflect") then return nil end
+		if has(l, "as extra", "extra %a+ damage", "damage taken", "taken as", "minions? ", "companions? ", "allies ", "converted", "thorns", "as %a+ damage", "damage from hits is taken", "damage reduction", "deflect", "immune", "^take ") then return nil end
 		if has(l, "elemental damage") and not has(l, "applies to") then
 			if f.deals.Fire or f.deals.Cold or f.deals.Lightning then return true, f.skill .. " deals elemental damage." end
 			local other = f.dealer.Fire or f.dealer.Cold or f.dealer.Lightning
 			if other then return true, other .. " deals elemental damage." end
 			return false, f.skill .. " deals no elemental damage."
 		end
+		local missing
 		for _, e in ipairs(ELEMENTS) do
 			local w = e:lower()
-			if has(l, w .. " damage", "penetrates .-" .. w .. " resistance") and not has(l, "applies to") then
+			-- "Cold and Lightning Damage" names both.
+			if has(l, w .. " damage", w .. " and %a+ damage", w .. ", %a+ and %a+ damage", w .. " or %a+ damage", "penetrates .-" .. w .. " resistance") and not has(l, "applies to") then
 				if f.deals[e] then return true, f.skill .. " deals " .. w .. " damage." end
 				if f.dealer[e] and not profile.damage then return true, f.dealer[e] .. " deals " .. w .. " damage." end
-				local all = { }
-				for _, x in ipairs(ELEMENTS) do if f.deals[x] or f.dealer[x] then all[#all + 1] = x:lower() end end
+				missing = missing or w
+			end
+		end
+		-- A line may name several kinds: none of them is dealt.
+		if missing then
+			local w, all = missing, { }
+			for _, x in ipairs(ELEMENTS) do if f.deals[x] or f.dealer[x] then all[#all + 1] = x:lower() end end
+			do
 				return false, (#f.skills > 1 and "None of your skills deals " or f.skill .. " deals no ") .. w .. " damage" .. (#all > 0 and ", only " .. listed(all) or "") .. "."
 			end
 		end
@@ -550,7 +607,7 @@ local NEEDS = {
 	given({ "leech" }, "Leech", "Leech"), given({ "thorns" }, "Thorns", "Thorns"),
 	-- Ailments that are inflicted.
 	{ { "shock", "ignit", "flammability", "freez", "frozen", "chill", "electrocut", "poison", "bleed", "burning enemies" }, function(f, l)
-		if has(l, "on you", "against you", "resistance", "threshold", "you are ", "while bleeding", "minions? ", "companions? ") then return nil end
+		if has(l, "on you", "against you", "resistance", "threshold", "you are ", "while bleeding", "minions? ", "companions? ", "^immune ") then return nil end
 		if has(l, "^%d+%% chance to", "^%d+%% surpassing chance to") then return nil end
 		local asked = { }
 		for _, a in ipairs({ { "Shock", "shock" }, { "Ignite", "ignit", "flammability", "burning" }, { "Freeze", "freez", "frozen" }, { "Chill", "chill" }, { "Electrocute", "electrocut" }, { "Poison", "poison" }, { "Bleed", "bleed" } }) do
@@ -566,7 +623,7 @@ local NEEDS = {
 	end },
 	-- What keeps one alive.
 	{ { "maximum life", "life regeneration", "life leech", "life per second", "recouped as life", "life recovery rate", "gain %d+ life", "recover %d+ life", "life per enemy" }, function(f, l)
-		if theirs(l) or has(l, "minions? ", "companions? ", "totem", "offering", "shades ", "allies ", "reserv") then return nil end
+		if theirs(l) or has(l, "minions? ", "companions? ", "totem", "offering", "shades ", "allies ", "reserv", "cannot recover") then return nil end
 		if f.inoculated then return false, "With Chaos Inoculation your life is always 1." end
 		return true, string.format("You have %d life.", num(f.out.Life))
 	end },
@@ -576,7 +633,7 @@ local NEEDS = {
 		return has(l, "^%+?%d+ to maximum energy shield") and nil or false, "You have no Energy Shield."
 	end },
 	{ { "increased armour", "of armour also", "evasion rating", "deflection" }, function(f, l)
-		if theirs(l) or has(l, "armour, evasion and", "armour break", "broken armour", "minions? ", "^%+") then return nil end
+		if theirs(l) or has(l, "armour, evasion and", "armour break", "broken armour", "minions? ", "^%+", "as extra", "convert") then return nil end
 		local a, e = num(f.out.Armour), num(f.out.Evasion)
 		if has(l, "armour and evasion") then
 			if a + e >= 100 then return true end
@@ -638,14 +695,24 @@ local NEEDS = {
 -- be told), with the reason.
 local function judgeLine(f, line, skip)
 	local l = low(line)
+	if has(l, "^cannot recover") then return nil end
 	local fine, because
+	-- Where a line names several of a kind, one that is met is enough.
+	local several = has(l, " or ", " and ", ", ")
+	local met, unmet = { }, { }
 	for _, need in ipairs(NEEDS) do
 		if has(l, unpack(need[1])) then
 			local ok, why = need[2](f, l, skip)
-			if ok == false then return false, why end
-			if ok then fine, because = true, because or why end
+			if ok == false then
+				if not (need.any and several) then return false, why end
+				unmet[need.any] = unmet[need.any] or why
+			elseif ok then
+				if need.any then met[need.any] = true end
+				fine, because = true, because or why
+			end
 		end
 	end
+	for kind, why in pairs(unmet) do if not met[kind] then return false, why end end
 	return fine, because
 end
 
@@ -687,6 +754,39 @@ local function counts(node)
 end
 
 E.judgePoint = function(node, delta) return counts(node) and judgePoint(node, delta) or nil end
+
+-- The worn item that gives a point ("Allocates Dominion"), or nil.
+E.givenBy = function(node)
+	local env = E.build().calcsTab.mainEnv
+	if not (env and env.grantedPassives and env.grantedPassives[node.id]) then return nil end
+	local word = "allocates " .. low(node.dn or "")
+	for _, s in ipairs(facts().sources) do
+		if s.kind == "item" then
+			for _, l in ipairs(s.low) do if l:sub(1, #word) == word then return s.name end end
+		end
+	end
+	return "an item you wear"
+end
+
+-- Whether a taken point may help in a way PoB has no number for: a line of
+-- it that PoB cannot read, or a notable that moves none of the numbers, and
+-- nothing says that it is useless. The planner never proposes to give such a
+-- point back. A small point PoB reads is weighed as it is.
+E.unseen = function(node, calcFunc, base)
+	if not counts(node) then return false end
+	local said = judgePoint(node)
+	if not said or said.says == "no" then return false end
+	for i, line in ipairs(said.lines) do
+		local mod = node.mods and node.mods[i]
+		if line.ok ~= false and mod and (mod.extra or mod.list and #mod.list == 0 and not mod.combined) then return true end
+	end
+	if node.type ~= "Notable" and node.type ~= "Keystone" then return false end
+	local ok, out = pcall(calcFunc, { removeNodes = { [node] = true } })
+	if not ok then return true end
+	local delta = E.deltas(base, out)
+	for _, k in ipairs(MOVES) do if math.abs(num(delta[k])) > 1e-6 then return false end end
+	return true
+end
 
 -- --------------------------------------------------------------- MY BUILD
 
@@ -827,7 +927,11 @@ end
 local function buff(word, what)
 	return function(f)
 		local g = giver(f, word)
-		if #g == 0 then return OFF, "Nothing in your gear, gems or tree gives " .. what .. "." end
+		if #g == 0 then
+			local by = naming(f, word)
+			if by then return YOU, by .. " speaks of it, but the planner cannot tell whether it gives it to you." end
+			return OFF, "Nothing in your gear, gems or tree gives " .. what .. "."
+		end
 		return YOU, listed({ g[1], g[2] }) .. " can give it. Tick it if you have it most of the time."
 	end
 end

@@ -330,6 +330,11 @@ Item {
                 delegate: Tick { required property var modelData; text: modelData[1]; on: !!page.store && page.store[modelData[0]]; onClicked: page.store[modelData[0]] = !on }
             }
             Note { text: (page.store && page.store.lockedPoints.length > 0 ? page.store.lockedPoints.length + (page.store.lockedPoints.length === 1 ? " point is" : " points are") + " locked and stay. " : "") + "Right-click a point under TREE to lock it." }
+            Note {
+                readonly property var kept: page.plan && page.plan.tree && page.plan.tree.kept || []
+                visible: kept.length > 0
+                text: "Never given back, because Path of Building has no number for all they do: " + kept.join(", ") + "."
+            }
             Item { width: 1; height: 6 }
             Header { text: "THE MAP" }
             TreeLook { width: parent.width }
@@ -517,6 +522,8 @@ Item {
                                         onWidthChanged: Qt.callLater(oneMap.show)
                                         NodeTip {
                                             readonly property var node: map.hoverNode
+                                            held: map.held
+                                            onLetGo: map.letGo()
                                             visible: !!node
                                             name: node ? node.name : ""
                                             kind: node ? node.kind : ""

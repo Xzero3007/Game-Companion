@@ -143,3 +143,21 @@ alone told him to take that out. Since then:
   the copied code or link (`FollowStore.updateCopied`); "Put the old one back"
   brings what the file held before (`save { before }`, `lastRenew`, in memory
   only).
+
+## What the judgement must not miss (MN, 2026-12-24)
+
+- "Archon of the Storm" was called useless: `roleOf` read "Maximum Mana" at the
+  line's end as a modifier. Only the words before the mechanic decide now.
+- Points an item gives ("Allocates Dominion") are in PoB's
+  `mainEnv.grantedPassives`, not in `spec.allocNodes`: use `heldNodes()` for
+  what the character has, `allocNodes` only for points spent. A skill an item
+  grants may have no `gemData`, only `grantedEffect` (`gemOf`).
+- `given`: no giver found but something names the word (`naming`): not sure,
+  never "nothing gives it". The tooltip says NOT SURE.
+- STRONGER never gives back a point PoB has no number for (`judge.unseen`,
+  answered as `kept`): its worth is unknown, not zero.
+- PoB computes no Archon buffs at all (its data only names them).
+- To check the judgement over the whole tree: run `judgeLine` over every line of
+  `spec.nodes` with old and new Lua (`GC_LUA_DIR`) and read the difference.
+- A middle click on a point holds its window (`PassiveTree.held`), for a
+  screenshot; its pin, Esc or another middle click lets it go.
