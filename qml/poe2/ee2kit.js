@@ -19094,7 +19094,8 @@ var EE2 = (() => {
       one: a.one,
       list: s.asks,
       bait: s.bait,
-      total
+      total,
+      results
     };
   }
   function valueOf(exact, wide, least, any, basis, steps) {
@@ -19309,6 +19310,7 @@ var EE2 = (() => {
       let value = null;
       let bait = [];
       let widening = false;
+      let similar = null;
       const snapshot = (done, error = "") => ({
         kind,
         done,
@@ -19319,7 +19321,15 @@ var EE2 = (() => {
         widening,
         listed: grouped(fetched).map(r => __spreadProps(__spreadValues({}, trade(r)), {
           bait: bait.indexOf(r.id) >= 0
-        }))
+        })),
+        similar: similar ? {
+          text: similar.text,
+          lines: similar.lines,
+          total: similar.total,
+          listed: grouped(similar.found.results).map(r => __spreadProps(__spreadValues({}, trade(r)), {
+            bait: similar.found.bait.indexOf(r.id) >= 0
+          }))
+        } : null
       });
       try {
         const result = yield requestTradeResultList(request(c), p.filters.trade.league);
@@ -19415,11 +19425,23 @@ var EE2 = (() => {
               basis = rung.basis;
               least = !!rolls && rolls.pct >= 60;
             }
+            if (f.list.length) similar = {
+              text: rung.text,
+              lines: [],
+              total: f.total,
+              found: f
+            };
           } else if (f.list.length > (wide || own).list.length) {
             wide = f;
             basis = rung.basis;
             least = rung.least;
             kept = keptLines(rung.stats);
+            similar = {
+              text: rung.text,
+              lines: kept,
+              total: f.total,
+              found: f
+            };
           }
           value = valueOf(own, wide, least, any, basis, steps);
           value.lines = kept;

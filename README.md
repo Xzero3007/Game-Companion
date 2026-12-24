@@ -362,7 +362,7 @@ weapon set II, `planner-itemtext` opens the main hand's text,
 saves nothing and sends nothing) and `craft,plannerfit`. The price check's
 views: `price,gloves,results,planner-verdict` (wear or sell, beside the test
 character), `price,unique,results` (a unique's rolls),
-`price,gloves,results,least` (only similar items are sold),
+`price,gloves,results,least` (only similar items are sold; `listing` opens one),
 `price,nohits,results` (nobody sells one), `price,rates,holding`. More of
 PoE 2: `reference` (with `instilling`, `runes`), `roadmap`, `roadmap-strip`,
 `gear`, `sheets` (`sheets-rewards`, `sheets-waystones`, `sheets-notes`),
