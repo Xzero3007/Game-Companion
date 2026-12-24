@@ -990,9 +990,11 @@ function commands.save(a)
 	if not loaded then error("no build") end
 	local xml = build:SaveDB("code")
 	if not xml then error("The build could not be saved.") end
+	-- `before`: what the file held, as a code, to put it back.
+	local old = a.before and a.replace and gc_read_build(tostring(a.name or "")) or nil
 	local file, why = gc_save_build(tostring(a.name or ""), xml, a.replace and true or false)
 	if not file then error(why or "The build could not be saved.") end
-	return { file = file }
+	return { file = file, before = old and common.base64.encode(Deflate(old)):gsub("+", "-"):gsub("/", "_") or nil }
 end
 
 function commands.rename(a)

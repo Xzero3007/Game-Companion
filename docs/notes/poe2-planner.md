@@ -139,3 +139,7 @@ alone told him to take that out. Since then:
   an updated build is the newest of the list, and a guess would move on.
 - Checks by hand: `GC_DEMO=planner,own-builds` with `GC_POB_BUILDS=<copy>` is
   the planner as it really runs (it writes there).
+- "Update <own build>" beside the build tabs (MN, 2026-12-24): one click takes
+  the copied code or link (`FollowStore.updateCopied`); "Put the old one back"
+  brings what the file held before (`save { before }`, `lastRenew`, in memory
+  only).

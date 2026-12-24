@@ -1318,6 +1318,8 @@ pub(crate) mod tests {
             serde_json::json!({ "id": 4, "fn": "config" }),
             serde_json::json!({ "id": 5, "fn": "rename", "args": { "file": "Mine", "name": "Sevi" } }),
             serde_json::json!({ "id": 6, "fn": "load", "args": { "file": "Sevi" } }),
+            serde_json::json!({ "id": 7, "fn": "level", "args": { "level": 80 } }),
+            serde_json::json!({ "id": 8, "fn": "save", "args": { "name": "Sevi", "replace": true, "before": true } }),
         ]);
         *BUILDS.lock().unwrap() = None;
         let _ = std::fs::remove_dir_all(&dir);
@@ -1325,6 +1327,10 @@ pub(crate) mod tests {
         assert_ne!(frozen(&reply(&out, 4)["value"])["value"], true);
         assert_eq!(reply(&out, 5)["value"]["file"], "Sevi");
         assert_eq!(reply(&out, 6)["kind"], "reply");
+        // What an update replaced can come back.
+        assert_eq!(reply(&out, 7)["value"]["level"], 80);
+        let before = ask(&[serde_json::json!({ "id": 1, "fn": "load", "args": { "code": reply(&out, 8)["value"]["before"] } })]);
+        assert_eq!(reply(&before, 1)["value"]["level"], reply(&out, 6)["value"]["level"]);
     }
 
     /// The build changed in the planner: points taken and given back, undo,

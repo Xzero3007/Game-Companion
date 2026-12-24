@@ -9,6 +9,12 @@ Flow {
     id: tabs
     property var store: null
     signal picked(string file)
+    /// Update the own build with what was copied; the build before again.
+    property bool busy: false
+    property var last: null
+    signal updateAsked
+    signal backAsked
+    signal keepAsked
     spacing: 6
     Repeater {
         model: tabs.store ? tabs.store.tabs : []
@@ -70,5 +76,28 @@ Flow {
         text: "This is my build"
         height: 30; pixelSize: 11; pad: 10
         onClicked: tabs.store.setMine(tabs.store.open)
+    }
+    TextButton {
+        readonly property string own: tabs.store ? tabs.store.nameOf(tabs.store.mine) : ""
+        visible: own !== ""
+        text: tabs.busy ? "Reading…" : "Update " + (own.length > 24 ? own.slice(0, 23) + "…" : own)
+        height: 30; pixelSize: 11; pad: 10
+        onClicked: if (!tabs.busy) tabs.updateAsked()
+        Accessible.name: "Update " + own + " with the build you copied"
+    }
+    // Just updated: said, with the way back (someone else's build copied).
+    Row {
+        visible: !!tabs.last
+        height: 30
+        spacing: 8
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: tabs.last ? "Updated: level " + (tabs.last.from > 0 && tabs.last.from !== tabs.last.to ? tabs.last.from + " → " : "") + tabs.last.to : ""
+            color: "#7fdc9a"
+            font.family: Theme.body
+            font.pixelSize: 13
+        }
+        TextButton { text: "Put the old one back"; height: 30; pixelSize: 11; pad: 10; onClicked: tabs.backAsked() }
+        TextButton { text: "×"; width: 26; height: 30; pad: 0; onClicked: tabs.keepAsked(); Accessible.name: "Keep the update" }
     }
 }

@@ -544,6 +544,11 @@ Panel {
             width: parent.width
             bottomPadding: 6
             store: compareStore
+            busy: (!!win.store && win.store.busy) || (!!win.follow && win.follow.updating !== "")
+            last: win.store ? win.store.lastRenew : null
+            onUpdateAsked: if (win.follow) win.follow.updateCopied(nativeWindow, compareStore.mine)
+            onBackAsked: win.store.putBack()
+            onKeepAsked: win.store.lastRenew = null
             onPicked: (file) => { const tab = win.store.tab; win.store.loadFile(file, true); if (tab === "builds") win.store.tab = "character" }
         }
         // The build, the tabs.

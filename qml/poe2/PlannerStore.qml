@@ -397,7 +397,8 @@ QtObject {
                 store.engine("load", { file: was }).then(function (o) { store.loaded(o, was); store.error = say }, store.fail)
                 return
             }
-            store.engine("save", { name: file, replace: true }).then(function () {
+            store.engine("save", { name: file, replace: true, before: true }).then(function (k) {
+                store.lastRenew = k.before ? { file: file, code: k.before, from: known && known.level ? known.level : 0, to: b.level } : null
                 Poe2.setPref("planner", JSON.stringify({ file: file }))
                 // What one updates is one's own.
                 Poe2.setPref("plannerMine", JSON.stringify(file))
@@ -409,6 +410,24 @@ QtObject {
             store.fail(e)
             if (was) store.engine("load", { file: was }).then(function (o) { store.loaded(o, was); store.fail(e) }, function () { })
         })
+    }
+    /// The last update: { file, code (what was there before), from, to
+    /// (levels) }, until it is put back, dismissed or the app ends.
+    property var lastRenew: null
+    /// The wrong build was copied: the one before the update comes back.
+    function putBack() {
+        const l = lastRenew
+        if (!l || demoOn || busy) return
+        busy = true
+        error = ""
+        engine("load", { code: l.code }).then(function (b) {
+            store.engine("save", { name: l.file, replace: true }).then(function () {
+                store.lastRenew = null
+                store.loaded(b, l.file)
+                store.listBuilds(null)
+                store.renewed(l.file)
+            }, store.fail)
+        }, fail)
     }
     /// A build's file was written anew, or has another name now.
     signal renewed(string file)
@@ -433,6 +452,7 @@ QtObject {
             if (p.plannerMine === file) Poe2.setPref("plannerMine", JSON.stringify(to))
             if (p.planner && p.planner.file === file) Poe2.setPref("planner", JSON.stringify({ file: to }))
             if (store.source === file) store.source = to
+            if (store.lastRenew && store.lastRenew.file === file) store.lastRenew = Object.assign({}, store.lastRenew, { file: to })
             store.renamed(file, to)
             store.listBuilds(null)
         }, fail)
