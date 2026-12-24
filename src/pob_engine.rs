@@ -1247,6 +1247,45 @@ pub(crate) mod tests {
     /// A build that lives on freezing and on what its skills do together
     /// (MN, 2026-12-24): the advice looks at all of it, and a newer copy of
     /// a kept build leaves the person's settings as they are.
+    /// A point that gives a buff, and one an amulet gives (MN, 2026-12-24:
+    /// Archon of the Storm was called useless beside "Allocates Dominion").
+    #[test]
+    fn pob_engine_counts_points_from_items() {
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("gc-anoint-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(test_builds().join("Stormweaver test.xml"), dir.join("Stormweaver test.xml")).unwrap();
+        *BUILDS.lock().unwrap() = Some(dir.clone());
+        let amulet = "Rarity: RARE\nDread Medallion\nGold Amulet\nImplicits: 1\n{enchant}Allocates Dominion\n+31 to Intelligence";
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 2, "fn": "take", "args": { "id": 27434 } }),
+            serde_json::json!({ "id": 3, "fn": "node", "args": { "id": 27434 } }),
+            serde_json::json!({ "id": 4, "fn": "wear", "args": { "slot": "Amulet", "item": amulet } }),
+            serde_json::json!({ "id": 5, "fn": "about" }),
+            serde_json::json!({ "id": 6, "fn": "node", "args": { "id": 27434 } }),
+            serde_json::json!({ "id": 7, "fn": "node", "args": { "id": 26214 } }),
+            serde_json::json!({ "id": 8, "fn": "retree", "args": { "goal": "damage", "points": 1 } }),
+        ]);
+        let value = |id: u64| {
+            let r = reply(&out, id);
+            assert_eq!(r["kind"], "reply", "{id}: {r}");
+            r["value"].clone()
+        };
+        // The point gives the buff itself, with or without the amulet.
+        assert_eq!(value(3)["judged"]["says"], "yes", "{}", value(3)["judged"]);
+        assert!(value(5)["bad"].as_array().unwrap().iter().all(|b| b["id"] != 27434), "{}", value(5)["bad"]);
+        assert!(value(6)["judged"]["why"].as_str().unwrap().contains("Dominion"), "{}", value(6)["judged"]);
+        assert_eq!(value(7)["from"], "Dread Medallion", "{}", value(7));
+        // PoB has no number for it: never offered to give back.
+        let tree = value(8);
+        assert!(tree["kept"].as_array().unwrap().iter().any(|n| n == "Archon of the Storm"), "{tree}");
+        assert!(tree["steps"].as_array().unwrap().iter().all(|s| s["out"].as_array().unwrap().iter().all(|o| o["id"] != 27434)), "{tree}");
+        *BUILDS.lock().unwrap() = None;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn pob_engine_sees_the_whole_build() {
         let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());

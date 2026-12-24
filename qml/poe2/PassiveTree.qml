@@ -143,6 +143,23 @@ Item {
     property int hoverId: -1
     property var hoverNode: null
     signal hovered(int id)
+    /// The point's window is held open (middle click; MN, 2026-12-24: as in
+    /// the game, to take a screenshot): it stays whatever the pointer does,
+    /// until the next middle click, its pin or Esc.
+    property bool held: false
+    function hoverOver(n) {
+        const id = n ? n.id : -1
+        if (id === hoverId) return
+        hoverId = id
+        hoverNode = n
+        hovered(id)
+        marks.requestPaint()
+    }
+    function letGo() {
+        held = false
+        hoverOver(pointer.containsMouse ? nodeAt(pointer.mouseX, pointer.mouseY) : null)
+    }
+    onVisibleChanged: if (!visible && held) letGo()
 
     // Tree units to screen: (x - cx) * zoom + width / 2.
     property real zoom: 0.02
@@ -742,11 +759,12 @@ Item {
     }
 
     MouseArea {
+        id: pointer
         anchors.fill: parent
         enabled: !view.still
         visible: !view.still
         hoverEnabled: true
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         cursorShape: moved ? Qt.ClosedHandCursor : view.hoverId >= 0 ? Qt.PointingHandCursor : Qt.OpenHandCursor
         property real downX: 0
         property real downY: 0
@@ -755,7 +773,7 @@ Item {
         onPressed: (m) => { downX = m.x; downY = m.y; moved = false }
         onPositionChanged: (m) => {
             if (pressed) {
-                if (pressedButtons & Qt.RightButton) return
+                if (pressedButtons & (Qt.RightButton | Qt.MiddleButton)) return
                 if (!moved && Math.hypot(m.x - downX, m.y - downY) < 5) return
                 moved = true
                 // The picture moves; it is drawn again when let go.
@@ -763,18 +781,17 @@ Item {
                 canvas.y = m.y - downY
                 return
             }
-            const n = view.nodeAt(m.x, m.y)
-            const id = n ? n.id : -1
-            if (id !== view.hoverId) {
-                view.hoverId = id
-                view.hoverNode = n
-                view.hovered(id)
-                marks.requestPaint()
-            }
+            if (!view.held) view.hoverOver(view.nodeAt(m.x, m.y))
         }
         onReleased: (m) => {
             if (!moved) {
                 const n = view.nodeAt(m.x, m.y)
+                if (m.button === Qt.MiddleButton) {
+                    // Another point: its window is held instead.
+                    if (view.held && (!n || n.id === view.hoverId)) view.letGo()
+                    else if (n) { view.hoverOver(n); view.held = true }
+                    return
+                }
                 if (n && m.button === Qt.RightButton) view.switched(n.id)
                 else if (n) view.picked(n.id)
                 return
@@ -787,7 +804,7 @@ Item {
             view.draw()
             view.looked(view.cx, view.cy, view.zoom)
         }
-        onExited: if (view.hoverId >= 0) { view.hoverId = -1; view.hoverNode = null; view.hovered(-1); marks.requestPaint() }
+        onExited: if (!view.held) view.hoverOver(null)
         onWheel: (w) => view.zoomAt(w.x, w.y, w.angleDelta.y > 0 ? 1.25 : 0.8)
         onDoubleClicked: (m) => { if (!view.nodeAt(m.x, m.y)) view.fit() }
     }

@@ -275,6 +275,7 @@ end
 local loaded = false
 
 local commands = { }
+local heldNodes
 -- The judgement of the build (pob_judge.lua): `judgePoint`, `advise`.
 local judge
 
@@ -717,6 +718,7 @@ function commands.node(a)
 	end
 	local own = alone and deltas(base, alone) or nil
 	reply.judged = judge.judgePoint(node, own)
+	if not node.alloc then reply.from = judge.givenBy(node) end
 	-- What the point does for the other skills that count and for freezing:
 	-- the numbers above are the main skill's alone.
 	if not (reply.judged and reply.judged.says == "no") then pcall(function()
@@ -2129,7 +2131,20 @@ function commands.retree(a, progress)
 	-- the resistances as they are.
 	local locked = { }
 	for _, id in ipairs(a.keep or { }) do locked[tonumber(id) or 0] = true end
-	local function stays(n) return locked[n.id] or a.notables and (n.type == "Notable" or n.type == "Keystone") end
+	-- A point PoB has no number for would look free to give back: it stays,
+	-- unless it is known to do nothing.
+	local kept, unseen = { }, { }
+	do
+		local calcFunc, base = build.calcsTab:GetMiscCalculator()
+		for id, node in pairs(spec.allocNodes) do
+			if plainNode(node) and judge.unseen(node, calcFunc, base) then
+				unseen[id] = true
+				if node.type == "Notable" or node.type == "Keystone" then kept[#kept + 1] = plain(node.dn or "") end
+			end
+		end
+		table.sort(kept)
+	end
+	local function stays(n) return locked[n.id] or unseen[n.id] or a.notables and (n.type == "Notable" or n.type == "Keystone") end
 	local function resistFalls(from, out)
 		if not a.resists then return false end
 		for _, k in ipairs({ "FireResist", "ColdResist", "LightningResist", "ChaosResist" }) do
@@ -2288,7 +2303,7 @@ function commands.retree(a, progress)
 	collectgarbage()
 	if not ok then error(err) end
 	treePlan = #steps > 0 and { before = before, state = final.state } or nil
-	return { goal = goal, points = budget, moved = spent, before = had, steps = steps, alloc = final.alloc, delta = total.delta, worth = total.worth }
+	return { goal = goal, points = budget, moved = spent, before = had, steps = steps, alloc = final.alloc, delta = total.delta, worth = total.worth, kept = kept }
 end
 
 -- Makes the rebuild last worked out the build's tree (one step to undo).
@@ -2710,8 +2725,13 @@ local function roleOf(lower, at)
 		local e = lastOf(before, WORDING[role])
 		if e > where then best, where = role, e end
 	end
+	-- "Grants Skill: Archon of Chayula".
+	if lower:find("^grants skill") then return "makes" end
+	-- Only what stands before the word speaks of it: "Gain Elemental Archon
+	-- after spending 100% of your Maximum Mana" gives it, whatever is
+	-- counted behind (MN, 2026-12-24).
+	if best == "makes" and not before:find("chance to", 1, true) and (before:find("^[%+%-]?%d") or before:find("%+%d") or firstOf(before, WORDING.scales)) then return "scales" end
 	local modifier = lower:find("^[%+%-]?%d") or lower:find("%+%d") or firstOf(lower, WORDING.scales)
-	if best == "makes" and modifier and not before:find("chance to", 1, true) then return "scales" end
 	if best then return best end
 	if modifier then return "scales" end
 	if firstOf(lower:sub(at), WORDING.uses) then return "uses" end
@@ -2877,6 +2897,16 @@ local function gemLevels(d, out)
 		end
 	end
 	return top, carried
+end
+
+-- Every passive the character has: the points spent, and those an item
+-- gives ("Allocates Dominion" on an amulet), which PoB keeps apart.
+function heldNodes()
+	local all = { }
+	for id, node in pairs(build.spec.allocNodes) do all[id] = node end
+	local env = build.calcsTab.mainEnv
+	for id in pairs(env and env.grantedPassives or { }) do all[id] = all[id] or env.allocNodes[id] or build.spec.nodes[id] end
+	return all
 end
 
 -- The weapons and off-hands the character holds, both sets.
@@ -3138,7 +3168,7 @@ local function ownPart(m, own)
 			elseif p and p.role ~= "with" then part.has[#part.has + 1] = g.d.name end
 		end
 	end
-	for _, node in pairs(build.spec.allocNodes) do
+	for _, node in pairs(heldNodes()) do
 		for _, line in ipairs(node.sd or { }) do
 			if found(line:lower(), m.pats) then part.taken = part.taken + 1 break end
 		end
@@ -3279,6 +3309,7 @@ function commands.idea(a, progress)
 	table.sort(supports, order)
 	-- The passives: the same small point many times over counts once.
 	local granted = grantedParts(m)
+	local held = heldNodes()
 	local nodes, merged, others = { }, { }, 0
 	local ids = { }
 	for id in pairs(build.spec.nodes) do ids[#ids + 1] = id end
@@ -3303,7 +3334,7 @@ function commands.idea(a, progress)
 						nodes[#nodes + 1] = entry
 					end
 					entry.count = entry.count + 1
-					if node.alloc then
+					if node.alloc or held[id] then
 						entry.taken = entry.taken + 1
 					elseif dist < entry.dist then
 						entry.dist, entry.id = dist, id
@@ -3742,9 +3773,9 @@ function commands.brief(a, progress)
 	end
 	add("")
 	local notables = { }
-	for _, node in pairs(build.spec.allocNodes) do
+	for id, node in pairs(heldNodes()) do
 		if not node.isQuestReward and (node.type == "Notable" or node.type == "Keystone") then
-			notables[#notables + 1] = (node.dn or "") .. (node.ascendancyName and " [ascendancy]" or "")
+			notables[#notables + 1] = (node.dn or "") .. (node.ascendancyName and " [ascendancy]" or "") .. (build.spec.allocNodes[id] and "" or " [from an item]")
 		end
 	end
 	table.sort(notables)
@@ -4179,7 +4210,7 @@ end
 gc_parts = {
 	commands = commands, num = num, plain = plain, deltas = deltas, summary = summary, mainSkill = mainSkill, itemView = itemView,
 	gemLines = gemLines, gemFlags = gemFlags, typeName = typeName, flagsOf = flagsOf, dealt = dealt, weaponsHeld = weaponsHeld,
-	found = found, roleOf = roleOf, wordPattern = wordPattern,
+	found = found, roleOf = roleOf, wordPattern = wordPattern, heldNodes = heldNodes,
 	build = function() return build end,
 	loaded = function() return loaded end,
 	open = function(file) return commands.load({ file = file }) end,

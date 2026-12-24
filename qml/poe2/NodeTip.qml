@@ -1,10 +1,12 @@
 import QtQuick
+import ".."
 import "../theme.js" as Theme
 
 // What a point of the passive tree does, beside it as in the game (MN,
 // 2026-12-23): its name with the liquid emotions that anoint it, its lines,
 // whether it is taken, and below what a click would change. It takes no
-// mouse input and stays inside its parent.
+// mouse input and stays inside its parent. Held open (a middle click on the
+// point), it shows a pin that lets it go.
 Item {
     id: tip
     property string name: ""
@@ -29,7 +31,7 @@ Item {
     /// What it does for this build (src/pob_judge.lua): { says: "yes", "no",
     /// "part" or "unsure", why, lines: [{ ok, why }] }, or null.
     property var judged: null
-    readonly property var verdict: !judged ? null : ({ yes: ["WORKS IN YOUR BUILD", "#7fdc9a"], part: ["THE REST WORKS IN YOUR BUILD", "#7fdc9a"], no: ["DOES NOT WORK IN YOUR BUILD, BECAUSE", "#ff6b5e"] })[judged.says] || null
+    readonly property var verdict: !judged ? null : ({ yes: ["WORKS IN YOUR BUILD", "#7fdc9a"], part: ["THE REST WORKS IN YOUR BUILD", "#7fdc9a"], no: ["DOES NOT WORK IN YOUR BUILD, BECAUSE", "#ff6b5e"], unsure: ["NOT SURE", "#e0a526"] })[judged.says] || null
     /// What the point by itself is worth to this build: [{ text, up }].
     property var own: []
     /// What it does for the build's other skills and freezing: [{ name, pct }].
@@ -42,6 +44,11 @@ Item {
     property real atX: 0
     property real atY: 0
     property real gap: 30
+    /// Held open: it stays until let go.
+    property bool held: false
+    /// Whether a middle click holds it (said below while it is not held).
+    property bool holdable: true
+    signal letGo
 
     readonly property bool grand: kind === "Keystone" || kind === "Notable"
     width: Math.min(parent ? parent.width - 16 : 420, Math.max(300, Math.min(460, Math.max(head.implicitWidth + 56, longest.width + 34))))
@@ -69,6 +76,13 @@ Item {
     }
 
     Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.92) }
+    // Held, a click on it does not reach the points under it.
+    MouseArea {
+        anchors.fill: parent
+        enabled: tip.held
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        onClicked: (m) => { if (m.button === Qt.MiddleButton) tip.letGo() }
+    }
     // The name's plate: the game's double frame.
     Rectangle {
         id: plate
@@ -83,6 +97,17 @@ Item {
             color: "transparent"
             border.width: 1
             border.color: "#4d4430"
+        }
+        Item {
+            visible: tip.held
+            anchors.right: parent.right
+            anchors.top: parent.top
+            width: 30
+            height: 30
+            HudIcon { anchors.centerIn: parent; name: "pin"; size: 13; filled: true; color: Theme.accent() }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tip.letGo() }
+            Accessible.role: Accessible.Button
+            Accessible.name: "Let this window go"
         }
         Row {
             id: head
@@ -158,7 +183,7 @@ Item {
         Rectangle {
             // All dead: the red lines above have said it; "the rest works"
             // only where something shows that it does.
-            visible: !!tip.verdict && (tip.judged.says === "yes" || (tip.judged.says === "part" && (tip.own.length > 0 || tip.beside.length > 0 || tip.judged.lines.some(function (l) { return l.ok === true }))))
+            visible: !!tip.verdict && (tip.judged.says === "yes" || tip.judged.says === "unsure" || (tip.judged.says === "part" && (tip.own.length > 0 || tip.beside.length > 0 || tip.judged.lines.some(function (l) { return l.ok === true }))))
             width: parent.width
             height: said.implicitHeight + 14
             color: tip.verdict ? Qt.rgba(tint.r, tint.g, tint.b, 0.13) : "transparent"
@@ -170,7 +195,7 @@ Item {
                 width: parent.width - 20
                 spacing: 2
                 Text { text: tip.verdict ? tip.verdict[0] : ""; color: tip.verdict ? tip.verdict[1] : "#ffffff"; font.family: Theme.display; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 1.2 }
-                Text { width: parent.width; wrapMode: Text.WordWrap; visible: text.length > 0; text: tip.judged && tip.judged.says === "yes" ? tip.judged.why || "" : ""; color: "#dcdce0"; font.family: Theme.body; font.pixelSize: 13 }
+                Text { width: parent.width; wrapMode: Text.WordWrap; visible: text.length > 0; text: tip.judged && (tip.judged.says === "yes" || tip.judged.says === "unsure") ? tip.judged.why || "" : ""; color: "#dcdce0"; font.family: Theme.body; font.pixelSize: 13 }
                 Flow {
                     width: parent.width
                     spacing: 10
@@ -271,6 +296,14 @@ Item {
                     font.weight: Font.Medium
                 }
             }
+        }
+        Text {
+            visible: tip.holdable && !tip.held
+            topPadding: 4
+            text: "Middle click: keep this window open"
+            color: "#77777f"
+            font.family: Theme.body
+            font.pixelSize: 11
         }
     }
 }
