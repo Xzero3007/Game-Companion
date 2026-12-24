@@ -88,6 +88,7 @@ fn main() {
         QmlFile::from("qml/poe2/GemWorth.qml"),
         QmlFile::from("qml/poe2/GearReader.qml"),
         QmlFile::from("qml/poe2/ItemPicture.qml"),
+        QmlFile::from("qml/poe2/BaseValues.qml"),
         QmlFile::from("qml/poe2/NodeTip.qml"),
         QmlFile::from("qml/poe2/TreeLook.qml"),
         QmlFile::from("qml/poe2/StepPane.qml"),

@@ -10,6 +10,8 @@ Rectangle {
     readonly property bool typing: input.activeFocus
     signal edited(string text)
     signal accepted(string text)
+    /// Ready to type over what is there.
+    function begin() { input.forceActiveFocus(); input.selectAll() }
     height: 30
     color: "transparent"
     border.color: input.activeFocus ? Theme.accent() : Theme.edge

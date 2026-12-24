@@ -26,6 +26,9 @@ QtObject {
         for (let i = files.length - 1; i >= 0; i--) if (files[i].file !== followed) return files[i].file
         return ""
     }
+    // Kept once found: an updated build is the newest of the list, and the
+    // mark would go to another one.
+    onMineChanged: if (mine !== "" && prefs.plannerMine !== mine && planner && !planner.demoOn) Qt.callLater(function () { if (store.mine !== "") store.setMine(store.mine) })
     function setMine(file) { Poe2.setPref("plannerMine", JSON.stringify(file)) }
 
     /// file -> its colour's number, for the ones laid over the open build.
@@ -69,6 +72,27 @@ QtObject {
             all[file] = p
             store.plans = all
         }, function (e) { delete store.asked[file]; if (planner.build) planner.fail(e) })
+    }
+    /// A build was written anew or has another name: read again, and what
+    /// was laid over stays so.
+    function forget(file) {
+        const p = Object.assign({}, plans), n = Object.assign({}, numbers)
+        delete p[file]; delete n[file]
+        plans = p; numbers = n
+    }
+    property Connections changes: Connections {
+        target: store.planner
+        function onRenewed(file) { store.forget(file); if (store.on[file] !== undefined) store.read(file) }
+        function onRenamed(from, to) {
+            store.forget(from)
+            if (store.wayFile === from) store.wayFile = ""
+            if (store.on[from] === undefined) return
+            const o = Object.assign({}, store.on)
+            o[to] = o[from]
+            delete o[from]
+            store.on = o
+            store.read(to)
+        }
     }
     // -------------------------------------------- the builds' numbers
 

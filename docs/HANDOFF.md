@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.126 beta (2026-12-24): #286 PoE 2 planner: advice on the whole build, pins in the tree, update and rename builds, base values; dropdowns take clicks again.
 - 0.8.125 beta (2026-12-23): #284 Price check: the wheel over a number field scrolls the list, values are typed only.
 - 0.8.124 beta (2026-12-23): #282 PoE 2 planner rework: tree as in the game, builds compared, STRONGER, CONFIG, window colours.
 - 0.8.123 beta (2026-12-23): #280 Ring in every game and on the desktop, game keys per game, Update my character.

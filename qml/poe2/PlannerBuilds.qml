@@ -101,12 +101,28 @@ Item {
                             NumberText { color: Theme.accentLight(); text: view.found && view.store ? view.store.brief_(view.found.ehp) + " EHP" : "" }
                             NoteText { anchors.verticalCenter: parent.verticalCenter; color: Theme.muted(); text: "computed by the planner" }
                         }
-                        Row {
+                        NoteText {
+                            width: parent.width
+                            visible: !!view.follow && view.follow.renewable.length > 0
+                            topPadding: 4
+                            font.pixelSize: 13
+                            text: "Is it your own character? Update puts it in the place of the build you have: same name, your answers, locks and settings stay."
+                        }
+                        Flow {
+                            width: parent.width
                             topPadding: 4
                             spacing: 8
+                            Repeater {
+                                model: view.follow ? view.follow.renewable.slice(0, 3) : []
+                                delegate: TextButton {
+                                    required property var modelData
+                                    text: "Update " + (modelData.name.length > 26 ? modelData.name.slice(0, 25) + "…" : modelData.name)
+                                    height: 32
+                                    onClicked: view.follow.renew(modelData.file)
+                                }
+                            }
                             TextButton { text: "Follow this build"; height: 32; onClicked: view.follow.startFollowing() }
-                            TextButton { visible: view.follow.canRenew; text: "Update my character"; height: 32; onClicked: view.follow.renew() }
-                            TextButton { text: "Only look"; height: 32; onClicked: view.follow.onlyLook() }
+                            TextButton { text: "Add as a new build"; height: 32; onClicked: view.follow.onlyLook() }
                         }
                     }
                 }

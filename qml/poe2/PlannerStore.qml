@@ -17,7 +17,9 @@ import "verdict.js" as Verdict
 QtObject {
     id: store
     property string demo: ""
-    readonly property bool demoOn: demo.indexOf("planner") >= 0
+    /// GC_DEMO=planner,own-builds: the planner's window as it really runs
+    /// (it writes to $GC_POB_BUILDS), for checks of rename and update.
+    readonly property bool demoOn: demo.indexOf("planner") >= 0 && demo.indexOf("own-builds") < 0
     /// The planner's window shows.
     property bool shown: false
     /// The crafting helper (its item and mod pool; "fits build" goes to its `fits`).
@@ -339,7 +341,7 @@ QtObject {
         // GC_DEMO=planner-stronger: worked out at once.
         if (demoStronger) { demoStronger = false; workOut() }
         // GC_DEMO=planner-sets: a point taken for weapon set II, once.
-        if (demoSets) { demoSets = false; treeSet = 2; take(60230) }
+        if (demoSets) { demoSets = false; setTool("spend", 2); take(60230) }
         // GC_DEMO=planner-itemtext: the main hand's text open, once.
         if (demoItemText) { demoItemText = false; editItem("Weapon 1", "Main hand") }
         showAdviser()
@@ -369,18 +371,93 @@ QtObject {
             }, function (e) { store.loaded(b, ""); store.fail(e) })
         }, fail)
     }
-    /// Saves the open build over itself (after a change made here).
-    /// A newer copy of the open build (the person's character, copied again
-    /// on poe.ninja) takes its place, under the same name.
-    function renew(code) {
-        const file = source
+    /// The person's builds of a class, what the list knows of them: `mine`
+    /// first, never `not` (the followed one).
+    function ofClass(cls, mine, not) {
+        const list = (builds ? builds.builds : []).filter(function (b) { return b.class === cls && b.file !== not })
+        list.sort(function (a, b) { return (b.file === mine) - (a.file === mine) || (b.file === store.source) - (a.file === store.source) })
+        return list
+    }
+    /// A newer copy of a build kept here (the person's character, copied
+    /// again on poe.ninja) takes its place: same name, and what was said
+    /// about it, its locks, pins and CONFIG stay (MN, 2026-12-24: an update
+    /// made a second build).
+    function renew(code, file) {
+        code = String(code || "").trim()
+        file = file || source
         if (!code || !file || demoOn || busy) return
+        const was = source, known = (builds ? builds.builds : []).filter(function (b) { return b.file === file })[0]
         busy = true
         error = ""
-        engine("load", { code: code }).then(function (b) {
-            store.engine("save", { name: file, replace: true }).then(function () { store.loaded(b, file); store.listBuilds(null) }, function (e) { store.loaded(b, ""); store.fail(e) })
+        engine("load", { code: code, keep: file }).then(function (b) {
+            if (known && known.class && b.class !== known.class) {
+                // Not that character: nothing is written, the open one comes back.
+                const say = "That code is a " + b.class + ", \"" + compactName(file) + "\" is a " + known.class + ": nothing was changed. \"Add as a new build\" keeps it beside."
+                if (!was) { store.busy = false; store.error = say; return }
+                store.engine("load", { file: was }).then(function (o) { store.loaded(o, was); store.error = say }, store.fail)
+                return
+            }
+            store.engine("save", { name: file, replace: true, before: true }).then(function (k) {
+                store.lastRenew = k.before ? { file: file, code: k.before, from: known && known.level ? known.level : 0, to: b.level } : null
+                Poe2.setPref("planner", JSON.stringify({ file: file }))
+                // What one updates is one's own.
+                Poe2.setPref("plannerMine", JSON.stringify(file))
+                store.loaded(b, file)
+                store.listBuilds(null)
+                store.renewed(file)
+            }, function (e) { store.loaded(b, ""); store.fail(e) })
+        }, function (e) {
+            store.fail(e)
+            if (was) store.engine("load", { file: was }).then(function (o) { store.loaded(o, was); store.fail(e) }, function () { })
+        })
+    }
+    /// The last update: { file, code (what was there before), from, to
+    /// (levels) }, until it is put back, dismissed or the app ends.
+    property var lastRenew: null
+    /// The wrong build was copied: the one before the update comes back.
+    function putBack() {
+        const l = lastRenew
+        if (!l || demoOn || busy) return
+        busy = true
+        error = ""
+        engine("load", { code: l.code }).then(function (b) {
+            store.engine("save", { name: l.file, replace: true }).then(function () {
+                store.lastRenew = null
+                store.loaded(b, l.file)
+                store.listBuilds(null)
+                store.renewed(l.file)
+            }, store.fail)
         }, fail)
     }
+    /// A build's file was written anew, or has another name now.
+    signal renewed(string file)
+    signal renamed(string from, string to)
+    function compactName(file) { return String(file).split("/").pop() }
+    /// Another name for a build; what is kept with it goes along.
+    function rename(file, name) {
+        name = String(name || "").trim()
+        if (!file || !name || demoOn || name === compactName(file)) return
+        error = ""
+        engine("rename", { file: file, name: name }).then(function (k) {
+            const to = k.file, p = store.prefs
+            const keyed = ["plannerProfile", "plannerLocked", "plannerPins", "plannerOver"]
+            for (let i = 0; i < keyed.length; i++) {
+                const all = p[keyed[i]]
+                if (!all || all[file] === undefined) continue
+                const moved = Object.assign({}, all)
+                moved[to] = moved[file]
+                delete moved[file]
+                Poe2.setPref(keyed[i], JSON.stringify(moved))
+            }
+            if (p.plannerMine === file) Poe2.setPref("plannerMine", JSON.stringify(to))
+            if (p.planner && p.planner.file === file) Poe2.setPref("planner", JSON.stringify({ file: to }))
+            if (store.source === file) store.source = to
+            if (store.lastRenew && store.lastRenew.file === file) store.lastRenew = Object.assign({}, store.lastRenew, { file: to })
+            store.renamed(file, to)
+            store.listBuilds(null)
+        }, fail)
+    }
+    /// Saves the open build over itself (after a change made here).
     function saveNow() {
         if (!build || !source || demoOn) return
         engine("save", { name: source, replace: true }).then(function () { }, fail)
@@ -457,7 +534,7 @@ QtObject {
         askTreeArt()
     }
     onTabChanged: {
-        if (tab === "tree") showTree()
+        if (tab === "tree") { showTree(); pinLater.restart() }
         else if (tab === "stronger" && plan) needTree()
         else if (tab === "builds" && engineState === "ready") listBuilds(null)
         else if ((tab === "character" || tab === "compare") && detailsStale) { details(); compareCopy() }
@@ -478,6 +555,7 @@ QtObject {
         compareCopy()
         judge()
         heatLater.restart()
+        pinLater.restart()
         if (hoverId >= 0) hoverTimer.restart()
         if (picking) askGems()
         if (plan) planStale = true
@@ -513,6 +591,43 @@ QtObject {
         if (!build || id < 0) return
         error = ""
         engine("take", { id: id, attribute: attribute, set: treeSet }).then(edited, fail)
+    }
+    /// What a click in the tree does: "look" pins the point (nothing is
+    /// spent), "spend" takes it or gives it back, for `treeSet` (MN,
+    /// 2026-12-24: first look and pin, spend only after choosing to).
+    property string treeTool: demo.indexOf("tree-spend") >= 0 ? "spend" : "look"
+    function setTool(tool, set) { treeTool = tool; treeSet = set || 0 }
+    /// The points pinned in this build's tree, and what each needs and
+    /// brings: id -> the engine's `node`.
+    readonly property var pins: demoOn ? demoPins : (prefs.plannerPins || {})[source] || []
+    property var demoPins: []
+    property var pinInfo: ({})
+    property int pinRound: 0
+    function togglePin(id) {
+        if (!build || id < 0) return
+        keepPins(pins.indexOf(id) >= 0 ? pins.filter(function (x) { return x !== id }) : pins.concat([id]).slice(-12))
+    }
+    function keepPins(list) {
+        if (demoOn) { demoPins = list; return }
+        const all = Object.assign({}, prefs.plannerPins || {})
+        if (list.length > 0) all[source] = list; else delete all[source]
+        Poe2.setPref("plannerPins", JSON.stringify(all))
+    }
+    readonly property string pinKey: pins.join() + "|" + source + "|" + treeSet
+    onPinKeyChanged: pinLater.restart()
+    property Timer pinLater: Timer { interval: 250; onTriggered: store.askPins() }
+    /// One after the other, only while the tree shows.
+    function askPins() {
+        const round = ++pinRound, list = pins.slice()
+        if (!build || !shown || tab !== "tree") return
+        const got = {}
+        const next = function () {
+            if (round !== store.pinRound) return
+            const id = list.shift()
+            if (id === undefined) { store.pinInfo = got; return }
+            store.engine("node", { id: id, set: store.treeSet }).then(function (n) { got[id] = n; next() }, function () { next() })
+        }
+        next()
     }
     /// What a click in the tree takes: 0 a point for the whole character,
     /// else a point that counts only while that weapon set is held.
@@ -1345,7 +1460,8 @@ QtObject {
     // the test code kept as 0.8.101 did, the planner shut (with craft: the
     // crafting helper's fits).
     readonly property string demoRing: "Item Class: Rings\nRarity: Rare\nSkull Turn\nTopaz Ring\n--------\nRequires: Level 40\n--------\nItem Level: 75\n--------\n+30% to Lightning Resistance (implicit)\n--------\n+88 to maximum Life\n+31% to Fire Resistance\n30% increased Lightning Damage\n"
-    Component.onCompleted: if (demoOn) {
+    Component.onCompleted: if (demo.indexOf("own-builds") >= 0) shown = true
+    else if (demoOn) {
         const parts = demo.split(",")
         const open = parts.some(function (p) { return p === "planner" || (p.indexOf("planner-") === 0 && p !== "planner-verdict") })
         // price,gloves,planner-verdict: the price check beside the test character.
