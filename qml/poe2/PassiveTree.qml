@@ -105,6 +105,11 @@ Item {
     /// person locked (they stay).
     property var bad: []
     property var locked: []
+    /// Points pinned to look at (ids), and the ways there: [[id, …]].
+    property var pinned: []
+    property var pinWays: []
+    onPinnedChanged: marks.requestPaint()
+    onPinWaysChanged: marks.requestPaint()
     onBadChanged: marks.requestPaint()
     onLockedChanged: marks.requestPaint()
     /// Tells a second view beside it where this one looks.
@@ -673,6 +678,17 @@ Item {
                 ctx.font = "bold 14px " + Theme.body
                 ctx.fillText(text, bx, by + 0.5)
             }
+            for (let i = 0; i < view.pinWays.length; i++) {
+                ctx.lineCap = "round"
+                view.trace(ctx, view.wayLinks({ n: -1, ids: view.pinWays[i] }))
+                ctx.strokeStyle = "#05070a"
+                ctx.lineWidth = wide + 1 + 2 * view.thick
+                ctx.stroke()
+                ctx.strokeStyle = "#ffffff"
+                ctx.lineWidth = wide * 0.7
+                ctx.stroke()
+            }
+            for (let i = 0; i < view.pinned.length; i++) badge(ring(view.pinned[i], 9, 5, 3, "#ffffff"), "◆", "#8b5bd6")
             for (let i = 0; i < view.bad.length; i++) badge(ring(view.bad[i], 6, 3, 2, "#ff6b5e"), "!", "#d12f24")
             for (let i = 0; i < view.locked.length; i++) badge(ring(view.locked[i], 6, 3, 2.4, "#ffffff"), "■", "#4a4852")
             // The numbers last: nothing may cover them. The first is on top.

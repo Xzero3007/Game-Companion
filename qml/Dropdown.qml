@@ -11,6 +11,11 @@ Item {
     property string current: ""
     signal chosen(string id)
     property bool open: false
+    /// The list as it was when it opened: one that is given anew meanwhile
+    /// (the session tracker counts on) took the row away between press and
+    /// release, and the click was lost (MN, 2026-12-24).
+    property var listed: []
+    onOpenChanged: if (open) listed = options
 
     implicitHeight: 32
     z: open ? 20 : 0
@@ -73,7 +78,8 @@ Item {
             id: list
             anchors.fill: parent
             clip: true
-            model: dd.options
+            model: dd.listed
+            interactive: false
             boundsBehavior: Flickable.StopAtBounds
             delegate: Item {
                 required property var modelData
@@ -81,7 +87,7 @@ Item {
                 height: 30
                 Rectangle {
                     anchors.fill: parent
-                    color: optMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+                    color: optMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
                 }
                 Rectangle {
                     visible: modelData.id === dd.current
@@ -102,7 +108,9 @@ Item {
                     id: optMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: { dd.open = false; dd.chosen(modelData.id) }
+                    cursorShape: Qt.PointingHandCursor
+                    // Taken with the press: nothing can come between.
+                    onPressed: { const id = modelData.id; dd.open = false; dd.chosen(id) }
                 }
             }
         }

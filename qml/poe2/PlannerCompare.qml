@@ -120,6 +120,8 @@ Item {
         ItemPicture { store: page.pictures; url: page.pictureOf(shown.item); box: 56 }
         Text { visible: !!shown.item; width: parent.width; wrapMode: Text.WordWrap; text: shown.item ? shown.item.name : ""; color: shown.item ? page.rarityTint[shown.item.rarity] : Theme.text(); font.family: Theme.body; font.pixelSize: 13; font.weight: Font.DemiBold }
         Text { visible: !!shown.item && shown.item.base !== shown.item.name; width: parent.width; elide: Text.ElideRight; text: shown.item ? shown.item.base : ""; color: Theme.muted(); font.family: Theme.body; font.pixelSize: 11 }
+        // The base values, as the game writes them (MN, 2026-12-24).
+        BaseValues { width: shown.width; item: shown.item }
         Repeater {
             model: shown.item ? shown.item.lines : []
             delegate: Text { required property var modelData; width: shown.width; wrapMode: Text.WordWrap; text: modelData.text; color: "#a3a3ff"; font.family: Theme.body; font.pixelSize: 12 }

@@ -584,6 +584,11 @@ Item {
                                 }
                             }
                             Item { width: 1; height: 4 }
+                            Note {
+                                readonly property var counts: page.store && page.store.about && page.store.about.skills ? page.store.about.skills.filter(function (x) { return x.counts }).map(function (x) { return x.name }) : []
+                                visible: counts.length > 1
+                                text: "Each step's percent is the mean over " + counts.filter(function (n, i) { return counts.indexOf(n) === i }).join(", ") + (page.store && page.store.about && page.store.about.freeze ? " and how fast you freeze" : "") + ". Which skills count: MY BUILD."
+                            }
                             Header { text: "ALL STEPS TOGETHER" }
                             Numbers { width: Math.min(parent.width, 420); list: row.tree ? page.beforeAfter(row.tree.delta) : [] }
                             Item { width: 1; height: 2 }
@@ -625,7 +630,7 @@ Item {
                                         Say {
                                             visible: gemPanes.swap
                                             textFormat: Text.StyledText
-                                            text: gemPanes.swap ? "<font color=\"#ff6b5e\"><b>× Take out</b></font> " + row.idea.swap.out + (row.idea.swap.brings < 1 ? " (adds no damage here; keep it if you use it for something else)" : " (adds only " + page.compact(row.idea.swap.brings) + " damage per second)") : ""
+                                            text: gemPanes.swap ? "<font color=\"#ff6b5e\"><b>× Take out</b></font> " + row.idea.swap.out + (row.idea.swap.brings < 1 ? " (it adds no damage here, and does nothing for ailments, area or duration)" : " (adds only " + page.compact(row.idea.swap.brings) + " damage per second)") : ""
                                         }
                                         Say { textFormat: Text.StyledText; text: "<font color=\"#46d97a\"><b>+ Put in</b></font> " + row.idea.name + (gemPanes.swap ? " in its place" : " into a free socket") }
                                     }
@@ -643,6 +648,11 @@ Item {
                                 visible: !!row.idea && !!row.idea.swap && row.idea.room
                                 text: !row.idea || !row.idea.swap || !row.idea.room ? "" : page.swaps(row.idea) ? "Or keep all and put it into a free socket: " + page.pct(row.idea.pct) + "."
                                     : "No socket free? In place of " + row.idea.swap.out + " it brings " + page.pct(row.idea.swap.pct) + "."
+                            }
+                            Note {
+                                readonly property string kept: row.group && row.group.supports ? row.group.supports.filter(function (g) { return g.unseen }).map(function (g) { return g.name }).join(", ") : ""
+                                visible: row.kind === "skill" && kept !== ""
+                                text: "Stays as it is: " + kept + ". Path of Building cannot compute all of what it does, so its worth is not judged here."
                             }
                             Note {
                                 visible: !!row.idea && !!row.idea.rare
@@ -685,6 +695,7 @@ Item {
                                         number: 1; title: "NOW YOU WEAR"
                                         ItemPicture { anchors.horizontalCenter: parent.horizontalCenter; store: page.pictures; url: page.pictureOf(gearPanes.item); box: 72 }
                                         Say { text: row.slot.worn; color: gearPanes.item ? page.rarityTint[gearPanes.item.rarity] || Theme.text() : Theme.text(); horizontalAlignment: Text.AlignHCenter; font.weight: Font.DemiBold }
+                                        BaseValues { width: parent.width; item: gearPanes.item }
                                         Repeater {
                                             model: gearPanes.item ? gearPanes.item.lines : []
                                             delegate: Say { required property var modelData; text: modelData.text; color: "#9a9aff" }

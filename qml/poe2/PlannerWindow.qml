@@ -41,6 +41,10 @@ Panel {
     property bool copied: false
     /// The build whose "Delete" was pressed once (asked again before it goes).
     property string deleting: ""
+    /// The build whose name is being changed (its file), or "".
+    property string renaming: ""
+    /// The person's own build, that a code can be the newer state of.
+    readonly property string ownFile: compareStore.mine
     /// The class choice of the tree's side column is open.
     property bool classOpen: false
     /// Gear and skills show their edit buttons.
@@ -434,6 +438,7 @@ Panel {
             font.pixelSize: 11
             bottomPadding: 3
         }
+        BaseValues { width: parent.width; item: itemLines.item }
         Repeater {
             model: itemLines.item ? itemLines.item.lines : []
             delegate: Text {
@@ -472,18 +477,6 @@ Panel {
                     font.pixelSize: 10
                     font.weight: Font.Bold
                     font.letterSpacing: 1.5
-                }
-                Text {
-                    anchors.right: parent.right
-                    text: {
-                        if (!card.item) return ""
-                        const parts = []
-                        for (let i = 0; i < card.item.stats.length; i++) parts.push(card.item.stats[i][0] + " " + Math.round(card.item.stats[i][1]))
-                        return parts.join(" · ")
-                    }
-                    color: Theme.muted()
-                    font.family: Theme.body
-                    font.pixelSize: 10
                 }
             }
             Text {
@@ -1447,6 +1440,33 @@ Panel {
                 Column {
                 width: parent.width - 270
                 height: parent.height
+                // What a click in the tree does (MN, 2026-12-24): look and
+                // pin first; points are spent only after choosing which.
+                Item {
+                    id: toolBar
+                    width: parent.width
+                    height: toolChips.height + 14
+                    Flow {
+                        id: toolChips
+                        x: 8; y: 7
+                        width: parent.width - 16
+                        spacing: 6
+                        Text { height: 24; verticalAlignment: Text.AlignVCenter; text: "A click"; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 13 }
+                        Chip { text: "Pins the point"; icon: "pin"; on: !!win.store && win.store.treeTool === "look"; onClicked: win.store.setTool("look", 0); Accessible.name: "A click pins the point, no point is spent" }
+                        Text { height: 24; leftPadding: 6; verticalAlignment: Text.AlignVCenter; text: "or spends"; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 13 }
+                        Chip { text: "Standard points"; dot: "#fbe9a9"; on: !!win.store && win.store.treeTool === "spend" && win.store.treeSet === 0; onClicked: win.store.setTool("spend", 0) }
+                        Repeater {
+                            model: win.build && win.build.sets ? win.build.sets.count : 0
+                            delegate: Chip {
+                                required property int index
+                                text: "Weapon set " + win.setNames[index]
+                                dot: win.setTints[index]
+                                on: !!win.store && win.store.treeTool === "spend" && win.store.treeSet === index + 1
+                                onClicked: win.store.setTool("spend", index + 1)
+                            }
+                        }
+                    }
+                }
                 // How the other builds are shown.
                 Item {
                     id: compareBar
@@ -1481,7 +1501,7 @@ Panel {
                 }
                 Row {
                 width: parent.width
-                height: parent.height - compareBar.height - numbersBox.height
+                height: parent.height - toolBar.height - compareBar.height - numbersBox.height
                 spacing: 4
                 PassiveTree {
                     id: treeView
@@ -1495,6 +1515,12 @@ Panel {
                     wayAt: compareStore.wayAt
                     bad: win.store && win.store.about && compareStore.layers.length === 0 ? win.store.about.bad.filter(function (b) { return b.says === "no" }).map(function (b) { return b.id }) : []
                     locked: win.store ? win.store.lockedPoints : []
+                    pinned: win.store ? win.store.pins : []
+                    pinWays: {
+                        const out = [], s = win.store
+                        if (s) for (let i = 0; i < s.pins.length; i++) { const n = s.pinInfo[s.pins[i]]; if (n && !n.alloc && n.path && n.path.length > 0) out.push(n.path) }
+                        return out
+                    }
                     onLooked: (x, y, z) => { if (otherTree.visible) otherTree.look(x, y, z) }
                     tree: win.store ? win.store.tree : null
                     alloc: win.build ? win.build.alloc : []
@@ -1516,7 +1542,7 @@ Panel {
                         ? { ids: win.store.nodeInfo.path || [], remove: win.store.nodeInfo.alloc } : null
                     onHovered: (id) => { if (win.store) win.store.hover(id) }
                     onFittedChanged: if (fitted && win.store && win.store.demoHover >= 0 && byId[win.store.demoHover]) { goTo(win.store.demoHover); hoverNode = byId[win.store.demoHover]; hoverId = win.store.demoHover; hovered(hoverId) }
-                    onPicked: (id) => { if (win.store) win.store.take(id) }
+                    onPicked: (id) => { if (!win.store) return; if (win.store.treeTool === "spend") win.store.take(id); else win.store.togglePin(id) }
                     onSwitched: (id) => { if (win.store && win.build) { if (attrs[id]) win.store.switchAttribute(id); else win.store.toggleLock(id) } }
                     NodeTip {
                         id: nodeTip
@@ -1541,11 +1567,16 @@ Panel {
                             if (n.reach === false) return n.whole ? "It counts for the whole character: pick Both to take it."
                                 : to ? "No way to it for weapon set " + to + "." : "Not reachable from your tree."
                             const count = n.points + (n.points === 1 ? " point" : " points")
+                            if (win.store.treeTool !== "spend") {
+                                const pinnedNow = win.store.pins.indexOf(n.id) >= 0
+                                return (pinnedNow ? "Pinned. A click takes the pin off. " : "Click pins it, nothing is spent. ") + (n.alloc ? "Without it (" + count + " back)" : "It needs " + count) + (nodeTip.numbers.length > 0 ? ":" : ". No change in your numbers.")
+                            }
                             return (n.alloc ? "Click gives back " + count : "Click takes " + count + (to ? " for weapon set " + to : "")) + (nodeTip.numbers.length > 0 ? ":" : ". No change in your numbers.")
                         }
                         numbers: win.beforeAfter(info)
                         judged: info && !jewel && info.judged ? info.judged : null
                         own: info && info.own && !jewel ? win.store.changes(info.own, 8) : []
+                        beside: info && info.others && !jewel ? info.others : []
                         atX: node ? treeView.screenX(node) : 0
                         atY: node ? treeView.screenY(node) : 0
                         others: node ? compareStore.layers.filter(function (l) { return l.ids[nodeTip.node.id] === true }) : []
@@ -1569,7 +1600,7 @@ Panel {
                         visible: !!treeView.tree
                         width: parent.width - 16
                         elide: Text.ElideRight
-                        text: "Click: take or give back · right-click: turn an attribute point, lock any other · drag to move · wheel to zoom"
+                        text: (win.store && win.store.treeTool === "spend" ? "Click: take or give back" : "Click: pin or unpin, spends nothing") + " · right-click: turn an attribute point, lock any other · drag to move · wheel to zoom"
                         color: Theme.dim()
                         font.family: Theme.body
                         font.pixelSize: 10
@@ -1726,7 +1757,45 @@ Panel {
                                 }
                                 Rectangle { width: parent.width; height: 1; color: Theme.divider }
                             }
-                            Header { text: "HOW THE TREE IS DRAWN" }
+                            // The pinned points: what each needs and brings.
+                            Header { visible: !!win.store && win.store.pins.length > 0; topPadding: 6; text: "PINNED POINTS" }
+                            Repeater {
+                                model: win.store ? win.store.pins : []
+                                delegate: Rectangle {
+                                    id: pin
+                                    required property int modelData
+                                    readonly property var node: treeView.byId[modelData]
+                                    readonly property var info: win.store.pinInfo[modelData] || null
+                                    width: sideColumn.width
+                                    height: pinText.implicitHeight + 12
+                                    color: pinArea.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : Theme.card()
+                                    Rectangle { width: 3; height: parent.height; color: "#8b5bd6" }
+                                    MouseArea { id: pinArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: treeView.goTo(pin.modelData); Accessible.role: Accessible.Button; Accessible.name: "Show " + (pin.node ? pin.node.name : "the point") }
+                                    Column {
+                                        id: pinText
+                                        x: 11; y: 6
+                                        width: parent.width - 48
+                                        spacing: 2
+                                        Text { width: parent.width; wrapMode: Text.WordWrap; text: pin.node ? win.nodeName(pin.node) : ""; color: Theme.text(); font.family: Theme.body; font.pixelSize: 13; font.weight: Font.DemiBold }
+                                        Text {
+                                            width: parent.width
+                                            wrapMode: Text.WordWrap
+                                            text: !pin.info ? "" : pin.info.alloc ? "You have it. Without it:" : pin.info.reach === false ? "No way to it from your tree." : pin.info.points + (pin.info.points === 1 ? " point away. " : " points away. ") + "With them:"
+                                            color: Theme.muted(); font.family: Theme.body; font.pixelSize: 12
+                                        }
+                                        ChangeFlow { width: parent.width; visible: !!pin.info && pin.info.reach !== false; lead: ""; list: pin.info ? win.store.changes(pin.info.delta, 4) : [] }
+                                        TextButton {
+                                            visible: !!pin.info && !pin.info.alloc && pin.info.reach !== false && win.store.treeTool === "spend"
+                                            text: "Take it" + (win.store && win.store.treeSet > 0 ? " for set " + win.setNames[win.store.treeSet - 1] : "")
+                                            height: 24; pixelSize: 11; pad: 9
+                                            onClicked: win.store.take(pin.modelData)
+                                        }
+                                    }
+                                    TextButton { anchors.right: parent.right; anchors.rightMargin: 5; y: 5; text: "×"; width: 26; height: 26; pad: 0; onClicked: win.store.togglePin(pin.modelData); Accessible.name: "Take the pin off" }
+                                }
+                            }
+                            TextButton { visible: !!win.store && win.store.pins.length > 1; text: "Take all pins off"; height: 24; pixelSize: 11; pad: 9; onClicked: win.store.keepPins([]) }
+                            Header { topPadding: win.store && win.store.pins.length > 0 ? 10 : 0; text: "HOW THE TREE IS DRAWN" }
                             TreeLook { width: parent.width }
                             // Search: what matches lights up in the tree.
                             Item {
@@ -1905,30 +1974,6 @@ Panel {
                                 color: Theme.textSoft()
                                 font.family: Theme.body
                                 font.pixelSize: 12
-                            }
-                            // What a click takes: a point for the whole
-                            // character, or one of a weapon set's.
-                            Row {
-                                visible: !!win.build && !!win.build.sets
-                                spacing: 6
-                                Text { anchors.verticalCenter: parent.verticalCenter; width: 92; text: "Points go to"; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 12 }
-                                Chip {
-                                    text: "Both"
-                                    on: !!win.store && win.store.treeSet === 0
-                                    onClicked: if (win.store) win.store.treeSet = 0
-                                    Accessible.name: "Points for the whole character"
-                                }
-                                Repeater {
-                                    model: win.build && win.build.sets ? win.build.sets.count : 0
-                                    delegate: Chip {
-                                        required property int index
-                                        text: win.setNames[index]
-                                        dot: win.setTints[index]
-                                        on: !!win.store && win.store.treeSet === index + 1
-                                        onClicked: if (win.store) win.store.treeSet = index + 1
-                                        Accessible.name: "Points for weapon set " + win.setNames[index]
-                                    }
-                                }
                             }
                             Text {
                                 readonly property var sets: win.build ? win.build.sets : null
@@ -2249,8 +2294,9 @@ Panel {
                                 id: row
                                 required property var modelData
                                 readonly property bool current: !!win.build && win.store.source === modelData.file
+                                readonly property bool naming: win.renaming === modelData.file
                                 width: buildColumn.width
-                                height: 46
+                                height: naming ? 84 : 46
                                 color: current ? Theme.tint(0.07) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card())
                                 border.color: Theme.divider
                                 Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
@@ -2259,7 +2305,7 @@ Panel {
                                     anchors.leftMargin: 12
                                     anchors.right: changed.left
                                     anchors.rightMargin: 12
-                                    anchors.verticalCenter: parent.verticalCenter
+                                    y: 7
                                     spacing: 1
                                     Text {
                                         width: parent.width
@@ -2281,9 +2327,9 @@ Panel {
                                 }
                                 Text {
                                     id: changed
-                                    anchors.right: removeButton.left
+                                    anchors.right: renameButton.left
                                     anchors.rightMargin: 14
-                                    anchors.verticalCenter: parent.verticalCenter
+                                    y: 16
                                     text: win.when(row.modelData.changed)
                                     color: Theme.dim()
                                     font.family: Theme.body
@@ -2296,12 +2342,47 @@ Panel {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: { win.deleting = ""; win.store.loadFile(row.modelData.file, true) }
                                 }
+                                TextButton {
+                                    id: renameButton
+                                    anchors.right: removeButton.left
+                                    anchors.rightMargin: 6
+                                    y: 11
+                                    text: row.naming ? "Cancel" : "Rename"
+                                    height: 24
+                                    pixelSize: 11
+                                    pad: 10
+                                    onClicked: { win.deleting = ""; win.renaming = row.naming ? "" : row.modelData.file }
+                                    Accessible.name: text + " " + row.modelData.name
+                                }
+                                Loader {
+                                    x: 12; y: 47
+                                    width: parent.width - 24
+                                    active: row.naming
+                                    sourceComponent: Row {
+                                        spacing: 6
+                                        FindField {
+                                            id: newName
+                                            width: 300
+                                            most: 80
+                                            placeholder: "New name"
+                                            Component.onCompleted: { text = row.modelData.name; begin() }
+                                            onAccepted: save.clicked()
+                                        }
+                                        TextButton {
+                                            id: save
+                                            text: "Save the name"
+                                            height: 30
+                                            pixelSize: 11
+                                            onClicked: { win.renaming = ""; win.store.rename(row.modelData.file, newName.text) }
+                                        }
+                                    }
+                                }
                                 // Asked twice: a build that is gone is gone.
                                 TextButton {
                                     id: removeButton
                                     anchors.right: parent.right
                                     anchors.rightMargin: 10
-                                    anchors.verticalCenter: parent.verticalCenter
+                                    y: 11
                                     readonly property bool sure: win.deleting === row.modelData.file
                                     text: sure ? "Really delete" : "Delete"
                                     danger: true
@@ -2328,7 +2409,7 @@ Panel {
                             font.pixelSize: 11
                         }
 
-                        Header { topPadding: 14; bottomPadding: 2; text: "ADD A BUILD FROM A CODE" }
+                        Header { topPadding: 14; bottomPadding: 2; text: "TAKE IN A CODE" }
                         Row {
                             spacing: 8
                             Rectangle {
@@ -2393,7 +2474,7 @@ Panel {
                             }
                             TextButton {
                                 id: loadButton
-                                text: win.store && win.store.busy ? "Loading" : "Load"
+                                text: win.store && win.store.busy ? "Loading" : "Add as a new build"
                                 height: 30
                                 pixelSize: 12
                                 onClicked: {
@@ -2401,6 +2482,24 @@ Panel {
                                     if (codeIn.text.trim() === "") codeIn.paste()
                                     if (codeIn.text.trim() === "") return
                                     win.store.load(codeIn.text, nameIn.text)
+                                    codeIn.text = ""
+                                    nameIn.text = ""
+                                }
+                            }
+                        }
+                        Flow {
+                            width: parent.width
+                            spacing: 8
+                            // The own character's newer state: in its place.
+                            TextButton {
+                                visible: win.ownFile !== "" && !!win.store && !win.store.busy
+                                text: "Update " + compareStore.nameOf(win.ownFile)
+                                height: 30
+                                pixelSize: 12
+                                onClicked: {
+                                    if (codeIn.text.trim() === "") codeIn.paste()
+                                    if (codeIn.text.trim() === "") return
+                                    win.store.renew(codeIn.text, win.ownFile)
                                     codeIn.text = ""
                                     nameIn.text = ""
                                 }
@@ -2417,7 +2516,7 @@ Panel {
                         Text {
                             width: parent.width
                             wrapMode: Text.WordWrap
-                            text: "A code comes from Path of Building (Import/Export Build, Generate, Copy) or from a build site. Paste it into the field (Ctrl+V) and press Load."
+                            text: "A code comes from Path of Building (Import/Export Build, Generate, Copy) or from a build site. Paste it into the field (Ctrl+V). \"Update\" puts it in the place of your own build (same name, your answers and settings stay), \"Add as a new build\" keeps it beside."
                             color: Theme.dim()
                             font.family: Theme.body
                             font.pixelSize: 11

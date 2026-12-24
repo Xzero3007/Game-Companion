@@ -96,14 +96,23 @@ QtObject {
         planner.load(found.code, foundName)
         found = null
     }
-    /// The open build is of the same class, and not the followed one: what
-    /// was copied can be its newer state.
-    readonly property bool canRenew: !!found && !!planner && !!planner.build && planner.source !== "" && !(follow && follow.file === planner.source)
-        && planner.build.class === found.plan.class
-    function renew() {
-        if (!canRenew) return
-        planner.renew(found.code)
+    /// The person's own builds of that class, the one marked as theirs
+    /// first: what was copied can be the newer state of one of them, also
+    /// when another build is open.
+    readonly property var renewable: {
+        if (!found || !planner) return []
+        let mine = ""
+        try { mine = JSON.parse(Poe2.prefs).plannerMine || "" } catch (e) { }
+        return planner.ofClass(found.plan.class, mine || planner.source, follow ? follow.file : "")
+    }
+    function renew(file) {
+        if (!found || !planner || !file) return
+        planner.renew(found.code, file)
         found = null
+    }
+    property Connections names: Connections {
+        target: store.planner
+        function onRenamed(from, to) { if (store.follow && store.follow.file === from) store.setFollow(Object.assign({}, store.follow, { file: to })) }
     }
     function startFollowing() {
         if (!found || !planner) return

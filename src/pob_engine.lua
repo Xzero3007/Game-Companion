@@ -430,6 +430,15 @@ function commands.load(a)
 		if not xml then
 			error("That is not a Path of Building code.")
 		end
+		-- A newer copy of a build kept here (`keep`): the settings for the
+		-- fight stay the person's own.
+		local old = a.keep and gc_read_build(tostring(a.keep))
+		local config = old and (old:match("<Config[ >].-</Config>"))
+		if config then
+			local from, to = xml:find("<Config[ >].-</Config>")
+			if not from then from, to = xml:find("<Config[^>]*/>") end
+			if from then xml = xml:sub(1, from - 1) .. config .. xml:sub(to + 1) end
+		end
 	end
 	if GlobalCache and GlobalCache.cachedData then wipeGlobalCache() end
 	main:SetMode("BUILD", false, a.name or "", xml)
@@ -660,6 +669,8 @@ local function wayTo(spec, node, set)
 	return path
 end
 
+local goalCalculator
+
 -- What taking a node (with its path) or leaving it (with what hangs on it)
 -- changes; `set` prices it as a point of that weapon set.
 function commands.node(a)
@@ -706,6 +717,27 @@ function commands.node(a)
 	end
 	local own = alone and deltas(base, alone) or nil
 	reply.judged = judge.judgePoint(node, own)
+	-- What the point does for the other skills that count and for freezing:
+	-- the numbers above are the main skill's alone.
+	if not (reply.judged and reply.judged.says == "no") then pcall(function()
+		local run, now, counted = goalCalculator()
+		local one = run(node.alloc and { removeNodes = { [node] = true } } or { addNodes = { [node] = true } })
+		local list = { }
+		local function add(name, before, after)
+			if before <= 0 and after <= 0 then return end
+			local pct = before > 0 and (after / before - 1) * 100 or 100
+			if node.alloc then pct = after > 0 and (before / after - 1) * 100 or 100 end
+			if math.abs(pct) >= 0.5 then list[#list + 1] = { name = name, pct = pct } end
+		end
+		for i, s in ipairs(counted.skills) do add(s.name, num(now.gc[i]), num(one.gc[i])) end
+		if counted.freeze then add("freezing (" .. counted.freeze.name .. ")", num(now.gc.freeze), num(one.gc.freeze)) end
+		if #list > 0 then
+			reply.others = list
+			if reply.judged and reply.judged.why then
+				reply.judged.why = reply.judged.why:gsub("%s*The numbers here do not show it%.", "")
+			end
+		end
+	end) end
 	-- What the point itself is worth, taken or not.
 	if own then
 		reply.own = { }
@@ -963,6 +995,12 @@ function commands.save(a)
 	return { file = file }
 end
 
+function commands.rename(a)
+	local file, why = gc_rename_build(tostring(a.file or ""), tostring(a.name or ""))
+	if not file then error(why or "The build could not be renamed.") end
+	return { file = file }
+end
+
 function commands.delete(a)
 	return { gone = gc_delete_build(tostring(a.file or "")) and true or false }
 end
@@ -1007,9 +1045,16 @@ local function itemView(item)
 		if num(a.Armour) > 0 then base[#base + 1] = { "Armour", num(a.Armour) } end
 		if num(a.Evasion) > 0 then base[#base + 1] = { "Evasion", num(a.Evasion) } end
 		if num(a.EnergyShield) > 0 then base[#base + 1] = { "Energy Shield", num(a.EnergyShield) } end
-		if num(a.BlockChance) > 0 then base[#base + 1] = { "Block", num(a.BlockChance) } end
+		if num(a.BlockChance) > 0 then base[#base + 1] = { "Block", string.format("%d%%", math.floor(num(a.BlockChance) + 0.5)) } end
 	end
+	local spirit = num(item.spiritValue) > 0 and num(item.spiritValue) or num(item.base and item.base.spirit)
+	if spirit > 0 then base[#base + 1] = { "Spirit", spirit } end
 	if w and num(w.TotalDPS) > 0 then
+		for _, kind in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do
+			if num(w[kind .. "Max"]) > 0 then base[#base + 1] = { kind .. " Damage", string.format("%d to %d", num(w[kind .. "Min"]), num(w[kind .. "Max"])) } end
+		end
+		if num(w.CritChance) > 0 then base[#base + 1] = { "Critical Hit Chance", string.format("%.2f%%", num(w.CritChance)) } end
+		if num(w.AttackRate) > 0 then base[#base + 1] = { "Attacks per Second", string.format("%.2f", num(w.AttackRate)) } end
 		base[#base + 1] = { "Weapon DPS", num(w.TotalDPS) }
 	end
 	local title = item.title or ""
@@ -1795,6 +1840,86 @@ local function goalWeights(goal)
 	return w
 end
 
+-- PoB's calculator for "stronger": beside the main skill it computes the
+-- other skills that count and how fast the build freezes (pob_judge.lua's
+-- `counted`), each as the main skill in turn; `worth` reads them from `gc`.
+-- The third answer, given back in, keeps the same skills over a long search.
+-- With `ratios` (what a change did to each other skill, kept from an earlier
+-- calculation) only the main skill is computed: for the many tries of a search.
+goalCalculator = function(counted)
+	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	if not counted then
+		local ok, list = pcall(judge.counted)
+		counted = ok and list or { skills = { } }
+	end
+	if #counted.skills == 0 and not counted.freeze then return calcFunc, base, counted end
+	local groups = build.skillsTab.socketGroupList
+	local function other(s, over)
+		local g = groups[s.group]
+		local with, was = { }, g.mainActiveSkill
+		for k, v in pairs(over or { }) do with[k] = v end
+		with.mainSocketGroup = s.group
+		g.mainActiveSkill = s.at
+		local fine, out = pcall(calcFunc, with)
+		g.mainActiveSkill = was
+		return fine and out or { }
+	end
+	local function more(over)
+		local gc = { }
+		for i, s in ipairs(counted.skills) do
+			local out = other(s, over)
+			gc[i] = num(out.CombinedDPS)
+			if counted.freeze == s then gc.freeze = num(out.FreezeBuildupAvg) end
+		end
+		return gc
+	end
+	local function run(over, ratios)
+		local out = calcFunc(over)
+		if ratios then
+			out.gc = { }
+			for k, v in pairs(base.gc) do out.gc[k] = v * (ratios[k] or 1) end
+			return out
+		end
+		out.gc = more(over)
+		if counted.freeze and not out.gc.freeze then
+			out.gc.freeze = counted.freeze.main and num(out.FreezeBuildupAvg) or num(other(counted.freeze, over).FreezeBuildupAvg)
+		end
+		return out
+	end
+	base.gc = run({ }).gc
+	return run, base, counted
+end
+
+-- What a change did to the other skills that count, as `run`'s `ratios`.
+local function gcRatios(base, out)
+	if not (base.gc and out.gc) then return nil end
+	local ratios = { }
+	for k, v in pairs(base.gc) do ratios[k] = v > 0 and num(out.gc[k]) / v or 1 end
+	return ratios
+end
+
+local function bothRatios(a, b)
+	if not (a and b) then return a or b end
+	local ratios = { }
+	for k, v in pairs(a) do ratios[k] = v * (b[k] or 1) end
+	return ratios
+end
+
+-- The damage side of a change, in percent: the mean over the skills that
+-- count, and how fast the build freezes when it lives on that.
+local function damageGain(base, out)
+	local function gain(after, before)
+		if before > 0 then return (after / before - 1) * 100 end
+		return after > 0 and 100 or 0
+	end
+	local sum, n = gain(dps(out), dps(base)), 1
+	if base.gc and out.gc then
+		for i, v in ipairs(base.gc) do sum, n = sum + gain(num(out.gc[i]), v), n + 1 end
+		if num(base.gc.freeze) > 0 then sum, n = sum + gain(num(out.gc.freeze), base.gc.freeze), n + 1 end
+	end
+	return sum / n
+end
+
 -- A change's worth for the goal: percent of what the build has now (for
 -- both, the mean of the two).
 local function worth(base, out, goal)
@@ -1802,7 +1927,7 @@ local function worth(base, out, goal)
 		if before > 0 then return (after / before - 1) * 100 end
 		return after > 0 and 100 or 0
 	end
-	local d = gain(dps(out), dps(base))
+	local d = damageGain(base, out)
 	local e = gain(num(out.TotalEHP), num(base.TotalEHP))
 	if goal == "damage" then return d end
 	if goal == "defence" then return e end
@@ -1897,7 +2022,7 @@ function commands.slotmods(a, progress)
 			return new("Item"):Item("Rarity: RARE\nStat Tester\n" .. worn.baseName .. "\n" .. table.concat(best, "\n"))
 		end)
 		if ok and item and item.base then
-			local calcFunc, base = build.calcsTab:GetMiscCalculator()
+			local calcFunc, base = goalCalculator()
 			local okCalc, out = pcall(calcFunc, { repSlotName = slot.slotName, repItem = item })
 			if okCalc and out then ideal = { lines = best, delta = deltas(base, out), worth = worth(base, out, goal) } end
 		end
@@ -1928,7 +2053,7 @@ function commands.offers(a)
 		local call = table.remove(requests.requestQueue["fetch"])
 		pcall(call.callback, tostring(body), nil)
 	end
-	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	local calcFunc, base = goalCalculator()
 	local offers = { }
 	for _, entry in ipairs(listed) do
 		local ok, item = pcall(function() return new("Item"):Item(entry.item_string) end)
@@ -1962,7 +2087,7 @@ end
 -- The side the goal does not look at may give way a little, not more.
 local function tooDear(origin, out, goal)
 	if goal == "damage" then return num(out.TotalEHP) < num(origin.TotalEHP) * 0.98 end
-	if goal == "defence" then return dps(out) < dps(origin) * 0.98 end
+	if goal == "defence" then return damageGain(origin, out) < -2 end
 	return false
 end
 
@@ -2014,16 +2139,17 @@ function commands.retree(a, progress)
 	local saved = spec:CreateUndoState()
 	local mode = spec.allocMode
 	spec.allocMode = 0
-	local _, origin = build.calcsTab:GetMiscCalculator()
+	local _, origin, counted = goalCalculator()
 	local steps = { }
 	local spent = 0
 	local had = { }
 	for id in pairs(spec.allocNodes) do had[#had + 1] = id end
 	local final, total
-	local known = { }
+	-- What each change does to the other skills that count is computed once.
+	local known, ratiosOf = { }, { }
 	local ok, err = pcall(function()
 		for round = 1, 60 do
-			local calcFunc, base = build.calcsTab:GetMiscCalculator()
+			local calcFunc, base = goalCalculator(counted)
 			local used, _, _, _, w1, w2, w3 = spec:CountAllocNodes()
 			-- A weapon set's points cost what its fullest set holds.
 			local free = math.max(0, pointsAllowed(base) - (used - w1 - w2 - w3) - math.max(w1, w2, w3))
@@ -2041,8 +2167,12 @@ function commands.retree(a, progress)
 								or (n.type == "Socket" and (spec.jewels[n.id] or 0) ~= 0) then fine = false end
 						end
 						if fine then
-							local okCalc, out = pcall(calcFunc, { removeNodes = set })
-							if okCalc and out then outs[#outs + 1] = { node = node, n = #deps, set = set, worth = worth(base, out, goal) } end
+							local key = "out" .. node.id .. "/" .. #deps
+							local okCalc, out = pcall(calcFunc, { removeNodes = set }, ratiosOf[key])
+							if okCalc and out then
+								ratiosOf[key] = ratiosOf[key] or gcRatios(base, out)
+								outs[#outs + 1] = { node = node, n = #deps, set = set, worth = worth(base, out, goal), ratios = ratiosOf[key] }
+							end
 							tidy()
 						end
 					end
@@ -2061,7 +2191,8 @@ function commands.retree(a, progress)
 			local ins = { }
 			local reach = math.min(4, free + math.min(3, budget - spent))
 			local function price(entry)
-				local okCalc, out = pcall(calcFunc, { addNodes = entry.set })
+				local okCalc, out = pcall(calcFunc, { addNodes = entry.set }, ratiosOf[entry.key])
+				if okCalc and out then ratiosOf[entry.key] = ratiosOf[entry.key] or gcRatios(base, out) end
 				entry.worth = okCalc and out and worth(base, out, goal) or 0
 				entry.old = false
 				known[entry.node.id] = { key = entry.key, worth = entry.worth }
@@ -2116,7 +2247,7 @@ function commands.retree(a, progress)
 							end
 						end
 						if held then
-							local okCalc, out = pcall(calcFunc, { addNodes = add.set, removeNodes = take and take.set or nil })
+							local okCalc, out = pcall(calcFunc, { addNodes = add.set, removeNodes = take and take.set or nil }, bothRatios(ratiosOf[add.key], take and take.ratios))
 							if okCalc and out and not broken(base, out) and not tooDear(origin, out, goal) and not resistFalls(origin, out) then
 								-- The first of equals wins: the same answer every time.
 								local w = worth(base, out, goal)
@@ -2142,7 +2273,7 @@ function commands.retree(a, progress)
 			steps[#steps + 1] = step
 			progress({ done = math.min(95, math.floor(spent / math.max(budget, 1) * 100)), steps = #steps })
 		end
-		local _, after = build.calcsTab:GetMiscCalculator()
+		local _, after = goalCalculator(counted)
 		final = { state = spec:CreateUndoState(), alloc = { } }
 		for id in pairs(spec.allocNodes) do final.alloc[#final.alloc + 1] = id end
 		total = { delta = deltas(origin, after), worth = worth(origin, after, goal) }
@@ -2208,22 +2339,40 @@ function commands.resupport(a, progress)
 		local i, g, now = o.i, o.g, o.now
 		local skillsOf = g.displaySkillList
 		local over = { mainSocketGroup = i }
+		-- The damage, and beside it what a swap must not cost the skill: how
+		-- it freezes, shocks, ignites and chills, and how far it reaches.
+		local KEEP = { "FreezeBuildupAvg", "ShockChanceOnHit", "IgniteChanceOnHit", "ChillChanceOnHit", "ElectrocuteBuildupAvg", "HeavyStunBuildupAvg", "AreaOfEffectRadius", "Duration" }
 		local function tried()
 			local okCalc, out = pcall(calcFunc, over)
 			tidy()
-			return okCalc and out and num(out.CombinedDPS) or 0
+			if not okCalc or not out then return 0, { } end
+			local rest = { }
+			for _, k in ipairs(KEEP) do rest[k] = num(out[k]) end
+			return num(out.CombinedDPS), rest
 		end
+		local function poorer(rest, than)
+			for _, k in ipairs(KEEP) do
+				if num(rest[k]) < num(than[k]) * 0.9 - 1e-6 then return true end
+			end
+			return false
+		end
+		local _, asIs = tried()
 		-- What each support there brings.
 		local have, weakest = { }, nil
 		for k, gem in ipairs(g.gemList) do
 			local d = gem.gemData
 			if d and d.grantedEffect and d.grantedEffect.support and gem.enabled ~= false then
 				table.remove(g.gemList, k)
-				local without = tried()
+				local without, rest = tried()
 				table.insert(g.gemList, k, gem)
 				local entry = { index = k, name = d.name, brings = now - without }
 				have[#have + 1] = entry
-				if not weakest or entry.brings < weakest.brings then weakest = entry end
+				-- Only one PoB computes in full, and that does nothing but
+				-- damage here, may be called weak (MN, 2026-12-24: Spell
+				-- Cascade on Frost Wall counted as 30% less damage).
+				if judge.uncounted(d) then entry.unseen = true
+				elseif poorer(rest, asIs) then entry.helps = true
+				elseif not weakest or entry.brings < weakest.brings then weakest = entry end
 			end
 		end
 		-- The fitting supports the character does not use yet.
@@ -2236,13 +2385,13 @@ function commands.resupport(a, progress)
 				for _, skill in ipairs(skillsOf) do
 					if calcLib.canGrantedEffectSupportActiveSkill(e, skill) then fit = true break end
 				end
-				if fit then
+				if fit and not judge.against(id, d) then
 					local inst = newGem(id, d)
 					inst.gemData = d
 					table.insert(g.gemList, inst)
-					local with = tried()
+					local with, rest = tried()
 					table.remove(g.gemList)
-					if with > now then fits[#fits + 1] = { id = id, name = d.name, lineage = e.isLineage and true or false, gain = with - now, inst = inst } end
+					if with > now and not poorer(rest, asIs) then fits[#fits + 1] = { id = id, name = d.name, lineage = e.isLineage and true or false, gain = with - now, inst = inst } end
 				end
 			end
 		end
@@ -2263,10 +2412,10 @@ function commands.resupport(a, progress)
 			if weakest then
 				local gem = table.remove(g.gemList, weakest.index)
 				table.insert(g.gemList, f.inst)
-				local with = tried()
+				local with, rest = tried()
 				table.remove(g.gemList)
 				table.insert(g.gemList, weakest.index, gem)
-				if (with - now) / now > 0.01 then
+				if not poorer(rest, asIs) and (with - now) / now > 0.01 then
 					idea.swap = { index = weakest.index, out = weakest.name, brings = weakest.brings, gain = with - now, pct = (with - now) / now * 100 }
 				end
 			end

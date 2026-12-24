@@ -26,6 +26,15 @@ Item {
         return out
     }
 
+    /// The skills that hit, each name once (the strongest).
+    readonly property var skills: {
+        const out = [], seen = {}
+        const list = about && about.skills ? about.skills.slice() : []
+        list.sort(function (a, b) { return (b.main - a.main) || (b.counts - a.counts) || b.dps - a.dps })
+        for (let i = 0; i < list.length; i++) if (!seen[list[i].name] && (list[i].dps > 0 || list[i].counts)) { seen[list[i].name] = true; out.push(list[i]) }
+        return out
+    }
+
     component Head: Text { color: Theme.text(); font.family: Theme.display; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 2; bottomPadding: 2 }
     component Say: Text { width: parent ? parent.width : 0; wrapMode: Text.WordWrap; color: Theme.muted(); font.family: Theme.body; font.pixelSize: 12 }
     // A question with its answers; the first is usually "as found".
@@ -104,10 +113,72 @@ Item {
             Item { width: 1; height: 6 }
             Ask {
                 name: "Main skill"
-                says: page.about ? (page.about.kind === "spell" ? "A spell. " : page.about.kind === "attack" ? "An attack. " : page.about.kind === "minions" ? "Minions. " : "") + "Every number in the planner is this skill's." : ""
+                says: page.about ? (page.about.kind === "spell" ? "A spell. " : page.about.kind === "attack" ? "An attack. " : page.about.kind === "minions" ? "Minions. " : "") + "The big numbers (DPS) are this skill's. Advice counts the others below too." : ""
                 choices: page.about ? page.about.groups.map(function (g) { return [g.group, g.name] }) : []
                 now: { const g = page.about ? page.about.groups.filter(function (x) { return x.main })[0] : null; return g ? g.group : 0 }
                 onChosen: (v) => { if (v !== now) page.store.setMain(v) }
+            }
+            Ask {
+                visible: !!page.about && (page.about.freezeHit > 0 || page.about.freeze)
+                name: "Does your build live on freezing?"
+                says: { const a = page.about; return !a ? "" : (a.freezeFound ? "It looks so: " : "It does not look so. ") + (a.freezeFound ? (a.freezers.length > 0 ? a.freezers.slice(0, 3).join(", ") + "; " : "") + a.freezeBy + " freezes best." : "Say yes if it does.") + " Yes: freezing counts in every advice, and nothing that weakens it is proposed." }
+                choices: [[undefined, "As found"], [true, "Yes"], [false, "No"]]
+                now: page.profile.freeze
+                onChosen: (v) => page.store.say("freeze", v)
+            }
+            Column {
+                width: parent.width
+                spacing: 3
+                visible: !!page.about && page.skills.length > 1
+                Text { text: "Skills that count"; color: Theme.text(); font.family: Theme.body; font.pixelSize: 14; font.weight: Font.DemiBold }
+                Say { text: "Ticked: a point, support or item is judged by what it does for these together. The damage is of one use after the other, without what skills do to each other." }
+                Repeater {
+                    model: page.skills
+                    delegate: Item {
+                        id: skill
+                        required property var modelData
+                        width: parent ? parent.width : 0
+                        height: skillText.implicitHeight + 8
+                        Rectangle {
+                            y: 5
+                            width: 16; height: 16
+                            color: "transparent"
+                            border.width: 2
+                            border.color: skill.modelData.counts ? Theme.accent() : "#6a6772"
+                            Rectangle { visible: skill.modelData.counts; anchors.centerIn: parent; width: 8; height: 8; color: Theme.accent() }
+                        }
+                        Column {
+                            id: skillText
+                            x: 26; y: 3
+                            width: parent.width - 26
+                            Text { width: parent.width; elide: Text.ElideRight; text: skill.modelData.name + (skill.modelData.main ? "  ·  main skill" : ""); color: Theme.text(); font.family: Theme.body; font.pixelSize: 13 }
+                            Say {
+                                text: {
+                                    const s = skill.modelData, parts = []
+                                    if (s.hit > 0) parts.push(page.store.brief_(s.hit) + " a hit")
+                                    if (s.dps > 0) parts.push(page.store.brief_(s.dps) + " DPS")
+                                    for (let i = 0; i < s.ailments.length; i++) if (s.ailments[i][0] !== "Freeze" && s.ailments[i][1] >= 5) parts.push(s.ailments[i][0].toLowerCase() + " " + Math.round(s.ailments[i][1]) + "%")
+                                    return parts.join(" · ") + (s.beyond ? ". " + s.beyond : "")
+                                }
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: !skill.modelData.main
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: {
+                                const on = page.skills.filter(function (x) { return x.counts }).map(function (x) { return x.name })
+                                const n = skill.modelData.name
+                                page.store.say("skills", skill.modelData.counts ? on.filter(function (x) { return x !== n }) : on.concat([n]))
+                            }
+                            Accessible.role: Accessible.CheckBox
+                            Accessible.checked: skill.modelData.counts
+                            Accessible.name: skill.modelData.name + " counts"
+                        }
+                    }
+                }
+                TextButton { visible: page.profile.skills !== undefined; text: "As found"; height: 24; pixelSize: 11; pad: 9; onClicked: page.store.say("skills", undefined) }
+                Item { width: 1; height: 7 }
             }
             Many {
                 name: "Damage"

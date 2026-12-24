@@ -32,6 +32,8 @@ Item {
     readonly property var verdict: !judged ? null : ({ yes: ["WORKS IN YOUR BUILD", "#7fdc9a"], part: ["THE REST WORKS IN YOUR BUILD", "#7fdc9a"], no: ["DOES NOT WORK IN YOUR BUILD, BECAUSE", "#ff6b5e"] })[judged.says] || null
     /// What the point by itself is worth to this build: [{ text, up }].
     property var own: []
+    /// What it does for the build's other skills and freezing: [{ name, pct }].
+    property var beside: []
     /// A line of the point that does nothing: on red, with the reason.
     function dead(i) { const l = judged && judged.lines ? judged.lines[i] : null; return !!l && l.ok === false }
     /// The reason under a dead line, once for lines that share it.
@@ -156,7 +158,7 @@ Item {
         Rectangle {
             // All dead: the red lines above have said it; "the rest works"
             // only where something shows that it does.
-            visible: !!tip.verdict && (tip.judged.says === "yes" || (tip.judged.says === "part" && (tip.own.length > 0 || tip.judged.lines.some(function (l) { return l.ok === true }))))
+            visible: !!tip.verdict && (tip.judged.says === "yes" || (tip.judged.says === "part" && (tip.own.length > 0 || tip.beside.length > 0 || tip.judged.lines.some(function (l) { return l.ok === true }))))
             width: parent.width
             height: said.implicitHeight + 14
             color: tip.verdict ? Qt.rgba(tint.r, tint.g, tint.b, 0.13) : "transparent"
@@ -177,6 +179,19 @@ Item {
                     Repeater {
                         model: tip.own
                         delegate: Text { required property var modelData; text: modelData.text; color: modelData.up ? "#7fdc9a" : "#ff8a7d"; font.family: Theme.body; font.pixelSize: 14; font.weight: Font.DemiBold }
+                    }
+                }
+                Repeater {
+                    model: tip.beside
+                    delegate: Text {
+                        required property var modelData
+                        width: said.width
+                        wrapMode: Text.WordWrap
+                        text: (modelData.pct > 0 ? "+" : "−") + Math.abs(modelData.pct).toFixed(1) + "% " + (modelData.name.indexOf("freezing") === 0 ? modelData.name : "damage with " + modelData.name)
+                        color: modelData.pct > 0 ? "#7fdc9a" : "#ff8a7d"
+                        font.family: Theme.body
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
                     }
                 }
             }
