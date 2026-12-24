@@ -18134,6 +18134,7 @@ var EE2 = (() => {
       choices,
       anyMin: 1
     };
+    current.noSanct = !item.isSanctified;
     if (prefs.ninja) load(league);
     const f = preset(current).filters;
     if (api(current) === "bulk") f.trade.listingType = "online";
@@ -18225,6 +18226,13 @@ var EE2 = (() => {
       max: null,
       disabled: !!f.unidentified.disabled
     });
+    if (sanctOk(c)) filters.push({
+      key: "sanctified",
+      label: "Not sanctified",
+      value: null,
+      max: null,
+      disabled: !c.noSanct
+    });
     if (f.rarity && f.rarity.value) filters.push({
       key: "rarity",
       label: RARITY[f.rarity.value] || f.rarity.value,
@@ -18246,6 +18254,8 @@ var EE2 = (() => {
       category: it.category || "",
       itemLevel: it.itemLevel || 0,
       corrupted: !!it.isCorrupted,
+      // Sanctified: can no longer be instilled, and most crafting cannot touch it.
+      sanctified: !!it.isSanctified,
       // The search from nothing: its own switches for corruption and the base.
       blank: !!c.blank,
       corrupt: c.blank ? c.corrupt || "no" : "",
@@ -18341,6 +18351,23 @@ var EE2 = (() => {
   }
   var WEARABLE = ["Helmet", "Body Armour", "Gloves", "Boots", "Shield", "Amulet", "Belt", "Ring", "Jewel", "Quiver", "Claw", "Bow", "Sceptre", "Wand", "Staff", "Warstaff", "Dagger", "One Hand Axe", "Two Hand Axe", "One Hand Mace", "Two Hand Mace", "One Hand Sword", "Two Hand Sword", "Crossbow", "Focus", "Spear", "Flail", "Buckler", "Talisman", "Trap", "Tower Shield", "Targe", "Crest Shield"];
   var LOWER = 0.85;
+  function sanctOk(c) {
+    if (c.blank) return true;
+    return api(c) !== "bulk" && c.item.rarity !== "Unique" && WEARABLE.indexOf(String(c.item.category)) >= 0;
+  }
+  function sanctFilter(c, req) {
+    const q = req && req.query;
+    if (!q || !sanctOk(c)) return;
+    if (!q.filters) q.filters = {};
+    const misc = q.filters.misc_filters || (q.filters.misc_filters = {
+      filters: {}
+    });
+    if (!misc.filters) misc.filters = {};
+    if (c.noSanct) misc.filters.sanctified = {
+      option: "false"
+    };else delete misc.filters.sanctified;
+    if (!Object.keys(misc.filters).length) delete q.filters.misc_filters;
+  }
   function lowerOf(c) {
     const out = [];
     preset(c).stats.forEach((s, index) => {
@@ -18831,6 +18858,7 @@ var EE2 = (() => {
   function request(c, stats) {
     const p = preset(c);
     const req = createTradeRequest(p.filters, stats || p.stats, c.item);
+    sanctFilter(c, req);
     if (stats) return req;
     if (c.blank) blankFilters(c, req);
     const any = anyStats(c);
@@ -18862,6 +18890,10 @@ var EE2 = (() => {
   }
   function setFilter(key, disabled, value) {
     if (!current) return view();
+    if (key === "sanctified") {
+      if (sanctOk(current)) current.noSanct = !disabled;
+      return view();
+    }
     const f = preset(current).filters;
     const v = f[key];
     if (v && typeof v === "object") {
@@ -19209,6 +19241,8 @@ var EE2 = (() => {
       quality: r.quality || "",
       level: r.level || "",
       corrupted: !!r.corrupted,
+      // EE2 marks a Sanctified listing by a tag in the site's sanctified colour.
+      sanctified: !!(r.displayItem && (r.displayItem.itemTags || []).some(t3 => t3.color === 8732)),
       instant: !!r.isInstantBuyout,
       mine: !!r.isMine
     };

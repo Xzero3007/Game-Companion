@@ -95,7 +95,7 @@ EE2.setup(__gcHost);
 const DEMO: &str = r#"
 __gcHost.request = function (url) {
     var listing = function (i, amount, currency, account, hours, online) {
-        return { id: "r" + i, listing: { indexed: new Date(Date.now() - hours * 3600000).toISOString(), price: { type: "~price", amount: amount, currency: currency }, account: { name: account, lastCharacterName: account, online: online ? { league: "Standard" } : null } }, item: { ilvl: 79 + (i % 3), rarity: "Rare", frameType: 2, name: ["Grim Bane", "Storm Song", "Dread Thirst"][i % 3], typeLine: "Rider Bow", identified: true, corrupted: i === 3 ? true : undefined,
+        return { id: "r" + i, listing: { indexed: new Date(Date.now() - hours * 3600000).toISOString(), price: { type: "~price", amount: amount, currency: currency }, account: { name: account, lastCharacterName: account, online: online ? { league: "Standard" } : null } }, item: { ilvl: 79 + (i % 3), rarity: "Rare", frameType: 2, name: ["Grim Bane", "Storm Song", "Dread Thirst"][i % 3], typeLine: "Rider Bow", identified: true, corrupted: i === 3 ? true : undefined, sanctified: i === 4 ? true : undefined,
             properties: [{ name: "Physical Damage", values: [["36-61", 0]], displayMode: 0, type: 9 }, { name: "Critical Hit Chance", values: [["5.00%", 0]], displayMode: 0, type: 12 }, { name: "Attacks per Second", values: [["1.20", 0]], displayMode: 0, type: 13 }],
             requirements: [{ name: "Level", values: [["51", 0]], displayMode: 0 }, { name: "Dex", values: [["103", 0]], displayMode: 1 }],
             extended: { dps: 58.2, pdps: 58.2, edps: 0, mods: {}, hashes: {} },
