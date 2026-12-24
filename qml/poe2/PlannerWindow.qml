@@ -22,7 +22,8 @@ Panel {
     // Esc closes it once a click into it gave it the keys (unlocked only:
     // locked, the game keeps the keyboard).
     focus: true
-    Keys.onEscapePressed: closeClicked()
+    // Esc lets a held window go first.
+    Keys.onEscapePressed: { if (treeView.held) treeView.letGo(); else if (otherTree.held) otherTree.letGo(); else closeClicked() }
     panelId: "poe2-planner"
     title: "Planner"
     tag: "PoE 2"
@@ -1560,6 +1561,8 @@ Panel {
                     NodeTip {
                         id: nodeTip
                         readonly property var node: treeView.hoverNode
+                        held: treeView.held
+                        onLetGo: treeView.letGo()
                         readonly property var info: win.store && win.store.nodeInfo && node && win.store.nodeInfo.id === node.id ? win.store.nodeInfo : null
                         readonly property var jewel: node && win.build && win.build.jewels ? win.build.jewels[node.id] : undefined
                         readonly property int set: node && treeView.sets[node.id] ? treeView.sets[node.id] : 0
@@ -1571,7 +1574,7 @@ Panel {
                         pictures: win.pictures
                         icons: win.emotionIcons
                         taken: !!node && treeView.allocSet[node.id] === true
-                        takenText: !taken ? "Unallocated" : set > 0 ? "Allocated for weapon set " + win.setNames[set - 1] : "Allocated"
+                        takenText: !taken ? (info && info.from ? "You have it from " + info.from : "Unallocated") : set > 0 ? "Allocated for weapon set " + win.setNames[set - 1] : "Allocated"
                         takenTint: !taken ? "#9a9aa0" : set > 0 ? win.setTints[set - 1] : "#fbe9a9"
                         click: {
                             const n = info
@@ -1613,7 +1616,7 @@ Panel {
                         visible: !!treeView.tree
                         width: parent.width - 16
                         elide: Text.ElideRight
-                        text: (win.store && win.store.treeTool === "spend" ? "Click: take or give back" : "Click: pin or unpin, spends nothing") + " · right-click: turn an attribute point, lock any other · drag to move · wheel to zoom"
+                        text: (win.store && win.store.treeTool === "spend" ? "Click: take or give back" : "Click: pin or unpin, spends nothing") + " · right-click: turn an attribute point, lock any other · middle click: keep its window open · drag to move · wheel to zoom"
                         color: Theme.dim()
                         font.family: Theme.body
                         font.pixelSize: 10
@@ -1641,6 +1644,8 @@ Panel {
                     onLooked: (x, y, z) => { if (visible && fitted) treeView.look(x, y, z) }
                     NodeTip {
                         readonly property var node: otherTree.hoverNode
+                        held: otherTree.held
+                        onLetGo: otherTree.letGo()
                         visible: !!node
                         name: node ? node.name : ""
                         kind: node ? node.kind : ""
