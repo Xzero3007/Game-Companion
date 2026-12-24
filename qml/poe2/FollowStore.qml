@@ -211,14 +211,16 @@ QtObject {
         let token = ""
         for (let i = 0; i < 24; i++) token += "0123456789abcdef"[Math.floor(Math.random() * 16)]
         asking = { token: token, file: file, role: roleOf(file) }
+        Companion.setBuildAsk(token)
         say("Waiting for Brave: the page opens, is read and closes again.", false)
-        if (!Poe2Files.openBuildPage(page, token)) { asking = null; say("The page could not be opened.", true); return }
+        if (!Poe2Files.openBuildPage(page, token)) { asking = null; Companion.setBuildAsk(""); say("The page could not be opened.", true); return }
         waiting.restart()
     }
     property Timer waiting: Timer {
         interval: 90000
         onTriggered: if (store.asking) {
             store.asking = null
+            Companion.setBuildAsk("")
             store.say("Brave gave no build back. In Brave, open brave://extensions and press the reload arrow on \u201cGame Companion\u201d (it needs version 1.1), then press Update again. If the page asks you to log in or to prove you are human, do that first.", true)
         }
     }
@@ -233,6 +235,7 @@ QtObject {
         const a = asking
         if (a && b.ask === a.token) {
             asking = null
+            Companion.setBuildAsk("")
             waiting.stop()
             setPage(a.file, b.page)
             renewFrom(text, a, where)
