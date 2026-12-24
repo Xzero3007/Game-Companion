@@ -11,11 +11,25 @@ Item {
     property string current: ""
     signal chosen(string id)
     property bool open: false
-    /// The list as it was when it opened: one that is given anew meanwhile
-    /// (the session tracker counts on) took the row away between press and
-    /// release, and the click was lost (MN, 2026-12-24).
+    /// The list as it was when it opened: one given anew meanwhile (the
+    /// session tracker counts on) does not take a row away under a click.
     property var listed: []
-    onOpenChanged: if (open) listed = options
+    onOpenChanged: if (open) { listed = options; settle() }
+
+    /// Hangs the list into the panel (or the scrolled page) around it, at
+    /// its place under the button. Left in here it hangs out of its row,
+    /// and Qt 6.12 gives such an item no mouse at all once anything
+    /// clickable comes after it in that row (the session list beside "New
+    /// session"; Qt 6.4 does not have this).
+    function settle() {
+        let host = dd
+        while (host.parent && !host.parent.clip && host.panelId === undefined) host = host.parent
+        if (host === dd) return
+        const at = dd.mapToItem(host, 0, dd.height + 2)
+        menu.parent = host
+        menu.x = at.x
+        menu.y = at.y
+    }
 
     implicitHeight: 32
     z: open ? 20 : 0
@@ -68,8 +82,10 @@ Item {
     Accessible.name: dd.label + ": " + dd.nameOf(dd.current)
 
     Rectangle {
-        visible: dd.open
+        id: menu
+        visible: dd.open && dd.visible
         y: dd.height + 2
+        z: 1000
         width: dd.width
         height: Math.min(list.contentHeight, 240)
         color: Theme.menu()
