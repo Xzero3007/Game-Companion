@@ -278,6 +278,10 @@ function run(EE2, host, items, log, done) {
                 // All sellers ask chaos: so does the estimate (the middle of 20 to 50; 10 is bait).
                 if (!w.similar || w.similar.price.currency !== "chaos" || Math.abs(w.similar.price.amount - 30 * 0.98) > 0.01) failed.push("estimate: in chaos " + JSON.stringify(w.similar))
                 if (w.lines.length !== 2) failed.push("estimate: the kept lines")
+                // The similar items are listed as the direct ones are, bait marked.
+                var sim = r.similar
+                log("similar: " + JSON.stringify(sim && { text: sim.text, lines: sim.lines, n: sim.listed.length, bait: sim.listed.filter(function (l) { return l.bait }).length }))
+                if (!sim || sim.listed.length !== 5 || sim.lines.length !== 2 || !sim.text || !sim.listed[0].item || sim.listed[0].amount !== 10 || !sim.listed[0].bait || sim.listed[1].bait) failed.push("estimate: the similar items listed")
                 // The person's ticks and minimums are left as they were.
                 var after = EE2.view()
                 if (after.stats.some(function (x, k) { return !x.hidden && x.disabled })) failed.push("estimate: the wider search changed the ticks")
@@ -303,6 +307,8 @@ function run(EE2, host, items, log, done) {
             log("unique estimate: " + JSON.stringify(w))
             market = null
             if (!w || w.least || !w.exact || w.exact.price.amount !== 50 || !w.any || w.any.price.amount !== 40 || w.similar) failed.push("unique estimate")
+            // Every copy was searched too: its listings show.
+            if (!r.similar || r.similar.listed.length !== 6 || r.similar.lines.length !== 0) failed.push("unique: every copy listed")
         }).then(function () {
             log("requests: " + answers.map(function (u) { return u.replace(/\?.*/, "").replace("https://www.pathofexile.com", "") }).join(" "))
             if (failed.length) log("FAILED: " + failed.join(" | "))
