@@ -27,13 +27,21 @@ chrome.runtime.onInstalled.addListener(showState);
 // PoE 2 builds (builds.js): handed to Game Companion's host; a page the
 // planner opened for an update closes again once it was taken.
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  // Whether Game Companion's planner really asked with this token: only
+  // then the page acts by itself (a link with a made-up token does not).
+  if (message && typeof message.gcAsked === "string" && sender.tab) {
+    chrome.runtime.sendNativeMessage(GC_HOST, { asked: message.gcAsked }, (answer) => {
+      reply(!chrome.runtime.lastError && !!answer && answer.asked === true);
+    });
+    return true;
+  }
   const build = message && message.gcBuild;
   if (!build || !sender.tab) return false;
   chrome.runtime.sendNativeMessage(GC_HOST, { build: build }, (answer) => {
     const failed = chrome.runtime.lastError;
     if (failed) { reply({ ok: false, error: failed.message || "unknown error" }); return; }
     reply(answer || { ok: false, error: "no answer" });
-    if (answer && answer.ok && build.ask) chrome.tabs.remove(sender.tab.id).catch(() => {});
+    if (answer && answer.ok && answer.asked === true) chrome.tabs.remove(sender.tab.id).catch(() => {});
   });
   return true;
 });

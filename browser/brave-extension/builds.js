@@ -194,7 +194,13 @@
     firstPage = here();
     if (!site()) return;
     show();
-    if (ask) run(true);
+    if (!ask) return;
+    // Only a token Game Companion's planner issued makes the page act by
+    // itself; any other is dropped.
+    chrome.runtime.sendMessage({ gcAsked: ask }, (mine) => {
+      if (chrome.runtime.lastError || mine !== true) { ask = ""; return; }
+      run(true);
+    });
   }
   // The sites move within the page: the button follows.
   let last = location.href;

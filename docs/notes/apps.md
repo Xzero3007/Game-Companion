@@ -136,7 +136,13 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   site: it asks for a reload). `#gc-update=<token>` in the address (the
   planner's "Update from its page") is taken at document_start and taken
   out of the address; then it runs by itself (retries 18 s while the page
-  loads) and the worker closes the tab once the host took it.
+  loads) and the worker closes the tab once the host took it, but only
+  for a token the planner issued (QA, 0.8.128: a link with any token made
+  the page send and close): the planner writes it to
+  `$XDG_RUNTIME_DIR/game-companion-build-ask` while it waits
+  (`Companion.setBuildAsk`), the extension asks `{"asked": token}` first,
+  and the host's answer to a build says `asked`. A download link of
+  another origin is never fetched while catching.
 - Host: `{"build": {page, name, code | file, ask}}` checked by
   `browser_link::clean_build` (page `poe2_files::build_page_ok`, code
   `is_code`, file a JSON object up to 3 MB, ask 16 to 32 hex), left in

@@ -68,7 +68,7 @@
   const take = (a) => {
     if (!catching() || !isBuildFile(a)) return false;
     const blob = blobs.get(a.href);
-    const read = blob ? blob.text() : /^https:\/\//.test(a.href) ? siteFetch.call(window, a.href, { credentials: "include" }).then((r) => r.text()) : null;
+    const read = blob ? blob.text() : a.origin === location.origin ? siteFetch.call(window, a.href, { credentials: "include" }).then((r) => r.text()) : null;
     if (!read) return false;
     read.then((text) => say("file", text)).catch(() => say("file-failed", "1"));
     return true;

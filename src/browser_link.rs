@@ -39,6 +39,11 @@ const MAX_BUILD_FILE: usize = 3 << 20;
 /// Where a build from Brave waits for the planner, in the runtime folder.
 const BUILD_INBOX: &str = "game-companion-build.json";
 
+/// The token of the update the planner asked Brave for, in the runtime
+/// folder while it waits: only a page opened with it acts by itself and
+/// closes again (QA, 2026-12-24: a link with any token did).
+const BUILD_ASK: &str = "game-companion-build-ask";
+
 /// A video asked for before QML could take it (a start with `--open`, or a
 /// link from Brave while the app was starting).
 static PENDING: Mutex<Option<String>> = Mutex::new(None);
@@ -119,9 +124,13 @@ fn answer(message: &Value, dir: &Path, start: impl Fn(&str) -> Result<(), String
     if message.get("ping").is_some() {
         return json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") });
     }
+    if let Some(token) = message.get("asked").and_then(Value::as_str) {
+        return json!({ "ok": true, "asked": is_asked(dir, token) });
+    }
     if let Some(build) = message.get("build") {
+        let asked = build.get("ask").and_then(Value::as_str).is_some_and(|t| is_asked(dir, t));
         return match clean_build(build).and_then(|b| leave_build(dir, &b)) {
-            Ok(()) => json!({ "ok": true, "running": crate::instance::ask_to_take_build(dir) }),
+            Ok(()) => json!({ "ok": true, "running": crate::instance::ask_to_take_build(dir), "asked": asked }),
             Err(e) => json!({ "ok": false, "error": e }),
         };
     }
@@ -167,7 +176,7 @@ fn clean_build(build: &Value) -> Result<Value, String> {
         return Err("no build in the message".into());
     }
     if let Some(ask) = build.get("ask").and_then(Value::as_str) {
-        if (16..=32).contains(&ask.len()) && ask.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if token_ok(ask) {
             out["ask"] = json!(ask);
         }
     }
@@ -189,6 +198,35 @@ fn leave_build(dir: &Path, build: &Value) -> Result<(), String> {
         let _ = std::fs::remove_file(&part);
         format!("the build could not be handed over: {e}")
     })
+}
+
+fn token_ok(token: &str) -> bool {
+    (16..=32).contains(&token.len()) && token.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Whether the planner waits for an update with this token.
+fn is_asked(dir: &Path, token: &str) -> bool {
+    token_ok(token) && std::fs::read_to_string(dir.join(BUILD_ASK)).is_ok_and(|t| t.trim() == token)
+}
+
+/// Notes the token of the update the planner asks for ("" clears it).
+pub fn set_build_ask(token: &str) -> Result<(), String> {
+    set_build_ask_in(&crate::instance::runtime_dir(), token)
+}
+
+fn set_build_ask_in(dir: &Path, token: &str) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = dir.join(BUILD_ASK);
+    if token.is_empty() {
+        let _ = std::fs::remove_file(&path);
+        return Ok(());
+    }
+    if !token_ok(token) {
+        return Err("not a token".into());
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut file = std::fs::OpenOptions::new().create(true).truncate(true).write(true).mode(0o600).open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    file.write_all(token.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The build from Brave waiting for the planner (once, as JSON), "" for none.
@@ -501,7 +539,7 @@ mod tests {
         let none = |_: &str| -> Result<(), String> { panic!("no start for a build") };
         // Nobody runs: kept, said so.
         let a = answer(&json!({ "build": { "page": page, "name": "Ice\nNova", "code": code(), "ask": "0123456789abcdef", "extra": 1 } }), &dir, none);
-        assert_eq!(a, json!({ "ok": true, "running": false }));
+        assert_eq!(a, json!({ "ok": true, "running": false, "asked": false }));
         let got: Value = serde_json::from_str(&take_build_in(&dir)).unwrap();
         assert_eq!(got, json!({ "page": page, "name": "IceNova", "code": code(), "ask": "0123456789abcdef" }));
         assert_eq!(take_build_in(&dir), "", "taken once");
@@ -509,7 +547,7 @@ mod tests {
         let listener = crate::instance::bind(&dir).unwrap();
         let file = r#"{"ascendancy":"Stormweaver","passives":[]}"#;
         let a = answer(&json!({ "build": { "page": page, "file": file, "ask": "xyz" } }), &dir, none);
-        assert_eq!(a, json!({ "ok": true, "running": true }));
+        assert_eq!(a, json!({ "ok": true, "running": true, "asked": false }));
         let (mut stream, _) = listener.accept().unwrap();
         let mut said = String::new();
         stream.read_to_string(&mut said).unwrap();
@@ -533,6 +571,22 @@ mod tests {
         // Something else left there is checked too.
         std::fs::write(dir.join(BUILD_INBOX), r#"{"page":"https://evil.example/x","code":"eN"}"#).unwrap();
         assert_eq!(take_build_in(&dir), "");
+    }
+
+    #[test]
+    fn only_the_planners_own_token_counts() {
+        let dir = scratch("ask");
+        let none = |_: &str| -> Result<(), String> { panic!("no start") };
+        let token = "00112233445566778899aabb";
+        assert_eq!(answer(&json!({ "asked": token }), &dir, none), json!({ "ok": true, "asked": false }));
+        set_build_ask_in(&dir, token).unwrap();
+        assert_eq!(answer(&json!({ "asked": token }), &dir, none)["asked"], true);
+        assert_eq!(answer(&json!({ "asked": "00112233445566778899aabc" }), &dir, none)["asked"], false);
+        assert!(set_build_ask_in(&dir, "../x").is_err());
+        let page = "https://poe.ninja/poe2/builds/vaal/character/A-1/B";
+        assert_eq!(answer(&json!({ "build": { "page": page, "code": code(), "ask": token } }), &dir, none)["asked"], true);
+        set_build_ask_in(&dir, "").unwrap();
+        assert_eq!(answer(&json!({ "asked": token }), &dir, none)["asked"], false);
     }
 
     #[test]
