@@ -187,6 +187,11 @@ pub mod qobject {
         #[qinvokable]
         fn brave_builds_ready(self: &Companion) -> QString;
 
+        /// Notes the token of the update the planner asks Brave for ("":
+        /// none waits any more).
+        #[qinvokable]
+        fn set_build_ask(self: &Companion, token: &QString);
+
         /// The tray's "Check for updates": QML asks Updates and opens
         /// Settings → General, where the answer shows.
         #[qsignal]
@@ -750,6 +755,12 @@ impl qobject::Companion {
             crate::log::write("brave", &format!("builds from Brave: {e}"));
         }
         QString::from(&result.err().unwrap_or_default())
+    }
+
+    fn set_build_ask(&self, token: &QString) {
+        if let Err(e) = crate::browser_link::set_build_ask(&token.to_string()) {
+            crate::log::write("brave", &format!("update token: {e}"));
+        }
     }
 
     fn brave_extension_dir(&self) -> QString {

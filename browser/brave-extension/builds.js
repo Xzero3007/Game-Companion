@@ -84,9 +84,13 @@
       return { file: text };
     }
     if (site() === "ninja") {
+      // poe.ninja shows the code in a field under "Import code for Path of
+      // Building" (MN's screenshot, 2026-12-24), with icon-only buttons.
+      const shown = codeOnPage();
+      if (shown) return { code: shown };
       if (looksLikeCode(copied)) return { code: copied };
       const pob = button(/path of building|^pob\b|export to pob|copy pob/i);
-      if (!pob) return { why: "No Path of Building button found on this page yet. Wait until it has loaded, then press again." };
+      if (!pob) return { why: "No Path of Building code found on this page yet. Wait until it has loaded, then press again." };
       const got = waitFor("copied", 6000);
       pob.click();
       let code = await got;
@@ -99,6 +103,17 @@
       return code ? { code: code } : { why: "poe.ninja gave no Path of Building code. Copy it there and use “Take what I copied” in the planner." };
     }
     return { why: "Not a build's page." };
+  }
+  // A Path of Building code the page shows: in a field, or as the text of
+  // an element of its own.
+  function codeOnPage() {
+    for (const field of document.querySelectorAll("input, textarea")) {
+      if (looksLikeCode(field.value)) return field.value.trim();
+    }
+    for (const el of document.querySelectorAll("code, pre, span, div, p")) {
+      if (el.childElementCount === 0 && looksLikeCode(el.textContent || "")) return el.textContent.trim();
+    }
+    return "";
   }
   function title() {
     const h1 = document.querySelector("h1");
@@ -150,7 +165,7 @@
     root.querySelector(".fold").addEventListener("click", () => { host.remove(); panel = null; });
     sendButton.addEventListener("click", () => run(false));
     copyButton.addEventListener("click", async () => {
-      const code = site() === "mobalytics" ? mobalyticsCode() : copied;
+      const code = site() === "mobalytics" ? mobalyticsCode() : copied || codeOnPage();
       if (!code) return;
       try { await navigator.clipboard.writeText(code); setNote("Copied.", "good"); } catch (e) { setNote("Could not copy: " + e.message, "bad"); }
     });
@@ -159,7 +174,7 @@
   }
   function refresh() {
     if (!panel) return;
-    const code = site() === "mobalytics" ? mobalyticsCode() : copied;
+    const code = site() === "mobalytics" ? mobalyticsCode() : copied || codeOnPage();
     panel.copyButton.hidden = !code;
   }
 
@@ -194,7 +209,13 @@
     firstPage = here();
     if (!site()) return;
     show();
-    if (ask) run(true);
+    if (!ask) return;
+    // Only a token Game Companion's planner issued makes the page act by
+    // itself; any other is dropped.
+    chrome.runtime.sendMessage({ gcAsked: ask }, (mine) => {
+      if (chrome.runtime.lastError || mine !== true) { ask = ""; return; }
+      run(true);
+    });
   }
   // The sites move within the page: the button follows.
   let last = location.href;
