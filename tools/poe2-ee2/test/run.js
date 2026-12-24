@@ -189,6 +189,28 @@ function run(EE2, host, items, log, done) {
             if (q().filters.misc_filters.filters.corrupted.option !== "false" || w.corrupt !== "no") failed.push("new search: not corrupted")
             w = EE2.addStat({ hash: 3299347043, text: "# to maximum Life", min: 80, max: null, any: false, side: "prefix" })
             if (w.stats.length !== 1 || q().stats[0].filters.length !== 1) failed.push("new search: a wanted mod")
+            if (!q().filters.misc_filters.filters.sanctified || q().filters.misc_filters.filters.sanctified.option !== "false") failed.push("new search: Sanctified items not left out")
+        }).then(function () {
+            // Sanctified items (MN, 2026-12-24): left out of the search unless
+            // the checked item is one; a Sanctified one says so.
+            return EE2.check(items.RareItem, "Standard")
+        }).then(function (v) {
+            var m = function () { var f = JSON.parse(decodeURIComponent(EE2.tradeLink().split("?q=")[1])).query.filters; return f.misc_filters ? f.misc_filters.filters.sanctified : undefined }
+            var f = v.filters.filter(function (x) { return x.key === "sanctified" })[0]
+            if (v.sanctified || !f || f.disabled || !m() || m().option !== "false") failed.push("sanctified: not left out of a Rare's search")
+            var w = EE2.setFilter("sanctified", true)
+            if (m() !== undefined || !w.filters.filter(function (x) { return x.key === "sanctified" })[0].disabled) failed.push("sanctified: switching it off")
+            EE2.setFilter("sanctified", false)
+            if (!m()) failed.push("sanctified: switching it on again")
+            return EE2.check(items.RareItem.replace(/\n*$/, "\n--------\nSanctified\n"), "Standard")
+        }).then(function (v) {
+            var m = JSON.parse(decodeURIComponent(EE2.tradeLink().split("?q=")[1])).query.filters
+            var f = v.filters.filter(function (x) { return x.key === "sanctified" })[0]
+            log("sanctified item: " + v.sanctified + " · chip " + (f ? (f.disabled ? "off" : "on") : "none"))
+            if (!v.sanctified || !f || !f.disabled || (m.misc_filters && m.misc_filters.filters.sanctified)) failed.push("sanctified: a Sanctified item")
+            return EE2.check(items.UniqueItem, "Standard")
+        }).then(function (v) {
+            if (v.filters.some(function (x) { return x.key === "sanctified" })) failed.push("sanctified: offered for a unique")
         }).then(function () {
             // Wanted mods added to a scanned item: must-haves and "at least N of these".
             return EE2.check(items.RareItem, "Standard")

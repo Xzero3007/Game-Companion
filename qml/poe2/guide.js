@@ -69,7 +69,7 @@ var TOPICS = [
         ["Omen of Sinistral Alchemy", "Sinistral / Dextral Alchemy: the next Orb of Alchemy fills the prefixes / the suffixes."],
         ["Omen of Sinistral Crystallisation", "Sinistral / Dextral Crystallisation: the next Perfect Essence or Alloy removes a prefix / a suffix."],
         ["Omen of the Blessed", "The Blessed: the next Divine Orb rerolls only implicits."],
-        ["Omen of Sanctification", "Sanctification: the next Divine Orb on a Rare sanctifies it (what that does exactly is not confirmed here)."],
+        ["Omen of Sanctification", "Sanctification: the next Divine Orb on a Rare sanctifies it: every mod's value is multiplied by a random 78% to 122%, and after that the item can no longer be instilled and most crafting no longer works on it (poe2db). Only for an item that is finished."],
         ["Omen of Chance", "Chance: the next Orb of Chance does not destroy the item."],
         ["Omen of the Ancients", "The Ancients: the next Orb of Chance gives a random Unique of the item class."],
         ["Omen of Corruption", "Corruption: the next Vaal Orb always changes something."]
