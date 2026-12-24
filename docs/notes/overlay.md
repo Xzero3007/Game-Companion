@@ -144,3 +144,15 @@ worker only when it differs; nothing polls. A click queues
 calls `Games.launch(id)`, the same path as the tab's Play. The running game
 is listed disabled with "(running)". Labels double every "_" (dbusmenu
 reads a single one as an access key).
+
+## Lists that hang out of their row (2026-12-24)
+
+Qt 6.12 gives an item that hangs out of its parent no mouse (no hover, no
+press) once a sibling declared after it takes the mouse, whatever their `z`;
+Qt 6.4 in the sandbox does. The session list beside "New session" opened but
+took no click (MN). So a drop-down hangs its list into the panel or scrolled
+page while open (`Dropdown.settle`); a pop-out of another kind must be the last
+child of its parent (the bar's app menu, the map's search results).
+To check QML input on the person's Qt version without the Arch bench:
+`pip install PySide6-Essentials` in a venv, load the QML in a `QQuickView`
+(offscreen) with a small stand-in `GameCompanion` module, click with `QTest`.

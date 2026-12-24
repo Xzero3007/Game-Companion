@@ -11,6 +11,25 @@ Item {
     property string current: ""
     signal chosen(string id)
     property bool open: false
+    /// The list as it was when it opened: one given anew meanwhile (the
+    /// session tracker counts on) does not take a row away under a click.
+    property var listed: []
+    onOpenChanged: if (open) { listed = options; settle() }
+
+    /// Hangs the list into the panel (or the scrolled page) around it, at
+    /// its place under the button. Left in here it hangs out of its row,
+    /// and Qt 6.12 gives such an item no mouse at all once anything
+    /// clickable comes after it in that row (the session list beside "New
+    /// session"; Qt 6.4 does not have this).
+    function settle() {
+        let host = dd
+        while (host.parent && !host.parent.clip && host.panelId === undefined) host = host.parent
+        if (host === dd) return
+        const at = dd.mapToItem(host, 0, dd.height + 2)
+        menu.parent = host
+        menu.x = at.x
+        menu.y = at.y
+    }
 
     implicitHeight: 32
     z: open ? 20 : 0
@@ -63,8 +82,10 @@ Item {
     Accessible.name: dd.label + ": " + dd.nameOf(dd.current)
 
     Rectangle {
-        visible: dd.open
+        id: menu
+        visible: dd.open && dd.visible
         y: dd.height + 2
+        z: 1000
         width: dd.width
         height: Math.min(list.contentHeight, 240)
         color: Theme.menu()
@@ -73,7 +94,8 @@ Item {
             id: list
             anchors.fill: parent
             clip: true
-            model: dd.options
+            model: dd.listed
+            interactive: false
             boundsBehavior: Flickable.StopAtBounds
             delegate: Item {
                 required property var modelData
@@ -81,7 +103,7 @@ Item {
                 height: 30
                 Rectangle {
                     anchors.fill: parent
-                    color: optMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+                    color: optMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
                 }
                 Rectangle {
                     visible: modelData.id === dd.current
@@ -102,7 +124,9 @@ Item {
                     id: optMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: { dd.open = false; dd.chosen(modelData.id) }
+                    cursorShape: Qt.PointingHandCursor
+                    // Taken with the press: nothing can come between.
+                    onPressed: { const id = modelData.id; dd.open = false; dd.chosen(id) }
                 }
             }
         }

@@ -76,6 +76,18 @@ QtObject {
             Poe2Files.loadLink(text)
         } else error = text ? "What you copied is no Path of Building code and no link to one." : "Nothing copied. Unlock the overlay (its key or the lock in the bar), then press this again."
     }
+    /// One click (MN, 2026-12-24): what was just copied on a site becomes the
+    /// newer state of the person's own build `file`.
+    property string updating: ""
+    function updateCopied(win, file) {
+        if (!planner || planner.busy || updating) return
+        const text = win.clipboardText()
+        const kind = Poe2Files.kindOf(text)
+        planner.error = ""
+        if (kind === "code") planner.renew(text, file)
+        else if (kind === "link") { updating = file; Poe2Files.loadLink(text) }
+        else planner.error = text ? "What you copied is no Path of Building code and no link to one. On poe.ninja, open your character and copy its Path of Building code." : "Nothing copied yet. Copy your character's Path of Building code on poe.ninja, then press this again."
+    }
     function look(text, where) {
         if (!planner) return
         busy = true
@@ -96,14 +108,23 @@ QtObject {
         planner.load(found.code, foundName)
         found = null
     }
-    /// The open build is of the same class, and not the followed one: what
-    /// was copied can be its newer state.
-    readonly property bool canRenew: !!found && !!planner && !!planner.build && planner.source !== "" && !(follow && follow.file === planner.source)
-        && planner.build.class === found.plan.class
-    function renew() {
-        if (!canRenew) return
-        planner.renew(found.code)
+    /// The person's own builds of that class, the one marked as theirs
+    /// first: what was copied can be the newer state of one of them, also
+    /// when another build is open.
+    readonly property var renewable: {
+        if (!found || !planner) return []
+        let mine = ""
+        try { mine = JSON.parse(Poe2.prefs).plannerMine || "" } catch (e) { }
+        return planner.ofClass(found.plan.class, mine || planner.source, follow ? follow.file : "")
+    }
+    function renew(file) {
+        if (!found || !planner || !file) return
+        planner.renew(found.code, file)
         found = null
+    }
+    property Connections names: Connections {
+        target: store.planner
+        function onRenamed(from, to) { if (store.follow && store.follow.file === from) store.setFollow(Object.assign({}, store.follow, { file: to })) }
     }
     function startFollowing() {
         if (!found || !planner) return
@@ -150,6 +171,12 @@ QtObject {
     property Connections files: Connections {
         target: Poe2Files
         function onLinked(code, why) {
+            if (store.updating) {
+                const file = store.updating
+                store.updating = ""
+                if (why) store.planner.error = why; else store.planner.renew(code, file)
+                return
+            }
             store.busy = false
             if (why) { store.error = why; return }
             store.look(code, store.from)

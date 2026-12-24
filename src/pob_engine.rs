@@ -32,6 +32,12 @@ pub fn data_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("GC_POB_DATA") {
         return Some(PathBuf::from(dir));
     }
+    // Tests go by the data this code was written for, also beside an older
+    // installed package.
+    #[cfg(test)]
+    if let Some(dir) = Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("target/pob2")).filter(|d| d.join("src/Launch.lua").is_file()) {
+        return Some(dir);
+    }
     let installed = Path::new("/usr/share/game-companion/pob2");
     if installed.join("src/Launch.lua").is_file() {
         return Some(installed.to_path_buf());
@@ -202,6 +208,33 @@ fn folder_inside(dir: &Path, folder: &str) -> bool {
     matches!((dir.canonicalize(), dir.join(folder).canonicalize()), (Ok(root), Ok(path)) if path.starts_with(&root) && path.is_dir())
 }
 
+/// Gives a build of the planner's folder another name, in the folder it is
+/// in, and tells its name in the list then. Never over another build.
+pub fn rename_build(dir: &Path, rel: &str, name: &str) -> Result<String, String> {
+    if rel.is_empty() || rel.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
+        return Err("That build is not in the planner's folder.".into());
+    }
+    let name = build_name(name);
+    if name.is_empty() {
+        return Err("The build needs a name.".into());
+    }
+    let (folder, old) = rel.rsplit_once('/').map_or((None, rel), |(f, n)| (Some(f), n));
+    if old == name {
+        return Ok(rel.to_string());
+    }
+    let from = dir.join(format!("{rel}.xml"));
+    let inside = matches!((dir.canonicalize(), from.canonicalize()), (Ok(root), Ok(path)) if path.starts_with(&root) && path.is_file());
+    if !inside {
+        return Err("That build is not in the planner's folder any more.".into());
+    }
+    let to = from.with_file_name(format!("{name}.xml"));
+    if to.exists() {
+        return Err(format!("There is already a build called {name}."));
+    }
+    std::fs::rename(&from, &to).map_err(|e| format!("The build could not be renamed: {e}"))?;
+    Ok(folder.map_or(name.clone(), |f| format!("{f}/{name}")))
+}
+
 /// Removes a build from the planner's folder (its name in the list).
 pub fn delete_build(dir: &Path, rel: &str) -> bool {
     if rel.is_empty() || rel.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
@@ -297,6 +330,13 @@ fn start_lua(send: impl Fn(&str) + Clone + Send + 'static) -> Result<mlua::Lua, 
     g.set("gc_save_build", lua.create_function(|_, (name, xml, replace): (String, mlua::LuaString, bool)| {
         let Some(dir) = builds_dir() else { return Ok((None, Some("The planner's folder is not known.".to_string()))) };
         Ok(match save_build(&dir, &name, &xml.to_string_lossy(), replace) {
+            Ok(file) => (Some(file), None),
+            Err(why) => (None, Some(why)),
+        })
+    }).map_err(e)?).map_err(e)?;
+    g.set("gc_rename_build", lua.create_function(|_, (rel, name): (String, String)| {
+        let Some(dir) = builds_dir() else { return Ok((None, Some("The planner's folder is not known.".to_string()))) };
+        Ok(match rename_build(&dir, &rel, &name) {
             Ok(file) => (Some(file), None),
             Err(why) => (None, Some(why)),
         })
@@ -678,6 +718,16 @@ pub(crate) mod tests {
         assert_eq!(save_build(&dir, " ../../etc/pass:wd\n ", &xml, false).unwrap(), "etc pass wd");
         assert!(dir.join("etc pass wd.xml").is_file());
         assert_eq!(build_name("  .hidden  name  "), "hidden name");
+        // Another name: never over another build, never out of the folder.
+        let small = "<PathOfBuilding2><Build level=\"1\"/></PathOfBuilding2>";
+        let a = save_build(&dir, "To rename", small, false).unwrap();
+        let b = save_build(&dir, "In the way", small, false).unwrap();
+        assert!(rename_build(&dir, &a, &b).is_err());
+        assert!(rename_build(&dir, &a, " / ").is_err());
+        assert!(rename_build(&dir, "../x", "y").is_err());
+        assert_eq!(rename_build(&dir, &a, "../Sevi: 2").unwrap(), "Sevi 2");
+        assert!(read_build(&dir, "Sevi 2").is_some() && read_build(&dir, &a).is_none());
+        assert!(delete_build(&dir, "Sevi 2") && delete_build(&dir, &b));
         assert!(save_build(&dir, " / ", &xml, false).is_err());
         assert!(save_build(&dir, "Not a build", "hello", false).is_err());
         let fresh = dir.join("made/when/needed");
@@ -1192,6 +1242,95 @@ pub(crate) mod tests {
         for step in value(15)["steps"].as_array().unwrap() {
             assert!(step["out"].as_array().unwrap().iter().all(|p| p["id"] != 41905), "{step}");
         }
+    }
+
+    /// A build that lives on freezing and on what its skills do together
+    /// (MN, 2026-12-24): the advice looks at all of it, and a newer copy of
+    /// a kept build leaves the person's settings as they are.
+    #[test]
+    fn pob_engine_sees_the_whole_build() {
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        // A folder of its own: builds are saved and renamed here.
+        let dir = std::env::temp_dir().join(format!("gc-whole-build-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(test_builds().join("Stormweaver test.xml"), dir.join("Stormweaver test.xml")).unwrap();
+        *BUILDS.lock().unwrap() = Some(dir.clone());
+        let gem = |id: u64, name: &str, group: u64| serde_json::json!({ "id": id, "fn": "addgem", "args": { "gem": format!("Metadata/Items/Gems/SkillGem{name}"), "group": group } });
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            gem(2, "FrostWall", 0),
+            serde_json::json!({ "id": 3, "fn": "skills" }),
+            gem(4, "SpellCascadeSupport", 6),
+            gem(5, "Snap", 0),
+            gem(6, "Comet", 0),
+            gem(7, "IceNova", 0),
+            gem(8, "ElementalWeakness", 0),
+            serde_json::json!({ "id": 9, "fn": "about" }),
+            serde_json::json!({ "id": 10, "fn": "config" }),
+            serde_json::json!({ "id": 11, "fn": "node", "args": { "id": 8867 } }),
+            serde_json::json!({ "id": 12, "fn": "take", "args": { "id": 8867 } }),
+            serde_json::json!({ "id": 13, "fn": "node", "args": { "id": 39204 } }),
+            serde_json::json!({ "id": 14, "fn": "node", "args": { "id": 59214 } }),
+            serde_json::json!({ "id": 15, "fn": "resupport" }),
+            serde_json::json!({ "id": 16, "fn": "items" }),
+            serde_json::json!({ "id": 17, "fn": "setconfig", "args": { "var": "conditionEnemyFrozen", "value": true } }),
+            serde_json::json!({ "id": 18, "fn": "save", "args": { "name": "Mine", "replace": true } }),
+            serde_json::json!({ "id": 19, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            serde_json::json!({ "id": 20, "fn": "code" }),
+        ]);
+        let value = |id: u64| {
+            let r = reply(&out, id);
+            assert_eq!(r["kind"], "reply", "{id}: {r}");
+            r["value"].clone()
+        };
+        let frozen = |config: &serde_json::Value| {
+            let sections = config["sections"].as_array().unwrap();
+            sections.iter().flat_map(|s| s["options"].as_array().unwrap()).find(|o| o["var"] == "conditionEnemyFrozen").unwrap().clone()
+        };
+        assert_eq!(value(3)["groups"].as_array().unwrap().len(), 6);
+        let about = value(9);
+        assert!(about["freeze"] == true && about["freezeBy"] == "Frost Wall", "{about}");
+        let wall = about["skills"].as_array().unwrap().iter().find(|s| s["name"] == "Frost Wall").unwrap().clone();
+        assert!(wall["counts"] == true && wall["beyond"].is_string(), "{wall}");
+        assert_eq!(frozen(&value(10))["advice"]["says"], "on", "{}", frozen(&value(10)));
+        // "You have Arcane Surge" gives it; lines about cursed enemies are
+        // not about the character's own life.
+        for id in [11, 13, 14] {
+            assert_eq!(value(id)["judged"]["says"], "yes", "{id}: {}", value(id)["judged"]);
+        }
+        // What the point does for the other skills is told too.
+        assert!(value(11)["others"].as_array().is_some_and(|l| !l.is_empty()), "{}", value(11));
+        // Spell Cascade cannot be computed in full: never called weak.
+        let groups = value(15)["groups"].as_array().unwrap().clone();
+        let wall = groups.iter().find(|g| g["label"] == "Frost Wall").unwrap();
+        assert!(wall["supports"].as_array().unwrap().iter().any(|s| s["name"] == "Spell Cascade" && s["unseen"] == true), "{wall}");
+        assert!(groups.iter().all(|g| g["idea"]["swap"]["out"] != "Spell Cascade"), "{wall}");
+        // The base values of the gear.
+        let slots = value(16)["slots"].as_array().unwrap().clone();
+        let body = slots.iter().find(|s| s["slot"] == "Body Armour").unwrap();
+        assert!(body["item"]["stats"].as_array().unwrap().iter().any(|v| v[0] == "Energy Shield" && v[1].as_f64().unwrap() > 100.0), "{body}");
+
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "code": value(20)["code"], "keep": "Mine" } }),
+            serde_json::json!({ "id": 2, "fn": "config" }),
+            serde_json::json!({ "id": 3, "fn": "load", "args": { "code": value(20)["code"] } }),
+            serde_json::json!({ "id": 4, "fn": "config" }),
+            serde_json::json!({ "id": 5, "fn": "rename", "args": { "file": "Mine", "name": "Sevi" } }),
+            serde_json::json!({ "id": 6, "fn": "load", "args": { "file": "Sevi" } }),
+            serde_json::json!({ "id": 7, "fn": "level", "args": { "level": 80 } }),
+            serde_json::json!({ "id": 8, "fn": "save", "args": { "name": "Sevi", "replace": true, "before": true } }),
+        ]);
+        *BUILDS.lock().unwrap() = None;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(frozen(&reply(&out, 2)["value"])["value"], true, "the settings stay");
+        assert_ne!(frozen(&reply(&out, 4)["value"])["value"], true);
+        assert_eq!(reply(&out, 5)["value"]["file"], "Sevi");
+        assert_eq!(reply(&out, 6)["kind"], "reply");
+        // What an update replaced can come back.
+        assert_eq!(reply(&out, 7)["value"]["level"], 80);
+        let before = ask(&[serde_json::json!({ "id": 1, "fn": "load", "args": { "code": reply(&out, 8)["value"]["before"] } })]);
+        assert_eq!(reply(&before, 1)["value"]["level"], reply(&out, 6)["value"]["level"]);
     }
 
     /// The build changed in the planner: points taken and given back, undo,

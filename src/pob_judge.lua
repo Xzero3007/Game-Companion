@@ -5,11 +5,13 @@
 -- game's own wording of points, gear and gems. Loaded after pob_engine.lua.
 
 local E = gc_parts
+local facts
 gc_parts = nil
 local commands, num, plain = E.commands, E.num, E.plain
 
 -- What only the person knows (`commands.profile`): fight "boss", "maps" or
--- "both"; moves "moving" or "standing"; hit "often" or "seldom"; infusions,
+-- "both"; skills: the names of those that count as theirs, freeze: whether
+-- the build lives on freezing (both nil for "as found"); moves "moving" or "standing"; hit "often" or "seldom"; infusions,
 -- curses, totems: true or false; crit, mana, life: "auto", "yes", "no";
 -- damage: a list of types; ailments: a list, both nil for "as found".
 local profile = { }
@@ -104,9 +106,96 @@ local function wornFlask(kind)
 	end
 end
 
+-- A support that would work against how the build plays: it uses the
+-- freeze up, or costs life that is always 1.
+E.against = function(id, d)
+	local f = facts()
+	for _, l in ipairs(E.gemLines(id, d, 20)) do
+		l = low(l)
+		if f.freeze and (has(l, "consum") and has(l, "freez", "frozen") or has(l, "cannot freeze")) then return true end
+		if f.inoculated and has(l, "sacrifices? .*life") then return true end
+	end
+	return false
+end
+
+-- What of a support PoB does not compute: the game's lines for the stats
+-- its data has no rule for. Such a support is never called useless.
+local ONLY_TRIGGERS = { ["support_spell_cascade_number_of_cascades_per_side"] = true }
+local WORDS_ONLY = { "art_variation", "visual", "quality_display", "^display_", "show_" }
+E.uncounted = function(d)
+	local known = E.build().data.skillStatMap
+	for _, set in ipairs(d.grantedEffect.statSets or { }) do
+		for _, list in ipairs({ set.stats or { }, set.constantStats or { } }) do
+			for _, stat in ipairs(list) do
+				local name = type(stat) == "table" and stat[1] or stat
+				if ONLY_TRIGGERS[name] or not (known[name] or set.statMap and set.statMap[name]) and not has(name, unpack(WORDS_ONLY)) then return true end
+			end
+		end
+	end
+	return false
+end
+
+-- What PoB's number for a skill leaves out, where that decides about it.
+local BEYOND = {
+	["Frost Wall"] = "The number is the explosion of one crystal. A wall has many, and each one explodes.",
+}
+
+-- Every skill of the character's own that hits, each computed as the main
+-- skill in turn (PoB computes one at a time), also those inside a skill
+-- that casts others: { name, group, at, main, hit, dps, speed, crit,
+-- supports, chance = { Shock, ... }, deals }.
+local function skillScan()
+	local build = E.build()
+	local calcFunc = build.calcsTab:GetMiscCalculator()
+	local list, seen = { }, { }
+	local mainAt = build.mainSocketGroup or 1
+	for i, g in ipairs(build.skillsTab.socketGroupList or { }) do
+		if g.enabled ~= false then
+			local supports = 0
+			for _, gem in ipairs(g.gemList or { }) do
+				local d = gem.gemData
+				if d and gem.enabled ~= false and d.grantedEffect.support then supports = supports + 1 end
+			end
+			local was = g.mainActiveSkill
+			for k, skill in ipairs(g.displaySkillList or { }) do
+				local effect = skill.activeEffect and skill.activeEffect.grantedEffect
+				local types = skill.skillTypes or { }
+				local name = effect and plain(effect.name or "") or ""
+				if name ~= "" and #list < 14 and (types[SkillType.Hit] or types[SkillType.Attack] or types[SkillType.Damage]) then
+					g.mainActiveSkill = k
+					local ok, out = pcall(calcFunc, { mainSocketGroup = i })
+					if ok and out and num(out.AverageDamage) > 0 then
+						local s = {
+							name = name, group = i, at = k, main = i == mainAt and k == (was or 1), supports = supports,
+							hit = num(out.AverageDamage), dps = num(out.CombinedDPS), crit = num(out.CritChance),
+							speed = num(out.HitSpeed) > 0 and num(out.HitSpeed) or num(out.Speed),
+							granted = (skill.activeEffect.srcInstance and skill.activeEffect.srcInstance.gemData and skill.activeEffect.srcInstance.gemData.grantedEffect.support or g.source or g.sourceItem or g.sourceNode) and true or nil,
+							chance = {
+								Shock = num(out.ShockChanceOnHit), Ignite = num(out.IgniteChanceOnHit), Chill = num(out.ChillChanceOnHit),
+								Bleed = math.max(num(out.BleedChanceOnHit), num(out.BleedChance)), Poison = math.max(num(out.PoisonChanceOnHit), num(out.PoisonChance)),
+								Freeze = num(out.FreezeBuildupAvg), Electrocute = num(out.LightningHitAverage) > 0 and num(out.ElectrocuteBuildupAvg) or 0,
+							},
+							eatsFreeze = types[SkillType.SkillConsumesFreeze] and true or nil,
+							deals = E.dealt(out), beyond = BEYOND[name],
+						}
+						-- The same skill twice: the stronger one speaks for it.
+						local other = seen[name]
+						if other and not s.main and (list[other].main or list[other].hit >= s.hit) then s = nil end
+						if s then
+							if other then list[other] = s else list[#list + 1] = s; seen[name] = #list end
+						end
+					end
+				end
+			end
+			g.mainActiveSkill = was
+		end
+	end
+	return list
+end
+
 local cache, cacheOf
 -- The build's facts, kept until something of it changes.
-local function facts()
+facts = function()
 	local build = E.build()
 	local out = build.calcsTab.mainOutput or { }
 	if cache and cacheOf == out then return cache end
@@ -139,6 +228,16 @@ local function facts()
 	end)
 	f.neverCrit = ok and never or nil
 	f.crits = f.critChance > 0
+	-- The other skills: a build is all of them (MN, 2026-12-24: one skill
+	-- freezes, another does the boss's damage).
+	local fine, list = pcall(skillScan)
+	f.skills = fine and list or { }
+	if not fine then gc_log("skills scan: " .. tostring(list)) end
+	f.dealer = { }
+	for _, s in ipairs(f.skills) do
+		for _, e in ipairs(s.deals) do f.dealer[e] = f.dealer[e] or s.name end
+		if s.crit > 0 and not s.main then f.critBy = f.critBy or s end
+	end
 	if profile.crit == "yes" then f.crits = true elseif profile.crit == "no" then f.crits = false end
 	f.speed = num(out.HitSpeed) > 0 and num(out.HitSpeed) or num(out.Speed)
 	f.inoculated = out.ChaosInoculation and true or false
@@ -156,10 +255,18 @@ local function facts()
 		Bleed = math.max(num(out.BleedChanceOnHit), num(out.BleedChance)), Poison = math.max(num(out.PoisonChanceOnHit), num(out.PoisonChance)),
 		Freeze = num(out.FreezeBuildupAvg), Electrocute = f.deals.Lightning and num(out.ElectrocuteBuildupAvg) or 0,
 	}
+	-- Another skill of the build may be the one that freezes or shocks.
+	f.by = { }
+	for _, a in ipairs(AILMENTS) do f.by[a] = { name = f.skill, chance = f.chance[a], speed = f.speed } end
+	for _, s in ipairs(f.skills) do
+		for _, a in ipairs(AILMENTS) do
+			if s.chance[a] > f.by[a].chance then f.by[a] = { name = s.name, chance = s.chance[a], speed = s.speed } end
+		end
+	end
 	-- PoB gives a buildup for Electrocute whether or not something of the
 	-- build may electrocute at all.
 	f.found = { }
-	for _, a in ipairs(AILMENTS) do if f.chance[a] >= 1 then f.found[#f.found + 1] = a end end
+	for _, a in ipairs(AILMENTS) do if f.by[a].chance >= 1 then f.found[#f.found + 1] = a end end
 	f.ail = setOf(profile.ailments or f.found)
 	-- What keeps the character alive: the largest pool, and what stops hits.
 	local es, life = num(out.EnergyShield), num(out.Life)
@@ -167,8 +274,66 @@ local function facts()
 	f.aliveWhy = f.inoculated and "life is always 1" or string.format("%d Energy Shield, %d life", es, life)
 	f.weapons = { }
 	for _, w in ipairs(E.weaponsHeld()) do f.weapons[w.type] = true end
+	-- Whether the build lives on freezing: what of its gear, supports and
+	-- notables speaks of it.
+	f.freezers = { }
+	for _, s in ipairs(f.sources) do
+		if s.kind ~= "gem" or s.support then
+			for _, l in ipairs(s.low) do
+				if has(l, "freez", "frozen", "immobilisation buildup") and not has(l, "on you", "of freeze on", "you are frozen", "be frozen", "cannot freeze") then f.freezers[#f.freezers + 1] = s.name break end
+			end
+		end
+	end
+	for _, s in ipairs(f.skills) do
+		if s.eatsFreeze then f.freezers[#f.freezers + 1] = s.name end
+	end
+	-- The enemy ticked as frozen (the person's own setting, or it came with
+	-- the build) speaks for it too.
+	local ticked = (build.configTab.input or { }).conditionEnemyFrozen == true
+	-- A skill of many hits freezes better than its one hit says; the person
+	-- may name another.
+	for _, s in ipairs(f.skills) do
+		if s.chance.Freeze > 0 and (profile.freezer == s.name or not profile.freezer and s.beyond) then
+			f.by.Freeze = { name = s.name, chance = s.chance.Freeze, speed = s.speed, many = s.beyond and true }
+		end
+	end
+	-- Several cold skills, one that freezes with many hits, one that lives on
+	-- frozen enemies and what in the gear, gems and tree speaks of it.
+	local cold = 0
+	for _, s in ipairs(f.skills) do if s.chance.Freeze > 0 then cold = cold + 1 end end
+	f.freezeFound = f.by.Freeze.chance > 0 and #f.freezers + (ticked and 2 or 0) + (cold >= 3 and 1 or 0) + (f.by.Freeze.many and 1 or 0) >= 3
+	f.freeze = profile.freeze == nil and f.freezeFound or profile.freeze == true
+	if f.freeze and not profile.ailments then f.ail.Freeze = true end
+	-- The skills that count: as the person says, else the main one and up
+	-- to three they put supports into.
+	local named = profile.skills and setOf(profile.skills)
+	local others = { }
+	for _, s in ipairs(f.skills) do
+		if s.main then s.counts = true
+		elseif named then s.counts = named[s.name] or false
+		elseif s.supports >= 2 and not s.granted then others[#others + 1] = s end
+	end
+	table.sort(others, function(x, y) return x.supports == y.supports and x.hit > y.hit or x.supports > y.supports end)
+	for i, s in ipairs(others) do s.counts = i <= 3 end
+	if f.freeze and not named then
+		for _, s in ipairs(f.skills) do if s.name == f.by.Freeze.name then s.counts = true end end
+	end
 	cache, cacheOf = f, out
 	return f
+end
+
+-- What "stronger" looks at beside the main skill (pob_engine.lua's worth):
+-- { skills = { { group, at, name } }, freeze = { group, at, name } or nil }.
+E.counted = function()
+	local f = facts()
+	local list, freeze = { }, nil
+	for _, s in ipairs(f.skills) do
+		if s.counts and not s.main and #list < 3 then list[#list + 1] = s end
+	end
+	if f.freeze then
+		for _, s in ipairs(f.skills) do if s.name == f.by.Freeze.name then freeze = s end end
+	end
+	return { skills = list, freeze = freeze }
 end
 
 -- Who in the build gives something (a buff, a charge): the names of what
@@ -184,7 +349,8 @@ local function givers(f, pats, skip)
 					-- "Gain Arcane Surge after spending ...": the word right
 					-- before says it, whatever the rest of the line counts.
 					local before = l:sub(1, at - 1)
-					if before:find("%f[%a]gains? [%w%%%-]*%s?$") or before:find("%f[%a]grants? [%w%%%-]*%s?$") then role = "makes" end
+					-- "You have Arcane Surge": always.
+					if before:find("^you have $") or before:find("%f[%a]gains? [%w%%%-]*%s?$") or before:find("%f[%a]grants? [%w%%%-]*%s?$") then role = "makes" end
 					if role == "makes" or (s.kind == "gem" and not s.support and role ~= "uses") then
 						seen[s.name] = true
 						names[#names + 1] = s.name
@@ -224,6 +390,12 @@ local function noLife(f)
 	return "You wear no life flask."
 end
 
+-- A line about what enemies have or cannot do, not about you ("Targets
+-- Cursed by you have 50% reduced Life Regeneration Rate").
+local function theirs(l)
+	return has(l, "^enemies ", "^targets ", "^cursed enemies", "^nearby enemies", "of targets ", "^hits break", "enemies you [%a ]+ cannot", "their maximum life", "enemy armour", "your blood ground")
+end
+
 -- What a line needs from the build. Each: the words that call for it, and
 -- a test that says true, or false with the reason. A line all of whose
 -- needs are met works; one without any is left open.
@@ -237,7 +409,7 @@ local function given(words, word, what)
 	return { words, function(f, l, skip)
 		-- The line gives it itself.
 		local at = E.found(l, { E.wordPattern(word) })
-		if at and E.roleOf(l, at) == "makes" then return true end
+		if at and (E.roleOf(l, at) == "makes" or l:sub(1, at - 1):find("^you have $")) then return true end
 		local g = giver(f, word, skip)
 		if #g > 0 then return true, "You get " .. what .. " from " .. listed({ g[1], g[2] }) .. "." end
 		return false, "Nothing in your gear, gems or tree gives " .. what .. "."
@@ -294,6 +466,7 @@ local NEEDS = {
 	{ { "critical" }, function(f, l)
 		if has(l, "against you", "enemies .*critical hit chance", "minions? ", "companions? ", "critically?hit you") then return nil end
 		if f.crits then return true, string.format("%s crits with %.1f%% of its hits.", f.skill, f.critChance) end
+		if f.critBy and profile.crit ~= "no" then return true, string.format("%s crits with %.1f%% of its hits.", f.critBy.name, f.critBy.crit) end
 		return false, noCrits(f)
 	end },
 	-- Kinds of damage. Damage gained "as extra" needs none of its own kind.
@@ -301,15 +474,18 @@ local NEEDS = {
 		if has(l, "as extra", "extra %a+ damage", "damage taken", "taken as", "minions? ", "companions? ", "allies ", "converted", "thorns", "as %a+ damage", "damage from hits is taken", "damage reduction", "deflect") then return nil end
 		if has(l, "elemental damage") and not has(l, "applies to") then
 			if f.deals.Fire or f.deals.Cold or f.deals.Lightning then return true, f.skill .. " deals elemental damage." end
+			local other = f.dealer.Fire or f.dealer.Cold or f.dealer.Lightning
+			if other then return true, other .. " deals elemental damage." end
 			return false, f.skill .. " deals no elemental damage."
 		end
 		for _, e in ipairs(ELEMENTS) do
 			local w = e:lower()
 			if has(l, w .. " damage", "penetrates .-" .. w .. " resistance") and not has(l, "applies to") then
 				if f.deals[e] then return true, f.skill .. " deals " .. w .. " damage." end
+				if f.dealer[e] and not profile.damage then return true, f.dealer[e] .. " deals " .. w .. " damage." end
 				local all = { }
-				for _, x in ipairs(ELEMENTS) do if f.deals[x] then all[#all + 1] = x:lower() end end
-				return false, f.skill .. " deals no " .. w .. " damage" .. (#all > 0 and ", only " .. listed(all) or "") .. "."
+				for _, x in ipairs(ELEMENTS) do if f.deals[x] or f.dealer[x] then all[#all + 1] = x:lower() end end
+				return false, (#f.skills > 1 and "None of your skills deals " or f.skill .. " deals no ") .. w .. " damage" .. (#all > 0 and ", only " .. listed(all) or "") .. "."
 			end
 		end
 	end },
@@ -349,7 +525,7 @@ local NEEDS = {
 		return false, "None of your skills places a totem."
 	end },
 	{ { "%f[%a]curses? ", "cursed", "%f[%a]hex", "%f[%a]curses$" }, function(f, l)
-		if has(l, "on you", "curse you", "you are cursed") then return nil end
+		if has(l, " on you", "curse you", "you are cursed") then return nil end
 		if f.types.AppliesCurse then return true, f.first.AppliesCurse .. " is a curse." end
 		return false, "None of your skills is a curse."
 	end },
@@ -380,7 +556,7 @@ local NEEDS = {
 		for _, a in ipairs({ { "Shock", "shock" }, { "Ignite", "ignit", "flammability", "burning" }, { "Freeze", "freez", "frozen" }, { "Chill", "chill" }, { "Electrocute", "electrocut" }, { "Poison", "poison" }, { "Bleed", "bleed" } }) do
 			if has(l, a[2], a[3] or a[2], a[4] or a[2]) then asked[#asked + 1] = a[1] end
 		end
-		for _, a in ipairs(asked) do if f.ail[a] then return true, "Your hits can " .. (a == "Bleed" and "make enemies bleed" or a:lower()) .. "." end end
+		for _, a in ipairs(asked) do if f.ail[a] then return true, (f.by[a].chance >= 1 and f.by[a].name .. " can " or "Your hits can ") .. (a == "Bleed" and "make enemies bleed" or a:lower()) .. "." end end
 		-- Another skill of the character's of that element may do it.
 		local by = { Shock = "Lightning", Electrocute = "Lightning", Ignite = "Fire", Freeze = "Cold", Chill = "Cold", Poison = "Chaos", Bleed = "Physical" }
 		for _, a in ipairs(asked) do if f.types[by[a]] and not profile.ailments and a ~= "Electrocute" then return nil end end
@@ -390,17 +566,17 @@ local NEEDS = {
 	end },
 	-- What keeps one alive.
 	{ { "maximum life", "life regeneration", "life leech", "life per second", "recouped as life", "life recovery rate", "gain %d+ life", "recover %d+ life", "life per enemy" }, function(f, l)
-		if has(l, "minions? ", "companions? ", "totem", "offering", "shades ", "allies ", "reserv") then return nil end
+		if theirs(l) or has(l, "minions? ", "companions? ", "totem", "offering", "shades ", "allies ", "reserv") then return nil end
 		if f.inoculated then return false, "With Chaos Inoculation your life is always 1." end
 		return true, string.format("You have %d life.", num(f.out.Life))
 	end },
 	{ { "energy shield" }, function(f, l)
-		if has(l, "minions? ", "companions? ", "allies ", "armour, evasion and", "enemy") then return nil end
+		if theirs(l) or has(l, "minions? ", "companions? ", "allies ", "armour, evasion and", "enemy") then return nil end
 		if num(f.out.EnergyShield) > 0 then return true, string.format("You have %d Energy Shield.", num(f.out.EnergyShield)) end
 		return has(l, "^%+?%d+ to maximum energy shield") and nil or false, "You have no Energy Shield."
 	end },
 	{ { "increased armour", "of armour also", "evasion rating", "deflection" }, function(f, l)
-		if has(l, "armour, evasion and", "armour break", "minions? ", "^%+") then return nil end
+		if theirs(l) or has(l, "armour, evasion and", "armour break", "broken armour", "minions? ", "^%+") then return nil end
 		local a, e = num(f.out.Armour), num(f.out.Evasion)
 		if has(l, "armour and evasion") then
 			if a + e >= 100 then return true end
@@ -554,6 +730,12 @@ local function about()
 			end
 		end
 	end
+	local skills = { }
+	for i, s in ipairs(f.skills) do
+		local ails = { }
+		for _, a in ipairs(AILMENTS) do if s.chance[a] >= 1 then ails[#ails + 1] = { a, s.chance[a] } end end
+		skills[i] = { name = s.name, group = s.group, main = s.main, hit = s.hit, dps = s.dps, counts = s.counts and true or false, ailments = ails, beyond = s.beyond }
+	end
 	local deals, ails = { }, { }
 	for _, e in ipairs(ELEMENTS) do if f.deals[e] then deals[#deals + 1] = e end end
 	for _, a in ipairs(AILMENTS) do if f.ail[a] then ails[#ails + 1] = a end end
@@ -570,6 +752,8 @@ local function about()
 		ailments = ails, ailmentsFound = f.found, chance = chance, speed = f.speed,
 		infusions = giver(f, "Infusion"), curse = f.first.AppliesCurse, totem = f.first.SummonsTotem or f.first.SummonsAttackTotem,
 		bad = bad,
+		skills = skills, skillsSaid = profile.skills ~= nil,
+		freeze = f.freeze, freezeFound = f.freezeFound, freezers = f.freezers, freezeBy = f.by.Freeze.name, freezeHit = f.by.Freeze.chance,
 	}
 end
 
@@ -611,16 +795,32 @@ local function ailment(name, verb)
 			if f.ail[name] then return ON, "You said your hits " .. verb .. "." end
 			return OFF, "You said your hits do not " .. verb .. "."
 		end
-		local c = f.chance[name]
-		if name == "Freeze" or name == "Electrocute" then
-			if c < 1 then return OFF, "Your hits do not " .. verb .. "." end
-			local hits = math.ceil(100 / c)
-			local text = string.format("One hit builds up %.0f%%: about %d hits until it happens, then it wears off.", c, hits)
-			if profile.fight == "maps" and hits <= 3 then return ON, text end
-			return hits <= 3 and YOU or OFF, text
+		local by = f.by[name]
+		local c = by.chance
+		if name == "Freeze" and f.freeze then
+			local why = profile.freeze and "You said your build lives on freezing." or #f.freezers > 1 and "Your build is made for it: " .. listed({ f.freezers[1], f.freezers[2], f.freezers[3] }) .. "." or "Your build is made for it: several cold skills" .. (f.freezers[1] and ", and " .. f.freezers[1] or "") .. "."
+			return ON, why .. " " .. by.name .. (by.many and " freezes with many hits at once." or " freezes best.")
 		end
-		if name == "Chill" and c >= 100 then return ON, "Every hit of " .. f.skill .. " chills." end
+		if name == "Freeze" or name == "Electrocute" then
+			if c <= 0 then return OFF, "None of your skills can " .. verb .. "." end
+			if c < 10 then return YOU, by.name .. " does it best, but slowly against a strong enemy. Tick it if you " .. verb .. " in practice" .. (name == "Freeze" and "; if your build lives on it, say so under MY BUILD." or ".") end
+			local hits = math.ceil(100 / c)
+			local text = string.format("%s does it best: %.0f%% of the way with one hit, so about %d %s until it happens, then it wears off.", by.name, math.min(c, 100), hits, hits == 1 and "hit" or "hits")
+			if profile.fight == "maps" and hits <= 3 then return ON, text end
+			return YOU, text
+		end
+		if name == "Chill" and c >= 100 then return ON, "Every hit of " .. by.name .. " chills." end
+		if by.name ~= f.skill then
+			return c >= 20 and YOU or OFF, string.format("%s does it with %.0f%% of its hits, %s with %.0f%%.", by.name, c, f.skill, f.chance[name])
+		end
 		return chanceSays(f, c, 4, name, "Your hits do not " .. verb .. ".")
+	end
+end
+local function hitBy(e)
+	return function(f)
+		if f.deals[e] then return ON, f.skill .. " deals " .. e:lower() .. " damage." end
+		if f.dealer[e] then return YOU, f.dealer[e] .. " deals " .. e:lower() .. " damage. Tick it if you hit with it first." end
+		return OFF, "None of your skills deals " .. e:lower() .. " damage."
 	end
 end
 -- A buff or charge that something of the build must give.
@@ -815,9 +1015,9 @@ local ADVICE = {
 		return ON, "The hard fights are against these."
 	end,
 	conditionEnemyMoving = always(YOU, "Most enemies walk towards you, a boss often stands."),
-	enemyConditionHitByFireDamage = function(f) return f.deals.Fire and ON or OFF, f.skill .. (f.deals.Fire and " deals" or " deals no") .. (f.deals.Fire and " fire damage." or " fire damage.") end,
-	enemyConditionHitByColdDamage = function(f) return f.deals.Cold and ON or OFF, f.skill .. (f.deals.Cold and " deals cold damage." or " deals no cold damage.") end,
-	enemyConditionHitByLightningDamage = function(f) return f.deals.Lightning and ON or OFF, f.skill .. (f.deals.Lightning and " deals lightning damage." or " deals no lightning damage.") end,
+	enemyConditionHitByFireDamage = hitBy("Fire"),
+	enemyConditionHitByColdDamage = hitBy("Cold"),
+	enemyConditionHitByLightningDamage = hitBy("Lightning"),
 }
 
 -- What to do with a setting in this build: "on", "off" or "you", and why.

@@ -95,3 +95,51 @@ MN's feedback of 2026-12-23, asked for point by point.
 `planner-mine`, `over=<file>` (more than once), `over-focus=theirs`,
 `over-side`, `over-way=<file>`. Test: `node tools/poe2-way-test.js`. The kit's pictures need
 some 20 s in a debug build.
+
+## The whole build counts (MN, 2026-12-24)
+
+MN's build lives on freezing and on what skills do together (Frost Wall cast
+on the boss with Spell Cascade, then blown up); advice that looked at Firestorm
+alone told him to take that out. Since then:
+
+- `skillScan()` in pob_judge.lua computes every skill that hits (as main skill
+  in turn): damage, ailments, freeze. `E.counted()`: the main skill, up to
+  three with two supports or more (or as ticked in MY BUILD, profile `skills`)
+  and the best freezer when the build lives on freezing (profile `freeze`,
+  else found: three of cold skills, one that freezes with many hits, one that
+  lives on frozen enemies, points and gear that speak of it).
+- `goalCalculator`/`damageGain` in pob_engine.lua: a change's worth is the mean
+  over those skills and the freeze buildup. A long search (`retree`) computes
+  what a change does to the other skills once and keeps the ratio
+  (`gcRatios`), else it takes five times as long.
+- `resupport`: a support is only called weak when PoB computes all of it
+  (`judge.uncounted`: a stat its data has no rule for; Spell Cascade by name,
+  PoB counts only its 30% less damage) and freeze, ailments, area and duration
+  do not suffer (`KEEP`). A new one must not cost them either, nor use the
+  freeze up (`judge.against`).
+- `BEYOND`: what PoB's number for a skill leaves out, said in words.
+- CONFIG "Is the enemy Frozen?" is never "better off" while a skill can freeze.
+- Lines about enemies ("Targets Cursed by you have ...") are not judged by the
+  character's own life or energy shield (`theirs`); "You have X" gives X.
+- Tooltip: `node` answers `others`, what the point does for the other skills.
+
+## Look first, spend after choosing (MN, 2026-12-24)
+
+- The bar over the tree says what a click does (`PlannerStore.treeTool`): pin
+  the point (the start), or spend standard points or a weapon set's. Pins
+  (settings `plannerPins`, per build, twelve at most) get a white ring, the way
+  there in white and a card beside the tree with cost and gain (`askPins`).
+- MY BUILDS: Rename (`rename_build`, never over another build; settings kept by
+  file name move along), "Update <own build>" beside "Add as a new build". An
+  update keeps the name, the answers in MY BUILD, locks, pins and CONFIG
+  (`load { code, keep }`); a code of another class changes nothing.
+- `BaseValues.qml`: an item's base values over its lines, everywhere an item
+  shows.
+- The mark MINE is kept in the settings as soon as it is found (`plannerMine`):
+  an updated build is the newest of the list, and a guess would move on.
+- Checks by hand: `GC_DEMO=planner,own-builds` with `GC_POB_BUILDS=<copy>` is
+  the planner as it really runs (it writes there).
+- "Update <own build>" beside the build tabs (MN, 2026-12-24): one click takes
+  the copied code or link (`FollowStore.updateCopied`); "Put the old one back"
+  brings what the file held before (`save { before }`, `lastRenew`, in memory
+  only).
