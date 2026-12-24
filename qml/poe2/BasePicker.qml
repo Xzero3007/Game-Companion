@@ -236,7 +236,6 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 value: picker.itemLevel
                 placeholder: "any"
-                start: 80
                 onEdited: (v) => picker.itemLevel = v === null ? null : Math.max(1, Math.min(100, v))
             }
         }
@@ -255,7 +254,6 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 value: picker.sockets
                 placeholder: "any"
-                start: 0
                 onEdited: (v) => picker.sockets = v === null || v <= 0 ? null : Math.min(6, v)
             }
         }
