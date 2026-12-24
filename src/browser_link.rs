@@ -66,7 +66,17 @@ pub fn video_from_args(args: &[String]) -> Option<String> {
     let mut rest = args.iter().skip(1);
     while let Some(a) = rest.next() {
         if a == "--open" {
-            return rest.next().and_then(|v| crate::streams::video_id_of(v));
+            // An id given here is one: Brave's host passes the id it checked
+            // (`video_id_of` alone would take a bare id for a search word
+            // unless it looks random, and real ids need not: QA, 0.8.127).
+            return rest.next().and_then(|v| {
+                let v = v.trim();
+                if crate::streams::valid_video_id(v) {
+                    Some(v.to_string())
+                } else {
+                    crate::streams::video_id_of(v)
+                }
+            });
         }
         if a.starts_with("http") {
             if let Some(id) = crate::streams::video_id_of(a) {
@@ -439,6 +449,10 @@ mod tests {
     #[test]
     fn a_video_on_the_command_line() {
         assert_eq!(video_from_args(&args(&["--open", "dQw4w9WgXcQ"])).as_deref(), Some("dQw4w9WgXcQ"));
+        // Any valid id, also one a typed search word could look like.
+        assert_eq!(video_from_args(&args(&["--open", "bbbbbbbbbbb"])).as_deref(), Some("bbbbbbbbbbb"));
+        assert_eq!(video_from_args(&args(&["--open", "abcdefghijk"])).as_deref(), Some("abcdefghijk"));
+        assert_eq!(video_from_args(&args(&["--open", "too short"])), None);
         assert_eq!(video_from_args(&args(&["https://youtu.be/dQw4w9WgXcQ?t=3"])).as_deref(), Some("dQw4w9WgXcQ"));
         assert_eq!(video_from_args(&args(&["--open", "https://example.com/watch?v=dQw4w9WgXcQ"])), None);
         assert_eq!(video_from_args(&args(&["--hidden"])), None);
