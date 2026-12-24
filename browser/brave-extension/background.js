@@ -23,3 +23,17 @@ chrome.action.onClicked.addListener(async () => {
 
 chrome.runtime.onStartup.addListener(showState);
 chrome.runtime.onInstalled.addListener(showState);
+
+// PoE 2 builds (builds.js): handed to Game Companion's host; a page the
+// planner opened for an update closes again once it was taken.
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  const build = message && message.gcBuild;
+  if (!build || !sender.tab) return false;
+  chrome.runtime.sendNativeMessage(GC_HOST, { build: build }, (answer) => {
+    const failed = chrome.runtime.lastError;
+    if (failed) { reply({ ok: false, error: failed.message || "unknown error" }); return; }
+    reply(answer || { ok: false, error: "no answer" });
+    if (answer && answer.ok && build.ask) chrome.tabs.remove(sender.tab.id).catch(() => {});
+  });
+  return true;
+});

@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 
 /// What a second start sends.
 const SHOW: &[u8] = b"show\n";
+/// What Brave's host sends when a build waits.
+const BUILD: &[u8] = b"build\n";
 
 /// What the running copy is asked for.
 #[derive(Debug, PartialEq, Eq)]
@@ -25,6 +27,9 @@ pub enum Request {
     Show,
     /// Play this YouTube video (an id checked by `streams::valid_video_id`).
     Open(String),
+    /// A PoE 2 build came from Brave: it waits in the runtime folder
+    /// (`browser_link::take_build`).
+    Build,
 }
 
 /// The listener made at the start, until Companion takes it.
@@ -107,6 +112,11 @@ pub fn ask_to_open(dir: &Path, id: &str) -> bool {
     crate::streams::valid_video_id(id) && send(dir, format!("open {id}\n").as_bytes())
 }
 
+/// Tells the running copy that a build from Brave waits; true if it took it.
+pub fn ask_to_take_build(dir: &Path) -> bool {
+    send(dir, BUILD)
+}
+
 fn send(dir: &Path, what: &[u8]) -> bool {
     let Ok(mut stream) = UnixStream::connect(socket_path(dir)) else { return false };
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
@@ -122,6 +132,9 @@ fn read_request(stream: UnixStream) -> Option<Request> {
 fn parse(line: &[u8]) -> Option<Request> {
     if line == SHOW {
         return Some(Request::Show);
+    }
+    if line == BUILD {
+        return Some(Request::Build);
     }
     let id = std::str::from_utf8(line.strip_prefix(b"open ")?.strip_suffix(b"\n")?).ok()?;
     crate::streams::valid_video_id(id).then(|| Request::Open(id.to_string()))
@@ -232,6 +245,8 @@ mod tests {
         assert_eq!(parse(b"open dQw4w9WgXcQ"), None);
         assert_eq!(parse(b"open ../../etc/pa\n"), None);
         assert_eq!(parse(b"open dQw4w9WgXcQ\nshow\n"), None);
+        assert_eq!(parse(b"build\n"), Some(Request::Build));
+        assert_eq!(parse(b"build x\n"), None);
         assert_eq!(parse(b"show\n"), Some(Request::Show));
     }
 

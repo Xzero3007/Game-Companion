@@ -37,6 +37,56 @@ pub fn open_site(url: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// One build's own page on a site (MN, 2026-12-24: the page a build was
+/// taken from is kept with it, "Open page" opens it, "Update" has Game
+/// Companion's Brave extension read it again): a Mobalytics guide or
+/// profile build, or a character or build on poe.ninja. Without a query or
+/// a fragment: those are the app's own (`update_address`).
+pub fn build_page_ok(url: &str) -> bool {
+    if url.len() >= 400 || !url.bytes().all(|b| b.is_ascii_graphic() && !b"\"'`\\<>?#%".contains(&b)) || url.contains("..") {
+        return false;
+    }
+    let part = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || "-_.~()!*+,;=:@".contains(c));
+    let path = |rest: &str, shapes: &[&[&str]]| {
+        let parts: Vec<&str> = rest.trim_end_matches('/').split('/').collect();
+        shapes.iter().any(|shape| shape.len() == parts.len() && shape.iter().zip(&parts).all(|(want, got)| if *want == "*" { part(got) } else { want == got }))
+    };
+    if let Some(rest) = url.strip_prefix("https://mobalytics.gg/").or_else(|| url.strip_prefix("https://www.mobalytics.gg/")) {
+        return path(rest, &[&["poe-2", "builds", "*"], &["poe-2", "profile", "*", "builds", "*"]]);
+    }
+    if let Some(rest) = url.strip_prefix("https://poe.ninja/") {
+        // A character's page: its exact shape is not known from here (the
+        // site refuses the sandbox), so any page of poe2's builds or
+        // profiles with a "character" part and a name after it.
+        let parts: Vec<&str> = rest.trim_end_matches('/').split('/').collect();
+        let at = parts.iter().position(|p| *p == "character");
+        return parts.len() <= 7
+            && parts.len() >= 4
+            && parts[0] == "poe2"
+            && (parts[1] == "builds" || parts[1] == "profile")
+            && at.is_some_and(|i| i >= 2 && i + 1 < parts.len())
+            && parts.iter().all(|p| part(p));
+    }
+    false
+}
+
+/// The address "Update" opens: the build's page with the request's token
+/// after `#gc-update=`, which the extension answers (16 to 32 hex digits).
+pub fn update_address(page: &str, token: &str) -> Option<String> {
+    let token_ok = (16..=32).contains(&token.len()) && token.bytes().all(|b| b.is_ascii_hexdigit());
+    (build_page_ok(page) && token_ok).then(|| format!("{page}#gc-update={token}"))
+}
+
+/// Opens a build's own page in the browser (only on a click), with an
+/// update's token when one is given.
+pub fn open_build_page(page: &str, token: &str) -> Result<(), String> {
+    let url = if token.is_empty() { build_page_ok(page).then(|| page.to_string()) } else { update_address(page, token) };
+    let url = url.ok_or("not a build's page")?;
+    let mut child = std::process::Command::new("xdg-open").arg(url).spawn().map_err(|e| e.to_string())?;
+    let _ = std::thread::Builder::new().name("poe2-site".into()).spawn(move || child.wait());
+    Ok(())
+}
+
 /// The address with the plain Path of Building code behind a copied link,
 /// or None: Path of Building's own list of sites, cut to the three agreed.
 pub fn code_address(link: &str) -> Option<String> {
@@ -286,6 +336,42 @@ mod tests {
         for bad in ["https://poe.ninja/poe2/buildsx", "https://poe.ninja.evil/poe2/builds", "https://mobalytics.gg/account", "http://poe.ninja/poe2/builds", "https://poe.ninja/poe2/builds/../x", "https://poe.ninja/poe2/builds?a=`x`"] {
             assert!(!site_ok(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_builds_own_page() {
+        for ok in [
+            "https://mobalytics.gg/poe-2/builds/stormweaver-ice-nova",
+            "https://www.mobalytics.gg/poe-2/builds/stormweaver-ice-nova/",
+            "https://mobalytics.gg/poe-2/profile/someone/builds/1f0c2a6e-1b2c-4d5e-8f90-123456789abc",
+            "https://poe.ninja/poe2/builds/vaal/character/Account-1234/Sevilayyy",
+            "https://poe.ninja/poe2/builds/character/Account-1234/Sevilayyy",
+            "https://poe.ninja/poe2/profile/Account-1234/character/Sevilayyy",
+        ] {
+            assert!(build_page_ok(ok), "{ok}");
+        }
+        for bad in [
+            "https://mobalytics.gg/poe-2/builds",
+            "https://mobalytics.gg/poe-2/builds/a/b",
+            "https://mobalytics.gg/poe-2/builds/x?y=1",
+            "https://mobalytics.gg/poe-2/builds/x#gc-update=00",
+            "http://mobalytics.gg/poe-2/builds/x",
+            "https://mobalytics.gg.evil/poe-2/builds/x",
+            "https://poe.ninja/poe2/builds/vaal",
+            "https://poe.ninja/poe2/builds/vaal/character",
+            "https://poe.ninja/poe2/economy/x/character/a",
+            "https://poe.ninja/poe2/builds/vaal/character/../x",
+            "https://poe.ninja/poe2/api/builds/x/character/a/b",
+            "https://poe.ninja/poe2/builds/vaal/character/a%2F/b",
+            "https://maxroll.gg/poe2/build-guides/x",
+        ] {
+            assert!(!build_page_ok(bad), "{bad}");
+        }
+        let page = "https://mobalytics.gg/poe-2/builds/x";
+        assert_eq!(update_address(page, "0123456789abcdef").as_deref(), Some("https://mobalytics.gg/poe-2/builds/x#gc-update=0123456789abcdef"));
+        assert_eq!(update_address(page, "short"), None);
+        assert_eq!(update_address(page, "0123456789abcdeg"), None);
+        assert_eq!(update_address("https://mobalytics.gg/account", "0123456789abcdef"), None);
     }
 
     #[test]

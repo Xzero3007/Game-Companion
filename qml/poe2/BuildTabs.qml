@@ -15,6 +15,16 @@ Flow {
     signal updateAsked
     signal backAsked
     signal keepAsked
+    /// The character's own page (kept with it), and what its last update
+    /// from there did.
+    property string page: ""
+    property string note: ""
+    property bool noteFailed: false
+    signal pageAsked
+    signal mineAsked(string file)
+    /// "Make this my character" asks once more (MN, 2026-12-24: the mark
+    /// must not move by a stray click).
+    property string sure: ""
     spacing: 6
     Repeater {
         model: tabs.store ? tabs.store.tabs : []
@@ -22,14 +32,14 @@ Flow {
             id: tab
             required property var modelData
             readonly property color tint: modelData.open ? "#fbe9a9" : modelData.tint ? modelData.tint : "#6a6772"
-            width: Math.min(name.implicitWidth, 240) + (box.visible ? 26 : 0) + (own.visible ? own.width + 8 : 0) + 24
+            width: Math.min(name.implicitWidth, 240) + (box.visible ? 26 : 0) + (own.visible ? own.width + 8 : 0) + (followed.visible ? followed.width + 8 : 0) + 24
             height: 30
             color: modelData.open ? Qt.rgba(1, 1, 1, 0.1) : area.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card()
             border.color: modelData.open || modelData.tint ? tint : Theme.divider
             Rectangle { width: parent.width; height: 2; color: tab.tint; visible: tab.modelData.open || !!tab.modelData.tint }
             MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (!tab.modelData.open) tabs.picked(tab.modelData.file) }
             Accessible.role: Accessible.PageTab
-            Accessible.name: modelData.name + (modelData.mine ? ", my build" : "")
+            Accessible.name: modelData.name + (modelData.mine ? ", my character" : modelData.followed ? ", the build I follow" : "")
             Rectangle {
                 id: box
                 visible: !tab.modelData.open
@@ -56,7 +66,16 @@ Flow {
                     width: ownText.implicitWidth + 10
                     height: 16
                     color: "#fbe9a9"
-                    Text { id: ownText; anchors.centerIn: parent; text: "MINE"; color: "#14110a"; font.family: Theme.display; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1 }
+                    Text { id: ownText; anchors.centerIn: parent; text: "MY CHARACTER"; color: "#14110a"; font.family: Theme.display; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1 }
+                }
+                Rectangle {
+                    id: followed
+                    visible: !!tab.modelData.followed
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: followedText.implicitWidth + 10
+                    height: 16
+                    color: "#c4a8f0"
+                    Text { id: followedText; anchors.centerIn: parent; text: "FOLLOWING"; color: "#14110a"; font.family: Theme.display; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1 }
                 }
                 Text {
                     id: name
@@ -72,18 +91,60 @@ Flow {
         }
     }
     TextButton {
-        visible: !!tabs.store && tabs.store.open !== "" && tabs.store.open !== tabs.store.mine
-        text: "This is my build"
+        readonly property string open: tabs.store ? tabs.store.open : ""
+        readonly property bool asking: open !== "" && tabs.sure === open
+        visible: !!tabs.store && open !== "" && open !== tabs.store.mine
+        text: asking ? "Really make \u201c" + tabs.store.nameOf(open) + "\u201d my character?" : "Make this my character"
         height: 30; pixelSize: 11; pad: 10
-        onClicked: tabs.store.setMine(tabs.store.open)
+        onClicked: {
+            if (asking) { tabs.sure = ""; tabs.mineAsked(open) }
+            else tabs.sure = open
+        }
+        onOpenChanged: tabs.sure = ""
     }
     TextButton {
         readonly property string own: tabs.store ? tabs.store.nameOf(tabs.store.mine) : ""
         visible: own !== ""
-        text: tabs.busy ? "Reading…" : "Update " + (own.length > 24 ? own.slice(0, 23) + "…" : own)
+        text: tabs.busy ? "Reading…" : tabs.page !== "" ? "Update my character from its page" : "Update my character from the copied code"
         height: 30; pixelSize: 11; pad: 10
         onClicked: if (!tabs.busy) tabs.updateAsked()
-        Accessible.name: "Update " + own + " with the build you copied"
+        Accessible.name: tabs.page !== "" ? "Update " + own + " from its page in Brave" : "Update " + own + " with the build you copied"
+    }
+    TextButton {
+        visible: tabs.page !== "" && !!tabs.store && tabs.store.mine !== ""
+        text: "Open its page ↗"
+        height: 30; pixelSize: 11; pad: 10
+        onClicked: tabs.pageAsked()
+        Accessible.name: "Open the page of " + (tabs.store ? tabs.store.nameOf(tabs.store.mine) : "") + " in the browser"
+    }
+    Text {
+        visible: tabs.note !== "" && !tabs.last && !tabs.doubt
+        height: 30
+        width: Math.min(implicitWidth, 520)
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+        text: tabs.note
+        color: tabs.noteFailed ? Theme.red : Theme.textSoft()
+        font.family: Theme.body
+        font.pixelSize: 12
+    }
+    /// An update held back: it looks like another build.
+    property var doubt: null
+    signal anywayAsked
+    signal dropAsked
+    Row {
+        visible: !!tabs.doubt
+        height: 30
+        spacing: 8
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: tabs.doubt ? "Not updated: that looks like another build (only " + tabs.doubt.same + "% of the points alike, level " + tabs.doubt.was + " → " + tabs.doubt.level + ")." : ""
+            color: Theme.red
+            font.family: Theme.body
+            font.pixelSize: 13
+        }
+        TextButton { text: "Update anyway"; height: 30; pixelSize: 11; pad: 10; danger: true; onClicked: tabs.anywayAsked() }
+        TextButton { text: "Leave it"; height: 30; pixelSize: 11; pad: 10; onClicked: tabs.dropAsked() }
     }
     // Just updated: said, with the way back (someone else's build copied).
     Row {
