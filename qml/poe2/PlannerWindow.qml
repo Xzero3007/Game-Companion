@@ -544,9 +544,17 @@ Panel {
             width: parent.width
             bottomPadding: 6
             store: compareStore
-            busy: (!!win.store && win.store.busy) || (!!win.follow && win.follow.updating !== "")
+            busy: (!!win.store && win.store.busy) || (!!win.follow && (win.follow.updating !== "" || !!win.follow.asking))
             last: win.store ? win.store.lastRenew : null
-            onUpdateAsked: if (win.follow) win.follow.updateCopied(nativeWindow, compareStore.mine)
+            page: win.follow ? win.follow.pageOf(compareStore.mine) : ""
+            note: win.follow ? win.follow.updateNote : ""
+            noteFailed: !!win.follow && win.follow.updateFailed
+            onUpdateAsked: if (win.follow) { if (page !== "") win.follow.updateFromPage(compareStore.mine); else win.follow.updateCopied(nativeWindow, compareStore.mine) }
+            onPageAsked: win.follow.openPage(compareStore.mine)
+            onMineAsked: (file) => compareStore.setMine(file)
+            doubt: win.store ? win.store.renewDoubt : null
+            onAnywayAsked: win.store.renewAnyway()
+            onDropAsked: win.store.renewDoubt = null
             onBackAsked: win.store.putBack()
             onKeepAsked: win.store.lastRenew = null
             onPicked: (file) => { const tab = win.store.tab; win.store.loadFile(file, true); if (tab === "builds") win.store.tab = "character" }
@@ -2287,6 +2295,24 @@ Panel {
                         Text {
                             width: parent.width
                             wrapMode: Text.WordWrap
+                            visible: text !== ""
+                            text: win.follow ? win.follow.updateNote : ""
+                            color: win.follow && win.follow.updateFailed ? Theme.red : Theme.textSoft()
+                            font.family: Theme.body
+                            font.pixelSize: 12
+                        }
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.WordWrap
+                            visible: !!win.store && !!win.store.builds && win.store.builds.builds.length > 0
+                            text: "A build can keep its page on Mobalytics or poe.ninja: send it from there with the Game Companion button on the page, or copy the page's address and press \u201cLink its page\u201d. \u201cUpdate from its page\u201d opens it in Brave, reads it and closes it again; \u201cOpen its page\u201d only opens it."
+                            color: Theme.dim()
+                            font.family: Theme.body
+                            font.pixelSize: 11
+                        }
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.WordWrap
                             visible: !!win.store && !!win.store.builds && win.store.builds.builds.length === 0
                             text: "No build yet. Add one below from a Path of Building code, or start a new character: builds are kept here, in Game Companion's own folder, and Path of Building is not needed."
                             color: Theme.textSoft()
@@ -2300,8 +2326,10 @@ Panel {
                                 required property var modelData
                                 readonly property bool current: !!win.build && win.store.source === modelData.file
                                 readonly property bool naming: win.renaming === modelData.file
+                                readonly property string role: win.follow ? win.follow.roleOf(modelData.file) : ""
+                                readonly property string page: win.follow ? win.follow.pageOf(modelData.file) : ""
                                 width: buildColumn.width
-                                height: naming ? 84 : 46
+                                height: (naming ? 84 : 46) + 30
                                 color: current ? Theme.tint(0.07) : (rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card())
                                 border.color: Theme.divider
                                 Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
@@ -2324,7 +2352,9 @@ Panel {
                                     Text {
                                         width: parent.width
                                         elide: Text.ElideRight
-                                        text: (row.modelData.ascendancy || row.modelData.class || "Build") + (row.modelData.level > 0 ? " · level " + row.modelData.level : "") + (row.modelData.folder ? " · " + row.modelData.folder : "")
+                                        text: (row.role === "mine" ? "My character · " : row.role === "follow" ? "The build I follow · " : "")
+                                            + (row.modelData.ascendancy || row.modelData.class || "Build") + (row.modelData.level > 0 ? " · level " + row.modelData.level : "") + (row.modelData.folder ? " · " + row.modelData.folder : "")
+                                            + (row.page !== "" ? " · page: " + row.page.replace(/^https:\/\/(www\.)?/, "") : "")
                                         color: Theme.muted()
                                         font.family: Theme.body
                                         font.pixelSize: 11
@@ -2359,8 +2389,34 @@ Panel {
                                     onClicked: { win.deleting = ""; win.renaming = row.naming ? "" : row.modelData.file }
                                     Accessible.name: text + " " + row.modelData.name
                                 }
+                                // The build's own page (MN, 2026-12-24): update from it
+                                // through Brave, or open it.
+                                Row {
+                                    x: 12; y: 42
+                                    spacing: 6
+                                    TextButton {
+                                        visible: row.page !== ""
+                                        text: win.follow && win.follow.asking && win.follow.asking.file === row.modelData.file ? "Waiting for Brave…" : "Update from its page"
+                                        height: 24; pixelSize: 11; pad: 10
+                                        onClicked: win.follow.updateFromPage(row.modelData.file)
+                                        Accessible.name: "Update " + row.modelData.name + " from its page in Brave"
+                                    }
+                                    TextButton {
+                                        visible: row.page !== ""
+                                        text: "Open its page ↗"
+                                        height: 24; pixelSize: 11; pad: 10
+                                        onClicked: win.follow.openPage(row.modelData.file)
+                                        Accessible.name: "Open the page of " + row.modelData.name
+                                    }
+                                    TextButton {
+                                        property string why: ""
+                                        text: row.page !== "" ? "Change page" : "Link its page (copy the address first)"
+                                        height: 24; pixelSize: 11; pad: 10
+                                        onClicked: { why = win.follow.linkPage(nativeWindow, row.modelData.file); if (why) win.store.error = why }
+                                    }
+                                }
                                 Loader {
-                                    x: 12; y: 47
+                                    x: 12; y: 47 + 30
                                     width: parent.width - 24
                                     active: row.naming
                                     sourceComponent: Row {
@@ -2498,7 +2554,7 @@ Panel {
                             // The own character's newer state: in its place.
                             TextButton {
                                 visible: win.ownFile !== "" && !!win.store && !win.store.busy
-                                text: "Update " + compareStore.nameOf(win.ownFile)
+                                text: "Update my character (" + compareStore.nameOf(win.ownFile) + ") with this code"
                                 height: 30
                                 pixelSize: 12
                                 onClicked: {
@@ -2521,7 +2577,7 @@ Panel {
                         Text {
                             width: parent.width
                             wrapMode: Text.WordWrap
-                            text: "A code comes from Path of Building (Import/Export Build, Generate, Copy) or from a build site. Paste it into the field (Ctrl+V). \"Update\" puts it in the place of your own build (same name, your answers and settings stay), \"Add as a new build\" keeps it beside."
+                            text: "A code comes from Path of Building (Import/Export Build, Generate, Copy) or from a build site. Paste it into the field (Ctrl+V). \"Update my character\" puts it in the place of your character (same name, your answers and settings stay), \"Add as a new build\" keeps it beside."
                             color: Theme.dim()
                             font.family: Theme.body
                             font.pixelSize: 11

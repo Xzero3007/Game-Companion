@@ -142,6 +142,13 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   STRONGER first shows them (`src/tree_art.rs`; MN, 2026-12-23: the tree
   "wie im Spiel"). The loot filter helper writes the person's own filter
   file, a copy kept first (the one exception to "game modules only read").
+  PoE 2 builds from Brave (MN, 2026-12-24, "liest sich gut"): Game
+  Companion's own Brave extension reads a build's page on mobalytics.gg or
+  poe.ninja that the person has open (its PoB code or the build file it
+  offers) and hands it to the app over native messaging, nothing to the
+  net; the planner opens a build's own page in the browser only on a click
+  ("Open its page", or "Update from its page" with a token,
+  `poe2_files::build_page_ok`).
   The TV sync (MN, 2026-11-29): the person's own `gc-tv-sync` server,
   home network or Tailscale only (`src/tv_sync.rs` `ip_ok`/`name_ok`), off
   until a server and key are given; the server itself connects nowhere,

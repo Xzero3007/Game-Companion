@@ -106,7 +106,7 @@ Item {
                             visible: !!view.follow && view.follow.renewable.length > 0
                             topPadding: 4
                             font.pixelSize: 13
-                            text: "Is it your own character? Update puts it in the place of the build you have: same name, your answers, locks and settings stay."
+                            text: "Is it the newer state of a build you have? Update puts it in that build's place: same name, your answers, locks and settings stay. Your character stays your character."
                         }
                         Flow {
                             width: parent.width
@@ -116,10 +116,17 @@ Item {
                                 model: view.follow ? view.follow.renewable.slice(0, 3) : []
                                 delegate: TextButton {
                                     required property var modelData
-                                    text: "Update " + (modelData.name.length > 26 ? modelData.name.slice(0, 25) + "…" : modelData.name)
+                                    readonly property string shortName: modelData.name.length > 26 ? modelData.name.slice(0, 25) + "…" : modelData.name
+                                    text: modelData.file === view.follow.mine ? "Update my character (" + shortName + ")" : "Update \u201c" + shortName + "\u201d"
                                     height: 32
                                     onClicked: view.follow.renew(modelData.file)
                                 }
+                            }
+                            TextButton {
+                                visible: !!view.follow && view.follow.followRenewable
+                                text: "Update the build I follow"
+                                height: 32
+                                onClicked: view.follow.renewFollow()
                             }
                             TextButton { text: "Follow this build"; height: 32; onClicked: view.follow.startFollowing() }
                             TextButton { text: "Add as a new build"; height: 32; onClicked: view.follow.onlyLook() }
@@ -217,6 +224,29 @@ Item {
                     Step { label: "Price check"; icon: "price"; text: "Names what this build wears in the slot of the item you copied." }
                     Step { label: "Roadmap"; icon: "map"; text: "Names your next point or gem." }
                     Step { label: "Look"; icon: "eye"; text: "Path of Exile 2's windows take on the picture and colour of " + (view.follow ? view.follow.ascendancy || "your class" : "") + ". Off under Settings, Plugins." }
+                }
+                // The followed build's own page (MN, 2026-12-24).
+                Column {
+                    visible: !!view.f
+                    width: parent.width
+                    spacing: 6
+                    readonly property string page: view.f && view.follow ? view.follow.pageOf(view.f.file) : ""
+                    Row {
+                        spacing: 8
+                        TextButton {
+                            visible: parent.parent.page !== ""
+                            text: view.follow && view.follow.asking && view.f && view.follow.asking.file === view.f.file ? "Waiting for Brave…" : "Update from its page"
+                            height: 32
+                            onClicked: view.follow.updateFromPage(view.f.file)
+                        }
+                        TextButton { visible: parent.parent.page !== ""; text: "Open its page ↗"; height: 32; onClicked: view.follow.openPage(view.f.file) }
+                        TextButton {
+                            text: parent.parent.page !== "" ? "Change page" : "Link its page (copy the address first)"
+                            height: 32
+                            onClicked: { const why = view.follow.linkPage(nativeWindow, view.f.file); if (why) view.follow.say(why, true) }
+                        }
+                    }
+                    NoteText { width: parent.width; visible: text !== ""; color: view.follow && view.follow.updateFailed ? Theme.red : Theme.textSoft(); text: view.follow ? view.follow.updateNote : "" }
                 }
                 Row {
                     visible: !!view.f

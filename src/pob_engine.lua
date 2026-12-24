@@ -4069,11 +4069,12 @@ function commands.peek(a)
 	}
 end
 
--- Keeps a build in the planner's folder without opening it.
+-- Keeps a build in the planner's folder without opening it; `replace`:
+-- over the build of that name (a followed build updated from its page).
 function commands.keep(a)
 	local xml = decode(a.code)
 	if not xml then error("That is not a Path of Building code.") end
-	local file, why = gc_save_build(tostring(a.name or ""), xml, false)
+	local file, why = gc_save_build(tostring(a.name or ""), xml, a.replace and true or false)
 	if not file then error(why or "The build could not be saved.") end
 	return { file = file }
 end
