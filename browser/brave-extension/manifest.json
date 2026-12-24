@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Game Companion: YouTube links and PoE 2 builds",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Plays YouTube links in Game Companion instead of the browser, and hands PoE 2 builds from Mobalytics and poe.ninja to its planner. Nothing leaves this PC.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAk8UklDEFceM6pZquYghpzgF1dLrHJ3EQGSzyoMrhtN/YRJgNg2Dw9rljI7WrJjzozaorPJpg+k5WL3bG9vhWsNkXCzXO8V4CX/UYL0NLEVHSjxayccLZbasiJycxU32fN+DV84WAQrioe/J93p7czjxx/qMWLcGCwlT3N/s4NbGG8eVAJ4i4JtJ+OvoyqJJKSmU0srooGW9FRRWMdqkasWT9IwpIUzng18KnbaTAftLKl0KBolv+2GQfqxKXK1ruAFp/x4hJ49cRxfHxqmt5MLWMpQ5oOC2ozfAiJwHOpxXV6Zzt2aFByTzOhkHL4ghRAqIqkN7oGB1FFeWEJoXC8wIDAQAB",
   "minimum_chrome_version": "116",

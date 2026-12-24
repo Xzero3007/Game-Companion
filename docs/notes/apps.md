@@ -149,7 +149,9 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   `$XDG_RUNTIME_DIR/game-companion-build.json` (0600, latest wins), "build"
   on the instance socket (`Request::Build`, `Companion.buildArrived`,
   `takeBuild`, checked again). Not running: it waits for the next start.
-- The poe.ninja character page's exact shape and its button are not
+- poe.ninja (MN's screenshot, 2026-12-24): the code stands in a field under
+  "Import code for Path of Building" with icon-only buttons; `codeOnPage`
+  reads fields first. The page's exact address shape and its button were not
   known from the sandbox (the sites answer 403): `build_page_ok` takes any
   `poe2/builds|profile/…/character/<name>[/…]` page; check on MN's PC.
 - Check: Playwright's Chromium with the extension and the debug app as
