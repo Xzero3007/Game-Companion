@@ -177,20 +177,44 @@ Panel {
         list.sort(function (a, b) { return b.path / b.dist - a.path / a.dist })
         return list.slice(0, 14)
     }
-    readonly property var deltaNames: [["dps", "DPS"], ["Life", "Life"], ["EnergyShield", "ES"], ["Mana", "Mana"], ["Spirit", "Spirit"], ["Armour", "Armour"], ["Evasion", "Evasion"], ["FireResist", "Fire res"], ["ColdResist", "Cold res"], ["LightningResist", "Lightning res"], ["ChaosResist", "Chaos res"], ["TotalEHP", "EHP"], ["Str", "Str"], ["Dex", "Dex"], ["Int", "Int"]]
-    /// The numbers a click on a point moves: before and after.
-    function beforeAfter(info) {
+    /// The numbers of a point's window, named as in the game.
+    readonly property var tipNames: [["Life", "Maximum Life"], ["EnergyShield", "Energy Shield"], ["EnergyShieldRecharge", "Recharge per Second"], ["LifeRegenRecovery", "Life Regeneration per Second"], ["Mana", "Maximum Mana"], ["ManaRegenRecovery", "Mana Regeneration per Second"], ["Spirit", "Spirit"], ["Armour", "Armour"], ["Evasion", "Evasion Rating"], ["EffectiveBlockChance", "Block Chance"], ["FireResist", "Fire Resistance"], ["ColdResist", "Cold Resistance"], ["LightningResist", "Lightning Resistance"], ["ChaosResist", "Chaos Resistance"], ["AilmentThreshold", "Elemental Ailment Threshold"], ["StunThreshold", "Stun Threshold"], ["EffectiveMovementSpeedMod", "Movement Speed"], ["Str", "Strength"], ["Dex", "Dexterity"], ["Int", "Intelligence"], ["TotalEHP", "Effective Hit Pool"]]
+    /// What a click on a point moves: [{ label, now, then, up }].
+    function pointNumbers(info) {
         const d = info && info.delta ? info.delta : null, now = info && info.now ? info.now : {}
         if (!d || info.reach === false) return []
         const out = []
-        for (let i = 0; i < deltaNames.length; i++) {
-            const key = deltaNames[i][0], v = d[key]
-            if (v === undefined || Math.abs(v) < 0.05 || now[key] === undefined) continue
-            const as = key === "dps" ? "FullDPS" : key
-            const a = win.format(as, now[key]), b = win.format(as, now[key] + v)
-            if (a !== b) out.push({ label: deltaNames[i][1], now: a, then: b, up: v > 0 })
+        for (let i = 0; i < tipNames.length; i++) {
+            const key = tipNames[i][0], v = d[key]
+            if (!v || now[key] === undefined || (inoculated && key.indexOf("Life") === 0)) continue
+            const a = win.format(key, now[key]), b = win.format(key, now[key] + v)
+            if (a !== b) out.push({ label: tipNames[i][1], now: a, then: b, up: v > 0 })
         }
         return out
+    }
+    /// And what each skill that counts does then.
+    function pointSkills(info) {
+        const out = []
+        if (!info || info.reach === false) return out
+        const list = info.skills || []
+        function dps(v) { return v >= 1000 ? Math.round(v).toLocaleString(Qt.locale("en_US"), "f", 0) : v.toFixed(1) }
+        for (let i = 0; i < list.length; i++) {
+            const a = dps(list[i].now), b = dps(list[i].after)
+            if (a !== b) out.push({ name: list[i].name, icon: icons[list[i].name] || "", label: "Damage per second", now: a, then: b, up: list[i].after > list[i].now })
+        }
+        const f = info.freeze
+        if (f && f.now > 0 && Math.abs(f.after / f.now - 1) >= 0.001) {
+            const less = f.after < f.now, pct = Math.abs(f.after / f.now - 1) * 100
+            out.push({ name: "Freezing with " + f.name, icon: icons[f.name] || "", label: "Freeze buildup", now: "100%", then: (100 + (less ? -pct : pct)).toFixed(1) + "%", up: !less })
+        }
+        return out
+    }
+    /// A click while no points are spent: marks the point's way and pins its
+    /// window, a second one takes both back (MN, 2026-12-25).
+    function markPoint(id) {
+        const on = store.pins.indexOf(id) >= 0
+        store.togglePin(id)
+        if (!on) treeView.hold(treeView.byId[id]); else if (treeView.heldNode && treeView.heldNode.id === id) treeView.letGo()
     }
 
     /// Brings a found point into the tree's middle.
@@ -1466,7 +1490,7 @@ Panel {
                         width: parent.width - 16
                         spacing: 6
                         Text { height: 24; verticalAlignment: Text.AlignVCenter; text: "A click"; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 13 }
-                        Chip { text: "Pins the point"; icon: "pin"; on: !!win.store && win.store.treeTool === "look"; onClicked: win.store.setTool("look", 0); Accessible.name: "A click pins the point, no point is spent" }
+                        Chip { text: "Look and pin"; icon: "pin"; on: !!win.store && win.store.treeTool === "look"; onClicked: win.store.setTool("look", 0); Accessible.name: "A click pins the point and its window, no point is spent" }
                         Text { height: 24; leftPadding: 6; verticalAlignment: Text.AlignVCenter; text: "or spends"; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 13 }
                         Chip { text: "Standard points"; dot: "#fbe9a9"; on: !!win.store && win.store.treeTool === "spend" && win.store.treeSet === 0; onClicked: win.store.setTool("spend", 0) }
                         Repeater {
@@ -1527,7 +1551,7 @@ Panel {
                     way: compareStore.way ? compareStore.way.steps : []
                     wayGive: compareStore.way ? compareStore.way.give : []
                     wayAt: compareStore.wayAt
-                    bad: win.store && win.store.about && compareStore.layers.length === 0 ? win.store.about.bad.filter(function (b) { return b.says === "no" }).map(function (b) { return b.id }) : []
+                    bad: win.store && win.store.about && compareStore.layers.length === 0 ? win.store.about.bad.map(function (b) { return b.id }) : []
                     locked: win.store ? win.store.lockedPoints : []
                     pinned: win.store ? win.store.pins : []
                     pinWays: {
@@ -1556,50 +1580,29 @@ Panel {
                         ? { ids: win.store.nodeInfo.path || [], remove: win.store.nodeInfo.alloc } : null
                     onHovered: (id) => { if (win.store) win.store.hover(id) }
                     onFittedChanged: if (fitted && win.store && win.store.demoHover >= 0 && byId[win.store.demoHover]) { goTo(win.store.demoHover); hoverNode = byId[win.store.demoHover]; hoverId = win.store.demoHover; hovered(hoverId) }
-                    onPicked: (id) => { if (!win.store) return; if (win.store.treeTool === "spend") win.store.take(id); else win.store.togglePin(id) }
+                    onPicked: (id) => { if (!win.store) return; if (win.store.treeTool === "spend") win.store.take(id); else win.markPoint(id) }
+                    inspect: nativeWindow.alt
+                    onHolding: (id) => { if (win.store) win.store.holdPoint(id) }
                     onSwitched: (id) => { if (win.store && win.build) { if (attrs[id]) win.store.switchAttribute(id); else win.store.toggleLock(id) } }
-                    NodeTip {
-                        id: nodeTip
-                        readonly property var node: treeView.hoverNode
-                        held: treeView.held
+                    PointTip {
+                        page: win
+                        view: treeView
+                        compare: compareStore
+                        node: treeView.hoverNode === treeView.heldNode ? null : treeView.hoverNode
+                        info: win.store && win.store.nodeInfo && node && win.store.nodeInfo.id === node.id ? win.store.nodeInfo : null
+                        inspect: treeView.inspect
+                        onPin: treeView.hold(node)
+                        z: 6
+                    }
+                    PointTip {
+                        page: win
+                        view: treeView
+                        compare: compareStore
+                        node: treeView.heldNode
+                        info: win.store && win.store.heldInfo && node && win.store.heldInfo.id === node.id ? win.store.heldInfo : null
+                        held: true
                         onLetGo: treeView.letGo()
-                        readonly property var info: win.store && win.store.nodeInfo && node && win.store.nodeInfo.id === node.id ? win.store.nodeInfo : null
-                        readonly property var jewel: node && win.build && win.build.jewels ? win.build.jewels[node.id] : undefined
-                        readonly property int set: node && treeView.sets[node.id] ? treeView.sets[node.id] : 0
-                        visible: !!node
-                        name: win.nodeName(node)
-                        kind: node ? node.kind : ""
-                        lines: jewel ? [jewel[0] || jewel[1]] : win.nodeLines(node)
-                        recipe: node && node.recipe ? node.recipe : []
-                        pictures: win.pictures
-                        icons: win.emotionIcons
-                        taken: !!node && treeView.allocSet[node.id] === true
-                        takenText: !taken ? (info && info.from ? "You have it from " + info.from : "Unallocated") : set > 0 ? "Allocated for weapon set " + win.setNames[set - 1] : "Allocated"
-                        takenTint: !taken ? "#9a9aa0" : set > 0 ? win.setTints[set - 1] : "#fbe9a9"
-                        click: {
-                            const n = info
-                            if (!n) return ""
-                            const to = n.set > 0 ? win.setNames[n.set - 1] : ""
-                            if (n.reach === false) return n.whole ? "It counts for the whole character: pick Both to take it."
-                                : to ? "No way to it for weapon set " + to + "." : "Not reachable from your tree."
-                            const count = n.points + (n.points === 1 ? " point" : " points")
-                            if (win.store.treeTool !== "spend") {
-                                const pinnedNow = win.store.pins.indexOf(n.id) >= 0
-                                return (pinnedNow ? "Pinned. A click takes the pin off. " : "Click pins it, nothing is spent. ") + (n.alloc ? "Without it (" + count + " back)" : "It needs " + count) + (nodeTip.numbers.length > 0 ? ":" : ". No change in your numbers.")
-                            }
-                            return (n.alloc ? "Click gives back " + count : "Click takes " + count + (to ? " for weapon set " + to : "")) + (nodeTip.numbers.length > 0 ? ":" : ". No change in your numbers.")
-                        }
-                        numbers: win.beforeAfter(info)
-                        judged: info && !jewel && info.judged ? info.judged : null
-                        own: info && info.own && !jewel ? win.store.changes(info.own, 8) : []
-                        beside: info && info.others && !jewel ? info.others : []
-                        atX: node ? treeView.screenX(node) : 0
-                        atY: node ? treeView.screenY(node) : 0
-                        others: node ? compareStore.layers.filter(function (l) { return l.ids[nodeTip.node.id] === true }) : []
-                        compared: compareStore.layers.length > 0 && !otherTree.visible
-                        gap: node ? Math.max(22, treeView.kindRadius(node.kind) * treeView.zoom * treeView.grow + 16) : 30
                         z: 5
-                        onRecipeChanged: if (recipe.length > 0) win.needEmotions()
                     }
                     Text {
                         anchors.centerIn: parent
@@ -1616,7 +1619,7 @@ Panel {
                         visible: !!treeView.tree
                         width: parent.width - 16
                         elide: Text.ElideRight
-                        text: (win.store && win.store.treeTool === "spend" ? "Click: take or give back" : "Click: pin or unpin, spends nothing") + " · right-click: turn an attribute point, lock any other · middle click: keep its window open · drag to move · wheel to zoom"
+                        text: (win.store && win.store.treeTool === "spend" ? "Click: take or give back · middle click: pin its window" : "Click: mark the way and pin its window, spends nothing") + " · Alt: its whole window · right-click: turn an attribute point, lock any other · drag to move · wheel to zoom"
                         color: Theme.dim()
                         font.family: Theme.body
                         font.pixelSize: 10
@@ -1639,12 +1642,16 @@ Panel {
                     bare: true
                     commonGrey: true
                     layers: other ? [{ name: "", tint: "#fbe9a9", ids: treeView.allocSet, sets: treeView.sets }] : []
+                    inspect: nativeWindow.alt
+                    onPicked: (id) => { if (held && heldNode.id === id) letGo(); else hold(byId[id]) }
                     onVisibleChanged: if (visible) Qt.callLater(function () { otherTree.look(treeView.cx, treeView.cy, treeView.zoom); otherTree.draw() })
                     onFittedChanged: if (fitted) Qt.callLater(function () { otherTree.look(treeView.cx, treeView.cy, treeView.zoom) })
                     onLooked: (x, y, z) => { if (visible && fitted) treeView.look(x, y, z) }
                     NodeTip {
-                        readonly property var node: otherTree.hoverNode
-                        held: otherTree.held
+                        readonly property var node: otherTree.heldNode || otherTree.hoverNode
+                        held: !!otherTree.heldNode
+                        inspect: otherTree.inspect
+                        onPin: otherTree.hold(node)
                         onLetGo: otherTree.letGo()
                         visible: !!node
                         name: node ? node.name : ""
@@ -1798,7 +1805,7 @@ Panel {
                                         Text {
                                             width: parent.width
                                             wrapMode: Text.WordWrap
-                                            text: !pin.info ? "" : pin.info.alloc ? "You have it. Without it:" : pin.info.reach === false ? "No way to it from your tree." : pin.info.points + (pin.info.points === 1 ? " point away. " : " points away. ") + "With them:"
+                                            text: !pin.info ? "" : pin.info.alloc ? "You have it. Without it:" : pin.info.reach === false ? "No way to it from your tree." : pin.info.points + (pin.info.points === 1 ? " point away. " : " points away. ") + (win.store.changes(pin.info.delta, 1).length > 0 ? "With them:" : "No change in your numbers.")
                                             color: Theme.muted(); font.family: Theme.body; font.pixelSize: 12
                                         }
                                         ChangeFlow { width: parent.width; visible: !!pin.info && pin.info.reach !== false; lead: ""; list: pin.info ? win.store.changes(pin.info.delta, 4) : [] }

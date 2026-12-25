@@ -516,13 +516,17 @@ Item {
                                         wayGive: oneMap.give
                                         wayAt: page.treeStep
                                         locked: page.store ? page.store.lockedPoints : []
+                                        inspect: nativeWindow.alt
+                                        onPicked: (id) => { if (held && heldNode.id === id) letGo(); else hold(byId[id]) }
                                         onFittedChanged: if (fitted) oneMap.show()
                                         onWayAtChanged: oneMap.show()
                                         // The window made wider, or laid out only now.
                                         onWidthChanged: Qt.callLater(oneMap.show)
                                         NodeTip {
-                                            readonly property var node: map.hoverNode
+                                            readonly property var node: map.heldNode || map.hoverNode
                                             held: map.held
+                                            inspect: map.inspect
+                                            onPin: map.hold(node)
                                             onLetGo: map.letGo()
                                             visible: !!node
                                             name: node ? node.name : ""

@@ -631,7 +631,8 @@ function commands.power(a, progress)
 end
 
 local DELTAS = { "FullDPS", "CombinedDPS", "Life", "EnergyShield", "Mana", "Spirit", "Armour", "Evasion",
-	"FireResist", "ColdResist", "LightningResist", "ChaosResist", "TotalEHP", "Str", "Dex", "Int" }
+	"FireResist", "ColdResist", "LightningResist", "ChaosResist", "TotalEHP", "Str", "Dex", "Int",
+	"EnergyShieldRecharge", "AilmentThreshold", "StunThreshold", "ManaRegenRecovery", "LifeRegenRecovery", "EffectiveBlockChance", "EffectiveMovementSpeedMod" }
 
 local function deltas(before, after)
 	local d = { }
@@ -680,7 +681,8 @@ function commands.node(a)
 	local node = spec.nodes[tonumber(a.id)]
 	if not node then error("no such node") end
 	local set = setAsked(a, node)
-	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	-- With every skill that counts, as the game's own window has them.
+	local calcFunc, base, counted = goalCalculator()
 	local over = { }
 	local way, marked = nil, { }
 	if node.alloc then
@@ -711,6 +713,17 @@ function commands.node(a)
 	-- way) does something for this build.
 	reply.now = { dps = dps(base) }
 	for _, k in ipairs(DELTAS) do reply.now[k] = num(statOf(base, k)) end
+	-- Damage per second of each of those skills, before and after.
+	reply.skills = { }
+	local function damage(name, before, after)
+		if before > 0 or after > 0 then reply.skills[#reply.skills + 1] = { name = name, now = before, after = after } end
+	end
+	local main = judge.mainSkill():match("^[^,(]+") or ""
+	damage(main:gsub("%s+$", ""), dps(base), dps(out))
+	if base.gc and out.gc then
+		for i, s in ipairs(counted.skills) do damage(s.name, num(base.gc[i]), num(out.gc[i])) end
+		if counted.freeze then reply.freeze = { name = counted.freeze.name, now = num(base.gc.freeze), after = num(out.gc.freeze) } end
+	end
 	local alone = out
 	if reply.points > 1 then
 		local fine, one = pcall(calcFunc, node.alloc and { removeNodes = { [node] = true } } or { addNodes = { [node] = true } })
@@ -721,9 +734,7 @@ function commands.node(a)
 	if not node.alloc then reply.from = judge.givenBy(node) end
 	-- What the point does for the other skills that count and for freezing:
 	-- the numbers above are the main skill's alone.
-	if not (reply.judged and reply.judged.says == "no") then pcall(function()
-		local run, now, counted = goalCalculator()
-		local one = run(node.alloc and { removeNodes = { [node] = true } } or { addNodes = { [node] = true } })
+	if alone and alone.gc and base.gc then
 		local list = { }
 		local function add(name, before, after)
 			if before <= 0 and after <= 0 then return end
@@ -731,15 +742,15 @@ function commands.node(a)
 			if node.alloc then pct = after > 0 and (before / after - 1) * 100 or 100 end
 			if math.abs(pct) >= 0.5 then list[#list + 1] = { name = name, pct = pct } end
 		end
-		for i, s in ipairs(counted.skills) do add(s.name, num(now.gc[i]), num(one.gc[i])) end
-		if counted.freeze then add("freezing (" .. counted.freeze.name .. ")", num(now.gc.freeze), num(one.gc.freeze)) end
+		for i, s in ipairs(counted.skills) do add(s.name, num(base.gc[i]), num(alone.gc[i])) end
+		if counted.freeze then add("freezing (" .. counted.freeze.name .. ")", num(base.gc.freeze), num(alone.gc.freeze)) end
 		if #list > 0 then
 			reply.others = list
 			if reply.judged and reply.judged.why then
 				reply.judged.why = reply.judged.why:gsub("%s*The numbers here do not show it%.", "")
 			end
 		end
-	end) end
+	end
 	-- What the point itself is worth, taken or not.
 	if own then
 		reply.own = { }
