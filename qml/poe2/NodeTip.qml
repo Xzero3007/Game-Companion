@@ -3,10 +3,11 @@ import ".."
 import "../theme.js" as Theme
 
 // What a point of the passive tree does, beside it as in the game (MN,
-// 2026-12-23): its name with the liquid emotions that anoint it, its lines,
-// whether it is taken, and below what a click would change. It takes no
-// mouse input and stays inside its parent. Held open (a middle click on the
-// point), it shows a pin that lets it go.
+// 2026-12-25, with pictures of the game's own): while the pointer is on the
+// point only its name and lines. With Alt the rest: the liquid emotions that
+// anoint it, whether it works for this build, and beside it the numbers it
+// moves; then the sign at the top right pins the window, and an X there
+// closes a pinned one. It stays inside its parent.
 Item {
     id: tip
     property string name: ""
@@ -23,9 +24,8 @@ Item {
     /// The builds laid over the tree that have it too: [{ name, tint }].
     property var others: []
     property bool compared: false
-    /// What a click does, and what it changes: [{ text, up }].
+    /// What a click does.
     property string click: ""
-    property var changes: []
     /// The numbers it moves: [{ label, now, then, up }].
     property var numbers: []
     /// What it does for this build (src/pob_judge.lua): { says: "yes", "no",
@@ -44,21 +44,81 @@ Item {
     property real atX: 0
     property real atY: 0
     property real gap: 30
-    /// Held open: it stays until let go.
+    /// Pinned: it stays until let go.
     property bool held: false
-    /// Whether a middle click holds it (said below while it is not held).
-    property bool holdable: true
+    /// Alt is down: the whole window, not only the name and the lines.
+    property bool inspect: false
+    readonly property bool full: held || inspect
+    /// What pins the window with the mouse alone (said below the short one).
+    property string holdKey: "CLICK"
+    /// Over the numbers: "IF YOU TAKE IT", and each skill's damage a second:
+    /// [{ name, icon, now, then, up }].
+    property string numbersTitle: ""
+    property var skills: []
+    signal pin
     signal letGo
 
+    // A number before and after.
+    component Move: Item {
+        id: move
+        property string label: ""
+        property string now: ""
+        property string then: ""
+        property bool up: true
+        width: parent ? parent.width : 0
+        height: 20
+        Text { width: parent.width - figures.width - 8; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; text: move.label; color: "#c9bf9f"; font.family: Theme.body; font.pixelSize: 13 }
+        Row {
+            id: figures
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 5
+            Text { text: move.now; color: "#c9bf9f"; font.family: Theme.body; font.pixelSize: 13 }
+            Text { text: "›"; color: "#8b8468"; font.family: Theme.body; font.pixelSize: 13 }
+            Text { text: move.then; color: move.up ? "#9a9aff" : "#ff6b5e"; font.family: Theme.body; font.pixelSize: 13; font.weight: Font.DemiBold }
+        }
+    }
+    // A key and what it does.
+    component Way: Row {
+        property string key: ""
+        property string does: ""
+        spacing: 6
+        Rectangle {
+            width: cap.implicitWidth + 12
+            height: 20
+            color: "#c9bf9f"
+            border.width: 1
+            border.color: "#6d6448"
+            Text { id: cap; anchors.centerIn: parent; text: parent.parent.key; color: "#1b1811"; font.family: Theme.display; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 0.8 }
+        }
+        Rectangle {
+            width: what.implicitWidth + 10
+            height: 20
+            color: Qt.rgba(0, 0, 0, 0.8)
+            Text { id: what; anchors.centerIn: parent; text: parent.parent.does; color: "#c9bf9f"; font.family: Theme.body; font.pixelSize: 12 }
+        }
+    }
+
     readonly property bool grand: kind === "Keystone" || kind === "Notable"
-    width: Math.min(parent ? parent.width - 16 : 420, Math.max(300, Math.min(460, Math.max(head.implicitWidth + 56, longest.width + 34))))
-    height: body.y + body.implicitHeight + 14
+    readonly property real mainWidth: Math.min(parent ? parent.width - 16 : 420, Math.max(full ? 300 : 220, Math.min(460, Math.max(head.implicitWidth + 76, longest.width + 34))))
+    /// The numbers stand beside, or below where there is no room.
+    readonly property bool wide: !parent || parent.width >= mainWidth + 324
+    width: mainWidth + (side.visible && wide ? 306 : 0)
+    height: Math.max(frame.height + (hint.visible ? hint.height + 6 : 0), side.visible ? side.y + side.height : 0)
     x: {
         const room = parent ? parent.width : 0
         const right = atX + gap
-        return right + width <= room - 8 ? right : Math.max(8, atX - gap - width)
+        if (right + width <= room - 8) return right
+        const left = atX - gap - width
+        // No room on either side: as far right as it goes, below the point.
+        return left >= 8 ? left : Math.max(8, room - 8 - width)
     }
-    y: Math.max(8, Math.min((parent ? parent.height : 0) - height - 8, atY - 40))
+    readonly property bool over: x < atX + gap && x + width > atX - gap
+    y: {
+        const room = parent ? parent.height : 0
+        if (over) return atY + gap + height <= room - 8 ? atY + gap : Math.max(8, Math.min(room - height - 8, atY - gap - height))
+        return Math.max(8, Math.min(room - height - 8, atY - 40))
+    }
 
     // The widest line sets the width (up to 460, then lines wrap).
     TextMetrics {
@@ -75,18 +135,22 @@ Item {
         }
     }
 
-    Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.92) }
-    // Held, a click on it does not reach the points under it.
+    Rectangle { id: frame; width: tip.mainWidth; height: body.y + body.implicitHeight + 14; color: Qt.rgba(0, 0, 0, 0.92); border.width: tip.full ? 1 : 0; border.color: "#8a7a55" }
+    // The whole window keeps the pointer from the points under it.
     MouseArea {
-        anchors.fill: parent
-        enabled: tip.held
+        width: tip.width
+        height: tip.height
+        enabled: tip.full
+        visible: tip.full
+        hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-        onClicked: (m) => { if (m.button === Qt.MiddleButton) tip.letGo() }
+        onClicked: (m) => { if (m.button === Qt.MiddleButton) { if (tip.held) tip.letGo(); else tip.pin() } }
+        onWheel: (w) => { w.accepted = true }
     }
     // The name's plate: the game's double frame.
     Rectangle {
         id: plate
-        width: parent.width
+        width: tip.mainWidth
         height: Math.max(42, head.implicitHeight + 16)
         color: "#15130f"
         border.width: 1
@@ -98,23 +162,27 @@ Item {
             border.width: 1
             border.color: "#4d4430"
         }
-        Item {
-            visible: tip.held
+        // Where the game has its X: the sign that pins, then the X.
+        Rectangle {
+            visible: tip.full
             anchors.right: parent.right
             anchors.top: parent.top
             width: 30
             height: 30
-            HudIcon { anchors.centerIn: parent; name: "pin"; size: 13; filled: true; color: Theme.accent() }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tip.letGo() }
+            color: sign.containsMouse ? "#4d4430" : "#26221a"
+            border.width: 1
+            border.color: tip.held ? "#8a7a55" : Theme.accent()
+            HudIcon { anchors.centerIn: parent; name: tip.held ? "close" : "pin"; size: 17; color: tip.held ? "#ffffff" : Theme.accent() }
+            MouseArea { id: sign; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (tip.held) tip.letGo(); else tip.pin() } }
             Accessible.role: Accessible.Button
-            Accessible.name: "Let this window go"
+            Accessible.name: tip.held ? "Close this window" : "Pin this window"
         }
         Row {
             id: head
             anchors.centerIn: parent
             spacing: 6
             Text {
-                width: Math.min(implicitWidth, 404 - (tip.recipe.length > 0 ? 100 : 0))
+                width: Math.min(implicitWidth, 384 - (tip.full && tip.recipe.length > 0 ? 120 : 0))
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter
                 anchors.verticalCenter: parent.verticalCenter
@@ -125,13 +193,13 @@ Item {
                 font.weight: Font.Medium
             }
             Repeater {
-                model: tip.recipe
+                model: tip.full ? tip.recipe : []
                 delegate: ItemPicture {
                     required property string modelData
                     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                     store: tip.pictures
                     url: tip.icons[modelData] || ""
-                    box: 28
+                    box: 34
                 }
             }
         }
@@ -140,7 +208,7 @@ Item {
         id: body
         x: 14
         y: plate.height + 12
-        width: parent.width - 28
+        width: tip.mainWidth - 28
         spacing: 4
         Repeater {
             model: tip.lines
@@ -152,7 +220,7 @@ Item {
                 required property int index
                 readonly property bool dead: tip.dead(index)
                 width: body.width
-                readonly property string why: tip.reason(index)
+                readonly property string why: tip.full ? tip.reason(index) : ""
                 height: lineText.implicitHeight + (dead ? 8 : 0) + (why ? because.implicitHeight + 4 : 0)
                 color: dead ? "#4d1a1a" : "transparent"
                 Rectangle { visible: line.dead; width: 3; height: parent.height; color: "#ff4b3e" }
@@ -183,7 +251,7 @@ Item {
         Rectangle {
             // All dead: the red lines above have said it; "the rest works"
             // only where something shows that it does.
-            visible: !!tip.verdict && (tip.judged.says === "yes" || tip.judged.says === "unsure" || (tip.judged.says === "part" && (tip.own.length > 0 || tip.beside.length > 0 || tip.judged.lines.some(function (l) { return l.ok === true }))))
+            visible: tip.full && !!tip.verdict && (tip.judged.says === "yes" || tip.judged.says === "unsure" || (tip.judged.says === "part" && (tip.own.length > 0 || tip.beside.length > 0 || tip.judged.lines.some(function (l) { return l.ok === true }))))
             width: parent.width
             height: said.implicitHeight + 14
             color: tip.verdict ? Qt.rgba(tint.r, tint.g, tint.b, 0.13) : "transparent"
@@ -222,6 +290,7 @@ Item {
             }
         }
         Text {
+            visible: tip.full
             topPadding: 8
             width: parent.width
             wrapMode: Text.WordWrap
@@ -233,14 +302,14 @@ Item {
         Text {
             width: parent.width
             wrapMode: Text.WordWrap
-            visible: tip.recipe.length > 0
+            visible: tip.full && tip.recipe.length > 0
             text: "Liquid Emotions: " + tip.recipe.join(", ")
             color: "#dcdce0"
             font.family: Theme.body
             font.pixelSize: 13
         }
         Repeater {
-            model: tip.others
+            model: tip.full ? tip.others : []
             delegate: Text {
                 required property var modelData
                 width: body.width
@@ -252,58 +321,68 @@ Item {
                 font.weight: Font.Medium
             }
         }
-        Text { visible: tip.compared && tip.taken && tip.others.length === 0; text: "Only in the open build"; color: "#fbe9a9"; font.family: Theme.body; font.pixelSize: 13 }
-        Rectangle { visible: tip.click.length > 0; width: parent.width; height: 1; color: "#3a352a" }
+        Text { visible: tip.full && tip.compared && tip.taken && tip.others.length === 0; text: "Only in the open build"; color: "#fbe9a9"; font.family: Theme.body; font.pixelSize: 13 }
+        Rectangle { visible: tip.full && tip.click.length > 0; width: parent.width; height: 1; color: "#3a352a" }
         Text {
             width: parent.width
-            visible: tip.click.length > 0
+            visible: tip.full && tip.click.length > 0
             wrapMode: Text.WordWrap
             text: tip.click
             color: Theme.muted()
             font.family: Theme.body
             font.pixelSize: 12
         }
-        Repeater {
-            model: tip.numbers
-            delegate: Item {
-                id: number
-                required property var modelData
-                width: body.width
-                height: 19
-                Text { width: parent.width - values.width - 8; elide: Text.ElideRight; text: number.modelData.label; color: "#dcdce0"; font.family: Theme.body; font.pixelSize: 13 }
-                Row {
-                    id: values
-                    anchors.right: parent.right
-                    spacing: 6
-                    Text { text: number.modelData.now; color: "#9a9aa0"; font.family: Theme.body; font.pixelSize: 13 }
-                    Text { text: "→"; color: "#77777f"; font.family: Theme.body; font.pixelSize: 13 }
-                    Text { text: number.modelData.then; color: number.modelData.up ? "#7fdc9a" : "#ff8a7d"; font.family: Theme.body; font.pixelSize: 13; font.weight: Font.DemiBold }
-                }
-            }
-        }
-        Flow {
-            width: parent.width
-            spacing: 10
-            visible: tip.changes.length > 0
+    }
+
+    // The numbers, as in the game: before > after, blue up, red down.
+    Rectangle {
+        id: side
+        visible: tip.full && (tip.numbers.length > 0 || tip.skills.length > 0)
+        x: tip.wide ? tip.mainWidth + 6 : 0
+        y: tip.wide ? 0 : frame.height + 6
+        width: tip.wide ? 300 : tip.mainWidth
+        height: moves.implicitHeight + 20
+        color: Qt.rgba(0, 0, 0, 0.92)
+        border.width: 1
+        border.color: "#3a352a"
+        Column {
+            id: moves
+            x: 12; y: 10
+            width: parent.width - 24
+            spacing: 1
+            Text { width: parent.width; wrapMode: Text.WordWrap; visible: text.length > 0; text: tip.numbersTitle; color: Theme.muted(); font.family: Theme.display; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1.1; bottomPadding: 4 }
             Repeater {
-                model: tip.changes
-                delegate: Text {
+                model: tip.numbers
+                delegate: Move { required property var modelData; label: modelData.label; now: modelData.now; then: modelData.then; up: modelData.up }
+            }
+            Repeater {
+                model: tip.skills
+                delegate: Column {
+                    id: skill
                     required property var modelData
-                    text: modelData.text
-                    color: modelData.up ? "#7fdc9a" : "#ff8a7d"
-                    font.family: Theme.body
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
+                    width: moves.width
+                    topPadding: 5
+                    Rectangle { width: parent.width; height: 1; color: "#4d4430" }
+                    Row {
+                        height: 30
+                        spacing: 8
+                        ItemPicture { anchors.verticalCenter: parent.verticalCenter; store: tip.pictures; url: skill.modelData.icon; box: 24 }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: skill.modelData.name; color: "#fbe9a9"; font.family: Theme.body; font.pixelSize: 14; font.weight: Font.Medium }
+                    }
+                    Move { label: skill.modelData.label; now: skill.modelData.now; then: skill.modelData.then; up: skill.modelData.up }
                 }
             }
         }
-        Text {
-            visible: tip.holdable && !tip.held
-            topPadding: 4
-            text: "Middle click: keep this window open"
-            color: "#77777f"
-            font.family: Theme.body
-            font.pixelSize: 11
-        }
+    }
+
+    // How to see the rest and to keep it, as the game says it. Alt only
+    // where it reaches this window (after a click into it).
+    Row {
+        id: hint
+        visible: !tip.full
+        y: frame.height + 6
+        spacing: 12
+        Way { visible: tip.Window.active; key: "ALT"; does: "Inspect" }
+        Way { key: tip.holdKey; does: "Pin this window" }
     }
 }

@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.133 beta (2026-12-25): #301 PoE 2 planner: only certain verdicts, a point's window as in the game.
 - 0.8.132 beta (2026-12-24): #298 PoE 2 price check lists the similar items its estimate comes from.
 - 0.8.131 beta (2026-12-24): #295 PoE 2 planner: buffs and points from items judged right, tooltips can be held.
 - 0.8.130 beta (2026-12-24): #292 Brave builds: poe.ninja's code field, only the planner's own requests are answered.

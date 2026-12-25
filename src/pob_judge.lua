@@ -249,6 +249,13 @@ facts = function()
 	if profile.crit == "yes" then f.crits = true elseif profile.crit == "no" then f.crits = false end
 	f.speed = num(out.HitSpeed) > 0 and num(out.HitSpeed) or num(out.Speed)
 	f.inoculated = out.ChaosInoculation and true or false
+	-- Something that hands life's recovery on ("Excess Life Recovery from
+	-- Regeneration is applied to Energy Shield") makes life lines count.
+	for _, x in ipairs(f.sources) do
+		for _, l in ipairs(x.low) do
+			if has(l, "excess life", "life recovery .*energy shield", "life regeneration .*energy shield", "life leech .*energy shield", "energy shield instead of life", "energy shield equal to .*life") then f.lifeFeeds = x.name end
+		end
+	end
 	-- The flasks: `usable` when one is pressed and so "used".
 	f.mana, f.lifeFlask = wornFlask("Mana"), wornFlask("Life")
 	local function usable(flask, said)
@@ -429,6 +436,20 @@ local function naming(f, word, skip)
 		end
 	end
 end
+-- Whether a gem, an item or a notable speaks of it at all. No number can
+-- show that a buff is missing, so the claim that nothing gives one is made
+-- only where nothing but small points names it.
+local function speaking(f, word, skip)
+	local pats = { E.wordPattern(word) }
+	for _, s in ipairs(f.sources) do
+		if (s.kind ~= "point" or s.notable) and (s.id == nil or s.id ~= skip) then
+			for _, l in ipairs(s.low) do
+				if E.found(l, pats) and not has(l, "against you", "minions?", "allies", "companions?") then return true end
+			end
+		end
+	end
+	return false
+end
 -- What else of the build changes it ("66% less effect of Archon Buffs").
 local function changing(f, word, skip)
 	local pats = { E.wordPattern(word) }
@@ -458,7 +479,7 @@ local function given(words, word, what)
 		end
 		local g = giver(f, word, skip)
 		if #g > 0 then return true, "You get " .. what .. " from " .. listed({ g[1], g[2] }) .. "." end
-		if naming(f, word, skip) then return nil end
+		if naming(f, word, skip) or speaking(f, word, skip) then return nil end
 		return false, "Nothing in your gear, gems or tree gives " .. what .. "."
 	end }
 end
@@ -520,7 +541,7 @@ local NEEDS = {
 	end },
 	-- Kinds of damage. Damage gained "as extra" needs none of its own kind.
 	{ { "damage", "penetrat" }, function(f, l)
-		if has(l, "as extra", "extra %a+ damage", "damage taken", "taken as", "minions? ", "companions? ", "allies ", "converted", "thorns", "as %a+ damage", "damage from hits is taken", "damage reduction", "deflect", "immune", "^take ") then return nil end
+		if has(l, "as extra", "extra %a+ damage", "damage taken", "taken as", "minions? ", "companions? ", "allies ", "converted", "thorns", "as %a+ damage", "damage from hits is taken", "damage reduction", "deflect", "immune", "^take ", "can also take", "when you take", "prevented") then return nil end
 		if has(l, "elemental damage") and not has(l, "applies to") then
 			if f.deals.Fire or f.deals.Cold or f.deals.Lightning then return true, f.skill .. " deals elemental damage." end
 			local other = f.dealer.Fire or f.dealer.Cold or f.dealer.Lightning
@@ -548,7 +569,7 @@ local NEEDS = {
 	end },
 	-- Attacks and spells.
 	{ { "attack speed", "attack damage", "attack area", "for attacks", "with attacks", "accuracy", "attack critical", "attack skills", "^attacks ", "for attack ", "attack %a+ damage" }, function(f, l)
-		if has(l, "attack and cast", "minions? ", "companions? ", "allies ", "totems") then return nil end
+		if has(l, "attack and cast", "minions? ", "companions? ", "allies ", "totems", "against you", "^enemies ") then return nil end
 		if f.types.Attack then return true, (f.main.attack and f.skill or f.first.Attack) .. " is an attack." end
 		return false, "None of your skills is an attack."
 	end },
@@ -607,7 +628,7 @@ local NEEDS = {
 	given({ "leech" }, "Leech", "Leech"), given({ "thorns" }, "Thorns", "Thorns"),
 	-- Ailments that are inflicted.
 	{ { "shock", "ignit", "flammability", "freez", "frozen", "chill", "electrocut", "poison", "bleed", "burning enemies" }, function(f, l)
-		if has(l, "on you", "against you", "resistance", "threshold", "you are ", "while bleeding", "minions? ", "companions? ", "^immune ") then return nil end
+		if has(l, "on you", "against you", "resistance", "threshold", "you are ", "while bleeding", "minions? ", "companions? ", "^immune ", "unaffected", "cannot be", "contributes? to") then return nil end
 		if has(l, "^%d+%% chance to", "^%d+%% surpassing chance to") then return nil end
 		local asked = { }
 		for _, a in ipairs({ { "Shock", "shock" }, { "Ignite", "ignit", "flammability", "burning" }, { "Freeze", "freez", "frozen" }, { "Chill", "chill" }, { "Electrocute", "electrocut" }, { "Poison", "poison" }, { "Bleed", "bleed" } }) do
@@ -624,6 +645,10 @@ local NEEDS = {
 	-- What keeps one alive.
 	{ { "maximum life", "life regeneration", "life leech", "life per second", "recouped as life", "life recovery rate", "gain %d+ life", "recover %d+ life", "life per enemy" }, function(f, l)
 		if theirs(l) or has(l, "minions? ", "companions? ", "totem", "offering", "shades ", "allies ", "reserv", "cannot recover") then return nil end
+		-- With life at 1 a line that turns it into something else, or names
+		-- something else beside it, is not judged by life ("5% of Maximum
+		-- Life Converted to Energy Shield" gives Energy Shield).
+		if f.inoculated and (has(l, "energy shield", "mana", "spirit", "convert", "life is ", "damage") and not has(l, "damage taken", "damage leeched") or f.lifeFeeds) then return nil end
 		if f.inoculated then return false, "With Chaos Inoculation your life is always 1." end
 		return true, string.format("You have %d life.", num(f.out.Life))
 	end },
@@ -633,7 +658,9 @@ local NEEDS = {
 		return has(l, "^%+?%d+ to maximum energy shield") and nil or false, "You have no Energy Shield."
 	end },
 	{ { "increased armour", "of armour also", "evasion rating", "deflection" }, function(f, l)
-		if theirs(l) or has(l, "armour, evasion and", "armour break", "broken armour", "minions? ", "^%+", "as extra", "convert") then return nil end
+		-- The piece of gear is not the stat, and breaking armour is an attack.
+		l = l:gsub("body armour", "body")
+		if theirs(l) or has(l, "armour, evasion and", "armour break", "broken armour", "break ", "^immune ", "minions? ", "^%+", "as extra", "convert") then return nil end
 		local a, e = num(f.out.Armour), num(f.out.Evasion)
 		if has(l, "armour and evasion") then
 			if a + e >= 100 then return true end
@@ -695,7 +722,10 @@ local NEEDS = {
 -- be told), with the reason.
 local function judgeLine(f, line, skip)
 	local l = low(line)
-	if has(l, "^cannot recover") then return nil end
+	-- What gives a skill, or makes something of what the build has, cannot be
+	-- said to need it; a bare name says nothing about what it does.
+	if has(l, "^cannot recover", "^grants skill", "are detonators", "as though using", "would use an equipped", "^regenerate .*rage") then return nil end
+	if not l:find("%d") and select(2, l:gsub("%S+", "")) <= 3 then return nil end
 	local fine, because
 	-- Where a line names several of a kind, one that is met is enough.
 	local several = has(l, " or ", " and ", ", ")
@@ -718,13 +748,103 @@ end
 
 local MOVES = { "dps", "Life", "EnergyShield", "Mana", "TotalEHP", "Armour", "Evasion", "Spirit", "FireResist", "ColdResist", "LightningResist", "ChaosResist", "Str", "Dex", "Int", "EffectiveBlockChance", "LifeRegenRecovery", "ManaRegenRecovery" }
 
+-- ------------------------------------------- the words checked by numbers
+
+-- The build computed with other points, for the main skill and the others
+-- that count: `changes(over)` tells whether anything at all moves. The
+-- calculators are kept as long as the build's facts.
+local function checker(f)
+	if f.checker then return f.checker end
+	local build = E.build()
+	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	local groups = build.skillsTab.socketGroupList
+	local others = { }
+	local function other(s, over)
+		local g = groups[s.group]
+		local with, was = { mainSocketGroup = s.group }, g.mainActiveSkill
+		for k, v in pairs(over) do with[k] = v end
+		g.mainActiveSkill = s.at
+		local ok, out = pcall(calcFunc, with)
+		g.mainActiveSkill = was
+		return ok and out or nil
+	end
+	for _, s in ipairs(f.skills) do
+		if s.counts and not s.main then others[#others + 1] = { skill = s, base = other(s, { }) } end
+	end
+	local function same(a, b)
+		if a == b then return true end
+		if type(a) == "number" and type(b) == "number" then
+			return math.abs(a - b) <= 1e-9 * math.max(1, math.abs(a), math.abs(b)) or (a ~= a and b ~= b)
+		end
+		return false
+	end
+	-- With Chaos Inoculation what only moves life moves nothing that counts.
+	local function idle(k) return type(k) ~= "string" or f.inoculated and (k:find("Life") or k == "anyRecoup") end
+	local function differs(a, b)
+		for k, v in pairs(a) do if type(v) ~= "table" and not idle(k) and not same(v, b[k]) then return true end end
+		for k, v in pairs(b) do if type(v) ~= "table" and not idle(k) and a[k] == nil then return true end end
+		if type(a.Minion) == "table" and type(b.Minion) == "table" then return differs(a.Minion, b.Minion) end
+		return (a.Minion == nil) ~= (b.Minion == nil)
+	end
+	-- Whether `one` and `two` (both overrides; nil: the build as it is)
+	-- give any other number.
+	local function changes(one, two)
+		if differs(one and calcFunc(one) or base, two and calcFunc(two) or base) then return true end
+		for _, o in ipairs(others) do
+			local x, y = o.base, o.base
+			if one then x = other(o.skill, one) end
+			if two then y = other(o.skill, two) end
+			if x and y and differs(x, y) then return true end
+		end
+		return false
+	end
+	f.checker = changes
+	return changes
+end
+
+-- The point with its lines but for `without` (nil: all of them).
+local function lined(node, without)
+	-- (The build's points take what they lack from the tree's own.)
+	local copy = setmetatable({ modList = new("ModList"):ModList(), finalModList = false }, { __index = node })
+	for i, m in ipairs(node.mods or { }) do
+		if i ~= without and m.list and not m.extra then
+			for _, mod in ipairs(m.list) do copy.modList:AddMod(mod) end
+		end
+	end
+	return copy
+end
+
+-- Whether a line that sounds useless moves a number after all: "5% of
+-- Maximum Life Converted to Energy Shield" does with Chaos Inoculation, and
+-- so does the keystone's own "Maximum Life is 1" (MN, 2026-12-25).
+local function lineMoves(f, node, i)
+	local changes = checker(f)
+	-- A keystone acts as a whole, and so does a point of one line.
+	if node.type == "Keystone" or #(node.sd or { }) == 1 then
+		return changes(nil, node.alloc and { removeNodes = { [node] = true } } or { addNodes = { [node] = true } })
+	end
+	-- Lines Path of Building reads as one.
+	while i > 1 and node.mods and node.mods[i] and node.mods[i].combined do i = i - 1 end
+	local function with(copy)
+		return { addNodes = { [copy] = true }, removeNodes = node.alloc and { [node] = true } or nil }
+	end
+	return changes(with(lined(node)), with(lined(node, i)))
+end
+
 -- A point judged: each line, and the whole: "yes", "no", "part" or
 -- "unsure". `delta` is what the point alone changes (nil: not computed).
-local function judgePoint(node, delta)
+-- With `sure` a line is called useless only when the words say so and no
+-- number of any skill that counts moves without it.
+local function judgePoint(node, delta, sure)
 	local f = facts()
 	local lines, no, yes, because, against = { }, 0, 0, nil, nil
 	for i, line in ipairs(node.sd or { }) do
 		local ok, why = judgeLine(f, line, node.id)
+		if ok == false and sure then
+			local fine, moves = pcall(lineMoves, f, node, i)
+			if not fine then gc_log("line check: " .. tostring(moves)) end
+			if not fine then ok, why = nil, nil elseif moves then ok, why = true, nil end
+		end
 		if ok == false then no = no + 1; against = against or why
 		elseif ok then yes = yes + 1; because = because or why end
 		lines[i] = { ok = ok, why = why }
@@ -734,10 +854,7 @@ local function judgePoint(node, delta)
 	for _, k in ipairs(MOVES) do if delta and math.abs(num(delta[k])) > 1e-6 then moves = true end end
 	local says, why
 	if n == 0 then return nil end
-	if no == n then
-		-- PoB's numbers win over the wording.
-		if moves then says = "yes" for _, l in ipairs(lines) do if l.ok == false then l.ok = nil end end
-		else says, why = "no", against end
+	if no == n then says, why = "no", against
 	elseif no > 0 then says, why = "part", against
 	elseif moves or yes == n then
 		says = "yes"
@@ -753,7 +870,7 @@ local function counts(node)
 		and not node.isQuestReward and #(node.sd or { }) > 0
 end
 
-E.judgePoint = function(node, delta) return counts(node) and judgePoint(node, delta) or nil end
+E.judgePoint = function(node, delta) return counts(node) and judgePoint(node, delta, true) or nil end
 
 -- The worn item that gives a point ("Allocates Dominion"), or nil.
 E.givenBy = function(node)
@@ -795,24 +912,40 @@ end
 local function about()
 	local f = facts()
 	local build = E.build()
-	local bad = { }
-	local calcFunc, base
+	-- Only what is certain (MN, 2026-12-25: a point that works for him was
+	-- listed because one of its two lines speaks of life): every line is
+	-- useless by its words and by the numbers, and the point can be given
+	-- back without losing one that works. One that does something, or is the
+	-- way to one that does, is not here; its window says so line by line.
+	local idle, bad = { }, { }
 	for id, node in pairs(build.spec.allocNodes) do
 		if counts(node) then
 			local j = judgePoint(node)
-			if j and j.says == "no" then
-				-- Computed for these few only: a number that moves clears it.
-				if not calcFunc then calcFunc, base = build.calcsTab:GetMiscCalculator() end
-				local ok, out = pcall(calcFunc, { removeNodes = { [node] = true } })
-				if ok then j = judgePoint(node, E.deltas(base, out)) end
-			end
-			if j and (j.says == "no" or j.says == "part") then
-				bad[#bad + 1] = { id = id, name = plain(node.dn or ""), says = j.says, why = j.why, notable = node.type == "Notable" or node.type == "Keystone" }
+			if j and j.says == "no" then idle[node] = j end
+		end
+	end
+	-- Worked out without all of them at once; only when that moves a number
+	-- one by one, to find the ones it comes from.
+	local all, any = { }, false
+	for node in pairs(idle) do all[node], any = true, true end
+	if any then
+		local fine, moves = pcall(function() return checker(f)(nil, { removeNodes = all }) end)
+		if not fine then gc_log("line check: " .. tostring(moves)) end
+		if not fine or moves then
+			for node in pairs(all) do
+				local ok, one = pcall(function() return checker(f)(nil, { removeNodes = { [node] = true } }) end)
+				if not ok or one then idle[node] = nil end
 			end
 		end
 	end
+	for node, j in pairs(idle) do
+		local free = true
+		for _, d in ipairs(node.depends or { }) do if d ~= node and not idle[d] then free = false end end
+		if free then
+			bad[#bad + 1] = { id = node.id, name = plain(node.dn or ""), says = "no", why = j.why, notable = node.type == "Notable" or node.type == "Keystone" }
+		end
+	end
 	table.sort(bad, function(x, y)
-		if (x.says == "no") ~= (y.says == "no") then return x.says == "no" end
 		if x.notable ~= y.notable then return x.notable end
 		return x.name == y.name and x.id < y.id or x.name < y.name
 	end)

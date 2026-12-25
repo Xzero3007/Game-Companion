@@ -36,6 +36,9 @@ class NativeWindow : public QObject
     /// GC_SCREENSHOT is set: the parts go into one window (`shotScene`, a
     /// screen-sized item) instead of their own, to be grabbed whole.
     Q_PROPERTY(bool screenshotMode READ screenshotMode CONSTANT)
+    /// Alt is held down, as far as a part of the overlay hears of it: it has
+    /// the keyboard once clicked into, and the pointer brings the state too.
+    Q_PROPERTY(bool alt READ alt NOTIFY altChanged)
     Q_PROPERTY(QQuickItem *shotScene READ shotScene WRITE setShotScene NOTIFY shotSceneChanged)
 
 public:
@@ -86,16 +89,19 @@ public:
     bool screenshotMode() const { return m_screenshotMode; }
     QQuickItem *shotScene() const { return m_shotScene; }
     void setShotScene(QQuickItem *scene);
+    bool alt() const { return m_alt; }
 
 signals:
     void screenChanged();
     void shotSceneChanged();
+    void altChanged();
     /// The app ends without Qt's own way out (the Wayland connection
     /// broke): stores write what waits to be written.
     void ending();
 
 private:
     QScreen *screen() const;
+    void setAlt(bool on);
     /// Gives the layer surface keyboard on demand, or none.
     void applyKeyboard(QQuickWindow *window, bool on);
     /// KDE's primary screen, by its connector name, from KWin's own output
@@ -106,6 +112,7 @@ private:
     QString m_kdePrimary;
     QScreen *m_watched = nullptr;
     bool m_layerShell = false;
+    bool m_alt = false;
     HdrTest *m_hdrTest = nullptr;
     QString m_demo;
     QString m_testVideo;
