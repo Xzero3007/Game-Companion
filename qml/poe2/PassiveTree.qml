@@ -339,7 +339,7 @@ Item {
                 const n = list[i]
                 if (!shownNode(n) || n.kind === "ClassStart" || n.kind === "AscendClassStart") continue
                 const d = Math.hypot(n.x - tx, n.y - ty)
-                const reach = Math.max(kindRadius(n.kind) * 1.3 * grow, 8 / zoom)
+                const reach = Math.max(kindRadius(n.kind) * 1.3 * grow, 12 / zoom)
                 if (d < reach && d < bestD) { best = n; bestD = d }
             }
         }
