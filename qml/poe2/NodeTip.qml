@@ -101,8 +101,15 @@ Item {
 
     readonly property bool grand: kind === "Keystone" || kind === "Notable"
     readonly property real mainWidth: Math.min(parent ? parent.width - 16 : 420, Math.max(full ? 300 : 220, Math.min(460, Math.max(head.implicitWidth + 76, longest.width + 34))))
-    /// The numbers stand beside, or below where there is no room.
-    readonly property bool wide: !parent || parent.width >= mainWidth + 324
+    /// The numbers stand beside, as in the game; below where the window
+    /// would lie over its own point and there is height for it.
+    readonly property bool wide: {
+        if (!parent) return true
+        function beside(w) { return atX + gap + w <= parent.width - 8 || atX - gap - w >= 8 }
+        if (beside(mainWidth + 306)) return true
+        const tall = frame.height + 6 + moves.implicitHeight + 20 <= parent.height - 16
+        return parent.width >= mainWidth + 324 && !(beside(mainWidth) && tall)
+    }
     width: mainWidth + (side.visible && wide ? 306 : 0)
     height: Math.max(frame.height + (hint.visible ? hint.height + 6 : 0), side.visible ? side.y + side.height : 0)
     x: {
