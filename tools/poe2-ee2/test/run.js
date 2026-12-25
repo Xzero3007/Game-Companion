@@ -6,7 +6,7 @@
 "use strict";
 // Known to fail with the shipped data: a Tablet base newer than the data, and
 // Mirage Archer, which left the game with PoE 2 1.0
-// (EE2 0.16.5 data; EE2 tests only its sections).
+// (EE2 1.0.104 data; EE2 tests only its sections).
 var EXPECTED = ["TwoLineOneImplicitItem", "MetaSkillGem"]
 function run(EE2, host, items, log, done) {
     var answers = []
@@ -24,7 +24,9 @@ function run(EE2, host, items, log, done) {
         answers.push(url)
         if (url.indexOf("https://poe.ninja/poe2/api/economy/exchange/current/overview?league=Standard&type=Currency") === 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify(ninja) })
         if (url.indexOf("/data/leagues") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: [{ id: "Standard", text: "Standard" }, { id: "Hardcore", text: "Hardcore" }, { id: "Rise of the Abyssal", text: "Rise of the Abyssal" }] }) })
-        if (url.indexOf("/data/stats") >= 0 || url.indexOf("/data/items") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: [] }) })
+        // The trade site knows a Diamond newer than the data (made up).
+        if (url.indexOf("/data/items") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: [{ id: "jewel", entries: [{ type: "Diamond" }, { type: "Diamond", text: "Brand New Diamond Diamond", name: "Brand New Diamond", flags: { unique: true } }, { type: "Diamond", text: "Megalomaniac Diamond", name: "Megalomaniac", flags: { unique: true } }] }] }) })
+        if (url.indexOf("/data/stats") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: [] }) })
         if (market && url.indexOf("/search/") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify(market.search(JSON.parse(body).query)) })
         if (market && url.indexOf("/fetch/") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: url.split("/fetch/")[1].split("?")[0].split(",").map(market.item) }) })
         if (url.indexOf("/search/") >= 0) return Promise.resolve({ status: 200, headers: limits(++searches), body: JSON.stringify({ id: "q1", total: 2, result: ["a", "b"] }) })
@@ -117,6 +119,14 @@ function run(EE2, host, items, log, done) {
             log("unidentified: " + v.name + " · at once " + v.atOnce + " · " + v.choices.map(function (c) { return c.name }).join(", "))
             if (v.choices.length < 2 || v.chosen !== "" || v.atOnce) failed.push("unidentified: no choice of uniques")
             if (!v.choices.some(function (c) { return c.refName === "Megalomaniac" })) failed.push("unidentified: Megalomaniac not offered")
+            // PoE 2 1.0's Diamond is in the data (MN, 2026-12-25); one only the
+            // trade site knows is offered too, and searched by its name.
+            var names = v.choices.map(function (c) { return c.refName })
+            if (names.indexOf("Pale Sovereign's Demand") < 0) failed.push("unidentified: Pale Sovereign's Demand not offered")
+            if (names.some(function (n, k) { return !n || names.indexOf(n) !== k })) failed.push("unidentified: a choice without a name or twice")
+            var fresh = EE2.identify("Brand New Diamond")
+            var fq = JSON.parse(decodeURIComponent(EE2.tradeLink().split("?q=")[1])).query
+            if (fresh.chosen !== "Brand New Diamond" || fq.name !== "Brand New Diamond" || fq.type !== "Diamond") failed.push("unidentified: the trade site's new unique")
             var w = EE2.identify("Megalomaniac")
             log("identified: " + w.name + " · " + w.baseType + " · at once " + w.atOnce + " · " + w.filters.map(function (f) { return f.key }).join(","))
             if (w.chosen !== "Megalomaniac" || w.name !== "Megalomaniac" || w.baseType !== "Diamond" || !w.atOnce || !w.unidentified) failed.push("unidentified: not identified")
@@ -128,6 +138,10 @@ function run(EE2, host, items, log, done) {
         }).then(function (v) {
             log("one unique: " + (v.error || v.name + " · " + v.choices.length + " choices · at once " + v.atOnce))
             if (v.error || v.name === "Time-Lost Diamond" || v.choices.length !== 0 || !v.atOnce) failed.push("unidentified: a base with one unique")
+            return EE2.check("Item Class: Rings\nRarity: Unique\nRing\n--------\nItem Level: 76\n--------\nUnidentified\n", "Standard")
+        }).then(function (v) {
+            log("unidentified ring: " + (v.error || v.choices.map(function (c) { return c.name }).join(", ")))
+            if (v.error || v.choices.length < 3 || v.choices.some(function (c) { return !c.name })) failed.push("unidentified: uniques EE2 lists without a name")
             // The crafting guide's pictures, by English name.
             return EE2.icons(["Ruby", "Exalted Orb", "Omen of Whittling", "No Such Item"]).then(function (m) {
                 log("icons: " + Object.keys(m).filter(function (k) { return m[k] }).join(", "))
@@ -263,7 +277,7 @@ function run(EE2, host, items, log, done) {
             var asked = []
             market = {
                 search: function (query) {
-                    var n = query.stats.reduce(function (t, g) { return t + (g.disabled ? 0 : g.filters.filter(function (f) { return !f.disabled }).length) }, 0)
+                    var n = query.stats.reduce(function (t, g) { return t + (g.disabled || g.type === "not" ? 0 : g.filters.filter(function (f) { return !f.disabled }).length) }, 0)
                     var eq = query.filters && query.filters.equipment_filters ? Object.keys(query.filters.equipment_filters.filters).length : 0
                     asked.push(n + "+" + eq)
                     var hit = n + eq <= 2
