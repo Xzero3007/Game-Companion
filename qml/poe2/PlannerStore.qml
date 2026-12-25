@@ -590,6 +590,7 @@ QtObject {
         heatLater.restart()
         pinLater.restart()
         if (hoverId >= 0) hoverTimer.restart()
+        askHeld()
         if (picking) askGems()
         if (plan) planStale = true
         // The adviser's list and map are of the build as it was.
@@ -665,7 +666,7 @@ QtObject {
     /// What a click in the tree takes: 0 a point for the whole character,
     /// else a point that counts only while that weapon set is held.
     property int treeSet: 0
-    onTreeSetChanged: if (hoverId >= 0) { nodeInfo = null; hoverTimer.restart() }
+    onTreeSetChanged: { if (hoverId >= 0) { nodeInfo = null; hoverTimer.restart() } askHeld() }
     /// Another choice for a taken passive that has several.
     function setVariant(id, option) {
         if (!build) return
@@ -1294,6 +1295,20 @@ QtObject {
             if (id < 0 || !store.build) return
             store.engine("node", { id: id, set: store.treeSet }).then(function (n) { if (store.hoverId === n.id) store.nodeInfo = n }, function () { })
         }
+    }
+    /// The point whose window is pinned, and what the engine says of it:
+    /// asked anew when the build or the weapon set changes.
+    property int heldId: -1
+    property var heldInfo: null
+    function holdPoint(id) {
+        heldId = id
+        heldInfo = id >= 0 && nodeInfo && nodeInfo.id === id ? nodeInfo : null
+        if (id >= 0 && !heldInfo) askHeld()
+    }
+    function askHeld() {
+        const id = heldId
+        if (id < 0 || !build) return
+        engine("node", { id: id, set: treeSet }).then(function (n) { if (store.heldId === n.id) store.heldInfo = n }, function () { })
     }
     /// The hovered node (-1: none); its change comes a moment later.
     function hover(id) {

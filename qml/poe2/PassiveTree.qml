@@ -143,10 +143,23 @@ Item {
     property int hoverId: -1
     property var hoverNode: null
     signal hovered(int id)
-    /// The point's window is held open (middle click; MN, 2026-12-24: as in
-    /// the game, to take a screenshot): it stays whatever the pointer does,
-    /// until the next middle click, its pin or Esc.
-    property bool held: false
+    /// The point whose window is pinned (MN, 2026-12-25: as in the game, to
+    /// take a screenshot): it stays whatever the pointer does, until its X,
+    /// Esc or a middle click; other points still show theirs.
+    property var heldNode: null
+    readonly property bool held: !!heldNode
+    signal holding(int id)
+    function hold(n) {
+        if (!n || heldNode === n) return
+        heldNode = n
+        holding(n.id)
+        marks.requestPaint()
+    }
+    /// Alt is down over a point: its whole window shows and stays until the
+    /// pointer reaches another point, so its sign can be clicked.
+    property bool inspect: false
+    onInspectChanged: if (!inspect && !still) lookAgain()
+    function lookAgain() { hoverOver(pointer.containsMouse ? nodeAt(pointer.mouseX, pointer.mouseY) : null) }
     function hoverOver(n) {
         const id = n ? n.id : -1
         if (id === hoverId) return
@@ -156,8 +169,10 @@ Item {
         marks.requestPaint()
     }
     function letGo() {
-        held = false
-        hoverOver(pointer.containsMouse ? nodeAt(pointer.mouseX, pointer.mouseY) : null)
+        if (!heldNode) return
+        heldNode = null
+        holding(-1)
+        marks.requestPaint()
     }
     onVisibleChanged: if (!visible && held) letGo()
 
@@ -220,7 +235,7 @@ Item {
         litGroups = lit
     }
     // Later: the build's points arrive with its name.
-    onFitKeyChanged: { fitted = false; Qt.callLater(fit) }
+    onFitKeyChanged: { letGo(); fitted = false; Qt.callLater(fit) }
     onAttrsChanged: canvas.requestPaint()
     onSetsChanged: canvas.requestPaint()
     onPreviewChanged: marks.requestPaint()
@@ -755,6 +770,7 @@ Item {
             const pv = view.preview
             if (pv && pv.ids) for (let i = 0; i < pv.ids.length; i++) ring(pv.ids[i], 4, 2, 2, pv.remove ? "#ff6b5e" : "#ffffff")
             if (view.hoverNode) ring(view.hoverNode.id, 6, 3, 2, "#ffffff")
+            if (view.heldNode) ring(view.heldNode.id, 6, 3, 2, Theme.accent())
         }
     }
 
@@ -781,15 +797,15 @@ Item {
                 canvas.y = m.y - downY
                 return
             }
-            if (!view.held) view.hoverOver(view.nodeAt(m.x, m.y))
+            const n = view.nodeAt(m.x, m.y)
+            if (n || !view.inspect) view.hoverOver(n)
         }
         onReleased: (m) => {
             if (!moved) {
                 const n = view.nodeAt(m.x, m.y)
                 if (m.button === Qt.MiddleButton) {
                     // Another point: its window is held instead.
-                    if (view.held && (!n || n.id === view.hoverId)) view.letGo()
-                    else if (n) { view.hoverOver(n); view.held = true }
+                    if (!n || n === view.heldNode) view.letGo(); else view.hold(n)
                     return
                 }
                 if (n && m.button === Qt.RightButton) view.switched(n.id)
@@ -804,7 +820,7 @@ Item {
             view.draw()
             view.looked(view.cx, view.cy, view.zoom)
         }
-        onExited: if (!view.held) view.hoverOver(null)
+        onExited: if (!view.inspect) view.hoverOver(null)
         onWheel: (w) => view.zoomAt(w.x, w.y, w.angleDelta.y > 0 ? 1.25 : 0.8)
         onDoubleClicked: (m) => { if (!view.nodeAt(m.x, m.y)) view.fit() }
     }

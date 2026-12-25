@@ -159,5 +159,29 @@ alone told him to take that out. Since then:
 - PoB computes no Archon buffs at all (its data only names them).
 - To check the judgement over the whole tree: run `judgeLine` over every line of
   `spec.nodes` with old and new Lua (`GC_LUA_DIR`) and read the difference.
-- A middle click on a point holds its window (`PassiveTree.held`), for a
-  screenshot; its pin, Esc or another middle click lets it go.
+- What may be called useless (MN, 2026-12-25: Chaos Inoculation and Enhanced
+  Barrier stood under "Points that do nothing"): the words only suspect
+  (`judgeLine`), the numbers decide. `checker` compares EVERY number of the
+  build (main skill and those that count) without the line; `lineMoves` does it
+  for one line of a point. "Points that do nothing" lists a point only when all
+  its lines are dead both ways and no working point hangs on it; a point that
+  works in part is never there, its window marks the dead line. A claim that
+  nothing gives a buff needs that no gem, item or notable even names it, as no
+  number can show that.
+- Traps found by reading all 1300 red lines of the tree with Chaos Inoculation:
+  life turned into something else, "against you", "Break x% increased Armour",
+  "Contributes to", "Immune to", lines that only grant or name a skill.
+
+## The point's window (MN, 2026-12-25, after the game's own)
+
+- `NodeTip`: the pointer on a point shows only name and lines. Alt
+  (`nativeWindow.alt`) shows all: emotions, verdict, and beside it the numbers
+  before and after with each skill's damage (`skills` of the engine's `node`).
+  Top right the sign that pins, on a pinned one the X.
+- `PointTip` fills it for the planner's own tree: one follows the pointer
+  (`store.nodeInfo`), one stays with the pinned point (`PassiveTree.heldNode`,
+  `store.heldInfo`, asked anew after every change).
+- Alt reaches a layer surface only once it has the keyboard, so after a click
+  into the planner; the hint "ALT Inspect" shows only then. A plain click on a
+  point pins its window too and works always (while points are spent: a middle
+  click). Esc, X or the same click again closes it.

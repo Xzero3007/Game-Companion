@@ -15,7 +15,7 @@ Item {
     readonly property var about: store ? store.about : null
     readonly property var profile: store ? store.profile : ({})
 
-    /// The points that do nothing, those of one name and reason together.
+    /// The points that surely do nothing, those of one name and reason together.
     readonly property var idlePoints: {
         const out = [], at = {}
         const list = about ? about.bad : []
@@ -261,7 +261,7 @@ Item {
             width: list.each
             spacing: 4
             Head { text: "POINTS THAT DO NOTHING" }
-            Say { text: page.about && page.about.bad.length > 0 ? "Taken, but useless for you, and why. A click shows the point in the tree (red \"!\" there)." : "None: every point you took does something for this build." }
+            Say { text: page.about && page.about.bad.length > 0 ? "You can give these back: worked out with and without them, no number of any of your skills changes, and nothing hangs on them. A click shows the point in the tree (red \"!\" there)." : "None. No point you took can go without losing something." }
             Item { width: 1; height: 6 }
             Repeater {
                 model: page.idlePoints
@@ -271,13 +271,13 @@ Item {
                     width: idle.width
                     height: pointText.implicitHeight + 12
                     color: pointArea.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : Theme.card()
-                    Rectangle { width: 3; height: parent.height; color: point.modelData.says === "no" ? "#ff6b5e" : "#e0a526" }
+                    Rectangle { width: 3; height: parent.height; color: "#ff6b5e" }
                     Column {
                         id: pointText
                         x: 12; y: 6
                         width: parent.width - 20
                         spacing: 1
-                        Text { width: parent.width; elide: Text.ElideRight; text: (point.modelData.count > 1 ? point.modelData.count + "× " : "") + point.modelData.name + (point.modelData.says === "part" ? "  ·  only in part" : ""); color: Theme.text(); font.family: Theme.body; font.pixelSize: 13; font.weight: point.modelData.notable ? Font.DemiBold : Font.Normal }
+                        Text { width: parent.width; elide: Text.ElideRight; text: (point.modelData.count > 1 ? point.modelData.count + "× " : "") + point.modelData.name; color: Theme.text(); font.family: Theme.body; font.pixelSize: 13; font.weight: point.modelData.notable ? Font.DemiBold : Font.Normal }
                         Say { text: point.modelData.why }
                     }
                     MouseArea { id: pointArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.showPoint(point.modelData.id); Accessible.role: Accessible.Button; Accessible.name: "Show " + point.modelData.name + " in the tree" }

@@ -1372,6 +1372,66 @@ pub(crate) mod tests {
         assert_eq!(reply(&before, 1)["value"]["level"], reply(&out, 6)["value"]["level"]);
     }
 
+    /// Only what surely does nothing is called so: with Chaos Inoculation
+    /// neither the keystone nor "5% of Maximum Life Converted to Energy
+    /// Shield" is, a plain life line is, and a line about the enemy's
+    /// accuracy says nothing about the build's own attacks. The point's
+    /// answer has each skill's damage before and after.
+    #[test]
+    fn pob_engine_calls_only_the_certain_useless() {
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        *BUILDS.lock().unwrap() = Some(test_builds());
+        let take = |id: u64, node: u64| serde_json::json!({ "id": id, "fn": "take", "args": { "id": node } });
+        let node = |id: u64, node: u64| serde_json::json!({ "id": id, "fn": "node", "args": { "id": node } });
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            take(2, 56349),
+            take(3, 44299),
+            serde_json::json!({ "id": 4, "fn": "about" }),
+            node(5, 56349),
+            node(6, 44299),
+            node(7, 59541),
+            serde_json::json!({ "id": 8, "fn": "tree" }),
+        ]);
+        let value = |id: u64| {
+            let r = reply(&out, id);
+            assert_eq!(r["kind"], "reply", "{id}: {r}");
+            r["value"].clone()
+        };
+        let about = value(4);
+        let bad = about["bad"].as_array().unwrap();
+        assert!(about["inoculated"] == true && bad.iter().all(|b| b["says"] == "no"), "{about}");
+        assert!(bad.iter().all(|b| b["id"] != 56349 && b["id"] != 44299), "{bad:?}");
+        assert!(bad.iter().any(|b| b["name"] == "Minion Life"), "{bad:?}");
+        for id in [5, 6] {
+            let judged = value(id)["judged"].clone();
+            assert!(judged["says"] == "yes" && judged["lines"].as_array().unwrap().iter().all(|l| l["ok"] != false), "{id}: {judged}");
+        }
+        // A point of two lines that both speak of minions.
+        assert!(value(7)["judged"]["says"] == "no", "{}", value(7)["judged"]);
+        let point = value(6);
+        assert!(point["delta"]["EnergyShield"].as_f64().unwrap() < 0.0 && point["now"]["EnergyShieldRecharge"].as_f64().unwrap() > 0.0, "{point}");
+        assert!(point["skills"].as_array().unwrap().iter().any(|s| s["now"].as_f64().unwrap() > 0.0 && s["after"].is_number()), "{point}");
+        // The same with lines of the whole tree.
+        let nodes = value(8)["nodes"].as_array().unwrap().clone();
+        let with = |line: &str| nodes.iter().find(|n| n["sd"].as_array().is_some_and(|sd| sd.iter().any(|l| l == line))).unwrap()["id"].as_u64().unwrap();
+        let (life, accuracy, breaks) = (with("2% increased maximum Life"), with("Enemies have an Accuracy Penalty against you based on Distance"), with("Break 25% increased Armour"));
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } }),
+            take(2, 56349),
+            node(3, life),
+            node(4, accuracy),
+            node(5, breaks),
+        ]);
+        *BUILDS.lock().unwrap() = None;
+        assert_eq!(reply(&out, 3)["value"]["judged"]["lines"][0]["ok"], false, "{}", reply(&out, 3));
+        for (id, line) in [(4, "Enemies have an Accuracy Penalty against you based on Distance"), (5, "Break 25% increased Armour")] {
+            let r = reply(&out, id);
+            let at = nodes.iter().find(|n| n["id"] == r["value"]["id"]).unwrap()["sd"].as_array().unwrap().iter().position(|l| l == line).unwrap();
+            assert_ne!(r["value"]["judged"]["lines"][at]["ok"], false, "{r}");
+        }
+    }
+
     /// The build changed in the planner: points taken and given back, undo,
     /// an attribute point turned, level, class, gems priced and put in and
     /// out, an item taken off, a new character.

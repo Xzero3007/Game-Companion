@@ -10,6 +10,8 @@
 
 #include <QtCore/QDir>
 #include <QtCore/QEvent>
+#include <QtGui/QKeyEvent>
+#include <QtGui/QMouseEvent>
 #include <QtCore/QFile>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
@@ -423,11 +425,34 @@ void NativeWindow::applyKeyboard(QQuickWindow *window, bool on)
     }
 }
 
+void NativeWindow::setAlt(bool on)
+{
+    if (m_alt != on) {
+        m_alt = on;
+        emit altChanged();
+    }
+}
+
 bool NativeWindow::eventFilter(QObject *watched, QEvent *event)
 {
     auto *window = qobject_cast<QQuickWindow *>(watched);
     if (window) {
         switch (event->type()) {
+        case QEvent::KeyPress:
+        case QEvent::KeyRelease: {
+            auto *key = static_cast<QKeyEvent *>(event);
+            if (key->key() == Qt::Key_Alt && !key->isAutoRepeat()) {
+                setAlt(event->type() == QEvent::KeyPress);
+            }
+            break;
+        }
+        case QEvent::MouseMove:
+            setAlt(static_cast<QMouseEvent *>(event)->modifiers().testFlag(Qt::AltModifier));
+            break;
+        case QEvent::FocusOut:
+            // Alt+Tab and the like: the release goes to another window.
+            setAlt(false);
+            break;
         case QEvent::MouseButtonPress:
         case QEvent::TouchBegin:
         case QEvent::TabletPress:
