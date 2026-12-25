@@ -8,8 +8,8 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   code for Qt's ES2016: shims, polyfills, look-behind patch, named groups
   through `__gcMatch`/`__gcExec`, no setInterval) and `data/poe2/` (en, de;
   installed to /usr/share/game-companion/poe2, `GC_POE2_DATA`). Rebuild it
-  when EE2 brings a new league's data (last: EE2 0.16.5, PoE 2 1.0,
-  Conquerors of Wraeclast, 0.8.96; its stats.ndjson now holds groups
+  when EE2 brings a new league's data (last: EE2 1.0.104, 2026-12-25;
+  before: 0.16.5, 0.8.96; its stats.ndjson now holds groups
   `{resolve, stats}`, indexed per stat in `shims/indexes.ts` as EE2's
   make-index-files.mjs does; Babel from `GC_BABEL_DIR`, EE2's renderer
   needs `npm install --ignore-scripts`). Leagues, the trade site's
@@ -80,6 +80,15 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   view's `choices` (tiles "WHICH ONE IS IT?" over the filters, two in a row), no
   search at once until `identify(refName)` names it (`chosen`), then it is
   searched by name, base and "Unidentified". `GC_DEMO=price,unid[,chosen]`.
+  Newer uniques than the data (MN 2026-12-25: Pale Sovereign's Demand was
+  not among the Diamonds): `uniquesOf` adds the trade site's own uniques of
+  that base (`tradeUniques`, filled from data/items, which is loaded
+  anyway), without a picture. `tools/poe2-ee2/uniques.json` names the 16
+  uniques EE2 1.0.104 lacks or lists without a name (nameless records are
+  dropped by build.mjs). EE2's own "not" lines (a crossbow search leaves
+  out the Trarthan Cannon) are kept out of the window and the estimate
+  (`nots`) and put into each request. 1.0's waystone text starts its values
+  with "Monster Level", which 0.16.5 did not read (no tier, no values).
   Item pictures (MN 2026-12-20, "lokal abgelegt wie in aion2"): the kit's
   view, its `choices` and a listing's `item` carry `icon`, the game's
   picture address (EE2's items.ndjson has 2157 different ones; the trade

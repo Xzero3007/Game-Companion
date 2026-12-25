@@ -6,6 +6,7 @@
 import { setHost, HostApi, host as gcHost } from "./shims/host";
 import { setLanguage, setLeague, AppConfig } from "./shims/config";
 import * as Data from "@/assets/data";
+import { tradeUniques } from "@/web/background/TradeData";
 import { parseClipboard, ParsedItem, ItemRarity, ItemCategory } from "@/parser";
 import { createPresets } from "@/web/price-check/filters/create-presets";
 import type { FilterPreset, ItemFilters, StatFilter } from "@/web/price-check/filters/interfaces";
@@ -167,6 +168,7 @@ interface Checked {
   noSanct?: boolean;
 }
 let current: Checked | null = null;
+const nots = new WeakMap<FilterPreset, StatFilter[]>();
 
 function preset(c: Checked): FilterPreset {
   return c.presets.presets.find((p) => p.id === c.presets.active)!;
@@ -204,6 +206,13 @@ function uniquesOf(item: ParsedItem): Data.BaseType[] {
     const m = found[i];
     if (m.namespace === "UNIQUE" && m.unique && m.unique.base === base && !out.some((u) => u.refName === m.refName)) out.push(m);
   }
+  // Uniques newer than the shipped data: the trade site's own list has them.
+  const live = tradeUniques[base] || [];
+  for (let i = 0; i < live.length; i++) {
+    const name = live[i];
+    if (out.some((u) => u.refName === name)) continue;
+    out.push({ ...item.info, name, refName: name, namespace: "UNIQUE", unique: { base }, icon: "%NOT_FOUND%" } as Data.BaseType);
+  }
   return out;
 }
 
@@ -236,6 +245,13 @@ function open(item: ParsedItem, league: string, choices: Data.BaseType[]): any {
     useEn: true,
     defaultAllSelected: prefs.defaultAllSelected,
   });
+  // EE2's own "not" lines (a crossbow is no Trarthan Cannon) are no lines of
+  // the item: kept out of the window and the estimate, put into each request.
+  for (let i = 0; i < presets.presets.length; i++) {
+    const pr = presets.presets[i];
+    nots.set(pr, pr.stats.filter((s) => s.not));
+    pr.stats = pr.stats.filter((s) => !s.not);
+  }
   current = { item, presets, run: 0, league, choices, anyMin: 1 };
   // MN, 2026-12-24, bought a Sanctified amulet that could not be instilled:
   // the search leaves them out unless the checked item is one itself.
@@ -401,7 +417,7 @@ function weaponOf(it: ParsedItem): any {
 const WEARABLE = [
   "Helmet", "Body Armour", "Gloves", "Boots", "Shield", "Amulet", "Belt", "Ring", "Jewel", "Quiver", "Claw", "Bow", "Sceptre", "Wand",
   "Staff", "Warstaff", "Dagger", "One Hand Axe", "Two Hand Axe", "One Hand Mace", "Two Hand Mace", "One Hand Sword", "Two Hand Sword",
-  "Crossbow", "Focus", "Spear", "Flail", "Buckler", "Talisman", "Trap", "Tower Shield", "Targe", "Crest Shield",
+  "Crossbow", "Focus", "Spear", "Flail", "Buckler", "Talisman", "TrapTool", "Targe", "CrestShield",
 ];
 
 const LOWER = 0.85;
@@ -798,7 +814,7 @@ export function setExact(on: boolean) {
  */
 function request(c: Checked, stats?: StatFilter[]): any {
   const p = preset(c);
-  const req: any = createTradeRequest(p.filters, stats || p.stats, c.item);
+  const req: any = createTradeRequest(p.filters, (stats || p.stats).concat(nots.get(p) || []), c.item);
   sanctFilter(c, req);
   // A wider search of the value estimate: its own lines, no choice groups.
   if (stats) return req;

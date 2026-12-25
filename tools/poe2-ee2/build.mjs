@@ -37,6 +37,17 @@ const PATCHES = {
   "src/web/price-check/trade/RateLimiter.ts": [
     ["stack = shallowReactive<ResourceHandle[]>([]);", "stack: ResourceHandle[] = [];"],
   ],
+  // The trade site's uniques by base, for the choice of an unidentified one:
+  // a unique newer than EE2's data is offered too (MN, 2026-12-25: Pale
+  // Sovereign's Demand was missing).
+  "src/web/background/TradeData.ts": [
+    ["export const useTradeData =", "export const tradeUniques: Record<string, string[]> = {};\n\nexport const useTradeData ="],
+    ["for (const { type, text } of category.entries) {", `for (const { type, text, name, flags } of category.entries) {
+        if (type && name && flags && flags.unique) {
+          const names = tradeUniques[type] || (tradeUniques[type] = []);
+          if (names.indexOf(name) < 0) names.push(name);
+        }`],
+  ],
   // When a listing was made (the value estimate counts the last days' ones).
   "src/web/price-check/trade/pathofexile-trade.ts": [
     ["      relativeDate:\n        DateTime.fromISO(result.listing.indexed)", "      indexedAt: result.listing.indexed,\n      relativeDate:\n        DateTime.fromISO(result.listing.indexed)"],
@@ -209,12 +220,29 @@ const header = `.pragma library
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, header + polyfills + "\n" + code);
 
+// Uniques EE2's data lacks or lists without a name (name -> base).
+const EXTRA_UNIQUES = JSON.parse(fs.readFileSync(path.join(here, "uniques.json"), "utf8"));
+let addedUniques = 0;
 for (const lang of LANGS) {
   const dir = path.join(repo, "data/poe2", lang);
   fs.mkdirSync(dir, { recursive: true });
   for (const f of ["items.ndjson", "stats.ndjson", "app_i18n.json"]) {
     const src = path.join(renderer, "public/data", lang, f);
-    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, f));
+    if (!fs.existsSync(src)) continue;
+    if (f !== "items.ndjson") { fs.copyFileSync(src, path.join(dir, f)); continue; }
+    // EE2 lists some new uniques without their name: they are left out here
+    // (an empty choice helps nobody) and come from uniques.json.
+    const lines = fs.readFileSync(src, "utf8").split("\n").filter((l) => l).map((l) => [l, JSON.parse(l)]).filter(([, it]) => it.refName);
+    const bases = new Map(lines.filter(([, it]) => it.namespace === "ITEM").map(([, it]) => [it.refName, it]));
+    const has = new Set(lines.filter(([, it]) => it.namespace === "UNIQUE").map(([, it]) => it.refName));
+    const text = lines.map(([l]) => l);
+    for (const [name, base] of Object.entries(EXTRA_UNIQUES)) {
+      if (has.has(name)) continue;
+      const b = bases.get(base) || { tags: [], w: 1, h: 1 };
+      text.push(`{"name": ${JSON.stringify(name)}, "refName": ${JSON.stringify(name)}, "namespace": "UNIQUE", "unique": {"base": ${JSON.stringify(base)}}, "icon": "%NOT_FOUND%", "tags": ${JSON.stringify(b.tags).replace(/","/g, '", "')}, "w": ${b.w || 1}, "h": ${b.h || 1}}`);
+      if (lang === "en") addedUniques++;
+    }
+    fs.writeFileSync(path.join(dir, f), text.join("\n") + "\n");
   }
 }
 // Bases the crafting data (Path of Building) knows and EE2's item data does
@@ -251,6 +279,7 @@ if (fs.existsSync(craftFile)) {
     if (lang === "en") addedBases = n;
   }
 }
+console.log(`uniques added: ${addedUniques}`);
 console.log(`bases added from the crafting data: ${addedBases}`);
 fs.copyFileSync(path.join(renderer, "public/data/item-drop.json"), path.join(repo, "data/poe2/item-drop.json"));
 fs.copyFileSync(path.join(renderer, "public/data/patrons.json"), path.join(repo, "data/poe2/patrons.json"));
