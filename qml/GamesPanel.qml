@@ -16,6 +16,9 @@ Panel {
     minWidth: 620
     maxWidth: 1200
     stretchy: true
+    minGrow: -152
+    // The form, the suggestions and the Proton overview scroll inside this.
+    bodyBase: 700
 
     // Taken over by hand, so the list keeps its scroll place when a star,
     // an option or a game start changes the library.
@@ -58,9 +61,6 @@ Panel {
     property bool protonView: false
     /// Something to know after a save (e.g. Heroic's prefix), over the list.
     property string notice: ""
-    /// The height the panel's body may take: the screen under its top less
-    /// its frame (the launch views scroll inside it).
-    readonly property real room: (parent ? parent.height : 900) - Math.max(0, y) - 68 - 12
     /// The form's LAUNCH tab while it exists (the suggestions fill it).
     property var launchTab: null
     onEditingChanged: { formPage = "general"; suggesting = false }
@@ -408,7 +408,7 @@ Panel {
             game: panel.editing
             fieldText: panel.launchTab ? panel.launchTab.text : ""
             savedText: panel.launchTab ? panel.launchTab.savedText : ""
-            room: panel.room
+            room: panel.bodyRoom
             demoScroll: panel.demoScroll
             onApplied: (text) => { if (panel.launchTab) panel.launchTab.setText(text); panel.suggesting = false }
             onCanceled: panel.suggesting = false
@@ -424,7 +424,7 @@ Panel {
         sourceComponent: ProtonOverview {
             games: panel.visibleGames
             choices: choiceList
-            room: panel.room
+            room: panel.bodyRoom
             onClosed: panel.protonView = false
             onSaved: (warning) => { panel.notice = warning; panel.protonView = false }
         }
@@ -898,15 +898,14 @@ Panel {
             }
         }
 
-        // LAUNCH (read when first opened); scrolls when the screen is too
-        // short for it.
+        // LAUNCH (read when first opened); scrolls when it is longer than
+        // the panel.
         Item {
             id: launchBox
             visible: form.page === "launch"
             width: parent.width
-            // The room left on the screen under the panel's top, less the
-            // panel's frame, the form's header, tabs and footer.
-            readonly property real room: panel.room - 30 - 34 - 46 - 4 * 14 - (panel.formError.length > 0 ? 40 : 0)
+            // The panel's body less the form's header, tabs and footer.
+            readonly property real room: panel.bodyRoom - 30 - 34 - 46 - 4 * 14 - (panel.formError.length > 0 ? 40 : 0)
             height: Math.max(160, Math.min(launchLoader.height, room))
             clip: launchFlick.contentHeight > height
             Flickable {
@@ -949,12 +948,12 @@ Panel {
         }
 
         // WITH GAME (MN, 2026-11-14): what starts and closes with it; saved
-        // at once. Scrolls when the screen is too short for it.
+        // at once. Scrolls when it is longer than the panel.
         Item {
             id: withBox
             visible: form.page === "withgame"
             width: parent.width
-            readonly property real room: panel.room - 30 - 34 - 46 - 4 * 14 - (panel.formError.length > 0 ? 40 : 0)
+            readonly property real room: panel.bodyRoom - 30 - 34 - 46 - 4 * 14 - (panel.formError.length > 0 ? 40 : 0)
             height: Math.max(160, Math.min(withLoader.height, room))
             clip: withFlick.contentHeight > height
             Flickable {

@@ -61,3 +61,61 @@ fn see_through_video_is_not_on_the_hdr_surface() {
         .expect("MpvVideo's hdr binding");
     assert!(line.contains("win.videoOpacity >= 0.995"), "HDR must need full opacity: {line}");
 }
+
+/// Every QML file whose root is a `Panel`, by its name under `qml/`.
+fn panels() -> Vec<String> {
+    let root = format!("{}/qml", env!("CARGO_MANIFEST_DIR"));
+    let mut out = Vec::new();
+    let mut dirs = vec![String::new()];
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(format!("{root}/{dir}")).expect("qml folder").flatten() {
+            let path = format!("{dir}{}", entry.file_name().to_string_lossy());
+            if entry.path().is_dir() {
+                dirs.push(format!("{path}/"));
+            } else if path.ends_with(".qml") && qml(&path).lines().any(|l| l == "Panel {") {
+                out.push(path);
+            }
+        }
+    }
+    out
+}
+
+/// Whether this line of a panel's file works out a size from the panel's
+/// own place: `y` in one of the root's own properties, or its id's `y`.
+fn size_from_place(line: &str, id: &str) -> bool {
+    let code = line.split("//").next().unwrap_or("");
+    let Some((name, value)) = code.split_once(':') else { return false };
+    let name = name.split_whitespace().last().unwrap_or("").to_lowercase();
+    if !["height", "room", "grow", "base"].iter().any(|w| name.ends_with(w)) {
+        return false;
+    }
+    let of_root = code.starts_with("    ") && !code.starts_with("     ");
+    value
+        .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.'))
+        .any(|word| word == format!("{id}.y") || (of_root && word == "y"))
+}
+
+/// A window's height never follows its place on the screen: worked out from
+/// the room below it, its bottom edge is nailed to the screen's, moving it up
+/// only stretches it and moving it down only shrinks it from the top. Broke
+/// in Settings (MN, 2026-11-18) and, mended only there, again in Games
+/// (2026-12-26). `Panel.bodyRoom` is the way to do it.
+#[test]
+fn a_windows_height_does_not_follow_its_place() {
+    // Both lines as they were when they broke.
+    assert!(size_from_place("    readonly property real room: (parent ? parent.height : 900) - Math.max(0, y) - 68 - 12", "panel"));
+    assert!(size_from_place("    readonly property real room: Math.max(200, (parent ? parent.height : 900) - y - 68 - tabRow.height)", "settings"));
+
+    let panels = panels();
+    assert!(panels.len() >= 10, "panels not found: {panels:?}");
+    for path in panels.iter().map(String::as_str).chain(["Panel.qml"]) {
+        let src = qml(path);
+        let id = src.lines().find_map(|l| l.strip_prefix("    id: ")).unwrap_or("panel").trim();
+        for line in src.lines() {
+            assert!(!size_from_place(line, id), "{path}: the window's height follows its place:\n{line}");
+        }
+    }
+    for path in ["GamesPanel.qml", "SettingsPanel.qml"] {
+        assert!(qml(path).contains("bodyRoom"), "{path} doesn't use Panel.bodyRoom");
+    }
+}

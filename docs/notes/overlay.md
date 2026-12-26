@@ -104,6 +104,14 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   Jellyfin, chat, DPS; old layouts leave it); VideoWindow, ChatPanel and
   DpsPanel read it again on `layoutRevision`.
 
+- A panel's height never follows its place (MN, 2026-12-26: Games' launch
+  suggestions couldn't be moved up, only shrunk from the top; the same had
+  been mended in Settings on 2026-11-18, there only). A panel whose content
+  scrolls sets `bodyBase` and lets its views take `bodyRoom` (`bodyBase` +
+  `grow`, at most the screen, never minus `y`); `rise` brings it up when a
+  view makes it taller than the room below. Guard:
+  `qml_rules::a_windows_height_does_not_follow_its_place`.
+
 - `WheelScroll`: a `Behavior` with `SmoothedAnimation` on `pos`, so wheel
   steps add to the goal without restarting the glide (MN: scrolling felt
   poor); lists keep `cacheBuffer: 600`. A notch is told by its angle (a
