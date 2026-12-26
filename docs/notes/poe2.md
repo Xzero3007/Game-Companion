@@ -73,6 +73,18 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   `same_client`); a copy in the game is owned by Wine's own client. Test:
   `xvfb-run cargo test --no-default-features focus_is_no_copy -- --ignored`
   (not yet seen on real KWin).
+  The game as a native Wayland window (MN 2026-12-26: Ctrl+C did nothing
+  with `PROTON_ENABLE_WAYLAND=1`): its copies never reach the XWayland
+  watcher. `src/clip_wayland.rs` hears them through the desktop's data
+  control (ext, else wlr), log line "copy seen (Wayland)". It reads nothing
+  while the game shows an X window (`game_in_xwayland`: title "Path of
+  Exile 2", not Steam's own) and the text the clipboard held at the start is
+  no copy; `first_heard` drops a copy the other watcher has just heard.
+  Test in a real desktop: `wayland_copies_are_seen` (ignored), run inside
+  `XWAYLAND_NO_GLAMOR=1 dbus-run-session kwin_wayland --virtual --xwayland
+  --exit-with-session "<test binary> wayland_copies --ignored"` with
+  wl-clipboard (Ubuntu's KWin 5.27: copy the binary to another folder under
+  the same name when its capability stops it) or headless sway; both passed.
   Unidentified uniques (MN 2026-12-20): the game's text names only the
   base ("Diamond"), which several uniques share. As EE2's
   UnidentifiedResolver does, `check` collects the uniques of that base

@@ -8,6 +8,7 @@ mod apps;
 mod apps_object;
 mod browser_link;
 mod armory;
+mod clip_wayland;
 mod companion;
 mod covers;
 mod ending;
