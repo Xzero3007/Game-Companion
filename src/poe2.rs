@@ -8,10 +8,11 @@
 //!   request until its wait is over),
 //! - EE2's item and stat data (data/poe2, read only),
 //! - the clipboard: the game copies an item's text itself when the person
-//!   presses Ctrl+C over it. PoE 2 runs through Proton in XWayland, so its
-//!   clipboard is XWayland's: an X client is told of every change (XFixes)
-//!   without needing the focus, which a Wayland client would. Only texts
-//!   that look like an item go to QML; nothing is ever sent to the game.
+//!   presses Ctrl+C over it. PoE 2 through Proton runs in XWayland (an X
+//!   client is told of every change, XFixes) or, with
+//!   `PROTON_ENABLE_WAYLAND=1`, as a Wayland window (`clip_wayland`). Only
+//!   texts that look like an item go to QML; nothing is ever sent to the
+//!   game.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -431,7 +432,7 @@ fn hear_clipboard(link: &ClipboardLink, on: &impl Fn() -> bool, copied: &impl Fn
                             let item = looks_like_item(&text);
                             // Never the text itself: only whether it was an item.
                             crate::log::write("poe2", &format!("copy seen: {} ({} bytes)", if item { "item, checking" } else { "not an item, ignored" }, text.len()));
-                            if item {
+                            if item && first_heard(&text, false) {
                                 copied(text);
                             }
                         }
@@ -441,6 +442,89 @@ fn hear_clipboard(link: &ClipboardLink, on: &impl Fn() -> bool, copied: &impl Fn
             _ => {}
         }
     }
+}
+
+/// The last item heard, by which of the two watchers, and when. The desktop
+/// bridges a copy between XWayland and Wayland, so both can hear one.
+static HEARD: Mutex<Option<(String, bool, Instant)>> = Mutex::new(None);
+
+/// Whether this copy is new: not the one the other watcher has just heard.
+fn first_heard(text: &str, wayland: bool) -> bool {
+    let mut last = HEARD.lock().unwrap_or_else(|e| e.into_inner());
+    if last.as_ref().is_some_and(|(t, w, at)| *w != wayland && t == text && at.elapsed() < Duration::from_secs(2)) {
+        return false;
+    }
+    *last = Some((text.to_string(), wayland, Instant::now()));
+    true
+}
+
+/// Whether a window is the game's: its title, but not Steam's own window
+/// about the game (class "steam"; the game's is "steam_app_…").
+fn is_game_window(title: &str, class: &str) -> bool {
+    let class = class.to_lowercase();
+    title.trim() == "Path of Exile 2" && !class.split('\0').any(|c| c == "steam" || c == "steamwebhelper")
+}
+
+/// Whether the game shows an X window (it runs in XWayland): then its copies
+/// are heard there, and a change of the Wayland clipboard is none of its.
+fn game_in_xwayland() -> bool {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
+    if std::env::var_os("DISPLAY").is_none() {
+        return false;
+    }
+    let look = || -> Option<bool> {
+        let (c, screen) = x11rb::connect(None).ok()?;
+        let root = c.setup().roots[screen].root;
+        let atom = |n: &str| Some(c.intern_atom(false, n.as_bytes()).ok()?.reply().ok()?.atom);
+        let (list, name) = (atom("_NET_CLIENT_LIST")?, atom("_NET_WM_NAME")?);
+        let windows: Vec<u32> = c.get_property(false, root, list, AtomEnum::WINDOW, 0, 4096).ok()?.reply().ok()?.value32()?.collect();
+        let text = |w: u32, prop: u32| -> String {
+            let got = c.get_property(false, w, prop, AtomEnum::ANY, 0, 256).ok().and_then(|r| r.reply().ok());
+            got.map(|r| String::from_utf8_lossy(&r.value).into_owned()).unwrap_or_default()
+        };
+        Some(windows.into_iter().any(|w| {
+            let title = Some(text(w, name)).filter(|t| !t.is_empty()).unwrap_or_else(|| text(w, AtomEnum::WM_NAME.into()));
+            is_game_window(&title, &text(w, AtomEnum::WM_CLASS.into()))
+        }))
+    };
+    look().unwrap_or(false)
+}
+
+/// Watches the Wayland clipboard for the game's copies when it runs as a
+/// native Wayland window (`PROTON_ENABLE_WAYLAND=1`; MN 2026-12-26). Started
+/// once; it ends by itself where the desktop offers no data control.
+pub fn watch_wayland(on: impl Fn() -> bool + Send + 'static, copied: impl Fn(String) + Send + 'static) {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(move || {
+        let run = move || loop {
+            let end = crate::clip_wayland::hear(
+                |by| crate::log::write("poe2", &format!("Wayland clipboard watcher started ({by} data control)")),
+                // An X game's copies are not even read here.
+                || on() && !game_in_xwayland(),
+                |text| {
+                    let item = looks_like_item(&text);
+                    crate::log::write("poe2", &format!("copy seen (Wayland): {} ({} bytes)", if item { "item, checking" } else { "not an item, ignored" }, text.len()));
+                    if item && first_heard(&text, true) {
+                        copied(text);
+                    }
+                },
+            );
+            match end {
+                crate::clip_wayland::End::Never(why) => {
+                    crate::log::write("poe2", &format!("no Wayland clipboard watcher: {why}"));
+                    return;
+                }
+                crate::clip_wayland::End::Broken(why) => {
+                    crate::log::write("poe2", &format!("Wayland clipboard watcher: {why}; connecting again in 5 s"));
+                    std::thread::sleep(Duration::from_secs(5));
+                }
+            }
+        };
+        if let Err(e) = std::thread::Builder::new().name("poe2-wl-clip".into()).spawn(run) {
+            crate::log::write("poe2", &format!("no Wayland clipboard watcher: {e}"));
+        }
+    });
 }
 
 /// Watches the clipboard on XWayland for the person's own Ctrl+C in the
@@ -645,6 +729,23 @@ mod tests {
         assert!(!same_client(0x0060_0004, 0, mask), "no window manager");
     }
 
+    #[test]
+    fn one_copy_is_heard_once() {
+        assert!(first_heard("a", false), "the game's copy in XWayland");
+        assert!(!first_heard("a", true), "the same, bridged to Wayland");
+        assert!(first_heard("a", false), "the same item copied again");
+        assert!(first_heard("b", true), "another item");
+        assert!(first_heard("b", true), "copied again");
+    }
+
+    #[test]
+    fn the_games_own_window() {
+        assert!(is_game_window("Path of Exile 2", "steam_app_2694490\0steam_app_2694490\0"));
+        assert!(is_game_window("Path of Exile 2", "pathofexilesteam.exe\0pathofexilesteam.exe\0"), "Proton without Steam's class");
+        assert!(!is_game_window("Path of Exile 2", "steamwebhelper\0steam\0"), "Steam's page about the game");
+        assert!(!is_game_window("Path of Exile 2 Wiki - Brave", "brave\0Brave\0"));
+    }
+
     /// Owns the clipboard from its own X connection and serves `text`
     /// until dropped; with `wm` it also stands as the window manager
     /// (`_NET_SUPPORTING_WM_CHECK`), like KWin's clipboard bridge.
@@ -715,6 +816,46 @@ mod tests {
         let seen = rx.recv_timeout(Duration::from_secs(5)).expect("the game's copy was not seen");
         assert!(seen.starts_with("Item Class: Bows\n"), "{seen:?}");
         let _ = (kwin.send(()), game.send(()));
+    }
+
+    /// Copies of a Wayland window are heard, and none of them while the game
+    /// shows an X window (MN 2026-12-26, `PROTON_ENABLE_WAYLAND=1`). Inside a
+    /// Wayland desktop with XWayland and wl-clipboard, e.g. `kwin_wayland
+    /// --virtual --xwayland "<test binary> wayland_copies --ignored"`.
+    #[test]
+    #[ignore]
+    fn wayland_copies_are_seen() {
+        use std::sync::mpsc;
+        use x11rb::connection::Connection;
+        use x11rb::protocol::xproto::*;
+        use x11rb::wrapper::ConnectionExt as _;
+        let copy = |t: &str| assert!(Command::new("wl-copy").arg(t).status().expect("wl-copy").success());
+        let item = |n: &str| format!("Item Class: Bows\nRarity: Rare\n{n}\nRider Bow\n--------\nItem Level: 80\n");
+        let (tx, rx) = mpsc::channel();
+        copy(&item("Before"));
+        std::thread::sleep(Duration::from_millis(500));
+        watch_wayland(|| true, move |t| tx.send(t).unwrap());
+        assert!(rx.recv_timeout(Duration::from_secs(2)).is_err(), "the clipboard's old text is no copy");
+        for n in ["One", "Two", "Two"] {
+            copy(&item(n));
+            let seen = rx.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|_| panic!("{n} was not seen"));
+            assert!(seen.contains(n), "{seen:?}");
+        }
+        copy("only words");
+        assert!(rx.recv_timeout(Duration::from_secs(1)).is_err(), "no item");
+        // The game as an X window: its copies are the X watcher's.
+        let (c, screen) = x11rb::connect(None).expect("X");
+        let root = c.setup().roots[screen].root;
+        let win = c.generate_id().unwrap();
+        c.create_window(0, win, root, 0, 0, 200, 200, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new().background_pixel(c.setup().roots[screen].white_pixel)).unwrap();
+        c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_NAME, AtomEnum::STRING, b"Path of Exile 2").unwrap();
+        c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"steam_app_2694490\0steam_app_2694490\0").unwrap();
+        c.map_window(win).unwrap();
+        c.flush().unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(game_in_xwayland(), "the game's X window");
+        copy(&item("Three"));
+        assert!(rx.recv_timeout(Duration::from_secs(2)).is_err(), "heard although the game is an X window");
     }
 
     /// The crafting helper's data (tools/poe2-craft/build.py): readable,

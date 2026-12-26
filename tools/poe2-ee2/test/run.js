@@ -24,9 +24,10 @@ function run(EE2, host, items, log, done) {
         answers.push(url)
         if (url.indexOf("https://poe.ninja/poe2/api/economy/exchange/current/overview?league=Standard&type=Currency") === 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify(ninja) })
         if (url.indexOf("/data/leagues") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: [{ id: "Standard", text: "Standard" }, { id: "Hardcore", text: "Hardcore" }, { id: "Rise of the Abyssal", text: "Rise of the Abyssal" }] }) })
-        // The trade site knows a Diamond newer than the data (made up).
-        if (url.indexOf("/data/items") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: [{ id: "jewel", entries: [{ type: "Diamond" }, { type: "Diamond", text: "Brand New Diamond Diamond", name: "Brand New Diamond", flags: { unique: true } }, { type: "Diamond", text: "Megalomaniac Diamond", name: "Megalomaniac", flags: { unique: true } }] }] }) })
-        if (url.indexOf("/data/stats") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: [] }) })
+        // The trade site's lists in their real size, made from the shipped data,
+        // with a Diamond newer than the data (made up).
+        if (url.indexOf("/data/items") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: siteItems() }) })
+        if (url.indexOf("/data/stats") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: siteStats() }) })
         if (market && url.indexOf("/search/") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify(market.search(JSON.parse(body).query)) })
         if (market && url.indexOf("/fetch/") >= 0) return Promise.resolve({ status: 200, headers: {}, body: JSON.stringify({ result: url.split("/fetch/")[1].split("?")[0].split(",").map(market.item) }) })
         if (url.indexOf("/search/") >= 0) return Promise.resolve({ status: 200, headers: limits(++searches), body: JSON.stringify({ id: "q1", total: 2, result: ["a", "b"] }) })
@@ -37,6 +38,24 @@ function run(EE2, host, items, log, done) {
     EE2.setup(host)
     function listing(id, amount, currency, account) {
         return { id: id, gone: false, listing: { indexed: new Date(Date.now() - 3600000).toISOString(), price: { type: "~price", amount: amount, currency: currency }, account: { name: account, lastCharacterName: account + "C", online: { league: "Standard" } } }, item: { ilvl: 80, frameType: 2, rarity: "Rare", name: "Gale Song", typeLine: "Test", identified: true, properties: [], requirements: [{ name: "Level", values: [["51", 0]], displayMode: 0 }, { name: "Dex", values: [["103", 1]], displayMode: 1 }], implicitMods: ["+57 to Accuracy Rating"], explicitMods: [{ description: "+32 to Spirit", hash: "h1", mods: [{ tier: "P2" }] }, { description: "15% increased Light Radius", hash: "h2", mods: [{ tier: "S5" }] }], extended: { mods: {}, hashes: {} } } }
+    }
+    function records(file) { return host.readData("en/" + file).split("\n").filter(function (l) { return l }).map(function (l) { return JSON.parse(l) }) }
+    function siteItems() {
+        var entries = records("items.ndjson").map(function (o) {
+            return o.namespace === "UNIQUE" ? { type: o.unique.base, text: o.refName + " " + o.unique.base, name: o.refName, flags: { unique: true } } : { type: o.refName }
+        })
+        entries.push({ type: "Diamond", text: "Brand New Diamond Diamond", name: "Brand New Diamond", flags: { unique: true } })
+        return [{ id: "all", label: "All", entries: entries }]
+    }
+    function siteStats() {
+        var kinds = {}
+        records("stats.ndjson").forEach(function (o) {
+            (o.stats || [o]).forEach(function (st) {
+                var ids = (st.trade && st.trade.ids) || {}
+                Object.keys(ids).forEach(function (k) { ids[k].forEach(function (id) { (kinds[k] = kinds[k] || []).push({ id: id, text: st.matchers[0].string, type: k }) }) })
+            })
+        })
+        return Object.keys(kinds).map(function (k) { return { id: k, label: k, entries: kinds[k] } })
     }
     var names = Object.keys(items), failed = [], i = 0
     function next() {

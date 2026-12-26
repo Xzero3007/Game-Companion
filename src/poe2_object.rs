@@ -271,6 +271,13 @@ impl qobject::Poe2 {
             let flag = self.rust().on.clone();
             let thread = self.qt_thread();
             let told = self.qt_thread();
+            let (way_flag, way_thread) = (flag.clone(), self.qt_thread());
+            crate::poe2::watch_wayland(
+                move || way_flag.load(Ordering::Relaxed),
+                move |text| {
+                    let _ = way_thread.queue(move |obj: Pin<&mut qobject::Poe2>| obj.copied(QString::from(&text)));
+                },
+            );
             let result = crate::poe2::watch_clipboard(
                 move || flag.load(Ordering::Relaxed),
                 move |text| {
