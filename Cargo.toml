@@ -1,6 +1,6 @@
 [package]
 name = "game-companion"
-version = "0.8.135"
+version = "0.8.136"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "An overlay for every game on Linux (KDE Plasma, Wayland)"
@@ -40,6 +40,9 @@ mlua = { version = "0.12", features = ["luajit", "vendored"] }
 # textures (both pure Rust).
 ruzstd = { version = "0.8", default-features = false, features = ["std"] }
 texture2ddecoder = "0.1"
+wayland-client = { version = "0.31", default-features = false }
+wayland-protocols = { version = "0.32", default-features = false, features = ["client", "staging"] }
+wayland-protocols-wlr = { version = "0.3", default-features = false, features = ["client"] }
 
 [workspace]
 members = [".", "crates/aion2", "crates/tv-sync"]

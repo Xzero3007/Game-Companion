@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.136 beta (2026-12-26): #306 PoE 2: Ctrl+C is heard from a game running as a Wayland window.
 - 0.8.135 beta (2026-12-25): #300 PoE 2 price check: the missing uniques, data from Exiled Exchange 2 1.0.104.
 - 0.8.134 beta (2026-12-25): #303 PoE 2 planner: a point's window keeps off its own point.
 - 0.8.133 beta (2026-12-25): #301 PoE 2 planner: only certain verdicts, a point's window as in the game.
