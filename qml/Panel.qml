@@ -38,6 +38,22 @@ Item {
     property real maxGrow: 700
     /// Below 0: the list can be made shorter than it starts.
     property real minGrow: 0
+    /// A panel whose content scrolls inside it: how high its body is before
+    /// the corner changed it (0: not such a panel). `bodyRoom` is the most the
+    /// content may take. It never follows the panel's place (`y`): a height
+    /// worked out from the room below the panel nails its bottom edge to the
+    /// screen's, and it can't be moved up (MN: Settings 2026-11-18, Games
+    /// 2026-12-26).
+    property real bodyBase: 0
+    readonly property real bodyRoom: Math.max(200, Math.min(bodyBase + grow, (parent ? parent.height : 900) - 68 - 12))
+    /// Grown by its content (another view), such a panel comes up so that
+    /// its buttons stay on the screen; never while it is being dragged.
+    onBodyRoomChanged: riseLater()
+    function riseLater() { if (bodyBase > 0) Qt.callLater(rise) }
+    function rise() {
+        if (!placed || !parent || bodyBase <= 0 || (Window.window && Window.window.held)) return
+        if (y + height > parent.height) y = Math.max(0, parent.height - height)
+    }
     /// Its own width, before the user changed it.
     property real ownWidth: 0
     /// How solid its ground is (the opacity setting; the chat goes clearer).
@@ -83,6 +99,7 @@ Item {
         }
         keepOnScreen()
         placed = true
+        riseLater()
     }
     Component.onCompleted: place()
     // Its window (Surface) takes it in after it was made.
@@ -104,7 +121,7 @@ Item {
     onXChanged: areaChanged()
     onYChanged: areaChanged()
     onWidthChanged: areaChanged()
-    onHeightChanged: areaChanged()
+    onHeightChanged: { areaChanged(); riseLater() }
     onVisibleChanged: areaChanged()
 
     function keepOnScreen() {
