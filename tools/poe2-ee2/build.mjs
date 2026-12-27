@@ -50,7 +50,14 @@ const PATCHES = {
   ],
   // When a listing was made (the value estimate counts the last days' ones).
   "src/web/price-check/trade/pathofexile-trade.ts": [
-    ["      relativeDate:\n        DateTime.fromISO(result.listing.indexed)", "      indexedAt: result.listing.indexed,\n      relativeDate:\n        DateTime.fromISO(result.listing.indexed)"],
+    ["      relativeDate:\n        DateTime.fromISO(result.listing.indexed)", "      indexedAt: result.listing.indexed,\n      fracturedItem: !!result.item.fractured,\n      baseType: result.item.baseType,\n      relativeDate:\n        DateTime.fromISO(result.listing.indexed)"],
+    // A listed item's mod with its name, level and whether it is fractured
+    // (MN, 2026-12-27: the trade site says "of Blood (≥65, Fractured)", the
+    // opened listing said nothing). The site's own word for it is not in
+    // EE2's types, so the mod's details are searched for "fractur".
+    ["      return { text: parseAffixStrings(s), color, tier };", "      return { text: parseAffixStrings(s), color, tier, ...gcModNote(((hashes || [])[index] || [])[1] ? (((hashes || [])[index] || [])[1] as number[]).map((i) => (mods || [])[i]) : undefined) };"],
+    ["      tier: getTierV2(s.mods),", "      tier: getTierV2(s.mods),\n      ...gcModNote(s.mods),"],
+    ["function getTierV2(", "function gcModNote(mods: any[] | undefined): { affix?: string; level?: number; fractured?: boolean } {\n  const list = (mods || []).filter((m) => m != null);\n  if (!list.length) return {};\n  const names: string[] = [];\n  let level = 0;\n  for (const m of list) {\n    if (m.name && names.indexOf(m.name) < 0) names.push(m.name);\n    if (Number(m.level) > level) level = Number(m.level);\n  }\n  return { affix: names.join(\" + \"), level, fractured: /fractur/i.test(JSON.stringify(list)) };\n}\n\nfunction getTierV2("],
   ],
   // Look-behind: the character in front is captured instead (group 1) and
   // given back by the replacement.

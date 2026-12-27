@@ -104,7 +104,7 @@ __gcHost.request = function (url) {
                 { description: (60 + i * 3) + "% increased Physical Damage", hash: "e1", mods: [{ tier: "P" + (2 + i % 3) }] },
                 { description: "Adds 5 to 9 Fire Damage", hash: "e2", mods: [{ tier: "P5" }] },
                 { description: "+" + (2 + i % 2) + " to Level of all Projectile Skills", hash: "e3", mods: [{ tier: "S1" }] },
-                { description: (14 + i) + "% increased Attack Speed", hash: "e4", mods: [{ tier: "S3" }] }] } };
+                { description: (14 + i) + "% increased Attack Speed", hash: "e4", mods: i === 1 ? [{ tier: "S3", name: "of Blood", level: 65, fractured: true }] : [{ tier: "S3" }] }] } };
     };
     var body = "{}";
     var kind = (/&type=([A-Za-z]+)/.exec(url) || [])[1] || "";

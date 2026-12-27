@@ -41,15 +41,69 @@ Column {
         for (const n in all) if (all[n][2].indexOf("not_for_sale") < 0) out[n] = k[n] || ""
         return out
     }
-    readonly property var all: store && store.craft && store.craft.data ? store.craft.data.bases : null
-    readonly property var kinds: {
-        if (!known || !all) return []
-        const seen = {}
-        for (const n in known) if (all[n]) seen[all[n][0]] = true
-        const order = ["Body Armour", "Helmet", "Gloves", "Boots", "Shield", "Focus", "Quiver", "Amulet", "Ring", "Belt", "Jewel"]
-        const rest = Object.keys(seen).filter(function (k) { return order.indexOf(k) < 0 }).sort()
-        return order.filter(function (k) { return seen[k] }).concat(rest)
+    readonly property var rawBases: store && store.craft && store.craft.data ? store.craft.data.bases : null
+    /// The bases by name: [kind, sort, tags], named as the game names them
+    /// (the data files a Quarterstaff under Staff as "Warstaff"; MN,
+    /// 2026-12-27: "ein Quarterstaff ist kein Staff").
+    /// A shield's kind follows from its defence, as the game names them.
+    readonly property var shieldNames: ({ "Evasion": "Buckler", "Armour/Evasion": "Targe", "Armour/Energy Shield": "Crest Shield" })
+    readonly property var all: {
+        if (!rawBases) return null
+        const out = {}
+        for (const n in rawBases) {
+            const b = rawBases[n]
+            out[n] = b[1] === "Warstaff" ? ["Quarterstaff", "", b[2]] : b[1] === "Timeless" ? [b[0], "Time-Lost", b[2]] : b[0] === "Shield" && shieldNames[b[1]] ? [shieldNames[b[1]], "", b[2]] : b
+        }
+        return out
     }
+    /// The areas (MN, 2026-12-27: "Waffen ein Bereich, Rüstung ein Bereich,
+    /// Schmuck ein Bereich ..."): each with its kinds in labelled rows. A
+    /// kind is [label, kind] for gear and [label, section, kind] for the
+    /// rest of the catalogue.
+    readonly property var areas: [
+        { key: "weapons", label: "Weapons", gear: true, rows: [
+            ["One hand", [["Wand", "Wand"], ["Sceptre", "Sceptre"], ["Dagger", "Dagger"], ["Claw", "Claw"], ["Sword", "One Hand Sword"], ["Axe", "One Hand Axe"], ["Mace", "One Hand Mace"], ["Flail", "Flail"], ["Spear", "Spear"]]],
+            ["Two hand", [["Staff", "Staff"], ["Quarterstaff", "Quarterstaff"], ["Sword", "Two Hand Sword"], ["Axe", "Two Hand Axe"], ["Mace", "Two Hand Mace"], ["Talisman", "Talisman"]]],
+            ["Ranged", [["Bow", "Bow"], ["Crossbow", "Crossbow"], ["Trap", "Trap"]]]] },
+        { key: "offhand", label: "Off-hand", gear: true, rows: [["", [["Shield", "Shield"], ["Buckler", "Buckler"], ["Crest Shield", "Crest Shield"], ["Targe", "Targe"], ["Focus", "Focus"], ["Quiver", "Quiver"]]]] },
+        { key: "armour", label: "Armour", gear: true, rows: [["", [["Body Armour", "Body Armour"], ["Helmet", "Helmet"], ["Gloves", "Gloves"], ["Boots", "Boots"]]]] },
+        { key: "jewellery", label: "Jewellery", gear: true, rows: [["", [["Amulet", "Amulet"], ["Ring", "Ring"], ["Belt", "Belt"]]]] },
+        { key: "jewels", label: "Jewels", gear: true, rows: [["", [["Jewel", "Jewel"]]]] },
+        { key: "gems", label: "Gems", gear: false, rows: [["", [["Skill gems", "gem", "Skill gems"], ["Support gems", "gem", "Support gems"], ["Meta gems", "gem", "Meta gems"], ["Uncut gems", "gem", "Uncut gems"], ["Other", "gem", "Other gems"]]]] },
+        { key: "currency", label: "Currency", gear: false, rows: [["", [["Orbs and more", "currency", "Orbs and more"], ["Essences", "currency", "Essences"], ["Omens", "currency", "Omens"], ["Catalysts", "currency", "Catalysts"], ["Abyssal bones", "currency", "Abyssal bones"], ["Liquid emotions", "currency", "Liquid emotions"], ["Other", "currency", "Other"]]]] },
+        { key: "runes", label: "Runes", gear: false, rows: [["", [["Runes", "runes", "Runes"], ["Soul cores", "runes", "Soul cores"], ["Idols", "runes", "Idols"], ["Other augments", "runes", "Other augments"]]]] },
+        { key: "maps", label: "Maps", gear: false, rows: [["", [["Waystones", "maps", "Waystones"], ["Tablets", "maps", "Tablets"], ["Fragments", "maps", "Fragments"], ["Pinnacle keys", "maps", "Pinnacle keys"], ["Vault keys", "maps", "Vault keys"], ["Other", "maps", "Other"]]]] },
+        { key: "flasks", label: "Flasks", gear: false, rows: [["", [["Flasks", "other", "Flasks"], ["Charms", "other", "Charms"], ["Relics", "other", "Relics"]]]] }
+    ]
+    property string area: "armour"
+    /// Bases to craft on, uniques, or both (gear only).
+    property string what: "base"
+    readonly property var areaNow: { for (let i = 0; i < areas.length; i++) if (areas[i].key === area) return areas[i]; return areas[2] }
+    readonly property bool gear: areaNow.gear
+    readonly property bool basesOnly: forCraft || (gear && what === "base")
+    /// The area's kinds that have anything to show: [[row label, [kind …]]].
+    readonly property var kindRows: {
+        const have = {}
+        if (gear) {
+            if (what !== "unique" || forCraft) { if (known && all) for (const n in known) if (all[n]) have[all[n][0]] = true }
+            if (what !== "base" && !forCraft && catalog) for (let i = 0; i < catalog.unique.length; i++) have[catalog.unique[i].kind] = true
+        } else if (catalog) {
+            for (const sec in catalog) for (let i = 0; i < catalog[sec].length; i++) have[sec + "/" + catalog[sec][i].kind] = true
+        }
+        const out = []
+        for (let r = 0; r < areaNow.rows.length; r++) {
+            const list = areaNow.rows[r][1].filter(function (k) { return have[gear ? k[1] : k[1] + "/" + k[2]] })
+            if (list.length > 0) out.push([areaNow.rows[r][0], list])
+        }
+        return out
+    }
+    /// The area's kinds as a set: gear kind or "section/kind".
+    readonly property var areaKinds: {
+        const out = {}
+        for (let r = 0; r < areaNow.rows.length; r++) for (let i = 0; i < areaNow.rows[r][1].length; i++) { const k = areaNow.rows[r][1][i]; out[gear ? k[1] : k[1] + "/" + k[2]] = true }
+        return out
+    }
+    readonly property int kindCount: { let n = 0; for (let i = 0; i < kindRows.length; i++) n += kindRows[i][1].length; return n }
     /// The chosen kind's sorts ("Armour", "Energy Shield" …), where it has any.
     readonly property var subs: {
         if (!known || !all) return []
@@ -57,62 +111,66 @@ Column {
         for (const n in known) if (all[n] && all[n][0] === kind && all[n][1]) seen[all[n][1]] = true
         return Object.keys(seen).sort()
     }
-    /// What is listed: the craftable bases, or one of the catalogue's
-    /// sections (not in the crafting helper).
-    property string section: "base"
-    readonly property var sections: [["base", "Bases"], ["unique", "Uniques"], ["gem", "Gems"], ["currency", "Currency"], ["maps", "Maps and keys"], ["other", "Flasks and more"]]
-    readonly property var sectionName: ({ base: "Base", unique: "Unique", gem: "Gem", currency: "Currency", maps: "Maps and keys", other: "" })
+    readonly property var sectionName: ({ unique: "Unique", gem: "Gem", currency: "Currency", runes: "Augment", maps: "Maps and keys", other: "" })
     readonly property var catalog: store && store.catalog ? store.catalog : null
     /// The chosen row of a section other than the bases.
     property var chosenRow: null
     /// A row of the catalogue was chosen: { name, ns, cat, base }.
     signal found(var row)
-    readonly property bool waiting: !known || (!forCraft && !catalog && (section !== "base" || query.length > 0))
-    function needCatalog() { if (!forCraft && store && (section !== "base" || query.length > 0)) store.loadCatalog() }
-    onSectionChanged: { chosen = ""; chosenRow = null; kind = section === "base" ? "Body Armour" : ""; needCatalog() }
+    readonly property bool wantsCatalog: !forCraft && (!basesOnly || query.length > 0)
+    readonly property bool waiting: !known || (wantsCatalog && !catalog)
+    // Asked from the raw choices: a change handler can run before the
+    // bindings above have followed the change.
+    function needCatalog() {
+        if (forCraft || !store) return
+        let g = false
+        for (let i = 0; i < areas.length; i++) if (areas[i].key === area) g = areas[i].gear
+        if (query.length > 0 || !g || what !== "base") store.loadCatalog()
+    }
+    function firstKind() {
+        for (let i = 0; i < areas.length; i++) if (areas[i].key === area) return areas[i].gear && area !== "jewels" ? areas[i].rows[0][1][0][1] : ""
+        return ""
+    }
+    onAreaChanged: { chosen = ""; chosenRow = null; kind = firstKind(); needCatalog() }
+    onWhatChanged: { chosen = ""; chosenRow = null; needCatalog() }
     onQueryChanged: needCatalog()
-    // GC_DEMO=price,new,uniques: the unique jewels; price,new,seek: a name typed.
+    // GC_DEMO=price,new,uniques: the unique jewels; price,new,seek: a name
+    // typed; price,new,weapons / coins / both: other areas.
     Component.onCompleted: {
         const d = store && store.demo ? store.demo : ""
         if (forCraft) return
-        if (d.indexOf("uniques") >= 0) { section = "unique"; kind = "Jewel" }
-        if (d.indexOf("coins") >= 0) section = "currency"
+        if (d.indexOf("uniques") >= 0) { area = "jewels"; what = "unique" }
+        if (d.indexOf("weapons") >= 0) { area = "weapons"; kind = "Quarterstaff" }
+        if (d.indexOf("bothkinds") >= 0) what = "both"
+        if (d.indexOf("coins") >= 0) area = "currency"
         if (d.indexOf("seek") >= 0) find.text = "heart"
     }
     readonly property var rows: {
         if (!known || !all) return []
         const q = query.toLowerCase()
         const out = []
-        if (section === "base" || q.length > 0) for (const n in known) {
+        if (q.length > 0 || (gear && (forCraft || what !== "unique"))) for (const n in known) {
             const b = all[n]
             if (!b) continue
             if (q.length > 0) { if (n.toLowerCase().indexOf(q) < 0) continue }
-            else if (b[0] !== kind || (sub !== "" && b[1] !== sub)) continue
-            out.push({ name: n, kind: b[0], sub: b[1], icon: known[n], runeforged: b[2].indexOf("runeforged") >= 0, ns: "", note: (q.length > 0 ? "Base · " + b[0] + (b[1] ? " · " : "") : "") + b[1] + (b[2].indexOf("runeforged") >= 0 ? (b[1] || q.length > 0 ? " · " : "") + "Runeforged" : "") })
+            else if (!areaKinds[b[0]] || (kind !== "" && b[0] !== kind) || (sub !== "" && b[1] !== sub)) continue
+            const wide = q.length > 0 || kind === "" || (what === "both" && !forCraft)
+            out.push({ name: n, kind: b[0], sub: b[1], icon: known[n] || (store.learntIcons[n] || ""), runeforged: b[2].indexOf("runeforged") >= 0, ns: "", note: (wide ? "Base · " + b[0] + (b[1] ? " · " : "") : "") + b[1] + (b[2].indexOf("runeforged") >= 0 ? (b[1] || wide ? " · " : "") + "Runeforged" : "") })
         }
-        if (!forCraft && catalog && (section !== "base" || q.length > 0)) for (const s in catalog) {
-            if (q.length === 0 && s !== section) continue
+        if (!forCraft && catalog && (q.length > 0 || !basesOnly)) for (const s in catalog) {
+            if (q.length === 0 && (gear ? s !== "unique" : false)) continue
             const list = catalog[s]
             for (let i = 0; i < list.length; i++) {
                 const r = list[i]
                 if (q.length > 0) { if (r.name.toLowerCase().indexOf(q) < 0) continue }
-                else if (kind !== "" && r.kind !== kind) continue
+                else if (gear) { if (!areaKinds[r.kind] || (kind !== "" && r.kind !== kind)) continue }
+                else if (!areaKinds[s + "/" + r.kind] || (kind !== "" && s + "/" + r.kind !== kind)) continue
                 out.push({ name: r.name, kind: r.kind, sub: "", icon: r.icon, runeforged: false, ns: r.ns, cat: r.cat, base: r.base,
-                    note: q.length > 0 ? (sectionName[s] ? sectionName[s] + " · " : "") + (r.base || r.kind) : (r.base || (kind === "" ? r.kind : "")) })
+                    note: q.length > 0 ? (sectionName[s] ? sectionName[s] + " · " : "") + (r.base || r.kind) : gear ? "Unique · " + (r.base || r.kind) : (kind === "" ? r.kind : "") })
             }
         }
         out.sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0 })
         return out
-    }
-    /// The kinds of the chosen section (the bases have their own above).
-    readonly property var catalogKinds: {
-        if (section === "base" || !catalog || !catalog[section]) return []
-        const seen = {}
-        const list = catalog[section]
-        for (let i = 0; i < list.length; i++) seen[list[i].kind] = true
-        const order = ["Body Armour", "Helmet", "Gloves", "Boots", "Shield", "Focus", "Quiver", "Amulet", "Ring", "Belt", "Jewel", "Currency", "Waystones"]
-        const rest = Object.keys(seen).filter(function (k) { return order.indexOf(k) < 0 && k !== "Other" }).sort()
-        return order.filter(function (k) { return seen[k] }).concat(rest).concat(seen["Other"] ? ["Other"] : [])
     }
     onKindChanged: { sub = ""; chosen = ""; chosenRow = null }
     readonly property var corruptNames: ({ no: "Not corrupted", yes: "Corrupted", twice: "Twice corrupted", any: "Corrupted or not" })
@@ -121,7 +179,7 @@ Column {
     Text {
         width: parent.width
         wrapMode: Text.WordWrap
-        text: picker.waiting ? "Reading the list…" : picker.forCraft ? "Choose the base you want to craft on." : picker.query.length > 0 ? "Choose what you look for. A base is opened empty, for the mods you want; anything else is searched as if you had copied it." : picker.section === "base" ? "Choose what you look for. The mods it can have come after." : "Choose what you look for. It is searched as if you had copied it in the game."
+        text: picker.waiting ? "Reading the list…" : picker.forCraft ? "Choose the base you want to craft on." : picker.query.length > 0 ? "Choose what you look for. A base is opened empty, for the mods you want; anything else is searched as if you had copied it." : picker.basesOnly ? "Choose what you look for. The mods it can have come after." : picker.gear ? "Choose what you look for. A base is opened empty, for the mods you want; a unique is searched as if you had copied it." : "Choose what you look for. It is searched as if you had copied it in the game."
         color: Theme.textSoft()
         font.family: Theme.body
         font.pixelSize: 12
@@ -156,54 +214,111 @@ Column {
             Accessible.name: picker.forCraft ? "Find a base by name" : "Find anything by name"
         }
     }
-    Flow {
-        width: parent.width
-        spacing: 4
-        visible: picker.query.length === 0 && !picker.forCraft
-        Repeater {
-            model: picker.sections
-            delegate: Chip {
-                required property var modelData
-                text: modelData[1]
-                on: picker.section === modelData[0]
-                onClicked: picker.section = modelData[0]
+    // The areas: equipment, then everything else.
+    Repeater {
+        model: picker.forCraft ? [true] : [true, false]
+        delegate: Item {
+            id: band
+            required property bool modelData
+            width: picker.width
+            height: bandFlow.height
+            visible: picker.query.length === 0
+            Text {
+                id: bandName
+                width: 74
+                height: 26
+                verticalAlignment: Text.AlignVCenter
+                text: band.modelData ? "EQUIPMENT" : "THE REST"
+                color: Theme.muted()
+                font.family: Theme.display; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2
+                style: Theme.textStyle(); styleColor: Theme.shadow
+            }
+            Flow {
+                id: bandFlow
+                anchors.left: bandName.right
+                anchors.right: parent.right
+                spacing: 4
+                Repeater {
+                    model: picker.areas.filter(function (a) { return a.gear === band.modelData })
+                    delegate: Chip {
+                        required property var modelData
+                        text: modelData.label
+                        on: picker.area === modelData.key
+                        onClicked: picker.area = modelData.key
+                    }
+                }
             }
         }
     }
-    Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: picker.query.length === 0 && !picker.forCraft }
-    Flow {
-        width: parent.width
+    // Bases to craft on, uniques, or both.
+    Row {
         spacing: 4
-        visible: picker.query.length === 0 && picker.section !== "base" && picker.catalogKinds.length > 1
-        Chip { text: "All"; on: picker.kind === ""; onClicked: picker.kind = "" }
-        Repeater {
-            model: picker.catalogKinds
-            delegate: Chip {
-                required property string modelData
-                text: modelData
-                on: picker.kind === modelData
-                onClicked: picker.kind = modelData
+        visible: picker.query.length === 0 && picker.gear && !picker.forCraft
+        Text {
+            width: 74
+            height: 26
+            verticalAlignment: Text.AlignVCenter
+            text: "SHOW"
+            color: Theme.muted()
+            font.family: Theme.display; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2
+            style: Theme.textStyle(); styleColor: Theme.shadow
+        }
+        Chip { text: "Bases"; on: picker.what === "base"; onClicked: picker.what = "base" }
+        Chip { text: "Uniques"; on: picker.what === "unique"; onClicked: picker.what = "unique" }
+        Chip { text: "Both"; on: picker.what === "both"; onClicked: picker.what = "both" }
+    }
+    Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: picker.query.length === 0 }
+    // The area's kinds, in labelled rows.
+    Repeater {
+        model: picker.query.length === 0 && picker.kindCount > 1 ? picker.kindRows : []
+        delegate: Item {
+            id: kindRow
+            required property var modelData
+            required property int index
+            width: picker.width
+            height: kindFlow.height
+            Text {
+                id: kindName
+                width: 74
+                height: 26
+                verticalAlignment: Text.AlignVCenter
+                text: kindRow.modelData[0] !== "" ? kindRow.modelData[0].toUpperCase() : "KIND"
+                color: Theme.muted()
+                font.family: Theme.display; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2
+                style: Theme.textStyle(); styleColor: Theme.shadow
+            }
+            Flow {
+                id: kindFlow
+                anchors.left: kindName.right
+                anchors.right: parent.right
+                spacing: 4
+                Chip { visible: kindRow.index === 0; text: "All"; on: picker.kind === ""; onClicked: picker.kind = "" }
+                Repeater {
+                    model: kindRow.modelData[1]
+                    delegate: Chip {
+                        required property var modelData
+                        readonly property string key: picker.gear ? modelData[1] : modelData[1] + "/" + modelData[2]
+                        text: modelData[0]
+                        on: picker.kind === key
+                        onClicked: picker.kind = key
+                    }
+                }
             }
         }
     }
     Flow {
         width: parent.width
         spacing: 4
-        visible: picker.query.length === 0 && picker.section === "base"
-        Repeater {
-            model: picker.kinds
-            delegate: Chip {
-                required property string modelData
-                text: modelData
-                on: picker.kind === modelData
-                onClicked: picker.kind = modelData
-            }
+        visible: picker.query.length === 0 && picker.gear && picker.what !== "unique" && picker.kind !== "" && picker.subs.length > 1
+        Text {
+            width: 70
+            height: 26
+            verticalAlignment: Text.AlignVCenter
+            text: picker.kind === "Jewel" ? "SORT" : "DEFENCE"
+            color: Theme.muted()
+            font.family: Theme.display; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2
+            style: Theme.textStyle(); styleColor: Theme.shadow
         }
-    }
-    Flow {
-        width: parent.width
-        spacing: 4
-        visible: picker.query.length === 0 && picker.section === "base" && picker.subs.length > 1
         Chip { text: "All"; on: picker.sub === ""; onClicked: picker.sub = "" }
         Repeater {
             model: picker.subs
@@ -301,7 +416,7 @@ Column {
     Flow {
         width: parent.width
         spacing: 8
-        visible: picker.chosenRow === null && (picker.section === "base" || picker.query.length > 0)
+        visible: picker.chosenRow === null && ((picker.gear && (picker.forCraft || picker.what !== "unique")) || picker.query.length > 0)
         Row {
             spacing: 6
             height: 24
@@ -322,7 +437,7 @@ Column {
         Row {
             spacing: 6
             height: 24
-            visible: !picker.forCraft && (picker.kind !== "Jewel" || picker.query.length > 0)
+            visible: !picker.forCraft && (picker.area !== "jewels" || picker.query.length > 0)
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "SOCKETS FROM"
@@ -353,7 +468,7 @@ Column {
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideRight
-            text: picker.chosen !== "" ? picker.chosen + (picker.chosenRow && picker.chosenRow.base ? " · " + picker.chosenRow.base : "") : picker.forCraft || (picker.section === "base" && picker.query.length === 0) ? "No base chosen yet" : "Nothing chosen yet"
+            text: picker.chosen !== "" ? picker.chosen + (picker.chosenRow && picker.chosenRow.base ? " · " + picker.chosenRow.base : "") : picker.forCraft || (picker.basesOnly && picker.query.length === 0) ? "No base chosen yet" : "Nothing chosen yet"
             color: picker.chosen !== "" ? Theme.text() : Theme.dim()
             font.family: Theme.body
             font.pixelSize: 12
@@ -363,7 +478,7 @@ Column {
             id: go
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: picker.chosenRow || (!picker.forCraft && picker.chosen === "" && (picker.section !== "base" || picker.query.length > 0)) ? "Search this" : picker.goText
+            text: picker.chosenRow || (!picker.forCraft && picker.chosen === "" && (!picker.basesOnly || picker.query.length > 0)) ? "Search this" : picker.goText
             on: picker.chosen !== ""
             opacity: picker.chosen !== "" ? 1 : 0.45
             onClicked: picker.start()
@@ -373,6 +488,6 @@ Column {
     function start() {
         if (chosenRow) { found(chosenRow); return }
         if (chosen === "" || !all || !all[chosen]) return
-        picked({ base: chosen, kind: all[chosen][0], itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: true })
+        picked({ base: chosen, kind: rawBases[chosen][0], itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: true })
     }
 }
