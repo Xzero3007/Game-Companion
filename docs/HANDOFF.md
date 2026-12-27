@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.141 beta (2026-12-27): #316 PoE 2 crafter: mod pool by where a mod comes from, costs in ex, div and chaos.
 - 0.8.140 beta (2026-12-27): #313 PoE 2 crafter: step text beside the cards, Change a mod.
 - 0.8.139 beta (2026-12-27): #311 PoE 2 planner: GEAR MATH (mod tags, Affinities, catalysts).
 - 0.8.138 beta (2026-12-27): #310 PoE 2 crafter: every way side by side, then the chosen way as cards.
