@@ -36,7 +36,8 @@ QtObject {
     readonly property var prefs: { try { return JSON.parse(Poe2.prefs) } catch (e) { return {} } }
     readonly property var allWants: demoOn ? demoWants : (prefs.craft || {})
     property var demoWants: ({ "Spiked Bracers": { "p:IncreasedLife": 3, "p:PhysicalDamage": 0, "s:IncreasedAttackSpeed": 2, "s:FireResistance": 0, "s:LightningResistance": 0 },
-                               "Gold Amulet": { "p:IncreasedLife": 0, "s:IncreasedSkillSpeed@Ulaman": 0 } })
+                               "Gold Amulet": { "p:IncreasedLife": 0, "s:IncreasedSkillSpeed@Ulaman": 0 },
+                               "Solar Amulet": { "p:BaseSpirit": 1, "s:GlobalIncreaseSpellSkillGemLevel": 1 } })
     readonly property var wants: item && allWants[item.base] ? allWants[item.base] : ({})
     /// The choice group per base (MN, 2026-12-20: "2 von diesen 5 Mods
     /// reichen mir"): { base: { keys: { key: true }, min: N } }; the wanted
@@ -59,7 +60,26 @@ QtObject {
     /// 2026-12-20: no dead end when a step is too dear): steps left out
     /// and other ways taken, for the item in the window. A new base or
     /// "Clear" starts afresh; a copy of the same item keeps it.
-    property var choice: demo.indexOf("skip") >= 0 ? ({ skip: { "remove-p": true }, way: {} }) : demo.indexOf("chaos") >= 0 ? ({ skip: {}, way: { "remove-p": "chaos" } }) : ({ skip: {}, way: {} })
+    property var choice: demo.indexOf("skip") >= 0 ? ({ skip: { "remove-p": true }, way: {}, route: "orbs", finish: "" }) : demo.indexOf("chaos") >= 0 ? ({ skip: {}, way: { "remove-p": "chaos" }, route: "orbs", finish: "" })
+        : demo.indexOf("amulet") >= 0 ? ({ skip: {}, way: {}, route: demo.indexOf("cards") >= 0 ? "lock" : "", finish: demo.indexOf("breach") >= 0 ? "breach" : "" })
+        : demo.indexOf("cards") >= 0 ? ({ skip: {}, way: {}, route: "orbs", finish: "" }) : ({ skip: {}, way: {}, route: "", finish: "" })
+    /// The ways side by side again (after one was picked).
+    property bool comparing: false
+    /// Tries of each loop on the item in the window ({ "way:loop": n }), counted per copy.
+    property var tries: ({})
+    /// The way to show (craftkit's way ids); the cards follow it.
+    function setRoute(id) {
+        const c = JSON.parse(JSON.stringify(choice))
+        c.route = id
+        choice = c
+        comparing = false
+    }
+    /// Aim one level higher with Essence of the Breach (jewellery).
+    function setFinish(on) {
+        const c = JSON.parse(JSON.stringify(choice))
+        c.finish = on ? "breach" : ""
+        choice = c
+    }
     property string choiceBase: ""
     function skipStep(id, on) {
         const c = JSON.parse(JSON.stringify(choice))
@@ -89,7 +109,8 @@ QtObject {
     }
     readonly property var demoPrices: ({ "Exalted Orb": 1, "Greater Exalted Orb": 6, "Perfect Exalted Orb": 48, "Orb of Annulment": 14, "Chaos Orb": 2.5, "Regal Orb": 0.3, "Greater Regal Orb": 1.3, "Orb of Augmentation": 0.1, "Orb of Transmutation": 0.05, "Divine Orb": 420,
         "Omen of Sinistral Exaltation": 3, "Omen of Dextral Exaltation": 3, "Omen of Sinistral Annulment": 9, "Omen of Dextral Annulment": 9, "Omen of Sinistral Necromancy": 2, "Omen of Dextral Necromancy": 2,
-        "Preserved Rib": 4, "Ancient Rib": 11, "Gnawed Rib": 1, "Preserved Collarbone": 6, "Omen of the Sovereign": 35, "Omen of Light": 60, "Greater Essence of the Body": 2, "Greater Essence of Haste": 5 })
+        "Preserved Rib": 4, "Ancient Rib": 11, "Gnawed Rib": 1, "Preserved Collarbone": 6, "Omen of the Sovereign": 35, "Omen of Light": 60, "Greater Essence of the Body": 2, "Greater Essence of Haste": 5,
+        "Omen of Greater Exaltation": 40, "Ancient Collarbone": 60, "Perfect Essence of the Infinite": 3, "Fracturing Orb": 80, "Omen of Dextral Erasure": 20, "Omen of Dextral Crystallisation": 40, "Essence of the Breach": 50, "Omen of Whittling": 8 })
 
     // poe.ninja's other exchange overviews (MN, 2026-12-12: prices for
     // essences, omens and bones): asked only while the window shows an item
@@ -201,13 +222,17 @@ QtObject {
             error = it.error === "other_language" ? "This copy is not in English. The crafting helper reads the game's English item texts only: its mod data is English." : "That copy is not an item."
             return
         }
-        if (!demoOn && it.base !== choiceBase) choice = { skip: {}, way: {} }
+        if (!demoOn && it.base !== choiceBase) { choice = { skip: {}, way: {}, route: "", finish: "" }; tries = {}; comparing = false }
+        // The loop the last copy was in: a copy that changed the item is one more try.
+        let loopKey = ""
+        if (route && it.base === choiceBase) for (let i = 0; i < route.steps.length; i++) if (route.steps[i].state === "now" && route.steps[i].loop) loopKey = route.way + ":" + route.steps[i].loop
         choiceBase = it.base
         const p = CK.pool(data, it.base, it.ilvl || 1, { blood: true })
         if (!p) { error = it.base + ": this base is not in the crafting data."; item = null; pool = null; return }
         error = ""
         // The same item copied again: what the last step did to it.
         lastChange = item && pool ? CK.changes(p, item, it, allWants[it.base] || {}) : null
+        if (lastChange && loopKey) { const t = JSON.parse(JSON.stringify(tries)); t[loopKey] = (t[loopKey] || 0) + 1; tries = t }
         pool = p
         item = it
         itemText = String(text).slice(0, 8000)
@@ -277,7 +302,9 @@ QtObject {
         if (!item) return
         const all = JSON.parse(JSON.stringify(allWants))
         delete all[item.base]
-        choice = { skip: {}, way: {} }
+        choice = { skip: {}, way: {}, route: "", finish: "" }
+        tries = {}
+        comparing = false
         if (allAny[item.base]) { const a = JSON.parse(JSON.stringify(allAny)); delete a[item.base]; saveAny(a) }
         if (demoOn) { demoWants = all; return }
         Poe2.setPref("craft", JSON.stringify(all))
@@ -300,6 +327,10 @@ QtObject {
     readonly property string demoItem: "Item Class: Gloves\nRarity: Rare\nGrim Grip\nSpiked Bracers\n--------\nEvasion Rating: 631 (augmented)\n--------\nRequires: Level 78, 111 Dex\n--------\nItem Level: 82\n--------\n{ Prefix Modifier \"Agile\" (Tier: 2) — Defences }\n+120(111-130) to Evasion Rating\n{ Prefix Modifier \"Smouldering\" (Tier: 4) — Damage, Elemental, Fire, Attack }\nAdds 12(10-14) to 17(15-22) Fire damage to Attacks\n{ Suffix Modifier \"of the Ice\" (Tier: 3) — Elemental, Cold, Resistance }\n+33(31-35)% to Cold Resistance\n{ Suffix Modifier \"of Order\" (Tier: 4) — Chaos, Resistance }\n+11(9-12)% to Chaos Resistance\n{ Suffix Modifier \"of Plunder\" (Tier: 2) }\n17(15-18)% increased Rarity of Items found\n"
     Component.onCompleted: if (demoOn) Qt.callLater(function () { 
         store.shown = true
+        if (demo.indexOf("amulet") >= 0) {
+            store.read("Item Class: Amulets\nRarity: Rare\nHate Charm\nSolar Amulet\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n+14(10-15) to Spirit (implicit)\n--------\n{ Prefix Modifier \"Djinn's\" (Tier: 1) \u2014 Spirit }\n+47(47-50) to Spirit\n{ Suffix Modifier \"of the Lost\" (Tier: 2) \u2014 Chaos, Resistance }\n+20(20-23)% to Chaos Resistance\n{ Suffix Modifier \"of Excitement\" (Tier: 2) \u2014 Mana }\n52(50-59)% increased Mana Regeneration Rate\n{ Suffix Modifier \"of Plunder\" (Tier: 1) }\n17(15-18)% increased Rarity of Items found (crafted)\n")
+            return
+        }
         if (demo.indexOf("lord") >= 0) {
             store.read("Item Class: Amulets\nRarity: Rare\nDoom Charm\nGold Amulet\n--------\nItem Level: 80\n--------\n{ Prefix Modifier \"Robust\" (Tier: 3) \u2014 Life }\n+112(100-119) to maximum Life\n{ Suffix Modifier \"of the Ice\" (Tier: 3) \u2014 Elemental, Cold, Resistance }\n+33(31-35)% to Cold Resistance\n")
             return
