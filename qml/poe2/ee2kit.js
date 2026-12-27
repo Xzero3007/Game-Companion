@@ -14041,6 +14041,7 @@ var EE2 = (() => {
           gemSockets: ((_m = result.item.gemSockets) == null ? void 0 : _m.length) ? (_n = result.item.gemSockets) == null ? void 0 : _n.length : (_p = (_o = result.item.socketedItems) == null ? void 0 : _o.filter(s => s.gemSockets).map(s => s.gemSockets).toSorted((a, b) => a.length - b.length)[0]) == null ? void 0 : _p.length,
           indexedAt: result.listing.indexed,
           fracturedItem: !!result.item.fractured,
+          baseType: result.item.baseType,
           relativeDate: (_q = DateTime.fromISO(result.listing.indexed).toRelative({
             style: "short"
           })) != null ? _q : "",
@@ -19664,6 +19665,8 @@ var EE2 = (() => {
       // The price in the other two of chaos, exalted and divine.
       conv: inAll(ninjaNow, r.priceAmount, r.priceCurrency),
       item: shownItem(r.displayItem),
+      // The listed item's base: the window learns a base's picture from it.
+      base: String(r.baseType || ""),
       amount: r.priceAmount,
       currency: r.priceCurrency,
       times: r.listedTimes || 1,

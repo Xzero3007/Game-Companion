@@ -369,7 +369,7 @@ Panel {
             width: parent.width
             spacing: headPicture.ready ? 10 : 0
             visible: win.v !== null && !win.baseOpen && !win.ratesOpen
-            ItemPicture { id: headPicture; store: win.store; url: win.v && win.v.icon ? win.v.icon : ""; box: 44 }
+            ItemPicture { id: headPicture; store: win.store; url: win.v && win.v.icon ? win.v.icon : win.v && win.v.base && win.store.learntIcons[win.v.base] ? win.store.learntIcons[win.v.base] : ""; box: 44 }
         Column {
             width: parent.width - headPicture.width - parent.spacing
             spacing: 2

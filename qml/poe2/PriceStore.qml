@@ -34,6 +34,26 @@ QtObject {
     readonly property string league: prefs.league || ""
     readonly property bool autoOpen: prefs.autoOpen !== false
 
+    /// Pictures of bases the item data has none for (about a third of the
+    /// gear bases): learnt from the trade site's listings, which show each
+    /// item's picture, and kept (base -> address at web.poecdn.com). No
+    /// connection of its own: only what a search brought anyway.
+    readonly property var learntIcons: prefs.baseIcons || ({})
+    function learnIcons(r) {
+        if (!r) return
+        const lists = [r.listed || [], r.similar && r.similar.listed ? r.similar.listed : []]
+        let out = null
+        for (let n = 0; n < lists.length; n++) for (let i = 0; i < lists[n].length; i++) {
+            const l = lists[n][i]
+            if (!l || !l.base || !l.item || !l.item.icon || l.item.rarity === "Unique") continue
+            if (l.item.icon.indexOf("https://web.poecdn.com/gen/image/") !== 0 || l.base.length > 60) continue
+            if (learntIcons[l.base] || (out && out[l.base]) || (knownBases && knownBases[l.base])) continue
+            if (!out) { out = {}; for (const k in learntIcons) out[k] = learntIcons[k] }
+            out[l.base] = l.item.icon
+        }
+        if (out && Object.keys(out).length <= 2000) setPref("baseIcons", out)
+    }
+
     /// "Wear it or sell it" by the planner's kept build (Settings).
     readonly property bool verdicts: prefs.verdict !== false
     /// The text the planner compares with what is worn: the checked item
@@ -369,6 +389,7 @@ QtObject {
             busy = false
             Companion.log("poe2", "search: done" + (r && r.error ? ", " + r.error : ""))
             if (r && r.error) error = r.error
+            learnIcons(result)
         }, function (e) { Companion.log("poe2", "search: failed: " + e); if (e.message === "gone") return; busy = false; error = String(e.message || e) })
     }
 

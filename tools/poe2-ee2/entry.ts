@@ -1258,6 +1258,8 @@ function trade(r: any) {
     // The price in the other two of chaos, exalted and divine.
     conv: Ninja.inAll(ninjaNow, r.priceAmount, r.priceCurrency),
     item: shownItem(r.displayItem),
+    // The listed item's base: the window learns a base's picture from it.
+    base: String(r.baseType || ""),
     amount: r.priceAmount,
     currency: r.priceCurrency,
     times: r.listedTimes || 1,

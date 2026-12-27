@@ -50,7 +50,7 @@ const PATCHES = {
   ],
   // When a listing was made (the value estimate counts the last days' ones).
   "src/web/price-check/trade/pathofexile-trade.ts": [
-    ["      relativeDate:\n        DateTime.fromISO(result.listing.indexed)", "      indexedAt: result.listing.indexed,\n      fracturedItem: !!result.item.fractured,\n      relativeDate:\n        DateTime.fromISO(result.listing.indexed)"],
+    ["      relativeDate:\n        DateTime.fromISO(result.listing.indexed)", "      indexedAt: result.listing.indexed,\n      fracturedItem: !!result.item.fractured,\n      baseType: result.item.baseType,\n      relativeDate:\n        DateTime.fromISO(result.listing.indexed)"],
     // A listed item's mod with its name, level and whether it is fractured
     // (MN, 2026-12-27: the trade site says "of Blood (≥65, Fractured)", the
     // opened listing said nothing). The site's own word for it is not in

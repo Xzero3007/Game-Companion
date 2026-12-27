@@ -37,7 +37,7 @@ function run(EE2, host, items, log, done) {
     }
     EE2.setup(host)
     function listing(id, amount, currency, account) {
-        return { id: id, gone: false, listing: { indexed: new Date(Date.now() - 3600000).toISOString(), price: { type: "~price", amount: amount, currency: currency }, account: { name: account, lastCharacterName: account + "C", online: { league: "Standard" } } }, item: { ilvl: 80, frameType: 2, rarity: "Rare", name: "Gale Song", typeLine: "Test", identified: true, properties: [], requirements: [{ name: "Level", values: [["51", 0]], displayMode: 0 }, { name: "Dex", values: [["103", 1]], displayMode: 1 }], implicitMods: ["+57 to Accuracy Rating"], explicitMods: [{ description: "+32 to Spirit", hash: "h1", mods: [{ tier: "P2" }] }, { description: "15% increased Light Radius", hash: "h2", mods: id === "b" ? [{ tier: "S5", name: "of Blood", level: 65, fractured: true }] : [{ tier: "S5" }] }], extended: { mods: {}, hashes: {} } } }
+        return { id: id, gone: false, listing: { indexed: new Date(Date.now() - 3600000).toISOString(), price: { type: "~price", amount: amount, currency: currency }, account: { name: account, lastCharacterName: account + "C", online: { league: "Standard" } } }, item: { ilvl: 80, frameType: 2, rarity: "Rare", name: "Gale Song", typeLine: "Test", baseType: "Rider Bow", identified: true, properties: [], requirements: [{ name: "Level", values: [["51", 0]], displayMode: 0 }, { name: "Dex", values: [["103", 1]], displayMode: 1 }], implicitMods: ["+57 to Accuracy Rating"], explicitMods: [{ description: "+32 to Spirit", hash: "h1", mods: [{ tier: "P2" }] }, { description: "15% increased Light Radius", hash: "h2", mods: id === "b" ? [{ tier: "S5", name: "of Blood", level: 65, fractured: true }] : [{ tier: "S5" }] }], extended: { mods: {}, hashes: {} } } }
     }
     function records(file) { return host.readData("en/" + file).split("\n").filter(function (l) { return l }).map(function (l) { return JSON.parse(l) }) }
     function siteItems() {
@@ -87,6 +87,7 @@ function run(EE2, host, items, log, done) {
             log("listed item: " + JSON.stringify(shown))
             var lines = shown ? [].concat.apply([], shown.blocks.map(function (b) { return b.lines })) : []
             if (!shown || shown.title.join(" ") !== "Gale Song Test") failed.push("listed item: title")
+            if (r.listed[0].base !== "Rider Bow") failed.push("listed item: its base is missing")
             if (!lines.some(function (l) { return l.text === "+32 to Spirit" && l.tier === "P2" })) failed.push("listed item: explicit with tier")
             if (!lines.some(function (l) { return l.text.indexOf("Item Level: 80") === 0 })) failed.push("listed item: item level")
             // A fractured mod is said on the listing and on its line (MN, 2026-12-27).

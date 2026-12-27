@@ -100,7 +100,7 @@ Column {
             if (!b) continue
             if (q.length > 0) { if (n.toLowerCase().indexOf(q) < 0) continue }
             else if (b[0] !== kind || (sub !== "" && b[1] !== sub)) continue
-            out.push({ name: n, kind: b[0], sub: b[1], icon: known[n], runeforged: b[2].indexOf("runeforged") >= 0, ns: "", note: (q.length > 0 ? "Base · " + b[0] + (b[1] ? " · " : "") : "") + b[1] + (b[2].indexOf("runeforged") >= 0 ? (b[1] || q.length > 0 ? " · " : "") + "Runeforged" : "") })
+            out.push({ name: n, kind: b[0], sub: b[1], icon: known[n] || (store.learntIcons[n] || ""), runeforged: b[2].indexOf("runeforged") >= 0, ns: "", note: (q.length > 0 ? "Base · " + b[0] + (b[1] ? " · " : "") : "") + b[1] + (b[2].indexOf("runeforged") >= 0 ? (b[1] || q.length > 0 ? " · " : "") + "Runeforged" : "") })
         }
         if (!forCraft && catalog && (section !== "base" || q.length > 0)) for (const s in catalog) {
             if (q.length === 0 && s !== section) continue
