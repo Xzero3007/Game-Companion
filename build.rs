@@ -146,6 +146,7 @@ fn main() {
         QmlFile::from("qml/poe2/PlannerAdviser.qml"),
         QmlFile::from("qml/poe2/PlannerConfig.qml"),
         QmlFile::from("qml/poe2/PlannerGearMath.qml"),
+        QmlFile::from("qml/poe2/ModTag.qml"),
     ]);
 
     let layer_shell = std::env::var_os("CARGO_FEATURE_LAYER_SHELL").is_some();
@@ -224,6 +225,7 @@ fn main() {
             "qml/poe2/roadkit.js", "qml/poe2/filterkit.js",
             "qml/poe2/waystonekit.js",
             "qml/poe2/guide.js",
+            "qml/poe2/tags.js",
         ]);
     // SAFETY: only adds include paths and a define to the C++ build.
     let builder = unsafe {
