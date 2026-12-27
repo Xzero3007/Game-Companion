@@ -103,8 +103,10 @@ Rectangle {
         Rectangle { width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.08); visible: !!card.step }
         Item {
             width: parent.width
-            height: 16
+            height: costParts.length > 1 ? 30 : 16
             visible: !!card.step
+            // The cost in exalted orbs, then in divine and chaos below it.
+            readonly property var costParts: card.step && card.step.cost !== null && card.step.cost > 0 ? card.amount(card.step.cost).split(" \u00b7 ") : []
             Text {
                 anchors.left: parent.left
                 text: !card.step ? "" : card.step.loop && card.step.id.indexOf("reset") >= 0 ? "then roll again" : card.step.chance === null ? "" : card.step.chance >= 0.9 ? "sure" : CK.oneIn(card.step.chance)
@@ -113,9 +115,17 @@ Rectangle {
             }
             Text {
                 anchors.right: parent.right
-                text: card.step && card.step.cost !== null && card.step.cost > 0 ? "~" + card.amount(card.step.cost) : ""
+                text: parent.costParts.length ? "~" + parent.costParts[0] : ""
                 color: Theme.text()
                 font.family: Theme.body; font.pixelSize: 11; font.weight: Font.DemiBold
+            }
+            Text {
+                anchors.right: parent.right
+                y: 15
+                visible: parent.costParts.length > 1
+                text: parent.costParts.slice(1).join(" \u00b7 ")
+                color: Theme.muted()
+                font.family: Theme.body; font.pixelSize: 11
             }
         }
     }

@@ -16,6 +16,9 @@ Item {
     /// The price store, and the picture of the essence the mod comes from ("" none).
     property var pictures: null
     property string sourceIcon: ""
+    /// The frame of the mod's source ("" none; MN, 2026-12-27: essence
+    /// blue, desecration green, Bloodmark red).
+    property string frame: ""
     signal toggled
     signal tierPicked(int tier)
     /// A wanted mod becomes a must or one of the choice ("at least N of these").
@@ -76,6 +79,13 @@ Item {
              : mouse.containsMouse && !r.out ? Qt.rgba(1, 1, 1, 0.04) : "transparent"
     }
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine }
+    Rectangle {
+        anchors.fill: parent
+        anchors.topMargin: 2; anchors.bottomMargin: 2
+        visible: r.frame !== ""
+        color: "transparent"
+        border.color: r.frame !== "" ? r.frame : "transparent"
+    }
     MouseArea {
         id: mouse
         anchors.fill: parent
@@ -149,12 +159,12 @@ Item {
                 width: essText.implicitWidth + 10
                 height: 15
                 color: "transparent"
-                border.color: Qt.rgba(1, 1, 1, 0.3)
+                border.color: r.frame !== "" ? r.frame : Qt.rgba(1, 1, 1, 0.3)
                 Text {
                     id: essText
                     anchors.centerIn: parent
                     text: r.row && r.row.blood ? "BLOODMARK" : r.row && r.row.lord ? "DESECRATED" : "ESSENCE"
-                    color: Theme.textSoft()
+                    color: r.frame !== "" ? r.frame : Theme.textSoft()
                     font.family: Theme.display
                     font.pixelSize: 10
                     font.weight: Font.Bold
@@ -194,7 +204,7 @@ Item {
                 Text {
                     id: onItem
                     anchors.centerIn: parent
-                    text: "ON ITEM" + (r.row && r.row.hasTier !== null ? " T" + r.row.hasTier : "")
+                    text: "ON ITEM" + (r.row && r.row.hasTier !== null ? " T" + r.row.hasTier : "") + (r.row && r.row.hasDesecrated ? " \u00b7 DESECRATED" : "")
                     color: r.redSoft
                     font.family: Theme.display
                     font.pixelSize: 10

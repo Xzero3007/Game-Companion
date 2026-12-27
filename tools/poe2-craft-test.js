@@ -10,7 +10,7 @@ const src = fs.readFileSync(path.join(root, 'qml', 'poe2', 'craftkit.js'), 'utf8
 assert.ok(!/\bfor\s*\(\s*(?:const|let|var)\s+\w+\s+of\b/.test(src), 'craftkit.js uses for…of')
 assert.ok(!/\.\.\.\w/.test(src), 'craftkit.js spreads an array')
 const K = {}
-new Function('K', src + '\nfor (const n of ["parseItem","pool","matchMods","state","route","changes","rollShare","label","oneIn","shape","percent","chipHas","slotsOf","sidesOf","ORBS","levelsOf","modWays"]) K[n]=eval(n);')(K)
+new Function('K', src + '\nfor (const n of ["parseItem","pool","matchMods","state","route","changes","rollShare","label","oneIn","shape","percent","chipHas","slotsOf","sidesOf","ORBS","levelsOf","modWays","sourceOf","corruptionsOf","SOURCES"]) K[n]=eval(n);')(K)
 const data = JSON.parse(fs.readFileSync(path.join(root, 'data', 'poe2', 'craft.json'), 'utf8'))
 assert.ok(/Path of Building/.test(data.source) && /MIT/.test(data.source))
 
@@ -440,6 +440,20 @@ assert.equal(K.percent(0.25), '25 %')
     assert.ok(rt.steps[0].slots.p.some((x) => x.kind === 'maybe'))
     const rs = K.route(sp, sw2, st2, (n) => pr[n] || null, { change: plan, skip: { change: true } })
     assert.equal(rs.steps[0].state, 'skipped')
+}
+
+// The MOD POOL's "COMES BY" row and frames (MN, 2026-12-27, proposal C).
+{
+    const cap = K.pool(data, 'Plumed Cap', 81, { blood: true })
+    const cst = K.state(cap, { mods: [], rarity: 'Rare', base: 'Plumed Cap' }, {})
+    const by = {}
+    for (const r of cst.rows) by[K.sourceOf(r)] = (by[K.sourceOf(r)] || 0) + 1
+    assert.ok(by.roll > 10 && by.ess > 0 && by.des > 0 && by.blood > 0, JSON.stringify(by))
+    assert.deepEqual(K.SOURCES.map((x) => x.key), ['roll', 'ess', 'des', 'blood'])
+    const lordRow = cst.rows.find((r) => r.lord)
+    assert.equal(K.sourceOf(lordRow), 'des')
+    const corr = K.corruptionsOf(data, 'Plumed Cap')
+    assert.ok(corr.length > 0 && corr.every((c) => c.lines.length > 0))
 }
 
 console.log('poe2 craft: all good')
