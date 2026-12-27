@@ -44,6 +44,11 @@ Panel {
     readonly property var item: store ? store.item : null
     readonly property var st: store ? store.st : null
     property string chip: ""
+    /// The mod pool instead of the route (to choose the target).
+    property bool poolOpen: false
+    readonly property bool hasTarget: !!st && st.target.p.want + st.target.s.want + st.target.any.want > 0
+    // A new item without a target opens on the pool.
+    onItemChanged: Qt.callLater(function () { if (win.item && !win.hasTarget) win.poolOpen = true })
     property bool reachableOnly: true
     property string query: ""
 
@@ -146,7 +151,8 @@ Panel {
         Row {
             height: 34
             spacing: 6
-            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Craft"; on: !win.guideOpen && !win.baseOpen; onClicked: { win.guideOpen = false; win.choosing = false } }
+            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Route"; on: !win.guideOpen && !win.baseOpen && !win.poolOpen; onClicked: { win.guideOpen = false; win.choosing = false; win.poolOpen = false } }
+            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Mod pool"; on: !win.guideOpen && !win.baseOpen && win.poolOpen; onClicked: { win.guideOpen = false; win.choosing = false; win.poolOpen = true } }
             Chip { anchors.verticalCenter: parent.verticalCenter; text: "Choose a base"; on: win.baseOpen; onClicked: { win.guideOpen = false; win.choosing = true } }
             Chip { anchors.verticalCenter: parent.verticalCenter; text: "Guide"; on: win.guideOpen; onClicked: { win.choosing = false; win.guideOpen = true } }
             // The same base in the price check's search, to buy one.
@@ -292,7 +298,7 @@ Panel {
         Item {
             width: parent.width
             height: 40
-            visible: win.item !== null && !win.guideOpen && !win.baseOpen
+            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen
             Row {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
@@ -346,12 +352,12 @@ Panel {
             }
         }
 
-        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.guideOpen && !win.baseOpen }
+        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen }
 
-        // Prefixes · suffixes · target and steps.
+        // The mod pool: prefixes · suffixes.
         Row {
             width: parent.width
-            visible: win.item !== null && !win.guideOpen && !win.baseOpen
+            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen
             height: Math.max(220, 560 + win.grow)
             Repeater {
                 model: [["p", "PREFIXES"], ["s", "SUFFIXES"]]
@@ -361,7 +367,7 @@ Panel {
                     required property int index
                     readonly property string side: modelData[0]
                     readonly property var rows: win.rowsOf(side)
-                    width: (parent.width - 400) / 2
+                    width: parent.width / 2
                     height: parent.height
                     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.divider }
                     Item {
@@ -433,321 +439,146 @@ Panel {
                 }
             }
 
-            // Your route: the verdict on the start, what the last copy
-            // changed, and the steps (one is NOW).
+        }
+            // The route (MN, 2026-12-27, "B zuerst, dann A"): every way side by
+        // side until one is picked, then that way as cards.
+        Item {
+            width: parent.width
+            height: Math.max(220, 560 + win.grow)
+            visible: win.item !== null && !win.guideOpen && !win.baseOpen && !win.poolOpen
+            Flickable {
+                id: side
+                anchors.fill: parent
+                contentHeight: sideColumn.implicitHeight + 8
+                clip: true
+                interactive: false
+                boundsBehavior: Flickable.StopAtBounds
+                Column {
+                    id: sideColumn
+                    width: side.width
+                    spacing: 8
             Item {
-                width: 400
-                height: parent.height
-                Flickable {
-                    id: side
-                    x: 12
-                    width: parent.width - 12
-                    height: parent.height
-                    contentHeight: sideColumn.implicitHeight + 8
-                    clip: true
-                    interactive: false
-                    boundsBehavior: Flickable.StopAtBounds
-                    Column {
-                        id: sideColumn
-                        width: side.width
-                        spacing: 7
-                        Item {
-                            width: parent.width
-                            height: 30
-                            Text {
-                                anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 2
-                                text: "YOUR ROUTE"
-                                color: Theme.text()
-                                font.family: Theme.display
-                                font.pixelSize: 11
-                                font.weight: Font.Bold
-                                font.letterSpacing: 2
-                            }
-                            Text {
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 2
-                                text: win.headline
-                                textFormat: Text.StyledText
-                                color: Theme.textSoft()
-                                font.family: Theme.body
-                                font.pixelSize: 12
-                            }
-                        }
-                        // The choice group: how many of the "one of" mods are enough.
-                        Row {
-                            visible: !!win.st && win.st.target.any.of > 0
-                            spacing: 6
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "AT LEAST"
-                                color: Theme.textSoft()
-                                font.family: Theme.display
-                                font.pixelSize: 11
-                                font.weight: Font.Bold
-                                font.letterSpacing: 1.5
-                            }
-                            Chip { text: "\u2212"; enabled: !!win.st && win.st.target.any.want > 1; onClicked: win.store.setAnyMin(win.st.target.any.want - 1) }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: win.st ? win.st.target.any.want : ""
-                                color: Theme.accent()
-                                font.family: Theme.display
-                                font.pixelSize: 15
-                                font.weight: Font.Bold
-                            }
-                            Chip { text: "+"; enabled: !!win.st && win.st.target.any.want < win.st.target.any.of; onClicked: win.store.setAnyMin(win.st.target.any.want + 1) }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: win.st ? "OF THE " + win.st.target.any.of + " \"ONE OF\" MODS  (" + win.st.target.any.done + " on the item)" : ""
-                                color: Theme.textSoft()
-                                font.family: Theme.display
-                                font.pixelSize: 11
-                                font.weight: Font.Bold
-                                font.letterSpacing: 1.5
-                            }
-                        }
-                        // The verdict on the start.
-                        Rectangle {
-                            readonly property var v: win.route ? win.route.verdict : null
-                            readonly property bool red: !!v && (v.level === "bad" || v.level === "poor")
-                            visible: !!v && v.level !== "good"
-                            width: parent.width
-                            height: verdictText.implicitHeight + 14
-                            color: red ? Qt.rgba(214 / 255, 69 / 255, 61 / 255, 0.12) : Theme.card()
-                            Rectangle { width: 2; height: parent.height; color: parent.red ? Theme.red : Theme.muted() }
-                            Text {
-                                id: verdictText
-                                x: 12; y: 7
-                                width: parent.width - 22
-                                wrapMode: Text.WordWrap
-                                text: parent.v ? parent.v.text : ""
-                                color: parent.red ? Theme.text() : Theme.textSoft()
-                                font.family: Theme.body
-                                font.pixelSize: 12
-                            }
-                        }
-                        // What the last copy changed.
-                        Rectangle {
-                            visible: !!win.store && !!win.store.lastChange
-                            width: parent.width
-                            height: changeText.implicitHeight + 14
-                            color: "transparent"
-                            border.color: Theme.divider
-                            Text {
-                                id: changeText
-                                x: 10; y: 7
-                                width: parent.width - 20
-                                wrapMode: Text.WordWrap
-                                textFormat: Text.StyledText
-                                text: win.changeText(win.store ? win.store.lastChange : null)
-                                color: Theme.textSoft()
-                                font.family: Theme.body
-                                font.pixelSize: 12
-                            }
-                        }
-                        Repeater {
-                            model: win.route ? win.route.steps : []
-                            delegate: Rectangle {
-                                id: step
-                                required property var modelData
-                                required property int index
-                                readonly property bool now: modelData.state === "now"
-                                readonly property bool skipped: modelData.state === "skipped"
-                                readonly property bool done: modelData.state === "done"
-                                width: sideColumn.width
-                                height: stepColumn.implicitHeight + (done ? 10 : 16)
-                                opacity: done ? 0.6 : 1
-                                color: now ? Theme.tint(0.09) : Qt.rgba(1, 1, 1, 0.025)
-                                Rectangle { width: 2; height: parent.height; color: step.now ? Theme.accent() : Qt.rgba(1, 1, 1, 0.15) }
-                                Text {
-                                    x: 8
-                                    y: step.done ? 5 : 8
-                                    width: 22
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: step.done ? "✓" : step.skipped ? "–" : String(step.index + 1)
-                                    color: step.now || step.done ? Theme.accent() : Theme.muted()
-                                    font.family: Theme.display
-                                    font.pixelSize: 15
-                                    font.weight: Font.Bold
-                                }
-                                Column {
-                                    id: stepColumn
-                                    x: 38
-                                    y: step.done ? 5 : 8
-                                    width: parent.width - 48
-                                    spacing: 4
-                                    Row {
-                                        width: parent.width
-                                        spacing: 8
-                                        Rectangle {
-                                            visible: step.now
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: nowLabel.implicitWidth + 10
-                                            height: 15
-                                            color: Theme.accent()
-                                            Text {
-                                                id: nowLabel
-                                                anchors.centerIn: parent
-                                                text: "NOW"
-                                                color: "#0c0c0f"
-                                                font.family: Theme.display
-                                                font.pixelSize: 10
-                                                font.weight: Font.Bold
-                                                font.letterSpacing: 2
-                                            }
-                                        }
-                                        Text {
-                                            width: parent.width - (step.now ? nowLabel.implicitWidth + 18 : 0) - (laterCost.visible ? laterCost.implicitWidth + 8 : 0)
-                                            wrapMode: Text.WordWrap
-                                            text: step.modelData.title
-                                            color: step.now ? Theme.text() : Theme.textSoft()
-                                            font.family: Theme.body
-                                            font.pixelSize: step.now ? 14 : 13
-                                            font.weight: Font.DemiBold
-                                        }
-                                        Money {
-                                            id: laterCost
-                                            visible: !step.now && !step.done && step.modelData.cost !== null && step.modelData.cost > 0
-                                            store: win.pictures
-                                            before: "~"
-                                            amount: win.amount(step.modelData.cost).replace(" ex", "")
-                                            currency: "exalted"
-                                            color: Theme.muted()
-                                            size: 12
-                                            bold: false
-                                            family: Theme.body
-                                        }
-                                    }
-                                    // A later step's items, small.
-                                    Row {
-                                        spacing: 4
-                                        visible: !step.now && !step.done && !step.skipped && (step.modelData.use || []).length > 0
-                                        Repeater {
-                                            model: !step.now && !step.done && !step.skipped ? (step.modelData.use || []) : []
-                                            delegate: ItemPicture {
-                                                required property var modelData
-                                                store: win.pictures
-                                                url: win.iconOf(modelData.name)
-                                                box: 20
-                                            }
-                                        }
-                                    }
-                                    Text {
-                                        width: parent.width
-                                        visible: text.length > 0
-                                        wrapMode: Text.WordWrap
-                                        text: step.now ? step.modelData.why : step.skipped ? (step.modelData.id.indexOf("remove") === 0 ? step.modelData.why : "Left out: you go on without this step.") : step.modelData.brief
-                                        color: step.now ? Theme.textSoft() : Theme.muted()
-                                        font.family: Theme.body
-                                        font.pixelSize: 12
-                                    }
-                                    // What to use, in this order.
-                                    Repeater {
-                                        model: step.now ? step.modelData.use : []
-                                        delegate: Rectangle {
-                                            required property var modelData
-                                            required property int index
-                                            width: stepColumn.width
-                                            height: 34
-                                            color: Qt.rgba(0, 0, 0, 0.35)
-                                            // The item's picture; a dot in its kind's colour until it is there.
-                                            Item {
-                                                id: dot
-                                                x: 6
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                width: 28; height: 28
-                                                ItemPicture { id: usePicture; anchors.centerIn: parent; store: win.pictures; url: win.iconOf(modelData.name); box: 28 }
-                                                Rectangle {
-                                                    anchors.centerIn: parent
-                                                    visible: !usePicture.ready
-                                                    width: 8; height: 8
-                                                    color: modelData.kind === "omen" ? Theme.purple : modelData.kind === "essence" ? Theme.red : modelData.kind === "bone" ? Theme.textSoft() : Theme.accent()
-                                                }
-                                            }
-                                            Text {
-                                                anchors.left: dot.right
-                                                anchors.leftMargin: 8
-                                                anchors.right: usePrice.left
-                                                anchors.rightMargin: 8
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                elide: Text.ElideRight
-                                                text: (index > 0 ? "then " : "") + modelData.name
-                                                color: Theme.text()
-                                                font.family: Theme.body
-                                                font.pixelSize: 13
-                                                font.weight: Font.DemiBold
-                                            }
-                                            Money {
-                                                id: usePrice
-                                                anchors.right: parent.right
-                                                anchors.rightMargin: 8
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                store: win.pictures
-                                                amount: win.amount(modelData.price).replace(" ex", "")
-                                                currency: modelData.price === null ? "" : "exalted"
-                                                color: Theme.textSoft()
-                                                size: 12
-                                                bold: false
-                                                family: Theme.body
-                                            }
-                                        }
-                                    }
-                                    // Another way, or none: the route is a proposal.
-                                    Flow {
-                                        width: parent.width
-                                        spacing: 6
-                                        visible: (step.now || step.skipped) && step.modelData.id.length > 0 && step.modelData.id !== "finish"
-                                        Repeater {
-                                            model: step.now && step.modelData.ways.length > 1 ? step.modelData.ways : []
-                                            delegate: Chip {
-                                                required property var modelData
-                                                text: modelData.label
-                                                on: step.modelData.way === modelData.id
-                                                onClicked: win.store.setWay(step.modelData.id, modelData.id)
-                                            }
-                                        }
-                                        Chip {
-                                            text: step.skipped ? "Take this step again" : "Skip this step"
-                                            onClicked: win.store.skipStep(step.modelData.id, !step.skipped)
-                                        }
-                                    }
-                                    Text {
-                                        width: parent.width
-                                        visible: step.now && text.length > 0
-                                        wrapMode: Text.WordWrap
-                                        text: step.modelData.alt
-                                        color: Theme.muted()
-                                        font.family: Theme.body
-                                        font.pixelSize: 12
-                                    }
-                                    Text {
-                                        width: parent.width
-                                        visible: step.now && step.modelData.use.length > 0
-                                        wrapMode: Text.WordWrap
-                                        textFormat: Text.StyledText
-                                        text: (step.modelData.chance !== null ? step.modelData.chanceOf + ": <font color=\"#f2f1f4\"><b>" + CK.oneIn(step.modelData.chance) + "</b></font>" + (step.modelData.chance < 0.9 ? " (estimate)" : "") + ".<br>" : "")
-                                            + "Then copy the item again and press <font color=\"#f2f1f4\"><b>" + win.craftKey + "</b></font>: I tell you what it did and what comes next."
-                                        color: Theme.textSoft()
-                                        font.family: Theme.body
-                                        font.pixelSize: 12
-                                    }
-                                }
-                            }
-                        }
-                        Text {
-                            width: parent.width
-                            wrapMode: Text.WordWrap
-                            text: "Chances and costs are estimates with average luck: the game's real roll weights are not public. Mod data: Path of Building Community (MIT)."
-                            color: Theme.dim()
-                            font.family: Theme.body
-                            font.pixelSize: 11
+                width: parent.width
+                height: 30
+                Text {
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 2
+                    text: "YOUR ROUTE"
+                    color: Theme.text()
+                    font.family: Theme.display
+                    font.pixelSize: 11
+                    font.weight: Font.Bold
+                    font.letterSpacing: 2
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 2
+                    text: win.headline
+                    textFormat: Text.StyledText
+                    color: Theme.textSoft()
+                    font.family: Theme.body
+                    font.pixelSize: 12
+                }
+            }
+            // The choice group: how many of the "one of" mods are enough.
+            Row {
+                visible: !!win.st && win.st.target.any.of > 0
+                spacing: 6
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "AT LEAST"
+                    color: Theme.textSoft()
+                    font.family: Theme.display
+                    font.pixelSize: 11
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1.5
+                }
+                Chip { text: "\u2212"; enabled: !!win.st && win.st.target.any.want > 1; onClicked: win.store.setAnyMin(win.st.target.any.want - 1) }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: win.st ? win.st.target.any.want : ""
+                    color: Theme.accent()
+                    font.family: Theme.display
+                    font.pixelSize: 15
+                    font.weight: Font.Bold
+                }
+                Chip { text: "+"; enabled: !!win.st && win.st.target.any.want < win.st.target.any.of; onClicked: win.store.setAnyMin(win.st.target.any.want + 1) }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: win.st ? "OF THE " + win.st.target.any.of + " \"ONE OF\" MODS  (" + win.st.target.any.done + " on the item)" : ""
+                    color: Theme.textSoft()
+                    font.family: Theme.display
+                    font.pixelSize: 11
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1.5
+                }
+            }
+            // The verdict on the start.
+            Rectangle {
+                readonly property var v: win.route ? win.route.verdict : null
+                readonly property bool red: !!v && (v.level === "bad" || v.level === "poor")
+                visible: !!v && v.level !== "good" && (!win.route.ways.length || win.route.way === "orbs")
+                width: parent.width
+                height: verdictText.implicitHeight + 14
+                color: red ? Qt.rgba(214 / 255, 69 / 255, 61 / 255, 0.12) : Theme.card()
+                Rectangle { width: 2; height: parent.height; color: parent.red ? Theme.red : Theme.muted() }
+                Text {
+                    id: verdictText
+                    x: 12; y: 7
+                    width: parent.width - 22
+                    wrapMode: Text.WordWrap
+                    text: parent.v ? parent.v.text : ""
+                    color: parent.red ? Theme.text() : Theme.textSoft()
+                    font.family: Theme.body
+                    font.pixelSize: 12
+                }
+            }
+            // What the last copy changed.
+            Rectangle {
+                visible: !!win.store && !!win.store.lastChange
+                width: parent.width
+                height: changeText.implicitHeight + 14
+                color: "transparent"
+                border.color: Theme.divider
+                Text {
+                    id: changeText
+                    x: 10; y: 7
+                    width: parent.width - 20
+                    wrapMode: Text.WordWrap
+                    textFormat: Text.StyledText
+                    text: win.changeText(win.store ? win.store.lastChange : null)
+                    color: Theme.textSoft()
+                    font.family: Theme.body
+                    font.pixelSize: 12
+                }
+            }
+                    Item {
+                        width: parent.width
+                        height: noTarget.implicitHeight + 50
+                        visible: !win.hasTarget
+                        Column {
+                            id: noTarget
+                            spacing: 10
+                            Text { text: "Choose your target: click the mods you want in the MOD POOL. A click on a mod's tier bars sets the lowest tier you accept."; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 13 }
+                            Chip { text: "Open the mod pool"; onClicked: win.poolOpen = true }
                         }
                     }
+                    Loader {
+                        width: parent.width
+                        active: win.hasTarget && !!win.route && win.route.ways.length > 1 && (!win.route.picked || win.store.comparing)
+                        visible: active
+                        sourceComponent: CraftWays { store: win.store; route: win.route; amount: win.amount }
+                    }
+                    Loader {
+                        width: parent.width
+                        active: win.hasTarget && !!win.route && !(win.route.ways.length > 1 && (!win.route.picked || win.store.comparing))
+                        visible: active
+                        sourceComponent: CraftCards { store: win.store; route: win.route; pictures: win.pictures; iconOf: win.iconOf; amount: win.amount; craftKey: win.craftKey }
+                    }
                 }
-                WheelScroll { anchors.fill: side; flick: side; step: 80 }
             }
+            WheelScroll { anchors.fill: side; flick: side; step: 80 }
         }
     }
 }

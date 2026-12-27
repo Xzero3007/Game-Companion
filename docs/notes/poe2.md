@@ -694,3 +694,43 @@ Starts: "Stormweaver (energy shield)" (MN plays one), "Safe for any build",
 - Tests: `node tools/poe2-ee2/test/run.js` (a made-up market), `node tools/poe2-verdict-test.js`. Demos: README. Not seen from the sandbox: the real trade site's answers (403 here), so how often its limits end the ladder.
 
 **Sanctified items** (MN, 2026-12-24: bought a Sanctified amulet and could not instil it). Only a Rare can be Sanctified (a Divine Orb under an Omen of Sanctification multiplies each mod by 78% to 122%); after that it can no longer be instilled and most crafting no longer works on it (poe2db.tw/us/Sanctified_Items; "Item is Sanctified" in the game). A checked Sanctified item shows a red SANCTIFIED box under its name; a Sanctified listing says "SANCTIFIED ·" in red on its row and in its opened item (EE2 tags it with colour 8732). The search leaves them out with the trade site's own filter `misc_filters.sanctified = false` (EE2's id; EE2 itself set it only for Normal/Magic/Rare checks and not for corrupted ones nor "Not unique" searches): the chip "Not sanctified" for gear that is no unique and for the search from nothing, on unless the checked item is Sanctified itself (`noSanct`, `sanctOk`, `sanctFilter` in entry.ts; also in the value estimate's wider search). Demo: `GC_DEMO=price,sanctified,results`.
+
+**Crafter: ways to pick, a card per step** (MN, 2026-12-27: "wieso ist
+mein crafting helfer nicht so aufgebaut wie du das oben im visual gezeigt
+hast?", "der crafting helfer muss alle diese wege kennen und ich muss
+aussuchen können"; MN chose "B zuerst, dann A" of the proposals in the
+project folder, mockups/poe2-craft/vorschlag-a/b/c.png). The window has
+ROUTE and MOD POOL (a new item without a target opens on the pool). ROUTE
+shows every way side by side (`CraftWays.qml`: a try, tries, all in all,
+what it risks of the mods you keep, the item after each step as small
+boxes, the loop in a gold frame) until one is picked (`CraftStore.setRoute`,
+`choice.route`; "Compare ways" brings it back), then that way as cards
+(`CraftCards.qml`, `CraftCard.qml`, `CraftSlot.qml`): the item now, one
+card per step with its prefixes and suffixes after it, a click shows the
+step's text, items and prices, other ways and Skip below. `craftkit.route`
+wraps the old route (`orbRoute`, way "orbs") and adds `ways`: "lock" (fill
+every slot, Forgemarks on all but one mod of the side, the Reforging Bench
+once, then a loop: desecrate with the side's Necromancy omen and a bone,
+after a miss a Perfect Essence of that side, which must take the miss
+because the side is full; Eternal/Undying/Sovereign when a fixed lower tier
+of the target's group could block it), "breach-first" (jewellery, only
+with "One level higher": Essence of the Breach with the side's
+Crystallisation omen while a slot of the other side is free; misses then
+need the Erasure omen and a Chaos Orb, the item's one crafted mod being the
+Breach) and "fracture" (Fracturing Orb on a wanted mod, then Chaos Orbs
+with the side's Erasure omen). `choice.finish` "breach" ends every way
+with the Breach (+20% quality cap, catalysts to 34%). The remove step has
+a "Chaos + Whittling" way where the lowest-level mod is one in the way.
+Every step carries `slots` (`addCards`: each step's `fx` applied to the
+item, then `settle`), `out.start` is the item now, `riskOf` reads the
+cards for a wanted mod marked "maybe". An Exalted Orb needs no side omen
+when only one side has room (MN). The default way is the cheapest whose
+prices are all known (Forgemark prices are not on poe.ninja's lists we
+ask, so "lock" is picked by hand). `parseItem` marks crafted mods. Perfect
+Essence of the Infinite is not in PoB's Essence.lua: `MORE_ESSENCES`
+(poe2db.tw). Not tested in the game: that a Perfect Essence must take a
+mod of its own side when that side is full; that the Breach with the
+omen spares the other side. Tries in a loop are counted per copy that
+changed the item (`CraftStore.tries`). Demos: `GC_DEMO=craft,amulet`
+(MN's amulet, the ways), `craft,amulet,cards` (the lock way as cards),
+`craft,amulet,breach`, `craft,cards` (the gloves' route as cards).

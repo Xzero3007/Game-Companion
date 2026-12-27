@@ -349,4 +349,48 @@ assert.equal(K.percent(0.25), '25 %')
     assert.ok(a.steps.every((x) => x.id || x.state === 'done'), 'every open step has a name')
 }
 
+// Ways to pick and a card per step (MN, 2026-12-27): the Solar Amulet with
+// T1 Spirit that wants +3 Spell Skills; the Rarity came from an essence.
+{
+    const amu = K.parseItem('Item Class: Amulets\nRarity: Rare\nHate Charm\nSolar Amulet\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n+14(10-15) to Spirit (implicit)\n--------\n{ Prefix Modifier "Djinn\'s" (Tier: 1) — Spirit }\n+47(47-50) to Spirit\n{ Suffix Modifier "of the Lost" (Tier: 2) — Chaos, Resistance }\n+20(20-23)% to Chaos Resistance\n{ Suffix Modifier "of Excitement" (Tier: 2) — Mana }\n52(50-59)% increased Mana Regeneration Rate\n{ Suffix Modifier "of Plunder" (Tier: 1) }\n17(15-18)% increased Rarity of Items found (crafted)\n', data.bases)
+    assert.ok(amu.mods[3].crafted && !amu.mods[1].crafted)
+    const ap = K.pool(data, amu.base, amu.ilvl, { blood: true })
+    const as = K.state(ap, amu, { 'p:BaseSpirit': 1, 's:GlobalIncreaseSpellSkillGemLevel': 1 })
+    const pr = { 'Greater Exalted Orb': 6, 'Omen of Greater Exaltation': 40, 'Omen of Dextral Necromancy': 8, 'Ancient Collarbone': 60, 'Perfect Essence of the Infinite': 3, 'Eternal Gold': 30, 'Fracturing Orb': 80, 'Chaos Orb': 2, 'Omen of Dextral Erasure': 20, 'Omen of Dextral Annulment': 20, 'Orb of Annulment': 14, 'Essence of the Breach': 50, 'Omen of Dextral Crystallisation': 40 }
+    const ar = K.route(ap, amu, as, (n) => pr[n] || null)
+    const ids = ar.ways.map((w) => w.id)
+    assert.deepEqual(ids, ['orbs', 'lock', 'fracture'])
+    assert.ok(!ar.picked)
+    const lock = ar.ways.find((w) => w.id === 'lock')
+    assert.deepEqual(lock.steps.map((x) => x.id), ['lock-fill', 'lock-mark', 'lock-roll', 'lock-reset', 'finish'])
+    // Only prefixes have room: no Sinistral omen (MN, 2026-12-27).
+    assert.deepEqual(lock.steps[0].use.map((u) => u.name), ['Omen of Greater Exaltation', 'Greater Exalted Orb'])
+    // A fixed +2 would block +3: Eternal Gold (mods of level 50 or more).
+    assert.equal(lock.steps[1].use[0].name, 'Eternal Gold')
+    assert.equal(lock.steps[2].loop, 'a'); assert.equal(lock.steps[3].loop, 'a')
+    assert.equal(lock.steps[3].use[0].name, 'Perfect Essence of the Infinite')
+    // The cards: the crafted Rarity stays free, the roll's card wants +3.
+    assert.deepEqual(lock.steps[1].slots.s.map((x) => x.kind), ['fixed', 'fixed', 'stay'])
+    assert.ok(lock.steps[2].slots.s.some((x) => x.kind === 'want' && /Spell Skills/.test(x.text)))
+    assert.equal(ar.start.p[0].kind, 'hit')
+    assert.equal(lock.risk.level, 'ok')
+    // Aiming one higher: the Breach ends each way and risks Spirit there;
+    // the way that puts it first keeps Spirit.
+    const ab = K.route(ap, amu, as, (n) => pr[n] || null, { finish: 'breach', route: 'lock' })
+    assert.ok(ab.picked)
+    assert.equal(ab.way, 'lock')
+    assert.deepEqual(ab.ways.map((w) => w.id), ['orbs', 'lock', 'breach-first', 'fracture'])
+    assert.ok(/Spirit: lost 1 time in 3 by the Breach/.test(ab.ways[1].risk.text), ab.ways[1].risk.text)
+    const bf = ab.ways[2]
+    assert.equal(bf.risk.level, 'ok')
+    assert.deepEqual(bf.steps.map((x) => x.id), ['bf-mark', 'bf-breach', 'bf-roll', 'bf-reset', 'bf-last', 'finish'])
+    // The crafted Rarity is marked away: the Breach is the one crafted mod.
+    assert.ok(!bf.steps[0].slots.s.some((x) => x.crafted))
+    assert.deepEqual(bf.steps[3].use.map((u) => u.name), ['Omen of Dextral Erasure', 'Chaos Orb'])
+    // A step of another way can be left out too.
+    const sk = K.route(ap, amu, as, (n) => pr[n] || null, { route: 'lock', skip: { 'lock-fill': true } })
+    assert.equal(sk.steps[0].state, 'skipped')
+    assert.equal(sk.steps.filter((x) => x.state === 'now').length, 1)
+}
+
 console.log('poe2 craft: all good')
