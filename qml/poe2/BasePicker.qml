@@ -41,7 +41,19 @@ Column {
         for (const n in all) if (all[n][2].indexOf("not_for_sale") < 0) out[n] = k[n] || ""
         return out
     }
-    readonly property var all: store && store.craft && store.craft.data ? store.craft.data.bases : null
+    readonly property var rawBases: store && store.craft && store.craft.data ? store.craft.data.bases : null
+    /// The bases by name: [kind, sort, tags], named as the game names them
+    /// (the data files a Quarterstaff under Staff as "Warstaff"; MN,
+    /// 2026-12-27: "ein Quarterstaff ist kein Staff").
+    readonly property var all: {
+        if (!rawBases) return null
+        const out = {}
+        for (const n in rawBases) {
+            const b = rawBases[n]
+            out[n] = b[1] === "Warstaff" ? ["Quarterstaff", "", b[2]] : b[1] === "Timeless" ? [b[0], "Time-Lost", b[2]] : b
+        }
+        return out
+    }
     readonly property var kinds: {
         if (!known || !all) return []
         const seen = {}
@@ -373,6 +385,6 @@ Column {
     function start() {
         if (chosenRow) { found(chosenRow); return }
         if (chosen === "" || !all || !all[chosen]) return
-        picked({ base: chosen, kind: all[chosen][0], itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: true })
+        picked({ base: chosen, kind: rawBases[chosen][0], itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: true })
     }
 }

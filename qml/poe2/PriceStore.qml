@@ -136,6 +136,8 @@ QtObject {
     }
     /// The one tag the list of possible mods is narrowed to ("" = all).
     property string onlyTag: ""
+    /// The one source it is narrowed to ("" = all; craftkit's SOURCES).
+    property string onlySource: ""
     // The crafting data is read outside the binding (reading it inside set
     // what the binding reads: a binding loop on every first check).
     onViewChanged: if (view && craft && !craft.data) craft.load()
@@ -457,6 +459,7 @@ QtObject {
     function showDemo() {
         // GC_DEMO=price,belt,pick,coldtag: a belt's possible mods narrowed to the Cold tag.
         if (demo.indexOf("coldtag") >= 0) onlyTag = "cold"
+        if (demo.indexOf("onlydes") >= 0) onlySource = "des"
         if (demo.indexOf("belt") >= 0) { shown = true; startBlank({ base: "Double Belt", itemLevel: 82, sockets: 0, corrupt: "no", exact: true }); return }
         if (demo.indexOf("blank") >= 0) { shown = true; startBlank({ base: "Vile Robe", itemLevel: 80, sockets: 2, corrupt: "no", exact: true }); return }
         // GC_DEMO=price,find: a unique jewel opened from the search from nothing.
