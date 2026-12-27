@@ -112,6 +112,8 @@ QtObject {
         if (item) for (let i = 0; i < item.mods.length; i++) if (modKeep[linesOf(item.mods[i])]) out[i] = true
         return out
     }
+    /// A price in exalted orbs by name, with the rates and overviews now.
+    function exOf(name) { return priceOf(name, rates ? rates.rates : null, extra) }
     function modPrice() { const r = rates ? rates.rates : null; const more = extra; return function (name) { return store.priceOf(name, r, more) } }
     readonly property var modWays: item && pool && modAt >= 0 ? CK.modWays(pool, item, modAt, modKeepAt, modPrice()) : null
     readonly property var modLevels: item && pool ? CK.levelsOf(pool, item) : []
@@ -387,6 +389,10 @@ QtObject {
         store.shown = true
         if (demo.indexOf("amulet") >= 0) {
             store.read("Item Class: Amulets\nRarity: Rare\nHate Charm\nSolar Amulet\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n+14(10-15) to Spirit (implicit)\n--------\n{ Prefix Modifier \"Djinn's\" (Tier: 1) \u2014 Spirit }\n+47(47-50) to Spirit\n{ Suffix Modifier \"of the Lost\" (Tier: 2) \u2014 Chaos, Resistance }\n+20(20-23)% to Chaos Resistance\n{ Suffix Modifier \"of Excitement\" (Tier: 2) \u2014 Mana }\n52(50-59)% increased Mana Regeneration Rate\n{ Suffix Modifier \"of Plunder\" (Tier: 1) }\n17(15-18)% increased Rarity of Items found (crafted)\n")
+            return
+        }
+        if (demo.indexOf("craft,cap") >= 0) {
+            store.read("Item Class: Helmets\nRarity: Rare\nBlight Dome\nPlumed Cap\n--------\nItem Level: 81\n--------\n{ Prefix Modifier \"Prior's\" (Tier: 1) \u2014 Mana }\n+127(125-149) to maximum Mana\n{ Prefix Modifier \"Shadowed\" (Tier: 3) \u2014 Defences }\n75(68-79)% increased Evasion Rating\n{ Prefix Modifier \"Phantasm's\" (Tier: 1) \u2014 Life, Defences }\n41(39-42)% increased Evasion Rating\n+49(42-49) to maximum Life\n{ Suffix Modifier \"of Ulaman\" \u2014 Attribute }\n+12(9-15) to Strength and Dexterity (desecrated)\n")
             return
         }
         if (demo.indexOf("sword") >= 0) {

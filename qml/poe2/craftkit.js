@@ -38,6 +38,36 @@ var CHIPS = [
     { key: "caster", label: "CASTER", tags: ["caster", "mana", "gem"] }
 ]
 
+// Where a pool row's mod comes from (MN, 2026-12-27, the MOD POOL's "COMES
+// BY" row): "des" desecration (the Abyssal Lords' or a desecrated one on
+// the item), "blood" a Bloodmark, "ess" an essence (also or only), "roll".
+var SOURCES = [
+    { key: "roll", label: "ROLLS", color: "#8a8794" },
+    { key: "ess", label: "ESSENCE", color: "#4fa8ff" },
+    { key: "des", label: "DESECRATION", color: "#7fdc9a" },
+    { key: "blood", label: "BLOODMARK", color: "#e0524a" }
+]
+function sourceOf(row) {
+    if (row.lord || row.hasDesecrated) return "des"
+    if (row.blood) return "blood"
+    if (row.ess) return "ess"
+    return "roll"
+}
+function sourceColor(key) { for (var i = 0; i < SOURCES.length; i++) if (SOURCES[i].key === key) return SOURCES[i].color; return "" }
+/// The implicits a Vaal Orb may give this base (it corrupts the item).
+function corruptionsOf(data, baseName) {
+    var b = data && data.bases ? data.bases[baseName] : null
+    if (!b || !data.corrupted) return []
+    var out = [], seen = {}
+    for (var i = 0; i < data.corrupted.length; i++) {
+        var m = data.corrupted[i]
+        if (!rollsOn(m, b[2]) || seen[m.g]) continue
+        seen[m.g] = true
+        out.push({ group: m.g, lines: m.x, level: m.l })
+    }
+    return out
+}
+
 function chipHas(chip, tags) {
     var c = null
     for (var i = 0; i < CHIPS.length; i++) if (CHIPS[i].key === chip) c = CHIPS[i]
