@@ -61,6 +61,7 @@ QtObject {
     /// and other ways taken, for the item in the window. A new base or
     /// "Clear" starts afresh; a copy of the same item keeps it.
     property var choice: demo.indexOf("skip") >= 0 ? ({ skip: { "remove-p": true }, way: {}, route: "orbs", finish: "" }) : demo.indexOf("chaos") >= 0 ? ({ skip: {}, way: { "remove-p": "chaos" }, route: "orbs", finish: "" })
+        : demo.indexOf("sword,plan") >= 0 ? ({ skip: {}, way: {}, route: "", finish: "", change: { lines: "Adds 12(9-13) to 16(14-22) Cold Damage", way: "light", keep: {} } })
         : demo.indexOf("amulet") >= 0 ? ({ skip: {}, way: {}, route: demo.indexOf("cards") >= 0 ? "lock" : "", finish: demo.indexOf("breach") >= 0 ? "breach" : "" })
         : demo.indexOf("cards") >= 0 ? ({ skip: {}, way: {}, route: "orbs", finish: "" }) : ({ skip: {}, way: {}, route: "", finish: "" })
     /// The ways side by side again (after one was picked).
@@ -92,6 +93,63 @@ QtObject {
         c.way[id] = way
         choice = c
     }
+    // CHANGE A MOD (MN, 2026-12-27): the mod tapped and the ones to keep,
+    // by their text, so that a copy of the same item keeps them.
+    property string modLines: demo.indexOf("sword") >= 0 ? "Adds 12(9-13) to 16(14-22) Cold Damage" : ""
+    property var modKeep: ({})
+    /// "remove", "swap" or "better".
+    property string modMode: "remove"
+    /// The way whose cards show (its id; "" the first one).
+    property string modWay: ""
+    function linesOf(m) { return m.lines.join("\n") }
+    readonly property int modAt: {
+        if (!item || !modLines) return -1
+        for (let i = 0; i < item.mods.length; i++) if (linesOf(item.mods[i]) === modLines) return i
+        return -1
+    }
+    readonly property var modKeepAt: {
+        const out = {}
+        if (item) for (let i = 0; i < item.mods.length; i++) if (modKeep[linesOf(item.mods[i])]) out[i] = true
+        return out
+    }
+    function modPrice() { const r = rates ? rates.rates : null; const more = extra; return function (name) { return store.priceOf(name, r, more) } }
+    readonly property var modWays: item && pool && modAt >= 0 ? CK.modWays(pool, item, modAt, modKeepAt, modPrice()) : null
+    readonly property var modLevels: item && pool ? CK.levelsOf(pool, item) : []
+    readonly property var modShown: {
+        if (!modWays) return null
+        const list = modWays[modMode] || []
+        for (let i = 0; i < list.length; i++) if (list[i].id === modWay) return list[i]
+        for (let k = 0; k < list.length; k++) if (list[k].chance !== null) return list[k]
+        return null
+    }
+    readonly property var modCards: modShown && st ? CK.modPreview(pool, item, st, { lines: modLines, way: modShown.id, keep: modKeepAt }, modPrice()) : null
+    function tapMod(i) {
+        if (!item || !item.mods[i]) return
+        const l = linesOf(item.mods[i])
+        if (modKeep[l]) { const k = JSON.parse(JSON.stringify(modKeep)); delete k[l]; modKeep = k }
+        modLines = l
+        modWay = ""
+    }
+    function keepMod(i) {
+        if (!item || !item.mods[i]) return
+        const l = linesOf(item.mods[i])
+        const k = JSON.parse(JSON.stringify(modKeep))
+        if (k[l]) delete k[l]
+        else { k[l] = true; if (modLines === l) modLines = "" }
+        modKeep = k
+    }
+    /// The way becomes the route's first step.
+    function planChange(way) {
+        const c = JSON.parse(JSON.stringify(choice))
+        c.change = { lines: modLines, way: way, keep: modKeepAt }
+        if (c.skip) delete c.skip.change
+        choice = c
+    }
+    function dropChange() {
+        const c = JSON.parse(JSON.stringify(choice))
+        delete c.change
+        choice = c
+    }
     /// What the last copy changed on the same item (craftkit's `changes`), or null.
     property var lastChange: null
     /// The last item copied in the game (memory only), for the Craft key.
@@ -110,7 +168,7 @@ QtObject {
     readonly property var demoPrices: ({ "Exalted Orb": 1, "Greater Exalted Orb": 6, "Perfect Exalted Orb": 48, "Orb of Annulment": 14, "Chaos Orb": 2.5, "Regal Orb": 0.3, "Greater Regal Orb": 1.3, "Orb of Augmentation": 0.1, "Orb of Transmutation": 0.05, "Divine Orb": 420,
         "Omen of Sinistral Exaltation": 3, "Omen of Dextral Exaltation": 3, "Omen of Sinistral Annulment": 9, "Omen of Dextral Annulment": 9, "Omen of Sinistral Necromancy": 2, "Omen of Dextral Necromancy": 2,
         "Preserved Rib": 4, "Ancient Rib": 11, "Gnawed Rib": 1, "Preserved Collarbone": 6, "Omen of the Sovereign": 35, "Omen of Light": 60, "Greater Essence of the Body": 2, "Greater Essence of Haste": 5,
-        "Omen of Greater Exaltation": 40, "Ancient Collarbone": 60, "Perfect Essence of the Infinite": 3, "Fracturing Orb": 80, "Omen of Dextral Erasure": 20, "Omen of Dextral Crystallisation": 40, "Essence of the Breach": 50, "Omen of Whittling": 8 })
+        "Omen of Greater Exaltation": 40, "Ancient Collarbone": 60, "Perfect Essence of the Infinite": 3, "Fracturing Orb": 80, "Omen of Dextral Erasure": 20, "Omen of Dextral Crystallisation": 40, "Essence of the Breach": 50, "Omen of Whittling": 8, "Omen of Sinistral Erasure": 20, "Omen of Sinistral Crystallisation": 40, "Perfect Essence of Abrasion": 30, "Greater Chaos Orb": 9 })
 
     // poe.ninja's other exchange overviews (MN, 2026-12-12: prices for
     // essences, omens and bones): asked only while the window shows an item
@@ -222,7 +280,7 @@ QtObject {
             error = it.error === "other_language" ? "This copy is not in English. The crafting helper reads the game's English item texts only: its mod data is English." : "That copy is not an item."
             return
         }
-        if (!demoOn && it.base !== choiceBase) { choice = { skip: {}, way: {}, route: "", finish: "" }; tries = {}; comparing = false }
+        if (!demoOn && it.base !== choiceBase) { choice = { skip: {}, way: {}, route: "", finish: "" }; tries = {}; comparing = false; modLines = ""; modKeep = {}; modWay = "" }
         // The loop the last copy was in: a copy that changed the item is one more try.
         let loopKey = ""
         if (route && it.base === choiceBase) for (let i = 0; i < route.steps.length; i++) if (route.steps[i].state === "now" && route.steps[i].loop) loopKey = route.way + ":" + route.steps[i].loop
@@ -329,6 +387,10 @@ QtObject {
         store.shown = true
         if (demo.indexOf("amulet") >= 0) {
             store.read("Item Class: Amulets\nRarity: Rare\nHate Charm\nSolar Amulet\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n+14(10-15) to Spirit (implicit)\n--------\n{ Prefix Modifier \"Djinn's\" (Tier: 1) \u2014 Spirit }\n+47(47-50) to Spirit\n{ Suffix Modifier \"of the Lost\" (Tier: 2) \u2014 Chaos, Resistance }\n+20(20-23)% to Chaos Resistance\n{ Suffix Modifier \"of Excitement\" (Tier: 2) \u2014 Mana }\n52(50-59)% increased Mana Regeneration Rate\n{ Suffix Modifier \"of Plunder\" (Tier: 1) }\n17(15-18)% increased Rarity of Items found (crafted)\n")
+            return
+        }
+        if (demo.indexOf("sword") >= 0) {
+            store.read("Item Class: Two Hand Swords\nRarity: Rare\nGale Gutter\nTyrant Blade\n--------\nItem Level: 79\n--------\n{ Implicit Modifier }\nIntimidate enemies in your Presence on kill (implicit)\n--------\n{ Prefix Modifier \"Frosted\" (Tier: 8) \u2014 Damage, Elemental, Cold, Attack }\nAdds 12(9-13) to 16(14-22) Cold Damage (desecrated)\n{ Prefix Modifier \"Dictator's\" (Tier: 5) \u2014 Damage, Physical, Attack }\n39(35-44)% increased Physical Damage\n+73(73-97) to Accuracy Rating\n{ Prefix Modifier \"Tyrannical\" (Tier: 1) \u2014 Damage, Physical }\nGain 31(25-33)% of Damage as Extra Physical Damage\n{ Suffix Modifier \"of the Worthy\" (Tier: 2) }\n30% reduced Attribute Requirements\n{ Suffix Modifier \"of Unmaking\" (Tier: 2) \u2014 Attack, Critical }\n49(47-56)% increased Critical Hit Chance\n{ Suffix Modifier \"of Battle\" (Tier: 3) \u2014 Attack }\n+3 to Level of all Melee Skills\n")
             return
         }
         if (demo.indexOf("lord") >= 0) {

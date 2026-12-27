@@ -734,3 +734,24 @@ omen spares the other side. Tries in a loop are counted per copy that
 changed the item (`CraftStore.tries`). Demos: `GC_DEMO=craft,amulet`
 (MN's amulet, the ways), `craft,amulet,cards` (the lock way as cards),
 `craft,amulet,breach`, `craft,cards` (the gloves' route as cards).
+
+Card view layout (QA, beta 0.8.138): the chosen card's explanation sits to
+the right of the cards (330 px), not under them, so it shows at the window's
+first size without scrolling; the cards scroll sideways when they do not fit
+and follow the shown card (`strip.follow`). The box legend is one line under
+them.
+
+## CHANGE A MOD (MN, 2026-12-27)
+
+The crafter's tab "Change a mod" (`CraftChange.qml`, kit `modWays`,
+`modStep`, `modPreview`, `levelsOf`): tap a mod of the copied item, see every
+way to remove, swap or better it, safest first (ways that may hit a mod
+marked KEEP go last). Each mod shows tier and level: Whittling and the
+Greater/Perfect Chaos Orbs go by the level (the item level its tier needs,
+PoB's data), not the tier, which counts only among mods of one kind; MN read
+T3 as lower than T5. A tie of levels makes Whittling "1 in n", never sure.
+"Plan this" puts the way first in the route as step `change`
+(`choice.change = { lines, way, keep }`), skippable; with no target it is the
+whole route. Desecrated mods: Omen of Light + Annulment; no second
+desecration. Demo `craft,sword` (and `craft,sword,plan`); test item
+`tools/poe2-items/sword-desecrated-cold.txt`.

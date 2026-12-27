@@ -1245,12 +1245,15 @@ function fractureWay(p, item, st, sd, price) {
     var f = wayFacts(p, item, st, sd)
     if (!f) return null
     if (f.fixedJunk > 0 || f.fixedWanted + f.keepers.length === 0) return null
-    if (f.fixedWanted === 0 && f.mods < 4) return null
+    // The orb needs 4 mods it can fracture; a desecrated one is not (poe2db:
+    // "at least 4 Fracturable modifiers"; coordinator, 2026-12-27).
+    var fracturable = f.mods - (f.des ? 1 : 0)
+    if (f.fixedWanted === 0 && fracturable < 4) return null
     var t = f.t, o = f.o, row = f.row
     var steps = []
     var keepNames = f.keepers.map(function (k) { return k.name })
     if (f.fixedWanted === 0) {
-        var chance = f.keepers.length / Math.max(1, f.mods - (f.des ? 1 : 0))
+        var chance = f.keepers.length / Math.max(1, fracturable)
         var fu = [used2("Fracturing Orb", "orb", price)]
         steps.push(stepOf({ id: "frac-fix", title: "Fix " + (keepNames.length === 1 ? keepNames[0] : "a wanted mod"),
             why: "The Fracturing Orb fixes one random mod of a Rare with at least 4 mods: it stays for good. You want it to hit " + keepNames.join(" or ") + ".",
@@ -1366,6 +1369,23 @@ function applyFx(cur, fx, caps) {
         else if (fx.swap.kind === "new") sl.push({ text: "new, random", kind: "new" })
         else sl.push({ text: fx.swap.text, kind: "stay", crafted: true })
     }
+    if (fx.pick) {
+        // One mod picked to change (CHANGE A MOD): it goes, or it and the
+        // others the currency may take instead may go.
+        var pk0 = fx.pick
+        if (!pk0.values) {
+            var cands = []
+            for (var ps in v) for (var pi = 0; pi < v[ps].length; pi++) {
+                var en = v[ps][pi]
+                if (en.kind === "fixed" || en.kind === "free") continue
+                var me = ps === pk0.t && en.text.indexOf(pk0.text) === 0
+                if (me || (!pk0.sure && (pk0.any || (pk0.side && ps === pk0.t)))) cands.push(en)
+            }
+            for (var pc = 0; pc < cands.length; pc++) { cands[pc].kind = cands.length > 1 ? "maybe" : "gone"; cands[pc].goes = 1 }
+            if (pk0.add === "new") v[pk0.any ? pk0.t : pk0.t].push({ text: "new, random", kind: "new" })
+            if (pk0.add === "ess") v[pk0.t].push({ text: pk0.essText, kind: "new", crafted: true })
+        }
+    }
     if (fx.breach) {
         var pre = junkOf(v.p).concat(v.p.filter(function (e) { return e.kind === "hit" }))
         if (v.p.length >= caps.p) for (var br = 0; br < pre.length; br++) { pre[br].kind = "maybe"; pre[br].goes = 1 }
@@ -1428,6 +1448,153 @@ function addCards(out, p, item, st) {
         // A loop's reset leaves the item as the roll before found it.
         if (!/-reset$/.test(s.id)) cur = settle(v)
     }
+}
+
+// ------------------------------------------------------- change one mod
+
+// Every way to remove, swap or better one mod of the item (MN, 2026-12-27:
+// "ein Item scannen, einen Mod antippen, alle Möglichkeiten sehen"). `at`
+// is the mod's index in item.mods; `keep` maps other indexes to true (mods
+// that must not be hit). Each way: { id, label, use, chance (null: does not
+// work), sure, cost (a go), adds ("" | "new" | "ess" | "values"), text,
+// warn, risk (names of kept mods it can hit), off (why it does not work) }.
+// Chances are shares of equal weight, an estimate (the game's real weights
+// are not public). Whittling with a tie is not sure (coordinator,
+// 2026-12-27: the sword's Accuracy and +3 Melee are both level 36).
+function levelsOf(p, item) {
+    var got = matchMods(p, item)
+    var out = []
+    for (var i = 0; i < got.length; i++) {
+        var lv = null
+        for (var g = 0; g < p.groups.length && lv === null; g++) {
+            var gr = p.groups[g]
+            if (gr.key !== got[i].key || got[i].tier === null) continue
+            if (got[i].tier >= 1 && got[i].tier <= gr.tiers.length) lv = gr.tiers[got[i].tier - 1].level
+        }
+        out.push({ key: got[i].key, tier: got[i].tier, level: lv })
+    }
+    return out
+}
+function modWays(p, item, at, keep, priceOf) {
+    var price = function (name) { var v = priceOf ? priceOf(name) : null; return typeof v === "number" && v > 0 ? v : null }
+    keep = keep || {}
+    var m = item.mods[at]
+    if (!m) return null
+    var lv = levelsOf(p, item)
+    var t = m.t, o = t === "p" ? "s" : "p"
+    var name = label(m.lines)
+    var out = { at: at, t: t, name: name, level: lv[at].level, tier: lv[at].tier, fractured: !!m.fractured, desecrated: !!m.desecrated, crafted: !!m.crafted, remove: [], swap: [], better: [], off: [] }
+    var otherCrafted = false
+    for (var c = 0; c < item.mods.length; c++) if (c !== at && item.mods[c].crafted) otherCrafted = true
+    var hasDes = false
+    for (var d = 0; d < item.mods.length; d++) if (item.mods[d].desecrated) hasDes = true
+    var divine = { id: "divine", label: "Divine Orb", use: [used2("Divine Orb", "orb", price)], chance: 1, sure: true, adds: "values", text: "Rolls the numbers of every mod anew inside its tier. The tier stays: it makes " + name + " better or worse within T" + (out.tier === null ? "?" : out.tier) + ".", warn: "The other mods' numbers change too.", risk: [] }
+    if (item.corrupted) { out.off.push({ label: "Anything", off: "The item is corrupted: no currency changes it any more." }); return out }
+    if (m.fractured) {
+        out.off.push({ label: "Remove or swap it", off: "It is fractured: nothing removes or changes it." })
+        divine.text = "The only thing that touches it: rolls the numbers of every mod anew inside its tier."
+        out.better.push(divine)
+        return out
+    }
+    // Which mods a random pick can take: all that are not fractured, or one side.
+    var pool = function (side) { var l = []; for (var i = 0; i < item.mods.length; i++) if (!item.mods[i].fractured && (!side || item.mods[i].t === side)) l.push(i); return l }
+    var riskOf = function (list) { var r = []; for (var i = 0; i < list.length; i++) if (list[i] !== at && keep[list[i]]) r.push(label(item.mods[list[i]].lines)); return r }
+    var onSide = pool(t), all = pool("")
+    var sideOmen = pool(o).length > 0
+    var w = function (x) { x.cost = sumOf(x.use); x.risk = x.risk || []; x.warn = x.warn || ""; x.sure = x.chance === 1; return x }
+    var side = sideName(t)
+    // Removes it and adds nothing.
+    if (m.desecrated) out.remove.push(w({ id: "light", label: "Omen of Light + Orb of Annulment", use: [used2(OMEN_OF_LIGHT, "omen", price), used2("Orb of Annulment", "orb", price)], chance: 1, adds: "",
+        text: "The omen makes the Orb of Annulment remove the desecrated mod, and only that one. Nothing else is touched; its slot stays free." }))
+    var annulUse = sideOmen ? [used2(OMENS.annul[t], "omen", price), used2("Orb of Annulment", "orb", price)] : [used2("Orb of Annulment", "orb", price)]
+    out.remove.push(w({ id: "annul-side", label: (sideOmen ? (t === "p" ? "Sinistral" : "Dextral") + " Annulment + " : "") + "Orb of Annulment", use: annulUse, chance: 1 / onSide.length, adds: "",
+        text: "Removes a random " + side + (sideOmen ? " (the omen keeps the other side safe)" : "") + ", adds nothing." + (onSide.length > 1 ? "" : " It is the only " + side + " it can take."),
+        warn: onSide.length > 1 ? (onSide.length - 1) + " in " + onSide.length + " it takes another " + side + "." : "", risk: riskOf(onSide) }))
+    if (sideOmen) out.remove.push(w({ id: "annul", label: "Orb of Annulment alone", use: [used2("Orb of Annulment", "orb", price)], chance: 1 / all.length, adds: "",
+        text: "Removes any one mod that is not fractured.", warn: all.length > 1 ? (all.length - 1) + " in " + all.length + " it takes another mod." : "", risk: riskOf(all) }))
+    // Swaps it for a new random mod.
+    var low = null, ties = 0, known = true
+    for (var k = 0; k < all.length; k++) {
+        var l = lv[all[k]].level
+        if (l === null) { known = false; break }
+        if (low === null || l < low) { low = l; ties = 1 } else if (l === low) ties++
+    }
+    var whit = [used2("Omen of Whittling", "omen", price), used2("Chaos Orb", "orb", price)]
+    if (!known) out.off.push({ label: "Omen of Whittling + Chaos Orb", off: "A mod's level is not known here, so which one is the lowest is not certain." })
+    else if (lv[at].level === low) out.swap.push(w({ id: "whittle", label: "Omen of Whittling + Chaos Orb", use: whit, chance: 1 / ties, adds: "new",
+        text: "The Chaos Orb takes the mod with the lowest level (its level, not its tier: a tier counts only among mods of one kind): " + name + " (level " + low + ")" + (ties > 1 ? ", together with " + (ties - 1) + " other" + (ties > 2 ? "s" : "") + " of the same level: which one goes is not known" : "") + ". A new random mod comes in its place.",
+        warn: "Use it once, then copy again: the next lowest mod may be one you keep.", risk: ties > 1 ? riskOf(all.filter(function (x) { return lv[x].level === low })) : [] }))
+    else {
+        var lowName = ""
+        for (var q = 0; q < all.length && !lowName; q++) if (lv[all[q]].level === low) lowName = label(item.mods[all[q]].lines)
+        out.off.push({ label: "Omen of Whittling + Chaos Orb", off: "It takes the lowest mod first: " + lowName + " (level " + low + "); this one is level " + lv[at].level + "." })
+    }
+    var chaosUse = sideOmen ? [used2(OMENS.erase[t], "omen", price), used2("Chaos Orb", "orb", price)] : [used2("Chaos Orb", "orb", price)]
+    out.swap.push(w({ id: "chaos-side", label: (sideOmen ? (t === "p" ? "Sinistral" : "Dextral") + " Erasure + " : "") + "Chaos Orb", use: chaosUse, chance: 1 / onSide.length, adds: "new",
+        text: "Swaps a random " + side + " for a new random " + side + ".", warn: onSide.length > 1 ? (onSide.length - 1) + " in " + onSide.length + " it takes another " + side + "." : "", risk: riskOf(onSide) }))
+    if (sideOmen) out.swap.push(w({ id: "chaos", label: "Chaos Orb alone", use: [used2("Chaos Orb", "orb", price)], chance: 1 / all.length, adds: "new",
+        text: "Swaps any one mod for a new random one.", warn: all.length > 1 ? (all.length - 1) + " in " + all.length + " it takes another mod." : "", risk: riskOf(all) }))
+    // Swaps it for an essence's mod.
+    var ess = resetEssences(p, t, lv[at].key, price)
+    if (ess.length) {
+        var e0 = ess[0]
+        var eu = sideOmen ? [used2(e0.name, "essence", price), used2(OMENS.crystal[t], "omen", price)] : [used2(e0.name, "essence", price)]
+        var ex = w({ id: "essence", label: e0.name + (sideOmen ? " + " + (t === "p" ? "Sinistral" : "Dextral") + " Crystallisation" : ""), use: eu, chance: 1 / onSide.length, adds: "ess", essText: label(e0.lines),
+            text: "Removes a random " + side + " and adds the essence's: " + label(e0.lines) + "." + (ess.length > 1 ? " " + (ess.length - 1) + " other essence" + (ess.length > 2 ? "s" : "") + " work the same, with their own mod." : ""),
+            warn: (onSide.length > 1 ? (onSide.length - 1) + " in " + onSide.length + " it takes another " + side + ". " : "") + (otherCrafted ? "An item holds one crafted mod, and yours has one: the game refuses the essence until it is gone." : ""), risk: riskOf(onSide) })
+        if (otherCrafted) ex.chance = null
+        out.swap.push(ex)
+    }
+    // Better: the numbers inside the tier, or a new roll that starts higher.
+    out.better.push(w(divine))
+    if (out.level !== null) {
+        var hi = null
+        for (var h = 1; h < ORBS.chaos.length; h++) if (ORBS.chaos[h][1] > out.level) { hi = ORBS.chaos[h]; break }
+        if (hi) {
+            var hu = sideOmen ? [used2(OMENS.erase[t], "omen", price), used2(hi[0], "orb", price)] : [used2(hi[0], "orb", price)]
+            out.better.push(w({ id: "chaos-high", label: (sideOmen ? (t === "p" ? "Sinistral" : "Dextral") + " Erasure + " : "") + hi[0], use: hu, chance: 1 / onSide.length, adds: "new",
+                text: "Swaps a random " + side + " for a new one of level " + hi[1] + " or more: whatever comes is a higher tier than this one (level " + out.level + "). Which mod comes is random.",
+                warn: onSide.length > 1 ? (onSide.length - 1) + " in " + onSide.length + " it takes another " + side + "." : "", risk: riskOf(onSide) }))
+        }
+    }
+    if (hasDes && !m.desecrated) out.off.push({ label: "Desecrate", off: "An item holds one desecrated mod, and this one has one already." })
+    else if (m.desecrated) out.off.push({ label: "Desecrate again", off: "An item holds one desecrated mod: this one has to go first." })
+    // Safest first: ways that cannot hit a kept mod, then the surer, then the cheaper.
+    var rank = function (a, b) {
+        if ((a.chance === null) !== (b.chance === null)) return a.chance === null ? 1 : -1
+        if ((a.risk.length > 0) !== (b.risk.length > 0)) return a.risk.length > 0 ? 1 : -1
+        if ((b.chance || 0) !== (a.chance || 0)) return (b.chance || 0) - (a.chance || 0)
+        var ca = a.cost === null ? 1e12 : a.cost / (a.chance || 1), cb = b.cost === null ? 1e12 : b.cost / (b.chance || 1)
+        return ca - cb
+    }
+    out.remove.sort(rank); out.swap.sort(rank); out.better.sort(rank)
+    return out
+}
+
+/// The step a planned change of one mod puts first in the route.
+function modStep(p, item, plan, priceOf) {
+    if (!plan) return null
+    var at = -1
+    for (var i = 0; i < item.mods.length; i++) if (item.mods[i].lines.join("\n") === plan.lines) at = i
+    if (at < 0) return null
+    var mw = modWays(p, item, at, plan.keep || {}, priceOf)
+    if (!mw) return null
+    var list = mw.remove.concat(mw.swap, mw.better), x = null
+    for (var k = 0; k < list.length; k++) if (list[k].id === plan.way) x = list[k]
+    if (!x || x.chance === null) return null
+    return stepOf({ id: "change", title: (x.adds === "values" ? "Better: " : x.adds ? "Swap: " : "Remove: ") + mw.name, why: x.text, warn: x.warn + (x.risk.length ? (x.warn ? " " : "") + "It can hit what you keep: " + x.risk.join(", ") + "." : ""),
+        brief: x.label + ".", chanceOf: "Chance that it hits " + mw.name, use: x.use, chance: x.chance, cost: x.cost,
+        fx: { pick: { t: mw.t, text: label(item.mods[at].lines), sure: x.chance === 1, side: /-side$|essence|chaos-high/.test(x.id), any: x.id === "annul" || x.id === "chaos", ties: x.id === "whittle" && x.chance < 1, add: x.adds, essText: x.essText || "", values: x.adds === "values" } } })
+}
+
+/// The item now and after a way of CHANGE A MOD, as two cards.
+function modPreview(p, item, st, plan, priceOf) {
+    var s = modStep(p, item, plan, priceOf)
+    if (!s) return null
+    s.state = "now"
+    var tmp = { steps: [s] }
+    addCards(tmp, p, item, st)
+    return { start: tmp.start, step: s }
 }
 
 /// Fix two mods of the side, put Essence of the Breach on while a slot of
@@ -1571,6 +1738,20 @@ function route(p, item, st, priceOf, choice) {
         if (!lead) for (var s2 = 0; s2 < list.length; s2++) if (list[s2].state === "later") { list[s2].state = "now"; break }
         return list
     }
+    // A change planned on CHANGE A MOD goes first, in every way.
+    var planned = ok && choice && choice.change ? modStep(p, item, choice.change, priceOf) : null
+    if (planned) {
+        if (choice.skip && choice.skip.change) planned.state = "skipped"
+        else { planned.state = "now"; for (var ps0 = 0; ps0 < out.steps.length; ps0++) if (out.steps[ps0].state === "now") out.steps[ps0].state = "later" }
+    }
+    var lead0 = function (steps) {
+        if (!planned) return steps
+        // With no target yet, the planned change is the whole route.
+        var l = [planned].concat(steps.filter(function (x) { return x.title !== "Choose your target" }))
+        if (planned.state === "now") for (var q0 = 1; q0 < l.length; q0++) if (l[q0].state === "now") l[q0].state = "later"
+        return l
+    }
+    out.steps = lead0(out.steps)
     var orbSteps = finishOf(out.steps, out.done)
     if (!ok || out.steps.length < 2 || (out.steps.length && out.steps[0].title === "Choose your target")) {
         if (ok && out.done) out.steps = orbSteps
@@ -1585,7 +1766,7 @@ function route(p, item, st, priceOf, choice) {
         var cap = slotsOf({ rarity: "Rare" }, p.cls)
         var sd = sidesOf(st, { p: cap, s: cap })
         var more = [lockWay(p, item, st, sd, price), aimHigh ? breachFirstWay(p, item, st, sd, price) : null, fractureWay(p, item, st, sd, price)]
-        for (var m = 0; m < more.length; m++) if (more[m]) { more[m].steps = more[m].breach ? finishOf(more[m].steps.concat([]), false).filter(function (x) { return x.id !== "breach" }) : finishOf(more[m].steps, false); out.ways.push(more[m]) }
+        for (var m = 0; m < more.length; m++) if (more[m]) { more[m].steps = more[m].breach ? finishOf(lead0(more[m].steps.concat([])), false).filter(function (x) { return x.id !== "breach" }) : finishOf(lead0(more[m].steps), false); out.ways.push(more[m]) }
     }
     for (var w = 0; w < out.ways.length; w++) {
         var tmp = { steps: out.ways[w].steps }
