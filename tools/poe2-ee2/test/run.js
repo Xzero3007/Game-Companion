@@ -199,6 +199,44 @@ function run(EE2, host, items, log, done) {
             var f = v.filters.filter(function (x) { return x.key === "rarity" })[0]
             if (f && f.cycle) failed.push("rarity: a unique's can be changed")
         }).then(function () {
+            // Mod tags (MN, 2026-12-27): an advanced copy's mods carry the
+            // tags the game names, and every stat its trade number.
+            return EE2.check(items.RareWithImplicit, "Standard")
+        }).then(function (v) {
+            var tagged = (v.mods || []).filter(function (m) { return m.tags && m.tags.length > 0 })
+            var imp = (v.mods || []).filter(function (m) { return m.group === "fixed" })[0]
+            log("tags: " + tagged.length + " of " + (v.mods || []).length + " mods tagged, implicit " + (imp ? imp.tags.join("/") : "none"))
+            if (!imp || imp.tags.indexOf("Resistance") < 0 || tagged.length < 2) failed.push("tags: the advanced copy's tags are missing")
+            if (v.stats.some(function (s) { return (s.tag === "explicit" || s.tag === "implicit") && !(s.hash > 0) })) failed.push("tags: a stat without its number")
+            // The search from nothing beyond bases: every unique, gem,
+            // currency and map item is listed, and each one is read as if it
+            // had been copied (MN, 2026-12-27: Heart of the Well was missing).
+            return EE2.catalog()
+        }).then(function (c) {
+            var all = [].concat(c.unique, c.gem, c.currency, c.maps, c.other)
+            var hw = c.unique.filter(function (r) { return r.name === "Heart of the Well" })[0]
+            log("catalogue: " + ["unique", "gem", "currency", "maps", "other"].map(function (k) { return k + " " + c[k].length }).join(", "))
+            if (!hw || hw.kind !== "Jewel" || hw.base !== "Diamond" || !/^https:\/\/web\.poecdn\.com\/gen\/image\//.test(hw.icon)) failed.push("catalogue: Heart of the Well " + JSON.stringify(hw))
+            if (c.unique.length < 500 || c.gem.length < 1000 || c.currency.length < 600 || c.maps.length < 70 || c.other.length < 30) failed.push("catalogue: too few entries")
+            if (!c.currency.some(function (r) { return r.name === "Divine Orb" && r.kind === "Currency" }) || !c.maps.some(function (r) { return r.kind === "Waystones" }) || !c.gem.some(function (r) { return r.kind === "Support gems" })) failed.push("catalogue: kinds")
+            if (all.some(function (r) { return r.icon !== "" && !/^https:\/\/web\.poecdn\.com\/gen\/image\//.test(r.icon) })) failed.push("catalogue: a picture from another place")
+            var bad = [], i = 0
+            var step = function () {
+                if (i >= all.length) return bad
+                var r = all[i++]
+                return EE2.find(r, "Standard").then(function (v) {
+                    if (!v || v.error || v.refName !== r.name) bad.push(r.name + ": " + (v ? v.error || v.refName : "nothing"))
+                    else if (r.name === "Heart of the Well" && (v.rarity !== "Unique" || !v.atOnce || v.api !== "trade" || JSON.parse(decodeURIComponent(EE2.tradeLink().split("?q=")[1])).query.name !== "Heart of the Well")) bad.push("Heart of the Well: not searched as the unique")
+                    else if (r.name === "Divine Orb" && !v.atOnce) bad.push("Divine Orb: not searched at once")
+                    return step()
+                })
+            }
+            return step()
+        }).then(function (bad) {
+            if (bad.length) failed.push("catalogue: " + bad.length + " not read, " + bad.slice(0, 5).join("; "))
+            return EE2.find({ name: "Divine Orb\nRarity: Unique", ns: "ITEM", cat: "Currency" }, "Standard")
+        }).then(function (v) {
+            if (v && !v.error) failed.push("catalogue: a name with a line break was read")
             // The search from nothing: the bases the search knows, a Rare of
             // one without mods, and its corruption and base in the request.
             return EE2.bases(["Rider Bow", "Sapphire", "No Such Base", "Exalted Orb"])

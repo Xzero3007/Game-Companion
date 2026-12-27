@@ -213,7 +213,7 @@ Panel {
         if (!v) return []
         const order = [
             // The trade site compares defences and damage as with 20% quality.
-            { key: "properties", title: "VALUES · AT 20% QUALITY" },
+            { key: "properties", title: v.wearable || v.blank ? "VALUES · AT 20% QUALITY" : "VALUES" },
             { key: "fixed", title: "IMPLICIT · ENCHANT · RUNES" },
             { key: "prefix", title: "PREFIXES" },
             { key: "suffix", title: "SUFFIXES" },
@@ -560,6 +560,7 @@ Panel {
                 store: win.store
                 listHeight: Math.max(160, 250 + win.grow + win.demoTall)
                 onPicked: (spec) => { win.store.startBlank(spec); win.choosing = false }
+                onFound: (row) => { win.store.find(row); win.choosing = false }
             }
         }
 
@@ -935,7 +936,9 @@ Panel {
                                     readonly property var md: modelData.mod
                                     readonly property bool off: !st || st.disabled
                                     width: groupBox.width
-                                    height: Math.max(30, statText.implicitHeight + 10)
+                                    height: Math.max(30, statBox.implicitHeight + 10)
+                                    // The mod's tags, in their colours.
+                                    readonly property var tags: win.store ? win.store.tagsOf(st, md) : []
                                     readonly property bool hasRange: !!st && (st.value !== null && st.group !== "totals" || st.min !== null)
                                     Rectangle { anchors.fill: parent; color: statMouse.containsMouse && row.st ? Qt.rgba(1, 1, 1, 0.04) : "transparent" }
                                     MouseArea { id: statMouse; anchors.fill: parent; hoverEnabled: true; enabled: !!row.st; cursorShape: Qt.PointingHandCursor; onClicked: win.store.toggleStat(row.st.index) }
@@ -948,22 +951,36 @@ Panel {
                                         color: row.off ? "transparent" : Theme.accent()
                                         border.color: row.off ? "#5b5862" : Theme.accent()
                                     }
-                                    Text {
-                                        id: statText
+                                    Column {
+                                        id: statBox
                                         anchors.left: box.right
                                         anchors.leftMargin: 9
                                         anchors.right: fields.left
                                         anchors.rightMargin: 8
                                         anchors.verticalCenter: parent.verticalCenter
-                                        wrapMode: Text.WordWrap
-                                        text: row.md
-                                            ? win.modText(row.md) + (row.md.folded ? "  <font color=\"#8d8996\">(" + (row.md.folded === "totals" ? "searched under TOTALS" : "searched under VALUES") + ")</font>" : "")
-                                            : win.lineText(row.st) + (row.st.note ? "  <font color=\"#8d8996\">(" + row.st.note + ")</font>" : "") + (row.st.hidden ? "  <font color=\"#8d8996\">(" + row.st.hidden + ")</font>" : "")
-                                        textFormat: Text.StyledText
-                                        color: row.off ? Theme.muted() : Theme.text()
-                                        font.family: Theme.body
-                                        font.pixelSize: 12
-                                        style: Theme.textStyle(); styleColor: Theme.shadow
+                                        spacing: 3
+                                        Text {
+                                            id: statText
+                                            width: parent.width
+                                            wrapMode: Text.WordWrap
+                                            text: row.md
+                                                ? win.modText(row.md) + (row.md.folded ? "  <font color=\"#8d8996\">(" + (row.md.folded === "totals" ? "searched under TOTALS" : "searched under VALUES") + ")</font>" : "")
+                                                : win.lineText(row.st) + (row.st.note ? "  <font color=\"#8d8996\">(" + row.st.note + ")</font>" : "") + (row.st.hidden ? "  <font color=\"#8d8996\">(" + row.st.hidden + ")</font>" : "")
+                                            textFormat: Text.StyledText
+                                            color: row.off ? Theme.muted() : Theme.text()
+                                            font.family: Theme.body
+                                            font.pixelSize: 12
+                                            style: Theme.textStyle(); styleColor: Theme.shadow
+                                        }
+                                        Flow {
+                                            width: parent.width
+                                            spacing: 3
+                                            visible: row.tags.length > 0
+                                            Repeater {
+                                                model: row.tags
+                                                delegate: ModTag { required property string modelData; text: modelData; lit: win.store.onlyTag === modelData; opacity: row.off ? 0.6 : 1 }
+                                            }
+                                        }
                                     }
                                     Row {
                                         id: fields
