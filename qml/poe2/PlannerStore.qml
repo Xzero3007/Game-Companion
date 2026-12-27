@@ -1619,7 +1619,8 @@ QtObject {
         if (parts.indexOf("planner-mine") >= 0) tab = "mine"
         // planner-math: GEAR MATH on MN's gear (tests/pob2-gear) with his
         // Gold Ring copied.
-        if (parts.indexOf("planner-math") >= 0) { tab = "gearmath"; lastCopy = demoGoldRing }
+        // math-character: the same gear on CHARACTER (tiers, ranges, tags).
+        if (parts.indexOf("planner-math") >= 0) { tab = parts.indexOf("math-character") >= 0 ? "character" : "gearmath"; lastCopy = demoGoldRing }
         demoWear = parts.indexOf("planner-wear") >= 0
         if (parts.indexOf("planner-copy") >= 0 || demoWear) lastCopy = demoRing
         demoMain = parts.indexOf("planner-main") >= 0

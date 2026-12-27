@@ -1753,6 +1753,11 @@ pub(crate) mod tests {
             lines.push(serde_json::json!({ "id": 10 + i, "fn": "wear", "args": { "slot": slot, "item": gear(file) } }));
         }
         lines.push(serde_json::json!({ "id": 30, "fn": "gearmath", "args": { "item": gear("gold-ring.txt") } }));
+        // An amulet whose copy lacks "+20% to Maximum Quality" (a build from a
+        // code): the catalyst on it is still compared at its own 34%.
+        let bare: String = gear("amulet.txt").lines().filter(|l| !l.contains("Maximum Quality")).collect::<Vec<_>>().join("\n");
+        lines.push(serde_json::json!({ "id": 36, "fn": "gearmath", "args": { "item": bare } }));
+        lines.push(serde_json::json!({ "id": 37, "fn": "items" }));
         lines.push(serde_json::json!({ "id": 31, "fn": "save", "args": { "name": "Gear", "replace": true } }));
         lines.push(serde_json::json!({ "id": 32, "fn": "load", "args": { "file": "Gear" } }));
         lines.push(serde_json::json!({ "id": 33, "fn": "gearmath", "args": {} }));
@@ -1806,6 +1811,30 @@ pub(crate) mod tests {
         let amulet = piece(&g, "Amulet");
         assert_eq!(amulet["catalysts"]["max"], 40, "{amulet}");
         assert_eq!(amulet["catalysts"]["raised"], serde_json::json!(["+4 to Level of all Spell Skills"]), "{amulet}");
+        // The catalyst on it now changes nothing (MN's "ON IT NOW: -13% DPS").
+        let on = amulet["catalysts"]["options"].as_array().unwrap().iter().find(|o| o["current"] == true).cloned().unwrap();
+        assert_eq!(on["changes"], serde_json::json!([]), "{on}");
+        assert!(on["delta"]["dps"].as_f64().unwrap_or(0.0).abs() < 1e-6, "{on}");
+        let bare = &reply(&out, 36)["value"]["copied"]["catalysts"];
+        assert!(bare["max"].as_f64().unwrap() >= 34.0, "{bare}");
+        let on = bare["options"].as_array().unwrap().iter().find(|o| o["current"] == true).cloned().unwrap();
+        assert_eq!(on["changes"], serde_json::json!([]), "{on}");
+        // Each counted piece names every line with the tag; the tag table has
+        // the Affinity's tag first.
+        let r2 = glacial["by"].as_array().unwrap().iter().find(|b| b["slot"] == "Ring 2").cloned().unwrap();
+        assert!(r2["lines"].as_array().unwrap().iter().any(|l| l == "48% increased Cold Damage"), "{r2}");
+        let first = &g["tagTable"]["tags"][0];
+        assert_eq!(first["tag"], "Cold", "{first}");
+        assert_eq!(first["count"], 7, "{first}");
+        assert_eq!(first["affinity"], "Greater Glacial Affinity", "{first}");
+        // Tiers and ranges, in GEAR MATH and on the item cards.
+        assert_eq!(cold["tier"], 1, "{cold}");
+        assert_eq!(cold["range"], "35\u{2013}40", "{cold}");
+        let boots = piece(&g, "Boots");
+        let light = boots["lines"].as_array().unwrap().iter().find(|l| l["text"] == "+42% to Lightning Resistance").cloned().unwrap();
+        assert_eq!((light["tier"].as_u64(), light["range"].as_str()), (Some(1), Some("41\u{2013}45")), "{light}");
+        let cards = reply(&out, 37)["value"].to_string();
+        assert!(cards.contains("\"range\":\"35\u{2013}40\""), "no ranges on the item cards");
         // The copied ring: its catalysts, and where it fits nothing changes in the counts.
         let copied = &g["copied"];
         assert_eq!(copied["catalysts"]["current"], "Reaver Catalyst", "{copied}");

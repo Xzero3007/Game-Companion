@@ -2,6 +2,7 @@ import QtQuick
 import GameCompanion
 import ".."
 import "../theme.js" as Theme
+import "tags.js" as Tags
 
 // The planner's GEAR MATH tab (MN, 2026-12-27: "wo siehst du denn die cold
 // tags? bau mir auch einen rechner für so außergewöhnliche dinge ein"; "ich
@@ -49,8 +50,9 @@ Item {
     // GC_DEMO=planner-math,math-tags: the gear's tags in view; math-amulet:
     // the amulet's catalysts.
     Component.onCompleted: if (store && store.demo.indexOf("math-amulet") >= 0) pickedKey = "Amulet"
-    onMathChanged: if (math && store && store.demo.indexOf("math-tags") >= 0) tagsLater.restart()
-    Timer { id: tagsLater; interval: 400; onTriggered: left.contentY = Math.max(0, Math.min(gearHead.y, left.contentHeight - left.height)) }
+    onMathChanged: if (math && store && (store.demo.indexOf("math-tags") >= 0 || store.demo.indexOf("math-grid") >= 0)) tagsLater.restart()
+    // math-grid: the tags on the gear, piece by piece.
+    Timer { id: tagsLater; interval: 400; onTriggered: left.contentY = Math.max(0, Math.min((page.store.demo.indexOf("math-grid") >= 0 ? gridHead.y : gearHead.y), left.contentHeight - left.height)) }
 
     /// What a catalyst brings the build, as short texts.
     function gains(d) { return d && store ? store.changes(d, 3) : [] }
@@ -88,25 +90,6 @@ Item {
     component Head: Text { color: Theme.text(); font.family: Theme.display; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 2; bottomPadding: 2; style: Theme.textStyle(); styleColor: Theme.shadow }
     component Small: Text { color: Theme.muted(); font.family: Theme.display; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.5 }
     component Say: Text { width: parent ? parent.width : 0; wrapMode: Text.WordWrap; color: Theme.muted(); font.family: Theme.body; font.pixelSize: 12 }
-    // A mod's tag as the game names it: lit when a worn Affinity counts it.
-    component TagChip: Rectangle {
-        id: chip
-        property string text
-        property bool lit: false
-        width: chipText.implicitWidth + 8
-        height: chipText.implicitHeight + 2
-        color: lit ? Qt.rgba(0.88, 0.65, 0.15, 0.18) : Qt.rgba(1, 1, 1, 0.05)
-        border.width: 1
-        border.color: lit ? Theme.accent() : "#55525c"
-        Text {
-            id: chipText
-            anchors.centerIn: parent
-            text: chip.text
-            color: chip.lit ? Theme.accentLight() : Theme.dim()
-            font.family: Theme.body
-            font.pixelSize: 10
-        }
-    }
     // A piece of gear by its slot: "Ring 1 · Sorrow Knuckle".
     component Piece: Text {
         property var entry: null
@@ -129,20 +112,33 @@ Item {
     }
 
     // ------------------------------------------------ left: counts and tags
+    // MN, 2026-12-27: "links muss eine aufschlüsselung an tags und dem
+    // jeweiligen gear geben ... die übersicht die mir sagt das ich 7 cold
+    // tags habe worauf die sind und was ich austauschen kann und wo ich
+    // aufpassen muss". Each Affinity first (an empty one folded), then every
+    // tag on the gear piece by piece, then the gear's lines.
+    readonly property int leftWidth: Math.max(470, Math.round((width - 60) * 0.56))
+    /// A slot as a short column head.
+    function shortSlot(s) {
+        const names = { "Weapon 1": "Wpn", "Weapon 2": "Off", "Weapon 1 Swap": "Wpn II", "Weapon 2 Swap": "Off II", "Helmet": "Helm", "Body Armour": "Body", "Gloves": "Glove", "Boots": "Boot", "Amulet": "Amu", "Ring 1": "R1", "Ring 2": "R2", "Ring 3": "R3", "Belt": "Belt" }
+        return names[s] || s
+    }
+    property var openSteps: ({})
+
     Flickable {
         id: left
         visible: !!page.math
         x: 16
         y: 10
-        width: 500
+        width: page.leftWidth
         height: parent.height - 20
         contentHeight: leftColumn.implicitHeight + 16
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         Column {
             id: leftColumn
-            width: left.width - 10
-            spacing: 8
+            width: left.width - 12
+            spacing: 10
 
             Head { text: "AFFINITIES" }
             Say {
@@ -151,103 +147,275 @@ Item {
             }
             Repeater {
                 model: page.math ? page.math.affinities : []
-                delegate: Column {
-                    id: aff
+                delegate: Rectangle {
+                    id: affCard
                     required property var modelData
+                    readonly property var aff: modelData
+                    readonly property bool empty: aff.count === 0
+                    readonly property bool open: !empty || !!page.openSteps[aff.name]
+                    readonly property bool tight: aff.count <= aff.need
                     width: leftColumn.width
-                    spacing: 4
-                    Item { width: 1; height: 2 }
-                    Row {
-                        spacing: 8
-                        Text {
-                            text: aff.modelData.name
-                            color: Theme.text()
-                            font.family: Theme.body
-                            font.pixelSize: 14
-                            font.weight: Font.DemiBold
-                        }
-                        Tag { anchors.verticalCenter: parent.verticalCenter; text: aff.modelData.tag.toUpperCase() + " TAG"; tint: Theme.accent() }
-                    }
-                    Say {
-                        text: aff.modelData.count + " of " + aff.modelData.need + " items have a mod with the " + aff.modelData.tag + " tag"
-                            + (aff.modelData.count >= aff.modelData.need
-                                ? (aff.modelData.spare > 0 ? ": every step is on, with " + aff.modelData.spare + " to spare." : ": every step is on, none to spare.")
-                                : ": " + (aff.modelData.need - aff.modelData.count) + " more for every step.")
-                            + "  From " + aff.modelData.jewel + "."
-                        color: aff.modelData.count >= aff.modelData.need ? Theme.accentLight() : Theme.muted()
-                    }
-                    // The steps: on in gold, the rest grey; a step Path of
-                    // Building has no rule for is said so.
-                    Repeater {
-                        model: aff.modelData.steps
-                        delegate: Row {
-                            id: step
-                            required property var modelData
-                            spacing: 8
-                            width: aff.width
-                            Rectangle {
+                    height: aff2.implicitHeight + 20
+                    color: Theme.card()
+                    border.color: empty ? Theme.divider : Qt.rgba(0.88, 0.65, 0.15, 0.45)
+                    Column {
+                        id: aff2
+                        x: 12
+                        y: 10
+                        width: parent.width - 24
+                        spacing: 6
+                        Item {
+                            width: parent.width
+                            height: Math.max(affName.implicitHeight, stepsButton.height)
+                            Row {
+                                spacing: 8
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 16; height: 16
-                                color: step.modelData.active ? Theme.accent() : "transparent"
-                                border.width: 1
-                                border.color: step.modelData.active ? Theme.accent() : "#5a5862"
                                 Text {
-                                    anchors.centerIn: parent
-                                    text: step.modelData.n
-                                    color: step.modelData.active ? "#121116" : Theme.dim()
+                                    id: affName
+                                    text: affCard.aff.name
+                                    color: affCard.empty ? Theme.textSoft() : Theme.text()
+                                    font.family: Theme.body
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                }
+                                ModTag { anchors.verticalCenter: parent.verticalCenter; text: affCard.aff.tag; lit: !affCard.empty }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: affCard.aff.count + " of " + affCard.aff.need
+                                    color: affCard.aff.count >= affCard.aff.need ? Theme.accentLight() : affCard.empty ? Theme.dim() : Theme.textSoft()
                                     font.family: Theme.display
-                                    font.pixelSize: 10
+                                    font.pixelSize: 14
                                     font.weight: Font.Bold
                                 }
                             }
-                            Text {
-                                width: aff.width - 24
-                                wrapMode: Text.WordWrap
-                                text: step.modelData.text + (step.modelData.counted ? "" : "  (not in the planner's numbers)")
-                                color: step.modelData.active ? Theme.text() : Theme.dim()
-                                font.family: Theme.body
-                                font.pixelSize: 12
+                            TextButton {
+                                id: stepsButton
+                                visible: affCard.empty
+                                anchors.right: parent.right
+                                text: affCard.open ? "Hide steps" : "Show steps"
+                                height: 22; pixelSize: 10; pad: 8
+                                onClicked: { const o = Object.assign({}, page.openSteps); o[affCard.aff.name] = !o[affCard.aff.name]; page.openSteps = o }
+                            }
+                        }
+                        Say {
+                            text: (affCard.empty
+                                    ? "No worn piece has a mod with the " + affCard.aff.tag + " tag: no step is on. " + affCard.aff.need + " pieces with such a mod turn on every step."
+                                    : affCard.aff.count >= affCard.aff.need
+                                    ? (affCard.aff.spare > 0 ? "Every step is on, with " + affCard.aff.spare + " to spare." : "Every step is on, none to spare: every piece below must keep a " + affCard.aff.tag + " mod.")
+                                    : (affCard.aff.need - affCard.aff.count) + " more pieces with a " + affCard.aff.tag + " mod turn on every step.")
+                                + "  From " + affCard.aff.jewel + "."
+                            color: affCard.aff.count >= affCard.aff.need ? Theme.accentLight() : Theme.muted()
+                        }
+                        // The steps: on in gold, the rest grey.
+                        Repeater {
+                            model: affCard.open ? affCard.aff.steps : []
+                            delegate: Row {
+                                id: step
+                                required property var modelData
+                                spacing: 8
+                                width: aff2.width
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 16; height: 16
+                                    color: step.modelData.active ? Theme.accent() : "transparent"
+                                    border.width: 1
+                                    border.color: step.modelData.active ? Theme.accent() : "#5a5862"
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: step.modelData.n
+                                        color: step.modelData.active ? "#121116" : Theme.dim()
+                                        font.family: Theme.display
+                                        font.pixelSize: 10
+                                        font.weight: Font.Bold
+                                    }
+                                }
+                                Text {
+                                    width: aff2.width - 24
+                                    wrapMode: Text.WordWrap
+                                    text: step.modelData.text + (step.modelData.counted ? "" : "  (not in the planner's numbers)")
+                                    color: step.modelData.active ? Theme.text() : Theme.dim()
+                                    font.family: Theme.body
+                                    font.pixelSize: 12
+                                }
+                            }
+                        }
+                        // The pieces that count: what to keep, where to take care.
+                        Small { visible: affCard.aff.by.length > 0; topPadding: 4; text: "YOUR " + affCard.aff.by.length + " PIECES WITH A " + affCard.aff.tag.toUpperCase() + " MOD" }
+                        Column {
+                            visible: affCard.aff.by.length > 0
+                            width: aff2.width
+                            Repeater {
+                                model: affCard.aff.by
+                                delegate: Item {
+                                    id: counted
+                                    required property var modelData
+                                    required property int index
+                                    readonly property int many: (modelData.lines || []).length
+                                    width: aff2.width
+                                    height: countedCol.implicitHeight + 10
+                                    Rectangle { visible: counted.index > 0; width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.07) }
+                                    Column {
+                                        id: countedCol
+                                        y: 5
+                                        width: parent.width
+                                        spacing: 2
+                                        Item {
+                                            width: parent.width
+                                            height: pieceName.implicitHeight
+                                            Piece { id: pieceName; width: parent.width - careTag.width - 8; entry: counted.modelData }
+                                            Tag {
+                                                id: careTag
+                                                anchors.right: parent.right
+                                                text: affCard.tight ? "KEEP " + affCard.aff.tag.toUpperCase() : "SPARE"
+                                                tint: affCard.tight ? Theme.red : Theme.accent()
+                                            }
+                                        }
+                                        Repeater {
+                                            model: counted.modelData.lines || [counted.modelData.line]
+                                            delegate: Text {
+                                                required property var modelData
+                                                width: countedCol.width
+                                                leftPadding: 12
+                                                wrapMode: Text.WordWrap
+                                                text: "\u2022 " + modelData
+                                                color: Tags.tint(affCard.aff.tag)
+                                                font.family: Theme.body
+                                                font.pixelSize: 12
+                                            }
+                                        }
+                                        Text {
+                                            width: countedCol.width
+                                            leftPadding: 12
+                                            wrapMode: Text.WordWrap
+                                            text: (affCard.tight ? "Swap it only for a piece that has a " + affCard.aff.tag + " mod, or a step goes. " : "One of your spare pieces: it may go without losing a step. ")
+                                                + (counted.many > 1 ? counted.many + " of its lines carry " + affCard.aff.tag + ": crafting one away still leaves it counted."
+                                                   : "Only this one line carries " + affCard.aff.tag + ": take care when crafting it away.")
+                                            color: Theme.muted()
+                                            font.family: Theme.body
+                                            font.pixelSize: 11
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Small { visible: affCard.aff.without.length > 0 && !affCard.empty; topPadding: 4; text: "FREE TO SWAP FOR THIS AFFINITY" }
+                        Say {
+                            visible: affCard.aff.without.length > 0 && !affCard.empty
+                            text: affCard.aff.without.map(function (w) { return w.label + " " + w.name }).join(", ")
+                                + ": no " + affCard.aff.tag + " mod, so swapping " + (affCard.aff.without.length > 1 ? "them" : "it") + " changes nothing here."
+                                + (affCard.tight && affCard.aff.count >= affCard.aff.need ? " A new piece with a " + affCard.aff.tag + " mod in such a slot would give you one to spare." : "")
+                            color: Theme.textSoft()
+                        }
+                        Small { visible: affCard.aff.unknown.length > 0; topPadding: 2; text: "TAGS NOT KNOWN"; color: Theme.red }
+                        Say {
+                            visible: affCard.aff.unknown.length > 0
+                            text: affCard.aff.unknown.map(function (u) { return u.label + " " + u.name }).join(", ") + ": a mod the planner's data does not know. Copy the item with Ctrl+Alt+C in the game: the game writes the tags into that copy."
+                        }
+                        Small { visible: affCard.aff.other.length > 0; topPadding: 2; text: "IN ANOTHER WEAPON SET" }
+                        Say {
+                            visible: affCard.aff.other.length > 0
+                            text: affCard.aff.other.map(function (o) { return o.label + " " + o.name + " (\u201c" + o.line + "\u201d)" }).join(", ")
+                                + " would count too, but only the held weapon set is counted here. Whether the game counts the other set is not confirmed: hold set I, note a Cold skill's level, swap and look again."
+                        }
+                    }
+                }
+            }
+
+            // Every tag on the gear, piece by piece.
+            Head { id: gridHead; topPadding: 6; text: "TAGS ON YOUR GEAR" }
+            Say { text: "Which worn piece (held weapon set) has at least one mod with each tag; a number says how many of its lines do. The Affinities count pieces, not lines." }
+            Item {
+                id: grid
+                readonly property var table: page.math && page.math.tagTable
+                    ? { slots: page.math.tagTable.slots, tags: page.math.tagTable.tags.filter(function (t) { return Tags.shown(t.tag) }) }
+                    : { slots: [], tags: [] }
+                readonly property int nameWidth: 128
+                readonly property int cell: Math.max(26, Math.min(56, Math.floor((leftColumn.width - nameWidth - 44) / Math.max(1, table.slots.length))))
+                width: leftColumn.width
+                height: gridCol.implicitHeight
+                Column {
+                    id: gridCol
+                    width: parent.width
+                    Row {
+                        height: 20
+                        Item { width: grid.nameWidth + 44; height: 1 }
+                        Repeater {
+                            model: grid.table.slots
+                            delegate: Text {
+                                required property var modelData
+                                width: grid.cell
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                text: page.shortSlot(modelData.slot).toUpperCase()
+                                color: Theme.dim()
+                                font.family: Theme.display
+                                font.pixelSize: 9
+                                font.weight: Font.Bold
+                                font.letterSpacing: 1
                             }
                         }
                     }
-                    Item { width: 1; height: 2 }
-                    Small { visible: aff.modelData.by.length > 0; text: "COUNTED" }
                     Repeater {
-                        model: aff.modelData.by
-                        delegate: Column {
-                            id: counted
+                        model: grid.table.tags
+                        delegate: Item {
+                            id: tagRow
                             required property var modelData
-                            width: aff.width
-                            Piece { entry: counted.modelData }
-                            Text {
-                                width: parent.width
-                                leftPadding: 12
-                                wrapMode: Text.WordWrap
-                                text: "by \u201c" + counted.modelData.line + "\u201d" + (counted.modelData.loses ? "  ·  without it a step goes" : "")
-                                color: Theme.accentLight()
-                                font.family: Theme.body
-                                font.pixelSize: 11
+                            required property int index
+                            readonly property var at: {
+                                const o = {}
+                                for (let i = 0; i < modelData.pieces.length; i++) o[modelData.pieces[i].slot] = modelData.pieces[i].lines.length
+                                return o
                             }
+                            readonly property color tint: Tags.tint(modelData.tag)
+                            width: grid.width
+                            height: 24
+                            Rectangle { anchors.fill: parent; color: tagRow.index % 2 ? Qt.rgba(1, 1, 1, 0.025) : "transparent" }
+                            Rectangle { visible: !!tagRow.modelData.affinity; width: 2; height: parent.height; color: Theme.accent() }
+                            ModTag { x: 6; anchors.verticalCenter: parent.verticalCenter; text: tagRow.modelData.tag; lit: !!tagRow.modelData.affinity }
+                            Text {
+                                x: grid.nameWidth
+                                width: 40
+                                anchors.verticalCenter: parent.verticalCenter
+                                horizontalAlignment: Text.AlignRight
+                                text: tagRow.modelData.affinity ? tagRow.modelData.count + "/" + tagRow.modelData.need : String(tagRow.modelData.count)
+                                color: tagRow.modelData.affinity ? (tagRow.modelData.count >= tagRow.modelData.need ? Theme.accentLight() : Theme.text()) : Theme.muted()
+                                font.family: Theme.display
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                            }
+                            Row {
+                                x: grid.nameWidth + 44
+                                anchors.verticalCenter: parent.verticalCenter
+                                Repeater {
+                                    model: grid.table.slots
+                                    delegate: Item {
+                                        required property var modelData
+                                        readonly property int n: tagRow.at[modelData.slot] || 0
+                                        width: grid.cell
+                                        height: 16
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: 18; height: 14
+                                            visible: parent.n > 0
+                                            color: Qt.rgba(tagRow.tint.r, tagRow.tint.g, tagRow.tint.b, 0.7)
+                                            Text {
+                                                anchors.centerIn: parent
+                                                visible: parent.parent.n > 1
+                                                text: parent.parent.n
+                                                color: "#121116"
+                                                font.family: Theme.display
+                                                font.pixelSize: 10
+                                                font.weight: Font.Bold
+                                            }
+                                        }
+                                        Rectangle { anchors.centerIn: parent; visible: parent.n === 0; width: 4; height: 1; color: Theme.dim() }
+                                    }
+                                }
+                            }
+                            Accessible.role: Accessible.Row
+                            Accessible.name: tagRow.modelData.tag + ": " + tagRow.modelData.pieces.map(function (p) { return p.label }).join(", ")
                         }
                     }
-                    Small { visible: aff.modelData.without.length > 0; topPadding: 2; text: "NOT COUNTED: NO MOD WITH THE " + aff.modelData.tag.toUpperCase() + " TAG" }
-                    Say {
-                        visible: aff.modelData.without.length > 0
-                        text: aff.modelData.without.map(function (w) { return w.label + " " + w.name }).join(", ")
-                        color: Theme.dim()
-                    }
-                    Small { visible: aff.modelData.unknown.length > 0; topPadding: 2; text: "TAGS NOT KNOWN"; color: Theme.red }
-                    Say {
-                        visible: aff.modelData.unknown.length > 0
-                        text: aff.modelData.unknown.map(function (u) { return u.label + " " + u.name }).join(", ") + ": a mod the planner's data does not know. Copy the item with Ctrl+Alt+C in the game: the game writes the tags into that copy."
-                    }
-                    Small { visible: aff.modelData.other.length > 0; topPadding: 2; text: "IN ANOTHER WEAPON SET" }
-                    Say {
-                        visible: aff.modelData.other.length > 0
-                        text: aff.modelData.other.map(function (o) { return o.label + " " + o.name + " (\u201c" + o.line + "\u201d)" }).join(", ")
-                            + " would count too, but only the held weapon set is counted here. Whether the game counts the other set is not confirmed: hold set I, note a Cold skill's level, swap and look again."
-                    }
-                    Rectangle { width: aff.width; height: 1; color: Theme.divider }
                 }
             }
 
@@ -270,50 +438,45 @@ Item {
             }
 
             Head { id: gearHead; topPadding: 6; text: "YOUR GEAR, MOD BY MOD" }
-            Say { text: "The tags the game counts for Affinities and catalysts. Most come from the game's mod data; the gold ones are counted by your Affinities. A line without tags has none." }
+            Say { text: "Each line with its tier (T1 is the best that can roll on that base) and its roll range, and the tags the game counts for Affinities and catalysts; lit tags are counted by your Affinities. A gold bracket joins the lines of one mod." }
             Repeater {
                 model: page.math ? page.math.pieces.concat(page.math.jewels) : []
-                delegate: Column {
+                delegate: Rectangle {
                     id: piece
                     required property var modelData
                     width: leftColumn.width
-                    spacing: 3
-                    Item { width: 1; height: 3 }
-                    Text {
-                        width: parent.width
-                        elide: Text.ElideRight
-                        textFormat: Text.StyledText
-                        text: "<font color='" + Theme.dim() + "'>" + piece.modelData.label + "</font>  <font color='" + (page.rarityTint[piece.modelData.rarity] || "#ffffff") + "'>" + piece.modelData.name + "</font>"
-                            + (piece.modelData.corrupted ? "  <font color='" + Theme.red + "'>corrupted</font>" : "")
-                        font.family: Theme.body
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                    }
-                    Repeater {
-                        model: piece.modelData.lines.filter(function (l) { return l.kind === "implicit" || l.kind === "explicit" })
-                        delegate: Flow {
-                            id: line
-                            required property var modelData
-                            width: piece.width
-                            leftPadding: 10
-                            spacing: 4
-                            Text {
-                                text: line.modelData.text
-                                color: line.modelData.kind === "implicit" ? Theme.muted() : "#9a9af0"
-                                font.family: Theme.body
-                                font.pixelSize: 12
-                            }
-                            Repeater {
-                                model: line.modelData.tags
-                                delegate: TagChip { required property var modelData; text: modelData; lit: !!page.countedTags[modelData] }
-                            }
-                            Text {
-                                visible: line.modelData.from === "none" && line.modelData.text.indexOf("Grants Skill:") !== 0
-                                text: "tags not known"
-                                color: Theme.red
-                                font.family: Theme.body
-                                font.pixelSize: 10
-                            }
+                    height: pieceCol.implicitHeight + 16
+                    color: Theme.card()
+                    border.color: Theme.divider
+                    Column {
+                        id: pieceCol
+                        x: 10
+                        y: 8
+                        width: parent.width - 20
+                        spacing: 4
+                        Text {
+                            width: parent.width
+                            elide: Text.ElideRight
+                            textFormat: Text.StyledText
+                            text: "<font color='" + Theme.dim() + "'>" + piece.modelData.label + "</font>  <font color='" + (page.rarityTint[piece.modelData.rarity] || "#ffffff") + "'>" + piece.modelData.name + "</font>"
+                                + (piece.modelData.corrupted ? "  <font color='" + Theme.red + "'>corrupted</font>" : "")
+                            font.family: Theme.body
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                        }
+                        ModLines {
+                            width: parent.width
+                            lines: piece.modelData.lines.filter(function (l) { return l.kind === "implicit" || l.kind === "explicit" })
+                            countedTags: page.countedTags
+                        }
+                        Text {
+                            visible: piece.modelData.lines.some(function (l) { return l.from === "none" && (l.kind === "implicit" || l.kind === "explicit") && l.text.indexOf("Grants ") !== 0 })
+                            width: parent.width
+                            wrapMode: Text.WordWrap
+                            text: "A line without tags: the planner's data does not know its mod. Ctrl+Alt+C in the game copies the tags with the item."
+                            color: Theme.red
+                            font.family: Theme.body
+                            font.pixelSize: 10
                         }
                     }
                 }
@@ -322,15 +485,15 @@ Item {
     }
     WheelScroll { anchors.fill: left; flick: left; step: 90 }
 
-    Rectangle { visible: !!page.math; x: 530; y: 10; width: 1; height: parent.height - 20; color: Theme.divider }
+    Rectangle { visible: !!page.math; x: left.x + left.width + 14; y: 10; width: 1; height: parent.height - 20; color: Theme.divider }
 
     // ------------------------------------------------- right: catalysts
     Flickable {
         id: right
         visible: !!page.math
-        x: 546
+        x: left.x + left.width + 30
         y: 10
-        width: parent.width - 546 - 12
+        width: parent.width - x - 12
         height: parent.height - 20
         contentHeight: rightColumn.implicitHeight + 16
         clip: true
@@ -431,7 +594,7 @@ Item {
                                 font.pixelSize: 13
                                 font.weight: Font.DemiBold
                             }
-                            Tag { anchors.verticalCenter: parent.verticalCenter; text: opt.modelData.kind.toUpperCase(); tint: Theme.dim() }
+                            ModTag { anchors.verticalCenter: parent.verticalCenter; text: opt.modelData.kind }
                             Tag { visible: !!opt.modelData.current; anchors.verticalCenter: parent.verticalCenter; text: "ON IT NOW"; tint: Theme.accent() }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
