@@ -194,6 +194,36 @@ QtObject {
     /// Starts a search from nothing: a Rare of the base without mods
     /// ({ base, itemLevel, sockets, corrupt, exact }); nothing is asked of
     /// the trade site until SEARCH is pressed.
+    /// Everything else the search knows (uniques, gems, currency, map
+    /// items, the rest), by section; asked once, when the search from
+    /// nothing first leaves the bases or a name is typed.
+    property var catalog: null
+    property bool catalogAsked: false
+    function loadCatalog() {
+        if (catalogAsked) return
+        catalogAsked = true
+        kit("catalog", []).then(function (v) {
+            if (v) catalog = v; else catalogAsked = false
+            Companion.log("poe2", "new search: " + (v ? Object.keys(v).reduce(function (n, k) { return n + v[k].length }, 0) : 0) + " uniques, gems and other items known")
+        }, function (e) { catalogAsked = false; Companion.log("poe2", "new search: no list of items: " + e) })
+    }
+    /// Opens one row of `catalog` as if it had been copied in the game.
+    function find(row) {
+        checkedText = ""
+        error = ""
+        result = null
+        busy = true
+        shown = true
+        Companion.log("poe2", "new search: start")
+        kit("setPrefs", [kitPrefs()]).then(function () { }, function () { })
+        kit("find", [{ name: row.name, ns: row.ns, cat: row.cat, base: row.base }, league]).then(function (v) {
+            busy = false
+            if (!v || v.error) { Companion.log("poe2", "new search: " + (v ? v.error : "no result")); view = null; error = why(v ? v.error : "", v ? v.detail : ""); return }
+            view = v
+            if (v.league && v.league !== league) Poe2.setPref("league", JSON.stringify(v.league))
+            if (v.atOnce || demo.indexOf("results") >= 0) search()
+        }, function (e) { Companion.log("poe2", "new search: failed: " + e); if (e.message === "gone") return; busy = false; view = null; error = String(e.message || e) })
+    }
     function startBlank(spec) {
         checkedText = ""
         error = ""
@@ -379,6 +409,8 @@ QtObject {
         { id: "regal", name: "Regal Orb", divine: 0.0009, exalted: 0.43, chaos: 0.032, change: 0, spark: [0, 0, 1, 0, -1, 0, 0], icon: "" }] })
     function showDemo() {
         if (demo.indexOf("blank") >= 0) { shown = true; startBlank({ base: "Vile Robe", itemLevel: 80, sockets: 2, corrupt: "no", exact: true }); return }
+        // GC_DEMO=price,find: a unique jewel opened from the search from nothing.
+        if (demo.indexOf("find") >= 0) { shown = true; find({ name: "Heart of the Well", ns: "UNIQUE", cat: "", base: "Diamond" }); return }
         if (demo.indexOf("new") >= 0) { shown = true; return }
         // GC_DEMO=price,rates: the rates page with made-up numbers.
         if (demo.indexOf("rates") >= 0) { shown = true; rates = demoRates; return }

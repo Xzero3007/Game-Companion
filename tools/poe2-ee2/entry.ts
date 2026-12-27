@@ -764,6 +764,72 @@ export async function bases(names: string[]): Promise<Record<string, string>> {
   return out;
 }
 
+// The search from nothing beyond bases (MN, 2026-12-27: "das soll meine
+// Suche im Allgemeinen ersetzen, also muss ich alles finden können"): what
+// each kind of the item data is listed under, and by which name.
+const SECTION_OF: Record<string, [string, string]> = {
+  Currency: ["currency", "Currency"], Omen: ["currency", "Omens"], SoulCore: ["currency", "Runes and cores"],
+  UncutSkillGem: ["currency", "Uncut gems"], Incubator: ["currency", "Other"], AssassinCoin: ["currency", "Other"], BrequelFruit: ["currency", "Other"],
+  Map: ["maps", "Waystones"], MapFragment: ["maps", "Fragments"], MiscMapItem: ["maps", "Other"], PinnacleKey: ["maps", "Pinnacle keys"],
+  VaultKey: ["maps", "Vault keys"], Breachstone: ["maps", "Other"], ExpeditionLogbook: ["maps", "Other"], TowerAugment: ["maps", "Tablets"],
+  Charm: ["other", "Charms"], Flask: ["other", "Flasks"], Relic: ["other", "Relics"],
+};
+// EE2's names for kinds, as the game calls them.
+const KIND_NAME: Record<string, string> = { CrestShield: "Crest Shield", TowerAugment: "Tablet", Warstaff: "Quarterstaff", "": "Other" };
+const GEM_KIND: Record<string, string> = { "Active Skill Gem": "Skill gems", "Support Skill Gem": "Support gems", MetaSkillGem: "Meta gems" };
+// Kinds the game copies as an item with an item level, not as a stack.
+const AS_ITEM: Record<string, boolean> = { Map: true, Charm: true, Flask: true, Relic: true, TowerAugment: true, MiscMapItem: true };
+
+/**
+ * Everything the search knows that is not a craftable base: uniques (by
+ * their base's kind), gems, currency, map items and the rest, each
+ * { name, kind, icon, ns, cat, base }, by section.
+ */
+export async function catalog(): Promise<Record<string, any[]>> {
+  if (!loaded) await load("en");
+  const out: Record<string, any[]> = { unique: [], gem: [], currency: [], maps: [], other: [] };
+  const kindOf: Record<string, string> = {};
+  const items = Array.from(Data.ITEMS_ITERATOR('"namespace": "ITEM"'));
+  for (let k = 0; k < items.length; k++) {
+    const m: any = items[k];
+    const cat = m.craftable ? String(m.craftable.category || "") : "";
+    if (kindOf[m.refName] === undefined) kindOf[m.refName] = cat;
+    const to = SECTION_OF[cat];
+    if (to) out[to[0]].push({ name: m.refName, kind: to[1], icon: pictureOf(m.icon), ns: "ITEM", cat, base: "" });
+  }
+  const seen: Record<string, boolean> = {};
+  const uniques = Array.from(Data.ITEMS_ITERATOR('"namespace": "UNIQUE"'));
+  for (let k = 0; k < uniques.length; k++) {
+    const m: any = uniques[k];
+    if (!m.unique || seen[m.refName]) continue;
+    seen[m.refName] = true;
+    out.unique.push({ name: m.refName, kind: KIND_NAME[kindOf[m.unique.base] || ""] || kindOf[m.unique.base], icon: pictureOf(m.icon), ns: "UNIQUE", cat: "", base: m.unique.base });
+  }
+  const gems = Array.from(Data.ITEMS_ITERATOR('"namespace": "GEM"'));
+  for (let k = 0; k < gems.length; k++) {
+    const m: any = gems[k];
+    const cat = m.craftable ? String(m.craftable.category || "") : "";
+    out.gem.push({ name: m.refName, kind: GEM_KIND[cat] || "Other gems", icon: pictureOf(m.icon), ns: "GEM", cat, base: "" });
+  }
+  return out;
+}
+
+/**
+ * Opens one entry of `catalog` in the price check, as if it had been
+ * copied in the game: the text the game would copy for it, read by `check`
+ * (so a unique or a currency searches at once, as a copied one does).
+ */
+export async function find(spec: { name: string; ns: string; cat?: string; base?: string }, league: string): Promise<any> {
+  const clean = (t: any) => String(t || "").replace(/[\r\n]/g, " ");
+  const name = clean(spec.name);
+  let text: string;
+  if (spec.ns === "UNIQUE") text = "Item Class: Search\nRarity: Unique\n" + name + "\n" + clean(spec.base) + "\n--------\n";
+  else if (spec.ns === "GEM") text = "Rarity: Gem\n" + name + "\n--------\nLevel: 1\n";
+  else if (AS_ITEM[String(spec.cat)]) text = "Item Class: Search\nRarity: Normal\n" + name + "\n--------\n";
+  else text = "Item Class: Search\nRarity: Currency\n" + name + "\n--------\nStack Size: 1/10\n";
+  return check(text, league);
+}
+
 /**
  * Starts a search from nothing: a Rare of the chosen base with no mods, as
  * if it had been copied in the game. The wanted mods are added to it.

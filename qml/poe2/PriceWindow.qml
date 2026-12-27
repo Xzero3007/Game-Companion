@@ -213,7 +213,7 @@ Panel {
         if (!v) return []
         const order = [
             // The trade site compares defences and damage as with 20% quality.
-            { key: "properties", title: "VALUES · AT 20% QUALITY" },
+            { key: "properties", title: v.wearable || v.blank ? "VALUES · AT 20% QUALITY" : "VALUES" },
             { key: "fixed", title: "IMPLICIT · ENCHANT · RUNES" },
             { key: "prefix", title: "PREFIXES" },
             { key: "suffix", title: "SUFFIXES" },
@@ -560,6 +560,7 @@ Panel {
                 store: win.store
                 listHeight: Math.max(160, 250 + win.grow + win.demoTall)
                 onPicked: (spec) => { win.store.startBlank(spec); win.choosing = false }
+                onFound: (row) => { win.store.find(row); win.choosing = false }
             }
         }
 

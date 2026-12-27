@@ -407,7 +407,7 @@ var EE2 = (() => {
     }
   });
 
-  // ../../../tmp/d/ee2/renderer/node_modules/@vue/shared/dist/shared.esm-bundler.js
+  // ../../../tmp/ee2c/renderer/node_modules/@vue/shared/dist/shared.esm-bundler.js
   var shared_esm_bundler_exports = {};
   __export(shared_esm_bundler_exports, {
     EMPTY_ARR: () => EMPTY_ARR,
@@ -695,7 +695,7 @@ var EE2 = (() => {
   }
   var PatchFlagNames, slotFlagsText, GLOBALS_WHITE_LISTED, isGloballyWhitelisted, range, specialBooleanAttrs, isSpecialBooleanAttr, isBooleanAttr, unsafeAttrCharRE, attrValidationCache, propsToAttrMap, isNoUnitNumericStyleProp, isKnownHtmlAttr, isKnownSvgAttr, listDelimiterRE, propertyDelimiterRE, HTML_TAGS, SVG_TAGS, VOID_TAGS, isHTMLTag, isSVGTag, isVoidTag, escapeRE, commentStripRE, toDisplayString, replacer, EMPTY_OBJ, EMPTY_ARR, NOOP, NO, onRE, isOn, isModelListener, extend, remove, hasOwnProperty, hasOwn, isArray, isMap, isSet, isDate, isFunction, isString, isSymbol, isObject, isPromise, objectToString, toTypeString, toRawType, isPlainObject, isIntegerKey, isReservedProp, isBuiltInDirective, cacheStringFunction, camelizeRE, camelize, hyphenateRE, hyphenate, capitalize, toHandlerKey, hasChanged, invokeArrayFns, def, toNumber, _globalThis, getGlobalThis, identRE;
   var init_shared_esm_bundler = __esm({
-    "../../../tmp/d/ee2/renderer/node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
+    "../../../tmp/ee2c/renderer/node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
       init_timers();
       PatchFlagNames = {
         [1
@@ -861,7 +861,7 @@ var EE2 = (() => {
     }
   });
 
-  // ../../../tmp/d/ee2/renderer/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
+  // ../../../tmp/ee2c/renderer/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
   var reactivity_esm_bundler_exports = {};
   __export(reactivity_esm_bundler_exports, {
     EffectScope: () => EffectScope,
@@ -1657,7 +1657,7 @@ var EE2 = (() => {
   }
   var activeEffectScope, EffectScope, createDep, wasTracked, newTracked, initDepMarkers, finalizeDepMarkers, targetMap, effectTrackDepth, trackOpBit, maxMarkerBits, activeEffect, ITERATE_KEY, MAP_KEY_ITERATE_KEY, ReactiveEffect, shouldTrack, trackStack, isNonTrackableKeys, builtInSymbols, get, shallowGet, readonlyGet, shallowReadonlyGet, arrayInstrumentations, set, shallowSet, mutableHandlers, readonlyHandlers, shallowReactiveHandlers, shallowReadonlyHandlers, toShallow, getProto, mutableInstrumentations, readonlyInstrumentations, shallowInstrumentations, shallowReadonlyInstrumentations, mutableCollectionHandlers, shallowCollectionHandlers, readonlyCollectionHandlers, shallowReadonlyCollectionHandlers, reactiveMap, shallowReactiveMap, readonlyMap, shallowReadonlyMap, toReactive, toReadonly, RefImpl, shallowUnwrapHandlers, CustomRefImpl, ObjectRefImpl, ComputedRefImpl, _a, tick, queue, queued, scheduler, flush, DeferredComputedRefImpl;
   var init_reactivity_esm_bundler = __esm({
-    "../../../tmp/d/ee2/renderer/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
+    "../../../tmp/ee2c/renderer/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
       init_timers();
       init_shared_esm_bundler();
       EffectScope = class {
@@ -2058,9 +2058,9 @@ var EE2 = (() => {
     }
   });
 
-  // ../../../tmp/d/ee2/renderer/node_modules/@vue/runtime-core/dist/runtime-core.cjs.prod.js
+  // ../../../tmp/ee2c/renderer/node_modules/@vue/runtime-core/dist/runtime-core.cjs.prod.js
   var require_runtime_core_cjs_prod = __commonJS({
-    "../../../tmp/d/ee2/renderer/node_modules/@vue/runtime-core/dist/runtime-core.cjs.prod.js"(exports) {
+    "../../../tmp/ee2c/renderer/node_modules/@vue/runtime-core/dist/runtime-core.cjs.prod.js"(exports) {
       "use strict";
 
       init_timers();
@@ -7304,9 +7304,9 @@ var EE2 = (() => {
     }
   });
 
-  // ../../../tmp/d/ee2/renderer/node_modules/@vue/runtime-core/index.js
+  // ../../../tmp/ee2c/renderer/node_modules/@vue/runtime-core/index.js
   var require_runtime_core = __commonJS({
-    "../../../tmp/d/ee2/renderer/node_modules/@vue/runtime-core/index.js"(exports, module) {
+    "../../../tmp/ee2c/renderer/node_modules/@vue/runtime-core/index.js"(exports, module) {
       "use strict";
 
       init_timers();
@@ -7324,9 +7324,11 @@ var EE2 = (() => {
     addStat: () => addStat,
     bases: () => bases,
     blank: () => blank,
+    catalog: () => catalog,
     check: () => check,
     clear: () => clear2,
     estimate: () => estimate,
+    find: () => find,
     holding: () => holding2,
     icons: () => icons,
     identify: () => identify,
@@ -7408,14 +7410,14 @@ var EE2 = (() => {
     return "www.pathofexile.com";
   }
 
-  // ../../../tmp/d/ee2/renderer/src/assets/data/index.ts
+  // ../../../tmp/ee2c/renderer/src/assets/data/index.ts
   init_timers();
   init_fnv1a();
 
   // tools/poe2-ee2/shims/client-strings.ts
   init_timers();
 
-  // ../../../tmp/d/ee2/renderer/public/data/en/client_strings.js
+  // ../../../tmp/ee2c/renderer/public/data/en/client_strings.js
   init_timers();
   var client_strings_default = {
     RARITY_NORMAL: "Normal",
@@ -7598,7 +7600,7 @@ var EE2 = (() => {
     UNIDENTIFIED: new RegExp("^Unidentified(?:\\s*\\(Tier\\s*(?<tier>\\d+)\\))?$")
   };
 
-  // ../../../tmp/d/ee2/renderer/public/data/de/client_strings.js
+  // ../../../tmp/ee2c/renderer/public/data/de/client_strings.js
   init_timers();
   var client_strings_default2 = {
     RARITY_NORMAL: "Normal",
@@ -7792,14 +7794,14 @@ var EE2 = (() => {
     });
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/background/TradeData.ts
+  // ../../../tmp/ee2c/renderer/src/web/background/TradeData.ts
   init_timers();
   var import_vue2 = __toESM(require_runtime_core());
 
-  // ../../../tmp/d/ee2/renderer/node_modules/@vueuse/shared/index.mjs
+  // ../../../tmp/ee2c/renderer/node_modules/@vueuse/shared/index.mjs
   init_timers();
 
-  // ../../../tmp/d/ee2/renderer/node_modules/@vueuse/shared/node_modules/vue-demi/lib/index.mjs
+  // ../../../tmp/ee2c/renderer/node_modules/@vueuse/shared/node_modules/vue-demi/lib/index.mjs
   var lib_exports = {};
   __export(lib_exports, {
     Vue: () => Vue,
@@ -7834,7 +7836,7 @@ var EE2 = (() => {
     delete target[key];
   }
 
-  // ../../../tmp/d/ee2/renderer/node_modules/@vueuse/shared/index.mjs
+  // ../../../tmp/ee2c/renderer/node_modules/@vueuse/shared/index.mjs
   function createGlobalState(stateFactory) {
     let initialized = false;
     let state;
@@ -7896,7 +7898,7 @@ var EE2 = (() => {
     onEvent() {}
   };
 
-  // ../../../tmp/d/ee2/renderer/src/web/background/TradeData.ts
+  // ../../../tmp/ee2c/renderer/src/web/background/TradeData.ts
   var RETRY_INTERVAL_MS = 30 * 60 * 1e3;
   var UPDATE_INTERVAL_MS = 2 * 60 * 60 * 1e3;
   var INTEREST_SPAN_MS = 60 * 60 * 1e3;
@@ -8168,7 +8170,7 @@ var EE2 = (() => {
     };
   });
 
-  // ../../../tmp/d/ee2/renderer/src/parser/meta.ts
+  // ../../../tmp/ee2c/renderer/src/parser/meta.ts
   init_timers();
   var WEAPON_ONE_HANDED_MELEE = /* @__PURE__ */new Set(["One Hand Axe" /* OneHandedAxe */, "One Hand Mace" /* OneHandedMace */, "One Hand Sword" /* OneHandedSword */, "Claw" /* Claw */, "Dagger" /* Dagger */, "Rune Dagger" /* RuneDagger */, "Spear" /* Spear */, "Flail" /* Flail */]);
   var WEAPON_ONE_HANDED = /* @__PURE__ */new Set(["Sceptre" /* Sceptre */, "Wand" /* Wand */].concat(_toConsumableArray(WEAPON_ONE_HANDED_MELEE)));
@@ -8184,16 +8186,16 @@ var EE2 = (() => {
   var MAGIC_ONLY_OR_UNIQUE_ITEM = /* @__PURE__ */new Set(["Flask" /* Flask */, "Tincture" /* Tincture */, "Voidstone" /* Voidstone */, "Sanctum Relic" /* SanctumRelic */, "Charm" /* Charm */]);
   var CONSUMABLE_CRAFTABLE_ITEM = /* @__PURE__ */new Set(["Map" /* Map */, "TowerAugment" /* Tablet */]);
 
-  // ../../../tmp/d/ee2/renderer/src/parser/ParsedItem.ts
+  // ../../../tmp/ee2c/renderer/src/parser/ParsedItem.ts
   init_timers();
   function itemIsModifiable(item) {
     return item.info.craftable && !item.isCorrupted && !item.isMirrored && !item.isSanctified;
   }
 
-  // ../../../tmp/d/ee2/renderer/src/assets/data/interfaces.ts
+  // ../../../tmp/ee2c/renderer/src/assets/data/interfaces.ts
   init_timers();
 
-  // ../../../tmp/d/ee2/renderer/src/assets/data/index.ts
+  // ../../../tmp/ee2c/renderer/src/assets/data/index.ts
   var ITEM_DROP;
   var CLIENT_STRINGS;
   var CLIENT_STRINGS_REF;
@@ -8862,13 +8864,13 @@ var EE2 = (() => {
     });
   }
 
-  // ../../../tmp/d/ee2/renderer/src/parser/index.ts
+  // ../../../tmp/ee2c/renderer/src/parser/index.ts
   init_timers();
 
-  // ../../../tmp/d/ee2/renderer/src/parser/Parser.ts
+  // ../../../tmp/ee2c/renderer/src/parser/Parser.ts
   init_timers();
 
-  // ../../../tmp/d/ee2/renderer/node_modules/neverthrow/dist/index.es.js
+  // ../../../tmp/ee2c/renderer/node_modules/neverthrow/dist/index.es.js
   init_timers();
   var defaultErrorConfig = {
     withStackTrace: false
@@ -9384,10 +9386,10 @@ var EE2 = (() => {
   };
   var fromThrowable = Result.fromThrowable;
 
-  // ../../../tmp/d/ee2/renderer/src/parser/modifiers.ts
+  // ../../../tmp/ee2c/renderer/src/parser/modifiers.ts
   init_timers();
 
-  // ../../../tmp/d/ee2/renderer/src/parser/advanced-mod-desc.ts
+  // ../../../tmp/ee2c/renderer/src/parser/advanced-mod-desc.ts
   init_timers();
   var SCOURGE_LINE = " (scourge)";
   var AUGMENT_LINE = " (rune)";
@@ -9607,7 +9609,7 @@ var EE2 = (() => {
     return Math.trunc((res + Number.EPSILON) * rounding) / rounding;
   }
 
-  // ../../../tmp/d/ee2/renderer/src/parser/modifiers.ts
+  // ../../../tmp/ee2c/renderer/src/parser/modifiers.ts
   function sumStatsByModType(mods) {
     const out = [];
     {
@@ -9837,7 +9839,7 @@ var EE2 = (() => {
   var EXPLICIT_MOD_TYPES = /* @__PURE__ */new Set(["explicit" /* Explicit */, "fractured" /* Fractured */, "veiled" /* Veiled */, "desecrated" /* Desecrated */, "crafted" /* Crafted */, "sanctum" /* Sanctum */]);
   var INTERNAL_AUGMENT_TYPES = /* @__PURE__ */new Set(["rune" /* Augment */, "added-rune" /* AddedAugment */]);
 
-  // ../../../tmp/d/ee2/renderer/src/parser/stat-translations.ts
+  // ../../../tmp/ee2c/renderer/src/parser/stat-translations.ts
   init_timers();
   var LOCALIZED_PAREN_LEFT = /^\s*(?:\(|（)/;
   var LOCALIZED_PAREN_RIGHT = /(?:\)|）)\s*$/;
@@ -10246,7 +10248,7 @@ var EE2 = (() => {
     }
   }
 
-  // ../../../tmp/d/ee2/renderer/src/parser/magic-name.ts
+  // ../../../tmp/ee2c/renderer/src/parser/magic-name.ts
   init_timers();
   function magicBasetype(name) {
     let separator = " ";
@@ -10277,7 +10279,7 @@ var EE2 = (() => {
     return result.length ? result[0].name : void 0;
   }
 
-  // ../../../tmp/d/ee2/renderer/src/parser/calc-q20.ts
+  // ../../../tmp/ee2c/renderer/src/parser/calc-q20.ts
   init_timers();
   var QUALITY_STATS = {
     ARMOUR: {
@@ -10457,7 +10459,7 @@ var EE2 = (() => {
     return flat * (1 + incrPct / 100) * (1 + morePct / 100);
   }
 
-  // ../../../tmp/d/ee2/renderer/src/parser/augment-builder.ts
+  // ../../../tmp/ee2c/renderer/src/parser/augment-builder.ts
   init_timers();
   function selectAugmentEffectByItemCategory(category, rune) {
     if (!rune) return;
@@ -10521,10 +10523,10 @@ var EE2 = (() => {
     return bases2;
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/item-editor/augment.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/item-editor/augment.ts
   init_timers();
 
-  // ../../../tmp/d/ee2/renderer/src/parser/calc-base.ts
+  // ../../../tmp/ee2c/renderer/src/parser/calc-base.ts
   init_timers();
   function recalculateItemProperties(newItem, oldItem) {
     if (newItem.category !== oldItem.category || !newItem.category) return;
@@ -10605,7 +10607,7 @@ var EE2 = (() => {
     return damage;
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/item-editor/augment.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/item-editor/augment.ts
   function useAugment(item, augment, index) {
     if (!item.augmentSockets || item.augmentSockets.augments.length < index) {
       throw new Error("Augment index out of bounds");
@@ -10645,7 +10647,7 @@ var EE2 = (() => {
     recalculateItemProperties(item, oldItem);
   }
 
-  // ../../../tmp/d/ee2/renderer/src/parser/utils.ts
+  // ../../../tmp/ee2c/renderer/src/parser/utils.ts
   init_timers();
   function combinations(arr) {
     return arr.reduce((acc, curr) => [].concat(_toConsumableArray(acc), _toConsumableArray(acc.map(a => [].concat(_toConsumableArray(a), [curr])))), [[]]);
@@ -10654,7 +10656,7 @@ var EE2 = (() => {
     return arr.reduce((a, b) => a + b, 0) / arr.length;
   }
 
-  // ../../../tmp/d/ee2/renderer/src/parser/Parser.ts
+  // ../../../tmp/ee2c/renderer/src/parser/Parser.ts
   var LANGUAGE_DETECTOR = [{
     lang: "en",
     displayLang: "English",
@@ -12694,17 +12696,17 @@ var EE2 = (() => {
     return section[0].startsWith(CLIENT_STRINGS.RARITY) && section[1] !== void 0;
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/create-presets.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/create-presets.ts
   init_timers();
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/create-item-filters.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/create-item-filters.ts
   init_timers();
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/trade/common.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/trade/common.ts
   init_timers();
   var import_vue4 = __toESM(require_runtime_core());
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/trade/RateLimiter.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/trade/RateLimiter.ts
   init_timers();
   var import_vue3 = __toESM(require_runtime_core());
   var RateLimiter = class {
@@ -12847,7 +12849,7 @@ var EE2 = (() => {
     }
   };
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/trade/common.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/trade/common.ts
   function apiToSatisfySearch(item, stats, filters) {
     if (stats.some(s => !s.disabled)) {
       return "trade";
@@ -12982,10 +12984,10 @@ var EE2 = (() => {
     }
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/trade/pathofexile-trade.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/trade/pathofexile-trade.ts
   init_timers();
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/interfaces.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/interfaces.ts
   init_timers();
   var _INTERNAL_TRADE_IDS = [
   // #region DO NOT ADD OR REMOVE
@@ -12997,7 +12999,7 @@ var EE2 = (() => {
   "item.reload_time", "item.rarity_magic", "item.map_revives", "item.map_pack_size", "item.map_drop_chance", "item.map_item_rarity", "item.map_magic_monsters", "item.map_rare_monsters", "item.map_gold", "item.runic_ward", "item.duplicates"];
   var INTERNAL_TRADE_IDS = _INTERNAL_TRADE_IDS;
 
-  // ../../../tmp/d/ee2/renderer/node_modules/dot-prop/index.js
+  // ../../../tmp/ee2c/renderer/node_modules/dot-prop/index.js
   init_timers();
   var isObject2 = value => {
     const type = typeof value;
@@ -13277,7 +13279,7 @@ var EE2 = (() => {
   };
   var DateTime = DT;
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/trade/Cache.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/trade/Cache.ts
   init_timers();
 
   // tools/poe2-ee2/shims/object-hash.ts
@@ -13291,7 +13293,7 @@ var EE2 = (() => {
     sha1: stable
   };
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/trade/Cache.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/trade/Cache.ts
   var CACHE_TTL = 300;
   var Cache = class {
     constructor() {
@@ -13351,7 +13353,7 @@ var EE2 = (() => {
     };
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/trends/getDetailsId.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/trends/getDetailsId.ts
   init_timers();
   function getCurrencyDetailsId(id) {
     if (!TRADE_TAG_TO_REF.has(id)) {
@@ -13369,7 +13371,7 @@ var EE2 = (() => {
     };
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/trade/pathofexile-trade.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/trade/pathofexile-trade.ts
   var CATEGORY_TO_TRADE_ID = /* @__PURE__ */new Map([["Map" /* Map */, "map"], ["Abyss Jewel" /* AbyssJewel */, "jewel.abyss"], ["Amulet" /* Amulet */, "accessory.amulet"], ["Belt" /* Belt */, "accessory.belt"], ["Body Armour" /* BodyArmour */, "armour.chest"], ["Boots" /* Boots */, "armour.boots"], ["Bow" /* Bow */, "weapon.bow"], ["Claw" /* Claw */, "weapon.claw"], ["Dagger" /* Dagger */, "weapon.dagger"], ["Fishing Rod" /* FishingRod */, "weapon.rod"], ["Flask" /* Flask */, "flask"], ["Gloves" /* Gloves */, "armour.gloves"], ["Helmet" /* Helmet */, "armour.helmet"], ["Jewel" /* Jewel */, "jewel"], ["One Hand Axe" /* OneHandedAxe */, "weapon.oneaxe"], ["One Hand Mace" /* OneHandedMace */, "weapon.onemace"], ["One Hand Sword" /* OneHandedSword */, "weapon.onesword"], ["Quiver" /* Quiver */, "armour.quiver"], ["Ring" /* Ring */, "accessory.ring"], ["Rune Dagger" /* RuneDagger */, "weapon.runedagger"], ["Sceptre" /* Sceptre */, "weapon.sceptre"], ["Shield" /* TowerShield */, "armour.towershield"], ["Targe" /* Targe */, "armour.targe"], ["CrestShield" /* CrestShield */, "armour.crestshield"], ["Staff" /* Staff */, "weapon.staff"], ["TrapTool" /* Trap */, "weapon.trap"], ["Two Hand Axe" /* TwoHandedAxe */, "weapon.twoaxe"], ["Two Hand Mace" /* TwoHandedMace */, "weapon.twomace"], ["Two Hand Sword" /* TwoHandedSword */, "weapon.twosword"], ["Wand" /* Wand */, "weapon.wand"], ["Warstaff" /* Warstaff */, "weapon.warstaff"], ["Cluster Jewel" /* ClusterJewel */, "jewel.cluster"], ["Heist Blueprint" /* HeistBlueprint */, "heistmission.blueprint"], ["Heist Contract" /* HeistContract */, "heistmission.contract"], ["Heist Tool" /* HeistTool */, "heistequipment.heisttool"], ["Heist Brooch" /* HeistBrooch */, "heistequipment.heistreward"], ["Heist Gear" /* HeistGear */, "heistequipment.heistweapon"], ["Heist Cloak" /* HeistCloak */, "heistequipment.heistutility"], ["Trinket" /* Trinket */, "accessory.trinket"], ["Sanctum Relic" /* SanctumRelic */, "sanctum.relic"], ["Tincture" /* Tincture */, "tincture"], ["Charm" /* Charm */, "flask.charm"], ["Crossbow" /* Crossbow */, "weapon.crossbow"], ["Skill Gem" /* SkillGem */, "gem.activegem"], ["Support Gem" /* SupportGem */, "gem.supportgem"], ["Meta Gem" /* MetaGem */, "gem.metagem"], ["Focus" /* Focus */, "armour.focus"], ["Spear" /* Spear */, "weapon.spear"], ["Flail" /* Flail */, "weapon.flail"], ["Buckler" /* Buckler */, "armour.buckler"], ["TowerAugment" /* Tablet */, "map.tablet"], ["MapFragment" /* MapFragment */, "map.fragment"], ["Talisman" /* Talisman */, "weapon.talisman"], ["Waystone" /* Waystone */, "map.waystone"]]);
   var TOTAL_MODS_TEXT = {
     EMPTY_MODIFIERS: ["# Empty Modifiers", "# Empty Prefix Modifiers", "# Empty Suffix Modifiers"],
@@ -14618,7 +14620,7 @@ var EE2 = (() => {
     return countFilter;
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/common.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/common.ts
   init_timers();
   function maxUsefulItemLevel(category) {
     var _a2;
@@ -14670,7 +14672,7 @@ var EE2 = (() => {
     };
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/create-item-filters.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/create-item-filters.ts
   var SPECIAL_SUPPORT_GEM = ["Empower Support", "Enlighten Support", "Enhance Support"];
   var CATEGORIES_WITH_USEFUL_QUALITY = /* @__PURE__ */new Set(["Flask" /* Flask */, "Charm" /* Charm */, "Tincture" /* Tincture */].concat(_toConsumableArray(WEAPON), _toConsumableArray(ARMOUR)));
   function createFilters(item, opts) {
@@ -15217,10 +15219,10 @@ var EE2 = (() => {
     return prev;
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/create-stat-filters.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/create-stat-filters.ts
   init_timers();
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/util.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/util.ts
   init_timers();
   function decimalPlaces(value, dp) {
     if (typeof dp === "number") {
@@ -15246,10 +15248,10 @@ var EE2 = (() => {
     return method((res + Number.EPSILON) * rounding) / rounding;
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/pseudo/index.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/pseudo/index.ts
   init_timers();
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/pseudo/item-property.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/pseudo/item-property.ts
   init_timers();
   function filterItemProp(ctx) {
     if (ARMOUR.has(ctx.item.category)) {
@@ -15577,7 +15579,7 @@ var EE2 = (() => {
     return filter;
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/pseudo/index.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/pseudo/index.ts
   var RESISTANCES_INFO = [{
     ref: stat("#% to All Resistances"),
     elements: ["fire", "cold", "lightning"],
@@ -16225,7 +16227,7 @@ var EE2 = (() => {
   }
   var PSEUDO_REF_SET = /* @__PURE__ */new Set([].concat(_toConsumableArray(PSEUDO_RULES.flatMap(rule => rule.stats.map(stat2 => stat2.ref))), _toConsumableArray(PSEUDO_RULES.flatMap(rule => rule.stats.map(stat2 => stat2.ref)).map(i => i.replaceAll("+#", "#"))), _toConsumableArray(PSEUDO_RULES.flatMap(rule => rule.stats.map(stat2 => stat2.ref)).map(i => i.replaceAll("-#", "#")))));
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/pseudo/atzoatl-rules.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/pseudo/atzoatl-rules.ts
   init_timers();
   var RULES = [
     // { ref: stat("Has Room: Banquet Hall"), remove: true },
@@ -16426,7 +16428,7 @@ var EE2 = (() => {
     }
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/pseudo/reflection-rules.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/pseudo/reflection-rules.ts
   init_timers();
   var RULES2 = [
     // { ref: stat("Reflection of the Breachlord (Difficulty #)") },
@@ -16469,7 +16471,7 @@ var EE2 = (() => {
     }
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/pseudo/missing-fractured-rules.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/pseudo/missing-fractured-rules.ts
   init_timers();
   function applyRules3(filters, explicitStats) {
     if (filters.some(f => f.tag === "fractured" /* Fractured */)) return;
@@ -16479,7 +16481,7 @@ var EE2 = (() => {
     filters.push.apply(filters, _toConsumableArray(asFractured));
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/pseudo/anointments.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/pseudo/anointments.ts
   init_timers();
   var EMOTIONS = ["Diluted Liquid Ire", "Diluted Liquid Guilt", "Diluted Liquid Greed", "Liquid Paranoia", "Liquid Envy", "Liquid Disgust", "Liquid Despair", "Concentrated Liquid Fear", "Concentrated Liquid Suffering", "Concentrated Liquid Isolation", "Potent Liquid Melancholy", "Potent Liquid Ferocity", "Potent Liquid Contempt"];
   var HARDCODED_HIGH_VALUE_OILS = /* @__PURE__ */new Set(["Concentrated Liquid Isolation", "Potent Liquid Ferocity", "Potent Liquid Contempt"]);
@@ -16515,7 +16517,7 @@ var EE2 = (() => {
     }
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/pseudo/utils.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/pseudo/utils.ts
   init_timers();
   function _findAndResolveByRef(name, modType, itemCategory, hint) {
     const statOrGroup = STAT_BY_REF_V2(name);
@@ -16567,7 +16569,7 @@ var EE2 = (() => {
     };
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/pseudo/maps.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/pseudo/maps.ts
   init_timers();
   var PSEUDO = {
     EXPLICIT_MODIFIERS: stat("# Modifiers")
@@ -16711,7 +16713,7 @@ var EE2 = (() => {
     }
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/create-stat-filters.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/create-stat-filters.ts
   function createExactStatFilters(item, statsByType, opts) {
     var _ctx$filters;
     performance.mark("create-exact-filters-start");
@@ -17442,7 +17444,7 @@ var EE2 = (() => {
     return maxAmount;
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/create-unique-filters.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/create-unique-filters.ts
   init_timers();
   var PRESET_UNIQUES = /* @__PURE__ */new Set(["Mageblood"]);
   function createUniquePresets(item, opts) {
@@ -17532,7 +17534,7 @@ var EE2 = (() => {
     return ctx.filters;
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/filters/create-presets.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/filters/create-presets.ts
   var ROMAN_NUMERALS = ["I", "II", "III", "IV", "V"];
   function createPresets(item, opts) {
     var _a2;
@@ -17589,7 +17591,7 @@ var EE2 = (() => {
     };
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/price-check/trade/pathofexile-bulk.ts
+  // ../../../tmp/ee2c/renderer/src/web/price-check/trade/pathofexile-bulk.ts
   init_timers();
   var cache2 = new Cache();
   function requestTradeResultList2(body, leagueId) {
@@ -17683,7 +17685,7 @@ var EE2 = (() => {
     });
   }
 
-  // ../../../tmp/d/ee2/renderer/src/web/background/Leagues.ts
+  // ../../../tmp/ee2c/renderer/src/web/background/Leagues.ts
   init_timers();
   var import_vue6 = __toESM(require_runtime_core());
   var useLeagues = createGlobalState(() => {
@@ -19013,6 +19015,111 @@ var EE2 = (() => {
         if (m.namespace === "ITEM" && wanted[m.refName] && out[m.refName] === void 0) out[m.refName] = pictureOf(m.icon);
       }
       return out;
+    });
+  }
+  var SECTION_OF = {
+    Currency: ["currency", "Currency"],
+    Omen: ["currency", "Omens"],
+    SoulCore: ["currency", "Runes and cores"],
+    UncutSkillGem: ["currency", "Uncut gems"],
+    Incubator: ["currency", "Other"],
+    AssassinCoin: ["currency", "Other"],
+    BrequelFruit: ["currency", "Other"],
+    Map: ["maps", "Waystones"],
+    MapFragment: ["maps", "Fragments"],
+    MiscMapItem: ["maps", "Other"],
+    PinnacleKey: ["maps", "Pinnacle keys"],
+    VaultKey: ["maps", "Vault keys"],
+    Breachstone: ["maps", "Other"],
+    ExpeditionLogbook: ["maps", "Other"],
+    TowerAugment: ["maps", "Tablets"],
+    Charm: ["other", "Charms"],
+    Flask: ["other", "Flasks"],
+    Relic: ["other", "Relics"]
+  };
+  var KIND_NAME = {
+    CrestShield: "Crest Shield",
+    TowerAugment: "Tablet",
+    Warstaff: "Quarterstaff",
+    "": "Other"
+  };
+  var GEM_KIND = {
+    "Active Skill Gem": "Skill gems",
+    "Support Skill Gem": "Support gems",
+    MetaSkillGem: "Meta gems"
+  };
+  var AS_ITEM = {
+    Map: true,
+    Charm: true,
+    Flask: true,
+    Relic: true,
+    TowerAugment: true,
+    MiscMapItem: true
+  };
+  function catalog() {
+    return __async(this, null, function* () {
+      if (!loaded) yield load2("en");
+      const out = {
+        unique: [],
+        gem: [],
+        currency: [],
+        maps: [],
+        other: []
+      };
+      const kindOf = {};
+      const items = Array.from(ITEMS_ITERATOR('"namespace": "ITEM"'));
+      for (let k = 0; k < items.length; k++) {
+        const m = items[k];
+        const cat = m.craftable ? String(m.craftable.category || "") : "";
+        if (kindOf[m.refName] === void 0) kindOf[m.refName] = cat;
+        const to = SECTION_OF[cat];
+        if (to) out[to[0]].push({
+          name: m.refName,
+          kind: to[1],
+          icon: pictureOf(m.icon),
+          ns: "ITEM",
+          cat,
+          base: ""
+        });
+      }
+      const seen = {};
+      const uniques = Array.from(ITEMS_ITERATOR('"namespace": "UNIQUE"'));
+      for (let k = 0; k < uniques.length; k++) {
+        const m = uniques[k];
+        if (!m.unique || seen[m.refName]) continue;
+        seen[m.refName] = true;
+        out.unique.push({
+          name: m.refName,
+          kind: KIND_NAME[kindOf[m.unique.base] || ""] || kindOf[m.unique.base],
+          icon: pictureOf(m.icon),
+          ns: "UNIQUE",
+          cat: "",
+          base: m.unique.base
+        });
+      }
+      const gems = Array.from(ITEMS_ITERATOR('"namespace": "GEM"'));
+      for (let k = 0; k < gems.length; k++) {
+        const m = gems[k];
+        const cat = m.craftable ? String(m.craftable.category || "") : "";
+        out.gem.push({
+          name: m.refName,
+          kind: GEM_KIND[cat] || "Other gems",
+          icon: pictureOf(m.icon),
+          ns: "GEM",
+          cat,
+          base: ""
+        });
+      }
+      return out;
+    });
+  }
+  function find(spec, league) {
+    return __async(this, null, function* () {
+      const clean = t3 => String(t3 || "").replace(/[\r\n]/g, " ");
+      const name = clean(spec.name);
+      let text;
+      if (spec.ns === "UNIQUE") text = "Item Class: Search\nRarity: Unique\n" + name + "\n" + clean(spec.base) + "\n--------\n";else if (spec.ns === "GEM") text = "Rarity: Gem\n" + name + "\n--------\nLevel: 1\n";else if (AS_ITEM[String(spec.cat)]) text = "Item Class: Search\nRarity: Normal\n" + name + "\n--------\n";else text = "Item Class: Search\nRarity: Currency\n" + name + "\n--------\nStack Size: 1/10\n";
+      return check(text, league);
     });
   }
   function blank(spec, league) {
