@@ -449,11 +449,85 @@ assert.equal(K.percent(0.25), '25 %')
     const by = {}
     for (const r of cst.rows) by[K.sourceOf(r)] = (by[K.sourceOf(r)] || 0) + 1
     assert.ok(by.roll > 10 && by.ess > 0 && by.des > 0 && by.blood > 0, JSON.stringify(by))
-    assert.deepEqual(K.SOURCES.map((x) => x.key), ['roll', 'ess', 'des', 'blood'])
+    assert.deepEqual(K.SOURCES.map((x) => x.key), ['roll', 'ess', 'des', 'blood', 'alloy'])
     const lordRow = cst.rows.find((r) => r.lord)
     assert.equal(K.sourceOf(lordRow), 'des')
     const corr = K.corruptionsOf(data, 'Plumed Cap')
     assert.ok(corr.length > 0 && corr.every((c) => c.lines.length > 0))
+}
+
+// Alloys, crafted mods and Astrid's Creativity (MN, 2026-12-27: "die app
+// kennt noch immer die alloys nicht und auch astrids creativity nicht").
+// MN's Wrath Mast (Gelid Staff): magic +4 → Greater Essence of Sorcery →
+// Astrid's Creativity → Transcendent Alloy → exalts → Jawbone.
+{
+    assert.equal(data.alloys.length, 13)
+    assert.equal(data.alloys.find((a) => a.n === 'Transcendent Alloy').m.Staff, 'AlloyCastSpeedDamageAsExtraColdHybrid1')
+    assert.ok(data.alloys.every((a) => Object.values(a.m).every((id) => data.alloyMods[id])), 'every alloy mod is in the data')
+    assert.ok(data.sockets.some((x) => x.n === "Astrid's Creativity"))
+    const W = [['p:GlobalIncreaseSpellSkillGemLevelWeapon', 1], ['p:StaffMoreSpellDamage', 0], ['p:DamageGainedAsLightning', 0],
+        ['s:CastSpeedDamageAsExtraColdHybrid@alloy', 0], ['s:FreezeDamageIncrease', 0], ['s:ManaGainedFromEnemyDeath', 0]]
+    const wants = {}
+    for (const [k, v] of W) wants[k] = v
+    // The finished staff: two crafted mods, the rune allows them.
+    const done = K.parseItem(fs.readFileSync(path.join(__dirname, 'poe2-items', 'staff-wrath-mast.txt'), 'utf8'), data.bases)
+    assert.equal(done.craftedMax, 2)
+    const sp = K.pool(data, done.base, done.ilvl)
+    const ag = sp.groups.find((g) => g.key === 's:CastSpeedDamageAsExtraColdHybrid@alloy')
+    assert.ok(ag && ag.only && ag.alloy[0].name === 'Transcendent Alloy')
+    assert.equal(K.sourceOf({ alloy: ag.alloy }), 'alloy')
+    assert.deepEqual(K.matchMods(sp, done).map((g) => g.key), W.map((x) => x[0]).slice(0, 1).concat(['p:DamageGainedAsLightning', 'p:StaffMoreSpellDamage', 's:FreezeDamageIncrease', 's:ManaGainedFromEnemyDeath', 's:CastSpeedDamageAsExtraColdHybrid@alloy']))
+    const dst = K.state(sp, done, wants)
+    assert.ok(dst.reached)
+    // Tap Freeze: both crafted slots are taken, so no alloy works.
+    const fz = K.modWays(sp, done, 3, {}, () => 1)
+    const fzA = fz.swap.filter((x) => /^alloy:/.test(x.id))
+    assert.ok(fzA.length > 0 && fzA.every((x) => x.chance === null && /two crafted mods/.test(x.warn)))
+    // Tap the alloy's own mod: one crafted slot is free again; the suffixes
+    // are full, so another alloy needs no omen and takes 1 of the 3.
+    const al = K.modWays(sp, done, 5, {}, () => 1)
+    const mys = al.swap.find((x) => x.id === 'alloy:Mystic Alloy')
+    assert.ok(mys && Math.abs(mys.chance - 1 / 3) < 1e-9 && mys.use.length === 1)
+    // From the magic staff: the route MN took.
+    const magic = K.parseItem('Item Class: Staves\nRarity: Magic\nSorceror\'s Gelid Staff of the Prodigy\n--------\nItem Level: 82\n--------\n{ Implicit Modifier }\n+1 to Level of all Spell Skills (implicit)\n--------\n{ Prefix Modifier "Sorceror\'s" (Tier: 1) — Caster, Gem }\n+4 to Level of all Spell Skills\n{ Suffix Modifier "of the Prodigy" (Tier: 3) — Attribute }\n+25(25-27) to Intelligence\n', data.bases)
+    assert.equal(magic.craftedMax, 1)
+    const mp = K.pool(data, magic.base, magic.ilvl)
+    const mst = K.state(mp, magic, wants)
+    const r1 = K.route(mp, magic, mst, () => 1)
+    const ids = r1.steps.map((x) => x.id)
+    assert.deepEqual(ids.filter((x) => x), ['rare', 'astrid', 'alloy', 'fill', 'bone', 'finish'])
+    const rare = r1.steps.find((x) => x.id === 'rare')
+    assert.ok(/Essence of Sorcery/.test(rare.use[0].name))
+    const astrid = r1.steps.find((x) => x.id === 'astrid')
+    assert.ok(astrid.use.some((u) => u.name === "Astrid's Creativity"))
+    const alloy = r1.steps.find((x) => x.id === 'alloy')
+    assert.equal(alloy.chance, 1, 'the one suffix it can take is Intelligence')
+    assert.deepEqual(alloy.use.map((u) => u.name), ['Omen of Dextral Crystallisation', 'Transcendent Alloy'])
+    assert.ok(alloy.slots.s.some((e) => e.crafted && e.kind === 'hit'))
+    // Last, on the full suffixes, as MN did it: no omen, 1 in 3.
+    const r2 = K.route(mp, magic, mst, () => 1, { way: { alloy: 'last' } })
+    const ids2 = r2.steps.map((x) => x.id).filter((x) => x)
+    assert.ok(ids2.indexOf('alloy') > ids2.indexOf('fill'))
+    const late = r2.steps.find((x) => x.id === 'alloy')
+    assert.ok(Math.abs(late.chance - 1 / 3) < 1e-9 && late.use.length === 1 && /prefixes are safe/.test(late.why))
+    // Omen of Abyssal Echoes: two looks at the Well of Souls.
+    const b1 = r1.steps.find((x) => x.id === 'bone')
+    const r3 = K.route(mp, magic, mst, () => 1, { way: { bone: 'echo' } })
+    const b3 = r3.steps.find((x) => x.id === 'bone')
+    assert.ok(b3.chance > b1.chance && b3.use.some((u) => u.name === 'Omen of Abyssal Echoes'))
+    assert.ok(Math.abs(b3.chance - (1 - Math.pow(1 - b1.chance, 2))) < 1e-9)
+    // Two alloys fill both crafted slots: the essence is left out then.
+    const w2 = Object.assign({}, wants, { 's:MaximumElementalInfusion@alloy': 0 })
+    delete w2['s:ManaGainedFromEnemyDeath']
+    const r5 = K.route(mp, magic, K.state(mp, magic, w2), () => 1)
+    assert.ok(!r5.steps.some((x) => x.use.some((u) => /Essence of Sorcery/.test(u.name))))
+    assert.equal(r5.steps.filter((x) => /^alloy/.test(x.id)).length, 2)
+    // Three crafted mods do not fit, not even with the rune.
+    const w3 = Object.assign({}, w2, { 's:ElementalExposureEffect@alloy': 0 })
+    delete w3['s:FreezeDamageIncrease']
+    const r4 = K.route(mp, magic, K.state(mp, magic, w3), () => 1)
+    assert.equal(r4.verdict.level, 'bad')
+    assert.ok(/3 crafted mods/.test(r4.verdict.text))
 }
 
 console.log('poe2 craft: all good')

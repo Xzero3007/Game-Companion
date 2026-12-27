@@ -13,7 +13,10 @@ the essences give (src/Data/Essence.lua: each essence's mod per item class),
 and the Abyssal Lords' mods that only desecration gives (src/Data/ModVeiled.lua:
 the mods tagged ulaman_mod, amanamu_mod or kurgal_mod), the jewels' own
 pool (ModJewel.lua), the Bloodmarks (ModBloodmarked.lua), the corrupted
-enchants (ModCorrupted.lua) and the socketables (ModRunes.lua). Each mod's
+enchants (ModCorrupted.lua) and the socketables (ModRunes.lua). The alloys
+(ALLOYS below) give each item class one fixed crafted mod; which one is the
+game's own item text, written down by hand, and the mods themselves come from
+ModItem.lua (its Alloy* ids, weight 0 because nothing rolls them). Each mod's
 `h` holds the trade site's stat numbers (PoB's tradeHashes). The weights in
 PoB's PoE 2 data are 0 or 1 only (GGG does not publish the real ones), so
 they only say whether a mod can roll on a base.
@@ -58,6 +61,191 @@ ESSENCE = re.compile(r'name = "(?P<name>[^"]+)", type = "(?P<type>[^"]+)", tierL
 # Essences that work on a Rare item (they remove a random mod, then add
 # theirs); the others make a Magic item Rare with their mod.
 ON_RARE = ("Hysteria", "Delirium", "Horror", "Insanity", "Abyss", "Breach")
+
+
+# The alloys (Verisium currency): "Removes a random modifier and augments a
+# Rare item with a new guaranteed modifier". Each gives one fixed crafted mod
+# per item class (the class keys of Essence.lua). From the game's item text;
+# the mod ids are ModItem.lua's.
+ALLOYS = [
+    ("Runic Alloy", {
+        "Ring": "AlloyMaximumRunicWard1",
+        "Amulet": "AlloyMaximumRunicWardPercent1",
+        "Belt": "AlloyRunicWardRechargeRate1",
+    }),
+    ("Adaptive Alloy", {
+        "Staff": "AlloyDamageAsExtraFireTwoHandWhileMissingRunicWard1",
+        "Wand": "AlloyDamageAsExtraFireWhileMissingRunicWard1",
+        "Sceptre": "AlloySceptrePuppetMasterChance",
+        "Gloves": "AlloyAttackSpeedIfMissingWardRecently1",
+    }),
+    ("Protective Alloy", {
+        "Belt": "AlloyRecoverRunicWardOnCharmUse1",
+        "One Hand Sword": "AlloyMaximumRunicWardWeapon1",
+        "One Hand Axe": "AlloyMaximumRunicWardWeapon1",
+        "One Hand Mace": "AlloyMaximumRunicWardWeapon1",
+        "Two Hand Sword": "AlloyMaximumRunicWardWeapon1",
+        "Two Hand Axe": "AlloyMaximumRunicWardWeapon1",
+        "Two Hand Mace": "AlloyMaximumRunicWardWeapon1",
+        "Spear": "AlloyMaximumRunicWardWeapon1",
+        "Bow": "AlloyMaximumRunicWardWeapon1",
+        "Warstaff": "AlloyMaximumRunicWardWeapon1",
+        "Dagger": "AlloyMaximumRunicWardWeapon1",
+        "Crossbow": "AlloyMaximumRunicWardWeapon1",
+        "Flail": "AlloyMaximumRunicWardWeapon1",
+        "Talisman": "AlloyMaximumRunicWardWeapon1",
+        "Sceptre": "AlloyMaximumRunicWardWeapon1",
+        "Staff": "AlloyMaximumRunicWardWeapon1",
+        "Wand": "AlloyMaximumRunicWardWeapon1",
+        "TrapTool": "AlloyMaximumRunicWardWeapon1",
+        "TowerShield": "AlloyRunicWardOnBlock1",
+        "Buckler": "AlloyRunicWardOnBlock1",
+        "Targe": "AlloyRunicWardOnBlock1",
+        "CrestShield": "AlloyRunicWardOnBlock1",
+    }),
+    ("Expansive Alloy", {
+        "Gloves": "AlloyRemnantPickupRange1",
+        "Body Armour": "AlloyPresenceAreaOfEffect1",
+        "Helmet": "AlloyManaCostEfficiency1",
+        "Boots": "AlloyTemporaryMinionSkillLimit1",
+    }),
+    ("Swift Alloy", {
+        "Gloves": "AlloyCastSpeedGloves1",
+        "Ring": "AlloyAttackSpeedRing1",
+        "TowerShield": "AlloyTotemPlacementSpeed1",
+        "Buckler": "AlloyTotemPlacementSpeed1",
+        "Targe": "AlloyTotemPlacementSpeed1",
+        "CrestShield": "AlloyTotemPlacementSpeed1",
+        "Focus": "AlloyTotemPlacementSpeed1",
+    }),
+    ("Cyclonic Alloy", {
+        "Body Armour": "AlloyReducedSlowPotency1",
+        "Boots": "AlloySkillEffectDuration1",
+        "Gloves": "AlloyDamagingAilmentDuration1",
+        "Helmet": "AlloyArchonDuration1",
+    }),
+    ("Prismatic Alloy", {
+        "Gloves": "AlloyElementalPenetration1",
+        "One Hand Sword": "AlloyAilmentMagnitude1",
+        "One Hand Axe": "AlloyAilmentMagnitude1",
+        "One Hand Mace": "AlloyAilmentMagnitude1",
+        "Two Hand Sword": "AlloyAilmentMagnitude1",
+        "Two Hand Axe": "AlloyAilmentMagnitude1",
+        "Two Hand Mace": "AlloyAilmentMagnitude1",
+        "Spear": "AlloyAilmentMagnitude1",
+        "Bow": "AlloyAilmentMagnitude1",
+        "Warstaff": "AlloyAilmentMagnitude1",
+        "Dagger": "AlloyAilmentMagnitude1",
+        "Crossbow": "AlloyAilmentMagnitude1",
+        "Flail": "AlloyAilmentMagnitude1",
+        "Talisman": "AlloyAilmentMagnitude1",
+        "TrapTool": "AlloyAilmentMagnitude1",
+        "Staff": "AlloyExposureEffect1",
+        "Wand": "AlloyExposureEffect1",
+        "Focus": "AlloyExposureEffect1",
+        "Sceptre": "AlloyMinionDamagingAilmentMagnitude1",
+    }),
+    ("Mystic Alloy", {
+        "Helmet": "AlloySpellAreaOfEffect1",
+        "Gloves": "AlloyAttackAreaOfEffect1",
+        "Boots": "AlloySpiritOnBoots1",
+        "Quiver": "AlloyChanceToChain1",
+        "Staff": "AlloyMaximumElementalInfusions1",
+        "Wand": "AlloyMaximumElementalInfusions1",
+        "Sceptre": "AlloyMaximumElementalInfusions1",
+    }),
+    ("Sovereign Alloy", {
+        "One Hand Sword": "AlloyEffectOfSocketedAugments1",
+        "One Hand Axe": "AlloyEffectOfSocketedAugments1",
+        "One Hand Mace": "AlloyEffectOfSocketedAugments1",
+        "Two Hand Sword": "AlloyEffectOfSocketedAugments1",
+        "Two Hand Axe": "AlloyEffectOfSocketedAugments1",
+        "Two Hand Mace": "AlloyEffectOfSocketedAugments1",
+        "Spear": "AlloyEffectOfSocketedAugments1",
+        "Bow": "AlloyEffectOfSocketedAugments1",
+        "Warstaff": "AlloyEffectOfSocketedAugments1",
+        "Dagger": "AlloyEffectOfSocketedAugments1",
+        "Crossbow": "AlloyEffectOfSocketedAugments1",
+        "Flail": "AlloyEffectOfSocketedAugments1",
+        "Talisman": "AlloyEffectOfSocketedAugments1",
+        "Sceptre": "AlloyEffectOfSocketedAugments1",
+        "Staff": "AlloyEffectOfSocketedAugments1",
+        "Wand": "AlloyEffectOfSocketedAugments1",
+        "TrapTool": "AlloyEffectOfSocketedAugments1",
+        "Helmet": "AlloyLocalWardIncreasePercent1",
+        "Body Armour": "AlloyLocalWardIncreasePercent1",
+        "Gloves": "AlloyLocalWardIncreasePercent1",
+        "Boots": "AlloyLocalWardIncreasePercent1",
+        "TowerShield": "AlloyLocalWardIncreasePercent1",
+        "Buckler": "AlloyLocalWardIncreasePercent1",
+        "Focus": "AlloyLocalWardIncreasePercent1",
+        "Targe": "AlloyLocalWardIncreasePercent1",
+        "CrestShield": "AlloyLocalWardIncreasePercent1",
+        "Ring": "AlloyEffectOfResistanceMods1",
+        "Amulet": "AlloyEffectOfResistanceMods1",
+        "Belt": "AlloyEffectOfResistanceMods1",
+    }),
+    ("Celestial Alloy", {
+        "Staff": "AlloySpellLevelManaHybrid1",
+        "Wand": "AlloySpellLevelManaHybrid1",
+        "One Hand Sword": "AlloyAccuracyCritChanceHybrid1",
+        "One Hand Axe": "AlloyAccuracyCritChanceHybrid1",
+        "One Hand Mace": "AlloyAccuracyCritChanceHybrid1",
+        "Two Hand Sword": "AlloyAccuracyCritChanceHybrid1",
+        "Two Hand Axe": "AlloyAccuracyCritChanceHybrid1",
+        "Two Hand Mace": "AlloyAccuracyCritChanceHybrid1",
+        "Spear": "AlloyAccuracyCritChanceHybrid1",
+        "Bow": "AlloyAccuracyCritChanceHybrid1",
+        "Warstaff": "AlloyAccuracyCritChanceHybrid1",
+        "Dagger": "AlloyAccuracyCritChanceHybrid1",
+        "Crossbow": "AlloyAccuracyCritChanceHybrid1",
+        "Flail": "AlloyAccuracyCritChanceHybrid1",
+        "Talisman": "AlloyAccuracyCritChanceHybrid1",
+        "TrapTool": "AlloyAccuracyCritChanceHybrid1",
+    }),
+    ("Transcendent Alloy", {
+        "Staff": "AlloyCastSpeedDamageAsExtraColdHybrid1",
+        "Focus": "AlloyCastSpeedDamageAsExtraColdHybridOneHand1",
+        "Wand": "AlloyCastSpeedDamageAsExtraColdHybridOneHand1",
+        "One Hand Sword": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+        "One Hand Axe": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+        "One Hand Mace": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+        "Two Hand Sword": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+        "Two Hand Axe": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+        "Two Hand Mace": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+        "Spear": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+        "Bow": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+        "Warstaff": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+        "Dagger": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+        "Crossbow": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+        "Flail": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+        "Talisman": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+        "TrapTool": "AlloyAttributeIncreasedLocalPhysicalDamageHybrid1",
+    }),
+    ("The Runebinder's Alloy", {
+        "Staff": "AlloyNaturesArchon1",
+        "Wand": "AlloyElementalSkillLimit1",
+        "Sceptre": "AlloyPuppeteerStacks1",
+        "Crossbow": "AlloyBallistaLimit1",
+        "Bow": "AlloyMarkEffect",
+    }),
+    ("The Runefather's Alloy", {
+        "One Hand Mace": "AlloyRetainGlory1",
+        "Two Hand Mace": "AlloyRetainGlory1",
+        "Warstaff": "AlloyBellLimit1",
+        "Spear": "AlloyMeleeStrikeRange1",
+        "Talisman": "AlloyLightningDamageIgnites1",
+    }),
+]
+
+# A mod an alloy gives that ModItem.lua does not list (the game's text).
+ALLOY_EXTRA = {
+    "AlloySceptrePuppetMasterChance": {
+        "t": "p", "g": "AlloyPuppetMasterChance", "l": 25,
+        "x": ["(30-50)% Surpassing Chance to gain a Puppet Master stack whenever you use a Command Skill"],
+        "k": ["minion"], "h": [],
+    },
+}
 
 
 def essences(path):
@@ -273,7 +461,13 @@ def main():
     label = sys.argv[2] if len(sys.argv) > 2 else "Path of Building Community (PoE 2)"
     all_essences = essences(os.path.join(root, "src/Data/Essence.lua"))
     wanted = {i for e in all_essences for i in e["m"].values()}
-    all_mods, essence_mods, unread = mods(os.path.join(root, "src/Data/ModItem.lua"), wanted)
+    alloy_ids = {i for _, per in ALLOYS for i in per.values()} - set(ALLOY_EXTRA)
+    all_mods, essence_mods, unread = mods(os.path.join(root, "src/Data/ModItem.lua"), wanted | alloy_ids)
+    alloy_mods = {i: essence_mods.pop(i) for i in alloy_ids if i in essence_mods and i not in wanted}
+    missing = alloy_ids - set(alloy_mods)
+    if missing:
+        sys.exit(f"alloy mods not in ModItem.lua: {sorted(missing)}")
+    alloy_mods.update(ALLOY_EXTRA)
     # Jewels have a pool of their own (ModJewel.lua), by the jewel's tags.
     jewel_mods, _, jewel_unread = mods(os.path.join(root, "src/Data/ModJewel.lua"))
     all_mods += jewel_mods
@@ -312,6 +506,8 @@ def main():
         "mods": all_mods,
         "essences": all_essences,
         "essenceMods": essence_mods,
+        "alloys": [{"n": n, "m": per} for n, per in ALLOYS],
+        "alloyMods": alloy_mods,
         "desecrated": lord_mods,
         "blood": blood,
         "corrupted": vaal,
@@ -322,7 +518,7 @@ def main():
     with open(target, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
         f.write("\n")
-    print(f"craft.json: {len(kept)} bases, {len(all_mods)} mods, {len(all_essences)} essences (+{len(essence_mods)} mods), {len(lord_mods)} lord mods, {len(blood)} bloodmarks, {len(vaal)} corrupted, {len(sockets)} socketables, {os.path.getsize(target) // 1024} KiB")
+    print(f"craft.json: {len(kept)} bases, {len(all_mods)} mods, {len(all_essences)} essences (+{len(essence_mods)} mods), {len(lord_mods)} lord mods, {len(ALLOYS)} alloys (+{len(alloy_mods)} mods), {len(blood)} bloodmarks, {len(vaal)} corrupted, {len(sockets)} socketables, {os.path.getsize(target) // 1024} KiB")
 
 
 if __name__ == "__main__":

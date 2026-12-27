@@ -45,7 +45,7 @@ Panel {
     readonly property var st: store ? store.st : null
     property string chip: ""
     /// The mod pool instead of the route (to choose the target).
-    property bool poolOpen: false
+    property bool poolOpen: !!store && store.demo.indexOf(",alloy") >= 0
     /// CHANGE A MOD (MN, 2026-12-27; GC_DEMO=craft,sword opens it).
     property bool changeOpen: !!store && store.demo.indexOf("sword") >= 0 && store.demo.indexOf("plan") < 0
     /// A change from CHANGE A MOD leads the route (also without a target).
@@ -61,7 +61,7 @@ Panel {
 
     function rarityColour(r) { return r === "Magic" ? "#8888ff" : r === "Rare" ? "#ffff77" : r === "Unique" ? "#af6025" : "#c8c8c8" }
     /// The MOD POOL's source filter ("" all, craftkit's SOURCES keys, "corr").
-    property string source: !store ? "" : store.demo.indexOf(",corr") >= 0 ? "corr" : store.demo.indexOf(",des") >= 0 ? "des" : ""
+    property string source: !store ? "" : store.demo.indexOf(",corr") >= 0 ? "corr" : store.demo.indexOf(",des") >= 0 ? "des" : store.demo.indexOf(",alloy") >= 0 ? "alloy" : ""
     readonly property var corruptions: store && item && store.data ? CK.corruptionsOf(store.data, item.base) : []
     function sourceCount(key) {
         if (!st) return 0

@@ -37,7 +37,9 @@ QtObject {
     readonly property var allWants: demoOn ? demoWants : (prefs.craft || {})
     property var demoWants: ({ "Spiked Bracers": { "p:IncreasedLife": 3, "p:PhysicalDamage": 0, "s:IncreasedAttackSpeed": 2, "s:FireResistance": 0, "s:LightningResistance": 0 },
                                "Gold Amulet": { "p:IncreasedLife": 0, "s:IncreasedSkillSpeed@Ulaman": 0 },
-                               "Solar Amulet": { "p:BaseSpirit": 1, "s:GlobalIncreaseSpellSkillGemLevel": 1 } })
+                               "Solar Amulet": { "p:BaseSpirit": 1, "s:GlobalIncreaseSpellSkillGemLevel": 1 },
+                               // MN's Wrath Mast (2026-12-27): GC_DEMO=craft,staff (,last ,done).
+                               "Gelid Staff": { "p:GlobalIncreaseSpellSkillGemLevelWeapon": 1, "p:StaffMoreSpellDamage": 0, "p:DamageGainedAsLightning": 0, "s:CastSpeedDamageAsExtraColdHybrid@alloy": 0, "s:FreezeDamageIncrease": 0, "s:ManaGainedFromEnemyDeath": 0 } })
     readonly property var wants: item && allWants[item.base] ? allWants[item.base] : ({})
     /// The choice group per base (MN, 2026-12-20: "2 von diesen 5 Mods
     /// reichen mir"): { base: { keys: { key: true }, min: N } }; the wanted
@@ -61,6 +63,7 @@ QtObject {
     /// and other ways taken, for the item in the window. A new base or
     /// "Clear" starts afresh; a copy of the same item keeps it.
     property var choice: demo.indexOf("skip") >= 0 ? ({ skip: { "remove-p": true }, way: {}, route: "orbs", finish: "" }) : demo.indexOf("chaos") >= 0 ? ({ skip: {}, way: { "remove-p": "chaos" }, route: "orbs", finish: "" })
+        : demo.indexOf("staff,last") >= 0 ? ({ skip: {}, way: { alloy: "last" }, route: "orbs", finish: "" })
         : demo.indexOf("sword,plan") >= 0 ? ({ skip: {}, way: {}, route: "", finish: "", change: { lines: "Adds 12(9-13) to 16(14-22) Cold Damage", way: "light", keep: {} } })
         : demo.indexOf("amulet") >= 0 ? ({ skip: {}, way: {}, route: demo.indexOf("cards") >= 0 ? "lock" : "", finish: demo.indexOf("breach") >= 0 ? "breach" : "" })
         : demo.indexOf("cards") >= 0 ? ({ skip: {}, way: {}, route: "orbs", finish: "" }) : ({ skip: {}, way: {}, route: "", finish: "" })
@@ -170,13 +173,16 @@ QtObject {
     readonly property var demoPrices: ({ "Exalted Orb": 1, "Greater Exalted Orb": 6, "Perfect Exalted Orb": 48, "Orb of Annulment": 14, "Chaos Orb": 2.5, "Regal Orb": 0.3, "Greater Regal Orb": 1.3, "Orb of Augmentation": 0.1, "Orb of Transmutation": 0.05, "Divine Orb": 420,
         "Omen of Sinistral Exaltation": 3, "Omen of Dextral Exaltation": 3, "Omen of Sinistral Annulment": 9, "Omen of Dextral Annulment": 9, "Omen of Sinistral Necromancy": 2, "Omen of Dextral Necromancy": 2,
         "Preserved Rib": 4, "Ancient Rib": 11, "Gnawed Rib": 1, "Preserved Collarbone": 6, "Omen of the Sovereign": 35, "Omen of Light": 60, "Greater Essence of the Body": 2, "Greater Essence of Haste": 5,
-        "Omen of Greater Exaltation": 40, "Ancient Collarbone": 60, "Perfect Essence of the Infinite": 3, "Fracturing Orb": 80, "Omen of Dextral Erasure": 20, "Omen of Dextral Crystallisation": 40, "Essence of the Breach": 50, "Omen of Whittling": 8, "Omen of Sinistral Erasure": 20, "Omen of Sinistral Crystallisation": 40, "Perfect Essence of Abrasion": 30, "Greater Chaos Orb": 9 })
+        "Omen of Greater Exaltation": 40, "Ancient Collarbone": 60, "Perfect Essence of the Infinite": 3, "Fracturing Orb": 80, "Omen of Dextral Erasure": 20, "Omen of Dextral Crystallisation": 40, "Essence of the Breach": 50, "Omen of Whittling": 8, "Omen of Sinistral Erasure": 20, "Omen of Sinistral Crystallisation": 40, "Perfect Essence of Abrasion": 30, "Greater Chaos Orb": 9,
+        "Transcendent Alloy": 30, "Astrid's Creativity": 540, "Artificer's Orb": 5, "Greater Essence of Sorcery": 2, "Omen of Abyssal Echoes": 25 })
 
     // poe.ninja's other exchange overviews (MN, 2026-12-12: prices for
     // essences, omens and bones): asked only while the window shows an item
     // and the currency rates are known (their league), kept 30 minutes.
     // Poe2.request lets only poe.ninja's PoE 2 economy through.
-    readonly property var extraTypes: ["Essences", "Ritual", "Abyss"]
+    // Runes for Serle's Triumph and Astrid's Creativity, Verisium for the
+    // alloys (MN, 2026-12-27).
+    readonly property var extraTypes: ["Essences", "Ritual", "Abyss", "Runes", "Verisium"]
     /// { league, at, byName: { name: ex } } or null.
     property var extra: null
     property bool extraAsking: false
@@ -393,6 +399,14 @@ QtObject {
         }
         if (demo.indexOf("craft,cap") >= 0) {
             store.read("Item Class: Helmets\nRarity: Rare\nBlight Dome\nPlumed Cap\n--------\nItem Level: 81\n--------\n{ Prefix Modifier \"Prior's\" (Tier: 1) \u2014 Mana }\n+127(125-149) to maximum Mana\n{ Prefix Modifier \"Shadowed\" (Tier: 3) \u2014 Defences }\n75(68-79)% increased Evasion Rating\n{ Prefix Modifier \"Phantasm's\" (Tier: 1) \u2014 Life, Defences }\n41(39-42)% increased Evasion Rating\n+49(42-49) to maximum Life\n{ Suffix Modifier \"of Ulaman\" \u2014 Attribute }\n+12(9-15) to Strength and Dexterity (desecrated)\n")
+            return
+        }
+        if (demo.indexOf("staff,done") >= 0) {
+            store.read("Item Class: Staves\nRarity: Rare\nWrath Mast\nGelid Staff\n--------\nItem Level: 82\n--------\nCan have 1 additional Crafted Modifier (rune)\n--------\n{ Implicit Modifier }\n+1 to Level of all Spell Skills (implicit)\n--------\n{ Prefix Modifier \"Sorceror's\" (Tier: 1) \u2014 Caster, Gem }\n+4 to Level of all Spell Skills\n{ Prefix Modifier \"Tempest's\" (Tier: 1) \u2014 Damage, Elemental, Lightning }\nGain 60(55-60)% of Damage as Extra Lightning Damage (desecrated)\n{ Crafted Prefix Modifier \"Sorcerous\" (Tier: 3) \u2014 Caster, Damage }\n75(67-76)% more Spell Damage (crafted)\n{ Suffix Modifier \"of the Iceberg\" (Tier: 1) \u2014 Elemental, Cold, Ailment }\n79(71-80)% increased Freeze Buildup\n{ Suffix Modifier \"of Absorption\" (Tier: 2) \u2014 Mana }\nGain 39(36-45) Mana per enemy killed\n{ Crafted Suffix Modifier \"of the Stars\" \u2014 Caster, Speed }\nGain 15(11-16)% of Elemental Damage as Extra Cold Damage (crafted)\n44(39-47)% increased Cast Speed (crafted)\n")
+            return
+        }
+        if (demo.indexOf("staff") >= 0) {
+            store.read("Item Class: Staves\nRarity: Magic\nSorceror's Gelid Staff of the Prodigy\n--------\nItem Level: 82\n--------\n{ Implicit Modifier }\n+1 to Level of all Spell Skills (implicit)\n--------\n{ Prefix Modifier \"Sorceror's\" (Tier: 1) \u2014 Caster, Gem }\n+4 to Level of all Spell Skills\n{ Suffix Modifier \"of the Prodigy\" (Tier: 3) \u2014 Attribute }\n+25(25-27) to Intelligence\n")
             return
         }
         if (demo.indexOf("sword") >= 0) {
