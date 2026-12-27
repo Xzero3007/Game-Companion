@@ -116,14 +116,16 @@ Column {
                         font.pixelSize: list.pixelSize
                         font.italic: row.line.kind === "implicit"
                     }
-                    // Tier and range: once for a mod of several lines, on
-                    // each line its own range; no tier: an outlined box.
+                    // Tier and range on each line; no tier: an outlined box
+                    // (once for a mod of several lines).
                     Row {
                         id: tier
                         anchors.right: parent.right
                         spacing: 6
                         readonly property bool box: !!row.line.noTier && row.modelData.lead
-                        readonly property string words: row.modelData.lead || !row.line.tier ? list.tierText(row.line) : (row.line.range || "")
+                        // The tier on every line of a mod, so a joined line does not look
+                        // as if it had none (MN's Ghoul Roar, 2026-12-27).
+                        readonly property string words: list.tierText(row.line)
                         visible: box || words !== ""
                         Rectangle {
                             visible: tier.box
