@@ -600,11 +600,13 @@ Panel {
             // under the title, nothing is cut off at the right (MN,
             // 2026-12-27: GEAR MATH was out of sight).
             readonly property bool twoRows: width < tools.implicitWidth + 320
-            height: twoRows ? 54 + 34 : 54
+            // A long red line (why nothing was changed) wraps: the head grows
+            // with it (QA, 0.8.144: it was cut off).
+            height: Math.max(54, titleColumn.implicitHeight + 8) + (twoRows ? 34 : 0)
             Column {
                 id: titleColumn
                 x: 0
-                y: head.twoRows ? 7 : (54 - implicitHeight) / 2
+                y: head.twoRows ? 7 : Math.max(4, (54 - implicitHeight) / 2)
                 width: head.twoRows ? head.width : head.width - tools.implicitWidth - 16
                 spacing: 2
                 Text {
@@ -620,7 +622,8 @@ Panel {
                 }
                 Text {
                     width: parent.width
-                    elide: Text.ElideRight
+                    elide: win.store && win.store.error ? Text.ElideNone : Text.ElideRight
+                    wrapMode: win.store && win.store.error ? Text.WordWrap : Text.NoWrap
                     text: win.store && win.store.error ? win.store.error
                         : win.build ? (win.store.source ? win.store.source + " · " : "") + win.build.points + " of " + win.build.allowed + " passive points · tree " + win.build.treeVersion.replace("_", ".")
                         : "Pick one of your builds, add one from a code, or start a new character."
@@ -632,7 +635,7 @@ Panel {
             Row {
                 id: tools
                 x: head.twoRows ? 0 : head.width - implicitWidth
-                y: head.twoRows ? 54 : (54 - height) / 2
+                y: head.twoRows ? head.height - 34 : (Math.max(54, titleColumn.implicitHeight + 8) - height) / 2
                 spacing: 22
                 // What was changed here (points, skills, items) one step
                 // back, and forward again.

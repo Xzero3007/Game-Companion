@@ -802,7 +802,7 @@ dependencies = [
 
 [[package]]
 name = "game-companion"
-version = "0.8.145"
+version = "0.8.146"
 dependencies = [
  "aion2",
  "cxx",
