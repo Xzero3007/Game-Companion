@@ -334,6 +334,7 @@ QtObject {
         trials = ({})
         config = null
         configStale = false
+        gearMath = null
         itemEdit = null
         if (!b.sets || treeSet > b.sets.count) treeSet = 0
         about = null
@@ -351,6 +352,7 @@ QtObject {
         if (demoItemText) { demoItemText = false; editItem("Weapon 1", "Main hand") }
         showAdviser()
         showConfig()
+        showGearMath()
         details()
         showTree()
         fitCraft()
@@ -574,6 +576,7 @@ QtObject {
         else if (tab === "adviser") showAdviser()
         else if (tab === "config") showConfig()
         else if (tab === "mine") { needTree(); needDetails() }
+        else if (tab === "gearmath") showGearMath()
         askAbout()
     }
     /// The build changed here (points, class, level, skills, items, an
@@ -587,6 +590,8 @@ QtObject {
         fitCraft()
         compareCopy()
         judge()
+        gearMathStale = true
+        showGearMath()
         heatLater.restart()
         pinLater.restart()
         if (hoverId >= 0) hoverTimer.restart()
@@ -910,6 +915,99 @@ QtObject {
             if (store.demoConfig) { store.demoConfig = false; store.setConfig("conditionEnemyShocked", true) }
         }, fail)
     }
+    // ------------------------------------------------------- GEAR MATH
+
+    /// What the game counts on the gear but does not show (the engine's
+    /// `gearmath`, src/pob_gear.lua): each mod's tags, a jewel's Affinities,
+    /// other counts of items, what each catalyst does; with the last copied
+    /// item. Asked when the tab shows; `gearMathStale` once the build changed.
+    property var gearMath: null
+    property bool gearMathStale: false
+    property bool gearMathBusy: false
+    /// The catalysts (the engine's `catalysts`): [{ name, jewel, kind, tags }].
+    property var catalystList: null
+    function showGearMath() {
+        if (!build || !shown || tab !== "gearmath") return
+        if (!catalystList) engine("catalysts").then(function (c) { store.catalystList = c.catalysts }, fail)
+        needCatalystPrices()
+        if (gearMath && !gearMathStale && gearMath.copiedText === lastCopy) return
+        gearMathStale = false
+        gearMathBusy = true
+        const asked = lastCopy
+        const got = function (g, why) {
+            if (store.lastCopy !== asked) return
+            store.gearMathBusy = false
+            g.copiedText = asked
+            g.copiedError = why || ""
+            store.gearMath = g
+        }
+        engine("gearmath", { item: asked }).then(function (g) { got(g, "") }, function (e) {
+            // A copy that is no item (a currency, a gem): the gear without it.
+            if (!asked) { store.gearMathBusy = false; store.fail(e); return }
+            store.engine("gearmath", {}).then(function (g) { got(g, String(e && e.message || e)) }, function (e2) { store.gearMathBusy = false; store.fail(e2) })
+        })
+    }
+    /// The session store (poe.ninja's currency rates: their league and
+    /// divine-to-exalted).
+    property var rates: null
+    /// poe.ninja's prices of the catalysts (its exchange overview "Breach"),
+    /// asked while GEAR MATH shows, kept 30 minutes: { league, at, byName: { name: ex } }.
+    property var catalystPrices: null
+    property bool catalystAsking: false
+    property real catalystFailedAt: 0
+    readonly property int catalystRequest: 79000
+    function needCatalystPrices() {
+        if (demoOn || !rates || rates.ninjaOn === false || catalystAsking) return
+        const r = rates.rates
+        if (!r) { rates.needRates(); return }
+        const now = Date.now()
+        if (catalystPrices && catalystPrices.league === r.league && now - catalystPrices.at < 30 * 60000) return
+        if (now - catalystFailedAt < 4 * 60000) return
+        catalystAsking = true
+        Poe2.request(catalystRequest, "GET", "https://poe.ninja/poe2/api/economy/exchange/current/overview?league=" + encodeURIComponent(r.league) + "&type=Breach", "")
+    }
+    property Connections catalystAnswers: Connections {
+        target: Poe2
+        function onAnswered(id, status, headers, body) {
+            if (id !== store.catalystRequest) return
+            store.catalystAsking = false
+            try {
+                if (status !== 200) throw new Error(status ? "answered " + status : body)
+                const d = JSON.parse(body)
+                const r = store.rates.rates
+                const perDiv = Number(((d && d.core) || {}).rates ? d.core.rates.exalted : 0) || r.exalted
+                const names = {}
+                const items = (d && d.items) || []
+                for (let i = 0; i < items.length; i++) if (items[i] && items[i].id) names[items[i].id] = String(items[i].name || "")
+                const byName = {}
+                let n = 0
+                const lines = (d && d.lines) || []
+                for (let i = 0; i < lines.length; i++) {
+                    const l = lines[i]
+                    if (!l || !names[l.id] || typeof l.primaryValue !== "number") continue
+                    byName[names[l.id]] = l.primaryValue * perDiv
+                    n++
+                }
+                if (n === 0) throw new Error("no prices")
+                store.catalystPrices = { league: r.league, at: Date.now(), byName: byName }
+            } catch (e) {
+                store.catalystFailedAt = Date.now()
+                Companion.log("poe2", "planner: poe.ninja catalysts: " + (e && e.message || e))
+            }
+        }
+    }
+    property Connections ratesCame: Connections {
+        target: store.rates
+        ignoreUnknownSignals: true
+        function onRatesChanged() { if (store.tab === "gearmath" && store.shown) store.needCatalystPrices() }
+    }
+    /// A catalyst's price in exalted orbs (the demo's made-up ones), or -1.
+    function catalystPrice(name) {
+        if (demoOn) return ({ "Tul's Catalyst": 1.2, "Esh's Catalyst": 1.1, "Xoph's Catalyst": 0.9, "Sibilant Catalyst": 2.4, "Carapace Catalyst": 1.6, "Adaptive Catalyst": 0.8, "Reaver Catalyst": 0.7 })[name] || 0.5
+        const p = catalystPrices && catalystPrices.byName[name]
+        return typeof p === "number" ? p : -1
+    }
+
     // -------------------------------------------- MY BUILD: what it is
 
     /// What the engine read out of the build (its skill, damage, crits,
@@ -1331,6 +1429,7 @@ QtObject {
             if (!store.shown) return
             store.lastCopy = String(text).slice(0, 8000)
             store.compareCopy()
+            store.showGearMath()
         }
     }
     function compareCopy() {
@@ -1507,16 +1606,20 @@ QtObject {
     // buttons; plannerfit:
     // the test code kept as 0.8.101 did, the planner shut (with craft: the
     // crafting helper's fits).
+    readonly property string demoGoldRing: "Item Class: Rings\nRarity: Rare\nSorrow Knuckle\nGold Ring\n--------\nQuality (Attack Modifiers): +20% (augmented)\n--------\nRequires: Level 60\n--------\nItem Level: 80\n--------\n15% increased Rarity of Items found (implicit)\n--------\n39% increased Lightning Damage (desecrated)\n39% increased Cold Damage\n18% increased Rarity of Items found\n+15% to all Elemental Resistances\nRecover 3% of maximum Mana on Kill\n16% increased Rarity of Items found\n"
     readonly property string demoRing: "Item Class: Rings\nRarity: Rare\nSkull Turn\nTopaz Ring\n--------\nRequires: Level 40\n--------\nItem Level: 75\n--------\n+30% to Lightning Resistance (implicit)\n--------\n+88 to maximum Life\n+31% to Fire Resistance\n30% increased Lightning Damage\n"
     Component.onCompleted: if (demo.indexOf("own-builds") >= 0) shown = true
     else if (demoOn) {
         const parts = demo.split(",")
         const open = parts.some(function (p) { return p === "planner" || (p.indexOf("planner-") === 0 && p !== "planner-verdict") })
         // price,gloves,planner-verdict: the price check beside the test character.
-        demoKept = open || parts.indexOf("planner-verdict") >= 0 ? { file: "Stormweaver test" } : { code: Poe2.engineDemoCode() }
+        demoKept = parts.indexOf("planner-math") >= 0 ? { file: "Gear math test" } : open || parts.indexOf("planner-verdict") >= 0 ? { file: "Stormweaver test" } : { code: Poe2.engineDemoCode() }
         if (parts.indexOf("planner-tree") >= 0) tab = "tree"
         if (parts.indexOf("planner-compare") >= 0) tab = "compare"
         if (parts.indexOf("planner-mine") >= 0) tab = "mine"
+        // planner-math: GEAR MATH on MN's gear (tests/pob2-gear) with his
+        // Gold Ring copied.
+        if (parts.indexOf("planner-math") >= 0) { tab = "gearmath"; lastCopy = demoGoldRing }
         demoWear = parts.indexOf("planner-wear") >= 0
         if (parts.indexOf("planner-copy") >= 0 || demoWear) lastCopy = demoRing
         demoMain = parts.indexOf("planner-main") >= 0

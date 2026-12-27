@@ -185,3 +185,47 @@ alone told him to take that out. Since then:
   into the planner; the hint "ALT Inspect" shows only then. A plain click on a
   point pins its window too and works always (while points are spent: a middle
   click). Esc, X or the same click again closes it.
+
+## GEAR MATH (MN, 2026-12-27)
+
+MN: "wo siehst du denn die cold tags? bau mir auch einen rechner für so
+außergewöhnliche dinge ein", then "eine übersicht welche catalysten was
+bringen ... anhand von einem gescannten ring oder amulet durchrechnen".
+Plan in the project folder `poe2-rechner/plan.md`.
+
+- `src/pob_gear.lua` (third file, after pob_judge.lua; shares `gc_parts`
+  as `gc_gear`). PoB counts an Affinity ("Grants Greater Glacial
+  Affinity", `data.affinities`) by `modLine.modTags` of each equipped
+  item in the held weapon set (CalcSetup, `AffinityItem<tag>`), but a
+  copy without Alt or a build from a code has no tags: every Affinity
+  counted 0. `fill` gives an untagged line the tags of its mod (all of
+  `data.itemMods` and `data.modJewel` by the line's shape; mods that can
+  roll on the base first, single-line mods before hybrids, tags that all
+  candidates share, "..._mod" origins left out). It runs after each
+  `ParseRaw` while a build is open and on load (`afterLoad`). Filled lines
+  carry `gcTags` and are **not written** by `BuildRaw`: read back with
+  tags and a catalyst, PoB would raise them again (48% Cold Damage at 20%
+  Cold quality became 57%). The advanced copy's own tags (`{ ... — Tag }`)
+  PoB reads itself.
+- Catalysts: PoB's own rule (Classes/Item.lua: quality `(100+q)/100` on
+  lines with the catalyst's tag, read when the item is parsed). A line the
+  game raised (text already raised, tags filled later) goes back to its
+  own value (`unscaled`, rounded to the nearest) before the item is read
+  again with another catalyst at the item's maximum quality (20 plus
+  "+X% to Maximum Quality"). Each option's numbers come from `calcFunc`
+  with the new item in the slot.
+- `gearmath { item }`: pieces (held set) with tagged lines, other sets,
+  jewels, affinities (steps on/off, `counted` = PoB has a rule, pieces
+  that count and by which line, `loses`, `spare`, untagged pieces), other
+  counts the build's lines use (corrupted, rarity, resistance mods), and a
+  copied item with its catalysts and, where it fits, what it changes in
+  the Affinities and the numbers per catalyst. `catalysts`: the 13.
+- Catalyst prices: poe.ninja's exchange overview type `Breach` (the
+  catalysts are there, not under Currency), asked while GEAR MATH shows,
+  30 minutes (`needCatalystPrices`).
+- Test: `pob_engine_does_gear_math` with MN's gear of 2026-12-27
+  (`tests/pob2-gear/`, typed from his pictures) and his jewel. Demo:
+  `planner-math` (build "Gear math test" with the Gold Ring copied),
+  `math-tags`, `math-amulet`, `math-overview`.
+- Open: whether the game counts weapon set II for Affinities (PoB counts
+  only the held set; the tab says so).

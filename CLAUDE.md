@@ -99,7 +99,9 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   30 minutes while the crafting helper shows an item (MN, 2026-12-12);
   the same currency overview, within the same 30 minutes, when the price
   check's RATES page is opened (MN, 2026-12-21: "einen Reiter mit
-  Währungsumrechnungen und Verläufen").
+  Währungsumrechnungen und Verläufen"); the exchange overview "Breach" (the catalysts' prices) once in 30
+  minutes while the planner's GEAR MATH shows (MN, 2026-12-27, "Ja, so
+  bauen" on a plan with catalyst prices from poe.ninja).
   PoE 2 item pictures (MN, 2026-12-20: "Bilder von allen items ...
   lokal abgelegt"): web.poecdn.com/gen/image/ only (`poe2::icon_name`),
   each fetched once when first shown and kept in
@@ -228,7 +230,7 @@ that part.
 | Games and Proton | `docs/notes/games.md` | Get Proton (GE-Proton, Proton-CachyOS: release lists, checksums, install for Steam and Heroic, Steam restart); game detection, the Games tab and the launch option checker are described in `docs/history.md` ("step 4") |
 | TV sync | `docs/notes/tv-sync.md` | sync server `gc-tv-sync` (crates/tv-sync), record format, the app's sync with it, the spec shared with the phone app |
 | Path of Exile 2 | `docs/notes/poe2.md` | price check (EE2 kit in QuickJS, trade API, poe.ninja), session tracker, crafting helper, build planner (PoB's engine in a child process, own builds, editing), Path of Building, Qt JIT off |
-| PoE 2: planner's tree, compare, pictures | `docs/notes/poe2-planner.md` | the tree as in the game, tooltip, search, builds laid over each other, COMPARE, STRONGER's three pictures, CONFIG explained, campaign rewards |
+| PoE 2: planner's tree, compare, pictures | `docs/notes/poe2-planner.md` | the tree as in the game, tooltip, search, builds laid over each other, COMPARE, STRONGER's three pictures, CONFIG explained, campaign rewards, GEAR MATH (mod tags, Affinities, catalysts) |
 | PoE 2: look-up, over the game, builds | `docs/notes/poe2-more.md` | Reference window, roadmap, cheat sheets, ring, loot filter helper, builds found and followed, class look |
 
 ## Checking a change

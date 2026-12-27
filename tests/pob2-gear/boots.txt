@@ -1,0 +1,19 @@
+Item Class: Boots
+Rarity: Rare
+Horror Hoof
+Bound Sandals
+--------
+Energy Shield: 267 (augmented)
+--------
+Requires: Level 65, 86 Int
+--------
+Item Level: 80
+--------
+18% increased Armour, Evasion and Energy Shield (rune)
+--------
+Cannot be Frozen (desecrated)
++59 to maximum Energy Shield
+92% increased Energy Shield
++32% to Fire Resistance
++42% to Lightning Resistance
+30% increased Movement Speed
