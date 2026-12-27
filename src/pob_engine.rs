@@ -26,6 +26,8 @@ const GLUE: &str = include_str!("pob_engine.lua");
 /// The judgement of the open build (MY BUILD, whether a point works, the
 /// advice under CONFIG), loaded after the glue.
 const JUDGE: &str = include_str!("pob_judge.lua");
+/// GEAR MATH: mod tags, Affinities, other counts, catalysts.
+const GEAR: &str = include_str!("pob_gear.lua");
 
 /// PoB's folder (with `src/` and `runtime/lua/`).
 pub fn data_dir() -> Option<PathBuf> {
@@ -344,7 +346,7 @@ fn start_lua(send: impl Fn(&str) + Clone + Send + 'static) -> Result<mlua::Lua, 
     g.set("gc_delete_build", lua.create_function(|_, rel: String| {
         Ok(builds_dir().is_some_and(|dir| delete_build(&dir, &rel)))
     }).map_err(e)?).map_err(e)?;
-    for (name, text) in [("pob_engine.lua", GLUE), ("pob_judge.lua", JUDGE)] {
+    for (name, text) in [("pob_engine.lua", GLUE), ("pob_judge.lua", JUDGE), ("pob_gear.lua", GEAR)] {
         // A debug build can try these files without being built again.
         #[cfg(debug_assertions)]
         if let Some(text) = std::env::var_os("GC_LUA_DIR").and_then(|d| std::fs::read_to_string(PathBuf::from(d).join(name)).ok()) {
@@ -1724,5 +1726,97 @@ pub(crate) mod tests {
         assert!(other["variants"][0]["options"][2]["sd"][0].as_str().unwrap().contains("Intelligence"), "{other}");
         assert_eq!(reply(&out, 35)["kind"], "error");
         assert_eq!(value(36)["variants"][0]["chosen"], 1);
+    }
+
+    /// GEAR MATH (MN, 2026-12-27): MN's own gear (tests/pob2-gear, from his
+    /// pictures) on the test character with his jewel of three Affinities.
+    /// Seven pieces carry a Cold mod (the staff by Freeze Buildup, the boots
+    /// by "Cannot be Frozen", a Blood mod), so all seven Glacial steps are on;
+    /// the Gold Ring's Attack quality raises nothing; Tul's raises its 39%
+    /// Cold Damage to 46%; the Sapphire Ring's 48% is 40% with Cold quality.
+    /// Saved and read back the values stay (PoB would raise a line a second
+    /// time if the filled tags were written into the build).
+    #[test]
+    fn pob_engine_does_gear_math() {
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("gc-pob-gear-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(test_builds().join("Stormweaver test.xml"), dir.join("Stormweaver test.xml")).unwrap();
+        *BUILDS.lock().unwrap() = Some(dir.clone());
+        let gear = |f: &str| std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pob2-gear").join(f)).unwrap();
+        let mut lines = vec![serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "Stormweaver test" } })];
+        let worn = [("Weapon 1", "staff.txt"), ("Helmet", "helmet.txt"), ("Body Armour", "body.txt"), ("Gloves", "gloves.txt"),
+            ("Boots", "boots.txt"), ("Amulet", "amulet.txt"), ("Ring 1", "gold-ring.txt"), ("Ring 2", "sapphire-ring.txt"),
+            ("Belt", "belt.txt"), ("Jewel 28544", "jewel.txt")];
+        for (i, (slot, file)) in worn.iter().enumerate() {
+            lines.push(serde_json::json!({ "id": 10 + i, "fn": "wear", "args": { "slot": slot, "item": gear(file) } }));
+        }
+        lines.push(serde_json::json!({ "id": 30, "fn": "gearmath", "args": { "item": gear("gold-ring.txt") } }));
+        lines.push(serde_json::json!({ "id": 31, "fn": "save", "args": { "name": "Gear", "replace": true } }));
+        lines.push(serde_json::json!({ "id": 32, "fn": "load", "args": { "file": "Gear" } }));
+        lines.push(serde_json::json!({ "id": 33, "fn": "gearmath", "args": {} }));
+        lines.push(serde_json::json!({ "id": 34, "fn": "catalysts" }));
+        lines.push(serde_json::json!({ "id": 35, "fn": "gearmath", "args": { "item": "not an item" } }));
+        let out = ask(&lines);
+        let saved = std::fs::read_to_string(dir.join("Gear.xml")).unwrap_or_default();
+        *BUILDS.lock().unwrap() = None;
+        let _ = std::fs::remove_dir_all(&dir);
+        for i in 0..worn.len() as u64 {
+            assert_eq!(reply(&out, 10 + i)["kind"], "reply", "{}", reply(&out, 10 + i));
+        }
+        let g = reply(&out, 30)["value"].clone();
+        let glacial = g["affinities"].as_array().unwrap().iter().find(|a| a["name"] == "Greater Glacial Affinity").cloned().expect("glacial");
+        assert_eq!(glacial["tag"], "Cold", "{glacial}");
+        assert_eq!(glacial["count"], 7, "{glacial}");
+        assert_eq!(glacial["spare"], 0, "{glacial}");
+        assert!(glacial["steps"].as_array().unwrap().iter().all(|s| s["active"] == true), "{glacial}");
+        let by: Vec<&str> = glacial["by"].as_array().unwrap().iter().map(|b| b["slot"].as_str().unwrap()).collect();
+        for slot in ["Weapon 1", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt"] {
+            assert!(by.contains(&slot), "{slot} in {glacial}");
+        }
+        assert!(glacial["by"].as_array().unwrap().iter().any(|b| b["slot"] == "Boots" && b["line"] == "Cannot be Frozen"), "{glacial}");
+        let not: Vec<&str> = glacial["without"].as_array().unwrap().iter().map(|b| b["slot"].as_str().unwrap()).collect();
+        assert!(not.contains(&"Helmet") && not.contains(&"Body Armour"), "{glacial}");
+        // Steps PoB has no rule for are named.
+        let lancing = g["affinities"].as_array().unwrap().iter().find(|a| a["name"] == "Moderate Lancing Affinity").cloned().expect("lancing");
+        assert_eq!(lancing["count"], 0, "{lancing}");
+        assert!(lancing["steps"].as_array().unwrap().iter().any(|s| s["counted"] == false), "{lancing}");
+        // Tags at each line.
+        let piece = |v: &serde_json::Value, slot: &str| v["pieces"].as_array().unwrap().iter().find(|p| p["slot"] == slot).cloned().unwrap();
+        let ring = piece(&g, "Ring 1");
+        let cold = ring["lines"].as_array().unwrap().iter().find(|l| l["text"] == "39% increased Cold Damage").cloned().unwrap();
+        assert_eq!(cold["tags"], serde_json::json!(["Elemental Damage", "Damage", "Elemental", "Cold"]), "{cold}");
+        // The Gold Ring: Attack quality raises nothing; Tul's raises Cold Damage and the resistances.
+        let cat = &ring["catalysts"];
+        assert_eq!(cat["current"], "Reaver Catalyst", "{cat}");
+        assert_eq!(cat["raised"], serde_json::json!([]), "{cat}");
+        let tuls = cat["options"].as_array().unwrap().iter().find(|o| o["name"] == "Tul's Catalyst").cloned().unwrap();
+        let ch: Vec<(String, String)> = tuls["changes"].as_array().unwrap().iter().map(|c| (c["from"].as_str().unwrap().into(), c["to"].as_str().unwrap().into())).collect();
+        assert!(ch.contains(&("39% increased Cold Damage".into(), "46% increased Cold Damage".into())), "{tuls}");
+        assert!(ch.contains(&("+15% to all Elemental Resistances".into(), "+18% to all Elemental Resistances".into())), "{tuls}");
+        assert!(tuls["delta"]["dps"].as_f64().unwrap() > 0.0, "{tuls}");
+        // The Sapphire Ring: Cold quality raised 40% to 48%; another catalyst gives that back.
+        let sapphire = piece(&g, "Ring 2");
+        assert_eq!(sapphire["catalysts"]["raised"].as_array().unwrap().len(), 3, "{sapphire}");
+        let sib = sapphire["catalysts"]["options"].as_array().unwrap().iter().find(|o| o["name"] == "Sibilant Catalyst").cloned().unwrap();
+        assert!(sib["changes"].as_array().unwrap().iter().any(|c| c["from"] == "48% increased Cold Damage" && c["to"] == "40% increased Cold Damage"), "{sib}");
+        assert!(sib["changes"].as_array().unwrap().iter().any(|c| c["from"] == "+31% to Cold Resistance" && c["to"] == "+26% to Cold Resistance"), "{sib}");
+        // The amulet's maximum quality is 40 (+20% to Maximum Quality); Caster quality raises its spell levels.
+        let amulet = piece(&g, "Amulet");
+        assert_eq!(amulet["catalysts"]["max"], 40, "{amulet}");
+        assert_eq!(amulet["catalysts"]["raised"], serde_json::json!(["+4 to Level of all Spell Skills"]), "{amulet}");
+        // The copied ring: its catalysts, and where it fits nothing changes in the counts.
+        let copied = &g["copied"];
+        assert_eq!(copied["catalysts"]["current"], "Reaver Catalyst", "{copied}");
+        assert!(copied["fits"].as_array().unwrap().iter().any(|f| f["slot"] == "Ring 2"), "{copied}");
+        // Saved without the filled tags, and read back with the same values.
+        assert!(!saved.is_empty() && !saved.contains("{tags:"), "filled tags were written");
+        let again = reply(&out, 33)["value"].clone();
+        let sapphire = piece(&again, "Ring 2");
+        assert!(sapphire["lines"].as_array().unwrap().iter().any(|l| l["text"] == "48% increased Cold Damage"), "{sapphire}");
+        assert_eq!(again["affinities"].as_array().unwrap().iter().find(|a| a["name"] == "Greater Glacial Affinity").unwrap()["count"], 7);
+        assert_eq!(reply(&out, 34)["value"]["catalysts"].as_array().unwrap().len(), 13);
+        assert_eq!(reply(&out, 35)["kind"], "error");
     }
 }

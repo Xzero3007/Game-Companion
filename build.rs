@@ -144,6 +144,7 @@ fn main() {
         QmlFile::from("qml/poe2/PlannerStronger.qml"),
         QmlFile::from("qml/poe2/PlannerAdviser.qml"),
         QmlFile::from("qml/poe2/PlannerConfig.qml"),
+        QmlFile::from("qml/poe2/PlannerGearMath.qml"),
     ]);
 
     let layer_shell = std::env::var_os("CARGO_FEATURE_LAYER_SHELL").is_some();

@@ -1,0 +1,10 @@
+Item Class: Jewels
+Rarity: Rare
+Pale Sovereign's Demand
+Sapphire
+--------
+Item Level: 80
+--------
+Grants Lesser Elusion Affinity
+Grants Moderate Lancing Affinity
+Grants Greater Glacial Affinity

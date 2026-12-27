@@ -1,0 +1,20 @@
+Item Class: Body Armours
+Rarity: Rare
+Vortex Carapace
+Vile Robe
+--------
+Quality: +24% (augmented)
+Energy Shield: 718 (augmented)
+--------
+Requires: Level 65, 78 Int
+--------
+Item Level: 80
+--------
+40% increased Armour, Evasion and Energy Shield (rune)
+--------
+Grants Skill: Heart of Ice (desecrated)
++30 to maximum Energy Shield
+148% increased Energy Shield
+35% reduced Attribute Requirements
++53 to Spirit
++35% to Lightning Resistance

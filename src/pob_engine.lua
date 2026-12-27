@@ -450,6 +450,11 @@ function commands.load(a)
 		error(tostring(m))
 	end
 	loaded = true
+	-- Tags PoB leaves empty (pob_gear.lua): Affinities count by them.
+	if judge and judge.afterLoad then
+		judge.afterLoad()
+		frame()
+	end
 	questsFromBefore()
 	-- Undo starts from the build as it stands now: PoB notes the items'
 	-- first state before the tree is read, without the jewels in it.
@@ -4222,6 +4227,7 @@ gc_parts = {
 	commands = commands, num = num, plain = plain, deltas = deltas, summary = summary, mainSkill = mainSkill, itemView = itemView,
 	gemLines = gemLines, gemFlags = gemFlags, typeName = typeName, flagsOf = flagsOf, dealt = dealt, weaponsHeld = weaponsHeld,
 	found = found, roleOf = roleOf, wordPattern = wordPattern, heldNodes = heldNodes,
+	slotLabel = slotLabel, slotShown = slotShown, frame = frame,
 	build = function() return build end,
 	loaded = function() return loaded end,
 	open = function(file) return commands.load({ file = file }) end,
@@ -4229,6 +4235,8 @@ gc_parts = {
 	putBack = function(state) history, future, treePlan, loaded = state.history, state.future, state.treePlan, true end,
 }
 judge = gc_parts
+-- pob_gear.lua takes the same parts after pob_judge.lua.
+gc_gear = gc_parts
 
 function gc_command(line)
 	local m = json.decode(line)

@@ -1,0 +1,19 @@
+Item Class: Rings
+Rarity: Rare
+Sorrow Knuckle
+Gold Ring
+--------
+Quality (Attack Modifiers): +20% (augmented)
+--------
+Requires: Level 60
+--------
+Item Level: 80
+--------
+15% increased Rarity of Items found (implicit)
+--------
+39% increased Lightning Damage (desecrated)
+39% increased Cold Damage
+18% increased Rarity of Items found
++15% to all Elemental Resistances
+Recover 3% of maximum Mana on Kill
+16% increased Rarity of Items found

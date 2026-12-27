@@ -15,6 +15,7 @@ import "../theme.js" as Theme
 // STRONGER (PlannerStronger.qml): what to do next to get stronger.
 // ADVISER (PlannerAdviser.qml): a mechanic's map and a skill tried in the build.
 // CONFIG (PlannerConfig.qml): Path of Building's settings for the fight.
+// GEAR MATH (PlannerGearMath.qml): mod tags, Affinities, catalysts.
 // Every number comes from Path of Building Community's engine.
 Panel {
     id: win
@@ -647,6 +648,7 @@ Panel {
                 Tab { name: "stronger"; label: "STRONGER" }
                 Tab { name: "adviser"; label: "ADVISER" }
                 Tab { name: "config"; label: "CONFIG" }
+                Tab { name: "gearmath"; label: "GEAR MATH" }
                 Tab { name: "builds"; label: "BUILDS" }
             }
         }
@@ -743,6 +745,14 @@ Panel {
             // CONFIG: what Path of Building assumes about the fight.
             PlannerConfig {
                 visible: win.tab === "config"
+                width: parent.width - 230
+                height: parent.height
+                store: win.store
+            }
+
+            // GEAR MATH: tags, Affinities, other counts, catalysts.
+            PlannerGearMath {
+                visible: win.tab === "gearmath"
                 width: parent.width - 230
                 height: parent.height
                 store: win.store

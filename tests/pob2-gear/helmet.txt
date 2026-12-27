@@ -1,0 +1,22 @@
+Item Class: Helmets
+Rarity: Rare
+Gloom Dome
+Ancestral Tiara
+--------
+Quality: +20% (augmented)
+Energy Shield: 495 (augmented)
+--------
+Requires: Level 80, 115 Int
+--------
+Item Level: 80
+--------
+18% increased Armour, Evasion and Energy Shield (rune)
+--------
++71 to maximum Energy Shield
+111% increased Energy Shield
++17 to maximum Mana
+18% increased Rarity of Items found
+19% increased Critical Hit Chance
++39% to Fire Resistance
+--------
+Corrupted

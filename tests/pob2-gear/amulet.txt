@@ -1,0 +1,21 @@
+Item Class: Amulets
+Rarity: Rare
+Dread Medallion
+Gold Amulet
+--------
+Quality (Caster Modifiers): +34% (augmented)
+--------
+Requires: Level 60
+--------
+Item Level: 80
+--------
+Allocates Dominion (enchant)
+--------
+12% increased Rarity of Items found (implicit)
+--------
++31 to Intelligence (desecrated)
++20% to Maximum Quality (desecrated)
+44% increased maximum Energy Shield
++4 to Level of all Spell Skills
++33% to Cold Resistance
++46 to Spirit
