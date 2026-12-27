@@ -658,6 +658,19 @@ lowest and highest count (`setSockets`, the highest written into
 site counts every socket of the item there is not checked against the real
 site.
 
+**NEW SEARCH in areas (MN, 2026-12-27, design in the project folder's
+artifact "Bereiche").** `BasePicker.areas`: Equipment (Weapons with the
+rows One hand, Two hand, Ranged; Off-hand; Armour; Jewellery; Jewels) and
+the rest (Gems, Currency, Runes, Maps, Flasks); for equipment SHOW chooses
+Bases, Uniques or Both. The kit's catalogue has the finer kinds for it
+(`finerKind`: essences, catalysts, liquid emotions and abyssal bones by
+name, runes, soul cores and idols in their own section "runes", uncut gems
+under the gems). A shield's kind (Buckler, Targe, Crest Shield) follows
+from its defence (`shieldNames`). The crafter's base choice shows the
+equipment areas only. A change handler there must not read a binding that
+depends on the changed property (`needCatalog` reads the raw choices): the
+handler can run before the binding has followed.
+
 **Base pictures learnt from listings** (MN's picture of 2026-12-27: Abyssal Cuirass, Adorned Coat, Ancient Mail without a symbol). EE2 1.0.104's data has no picture for about a third of the gear bases. A listing shows its item's picture (web.poecdn.com/gen/image/, the allowed host), so after a search `PriceStore.learnIcons` keeps base -> address for every listed item that is no unique and whose base has no picture yet (pref `baseIcons`; the listing's `base` is the trade item's `baseType`, patched into EE2's result by build.mjs). The base list and the header of a search from nothing use it where the data has none. No connection of its own: only what a search brought anyway, and the picture file is fetched once like every other.
 
 ## Waystone checker (MN, 2026-12-20, "ja bau")

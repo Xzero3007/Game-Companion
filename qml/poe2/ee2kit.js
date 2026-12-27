@@ -19134,10 +19134,10 @@ var EE2 = (() => {
     });
   }
   var SECTION_OF = {
-    Currency: ["currency", "Currency"],
+    Currency: ["currency", "Orbs and more"],
     Omen: ["currency", "Omens"],
-    SoulCore: ["currency", "Runes and cores"],
-    UncutSkillGem: ["currency", "Uncut gems"],
+    SoulCore: ["runes", "Other augments"],
+    UncutSkillGem: ["gem", "Uncut gems"],
     Incubator: ["currency", "Other"],
     AssassinCoin: ["currency", "Other"],
     BrequelFruit: ["currency", "Other"],
@@ -19153,10 +19153,25 @@ var EE2 = (() => {
     Flask: ["other", "Flasks"],
     Relic: ["other", "Relics"]
   };
+  function finerKind(cat, name, kind) {
+    if (cat === "Currency") {
+      if (name.indexOf("Essence") >= 0) return "Essences";
+      if (name.indexOf("Catalyst") >= 0) return "Catalysts";
+      if (name.indexOf("Liquid") >= 0) return "Liquid emotions";
+      if (/(Jawbone|Rib|Collarbone|Cranium|Vertebrae)$/.test(name)) return "Abyssal bones";
+    }
+    if (cat === "SoulCore") {
+      if (name.indexOf("Soul Core") >= 0) return "Soul cores";
+      if (name.indexOf("Rune") >= 0) return "Runes";
+      if (name.indexOf("Idol") >= 0) return "Idols";
+    }
+    return kind;
+  }
   var KIND_NAME = {
     CrestShield: "Crest Shield",
     TowerAugment: "Tablet",
     Warstaff: "Quarterstaff",
+    TrapTool: "Trap",
     "": "Other"
   };
   var GEM_KIND = {
@@ -19179,6 +19194,7 @@ var EE2 = (() => {
         unique: [],
         gem: [],
         currency: [],
+        runes: [],
         maps: [],
         other: []
       };
@@ -19191,7 +19207,7 @@ var EE2 = (() => {
         const to = SECTION_OF[cat];
         if (to) out[to[0]].push({
           name: m.refName,
-          kind: to[1],
+          kind: finerKind(cat, String(m.refName), to[1]),
           icon: pictureOf(m.icon),
           ns: "ITEM",
           cat,

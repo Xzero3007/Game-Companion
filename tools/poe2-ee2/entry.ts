@@ -848,26 +848,42 @@ export async function bases(names: string[]): Promise<Record<string, string>> {
 // Suche im Allgemeinen ersetzen, also muss ich alles finden können"): what
 // each kind of the item data is listed under, and by which name.
 const SECTION_OF: Record<string, [string, string]> = {
-  Currency: ["currency", "Currency"], Omen: ["currency", "Omens"], SoulCore: ["currency", "Runes and cores"],
-  UncutSkillGem: ["currency", "Uncut gems"], Incubator: ["currency", "Other"], AssassinCoin: ["currency", "Other"], BrequelFruit: ["currency", "Other"],
+  Currency: ["currency", "Orbs and more"], Omen: ["currency", "Omens"], SoulCore: ["runes", "Other augments"],
+  UncutSkillGem: ["gem", "Uncut gems"], Incubator: ["currency", "Other"], AssassinCoin: ["currency", "Other"], BrequelFruit: ["currency", "Other"],
   Map: ["maps", "Waystones"], MapFragment: ["maps", "Fragments"], MiscMapItem: ["maps", "Other"], PinnacleKey: ["maps", "Pinnacle keys"],
   VaultKey: ["maps", "Vault keys"], Breachstone: ["maps", "Other"], ExpeditionLogbook: ["maps", "Other"], TowerAugment: ["maps", "Tablets"],
   Charm: ["other", "Charms"], Flask: ["other", "Flasks"], Relic: ["other", "Relics"],
 };
+// The kinds the game's data does not tell apart, by their names (the
+// areas of the search from nothing; MN, 2026-12-27).
+function finerKind(cat: string, name: string, kind: string): string {
+  if (cat === "Currency") {
+    if (name.indexOf("Essence") >= 0) return "Essences";
+    if (name.indexOf("Catalyst") >= 0) return "Catalysts";
+    if (name.indexOf("Liquid") >= 0) return "Liquid emotions";
+    if (/(Jawbone|Rib|Collarbone|Cranium|Vertebrae)$/.test(name)) return "Abyssal bones";
+  }
+  if (cat === "SoulCore") {
+    if (name.indexOf("Soul Core") >= 0) return "Soul cores";
+    if (name.indexOf("Rune") >= 0) return "Runes";
+    if (name.indexOf("Idol") >= 0) return "Idols";
+  }
+  return kind;
+}
 // EE2's names for kinds, as the game calls them.
-const KIND_NAME: Record<string, string> = { CrestShield: "Crest Shield", TowerAugment: "Tablet", Warstaff: "Quarterstaff", "": "Other" };
+const KIND_NAME: Record<string, string> = { CrestShield: "Crest Shield", TowerAugment: "Tablet", Warstaff: "Quarterstaff", TrapTool: "Trap", "": "Other" };
 const GEM_KIND: Record<string, string> = { "Active Skill Gem": "Skill gems", "Support Skill Gem": "Support gems", MetaSkillGem: "Meta gems" };
 // Kinds the game copies as an item with an item level, not as a stack.
 const AS_ITEM: Record<string, boolean> = { Map: true, Charm: true, Flask: true, Relic: true, TowerAugment: true, MiscMapItem: true };
 
 /**
  * Everything the search knows that is not a craftable base: uniques (by
- * their base's kind), gems, currency, map items and the rest, each
+ * their base's kind), gems, currency, runes, map items and the rest, each
  * { name, kind, icon, ns, cat, base }, by section.
  */
 export async function catalog(): Promise<Record<string, any[]>> {
   if (!loaded) await load("en");
-  const out: Record<string, any[]> = { unique: [], gem: [], currency: [], maps: [], other: [] };
+  const out: Record<string, any[]> = { unique: [], gem: [], currency: [], runes: [], maps: [], other: [] };
   const kindOf: Record<string, string> = {};
   const items = Array.from(Data.ITEMS_ITERATOR('"namespace": "ITEM"'));
   for (let k = 0; k < items.length; k++) {
@@ -875,7 +891,7 @@ export async function catalog(): Promise<Record<string, any[]>> {
     const cat = m.craftable ? String(m.craftable.category || "") : "";
     if (kindOf[m.refName] === undefined) kindOf[m.refName] = cat;
     const to = SECTION_OF[cat];
-    if (to) out[to[0]].push({ name: m.refName, kind: to[1], icon: pictureOf(m.icon), ns: "ITEM", cat, base: "" });
+    if (to) out[to[0]].push({ name: m.refName, kind: finerKind(cat, String(m.refName), to[1]), icon: pictureOf(m.icon), ns: "ITEM", cat, base: "" });
   }
   const seen: Record<string, boolean> = {};
   const uniques = Array.from(Data.ITEMS_ITERATOR('"namespace": "UNIQUE"'));

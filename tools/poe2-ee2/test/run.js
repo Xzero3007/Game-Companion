@@ -219,12 +219,12 @@ function run(EE2, host, items, log, done) {
             // had been copied (MN, 2026-12-27: Heart of the Well was missing).
             return EE2.catalog()
         }).then(function (c) {
-            var all = [].concat(c.unique, c.gem, c.currency, c.maps, c.other)
+            var all = [].concat(c.unique, c.gem, c.currency, c.runes, c.maps, c.other)
             var hw = c.unique.filter(function (r) { return r.name === "Heart of the Well" })[0]
-            log("catalogue: " + ["unique", "gem", "currency", "maps", "other"].map(function (k) { return k + " " + c[k].length }).join(", "))
+            log("catalogue: " + ["unique", "gem", "currency", "runes", "maps", "other"].map(function (k) { return k + " " + c[k].length }).join(", "))
             if (!hw || hw.kind !== "Jewel" || hw.base !== "Diamond" || !/^https:\/\/web\.poecdn\.com\/gen\/image\//.test(hw.icon)) failed.push("catalogue: Heart of the Well " + JSON.stringify(hw))
-            if (c.unique.length < 500 || c.gem.length < 1000 || c.currency.length < 600 || c.maps.length < 70 || c.other.length < 30) failed.push("catalogue: too few entries")
-            if (!c.currency.some(function (r) { return r.name === "Divine Orb" && r.kind === "Currency" }) || !c.maps.some(function (r) { return r.kind === "Waystones" }) || !c.gem.some(function (r) { return r.kind === "Support gems" })) failed.push("catalogue: kinds")
+            if (c.unique.length < 500 || c.gem.length < 1000 || c.currency.length < 300 || c.runes.length < 300 || c.maps.length < 70 || c.other.length < 30) failed.push("catalogue: too few entries")
+            if (!c.currency.some(function (r) { return r.name === "Divine Orb" && r.kind === "Orbs and more" }) || !c.currency.some(function (r) { return r.name === "Essence of Battle" && r.kind === "Essences" }) || !c.currency.some(function (r) { return r.name === "Ancient Jawbone" && r.kind === "Abyssal bones" }) || !c.runes.some(function (r) { return r.name === "Adept Rune" && r.kind === "Runes" }) || !c.runes.some(function (r) { return r.name === "Bear Idol" && r.kind === "Idols" }) || !c.gem.some(function (r) { return r.kind === "Uncut gems" }) || !c.maps.some(function (r) { return r.kind === "Waystones" }) || !c.gem.some(function (r) { return r.kind === "Support gems" })) failed.push("catalogue: kinds")
             if (all.some(function (r) { return r.icon !== "" && !/^https:\/\/web\.poecdn\.com\/gen\/image\//.test(r.icon) })) failed.push("catalogue: a picture from another place")
             var bad = [], i = 0
             var step = function () {
