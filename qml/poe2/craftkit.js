@@ -1245,12 +1245,15 @@ function fractureWay(p, item, st, sd, price) {
     var f = wayFacts(p, item, st, sd)
     if (!f) return null
     if (f.fixedJunk > 0 || f.fixedWanted + f.keepers.length === 0) return null
-    if (f.fixedWanted === 0 && f.mods < 4) return null
+    // The orb needs 4 mods it can fracture; a desecrated one is not (poe2db:
+    // "at least 4 Fracturable modifiers"; coordinator, 2026-12-27).
+    var fracturable = f.mods - (f.des ? 1 : 0)
+    if (f.fixedWanted === 0 && fracturable < 4) return null
     var t = f.t, o = f.o, row = f.row
     var steps = []
     var keepNames = f.keepers.map(function (k) { return k.name })
     if (f.fixedWanted === 0) {
-        var chance = f.keepers.length / Math.max(1, f.mods - (f.des ? 1 : 0))
+        var chance = f.keepers.length / Math.max(1, fracturable)
         var fu = [used2("Fracturing Orb", "orb", price)]
         steps.push(stepOf({ id: "frac-fix", title: "Fix " + (keepNames.length === 1 ? keepNames[0] : "a wanted mod"),
             why: "The Fracturing Orb fixes one random mod of a Rare with at least 4 mods: it stays for good. You want it to hit " + keepNames.join(" or ") + ".",

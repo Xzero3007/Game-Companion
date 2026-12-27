@@ -360,6 +360,12 @@ assert.equal(K.percent(0.25), '25 %')
     const ar = K.route(ap, amu, as, (n) => pr[n] || null)
     const ids = ar.ways.map((w) => w.id)
     assert.deepEqual(ids, ['orbs', 'lock', 'fracture'])
+    // A desecrated mod is not fracturable: with it, 3 are left and the
+    // Fracturing Orb way drops out (coordinator, 2026-12-27).
+    const amuD = K.parseItem('Item Class: Amulets\nRarity: Rare\nHate Charm\nSolar Amulet\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n+14(10-15) to Spirit (implicit)\n--------\n{ Prefix Modifier "Djinn\'s" (Tier: 1) — Spirit }\n+47(47-50) to Spirit\n{ Suffix Modifier "of the Lost" (Tier: 2) — Chaos, Resistance }\n+20(20-23)% to Chaos Resistance\n{ Suffix Modifier "of Excitement" (Tier: 2) — Mana }\n52(50-59)% increased Mana Regeneration Rate (desecrated)\n{ Suffix Modifier "of Plunder" (Tier: 1) }\n17(15-18)% increased Rarity of Items found (crafted)\n', data.bases)
+    assert.ok(amuD.mods[2].desecrated)
+    const arD = K.route(ap, amuD, K.state(ap, amuD, { 'p:BaseSpirit': 1, 's:GlobalIncreaseSpellSkillGemLevel': 1 }), (n) => pr[n] || null)
+    assert.ok(arD.ways.every((w) => w.id !== 'fracture'))
     assert.ok(!ar.picked)
     const lock = ar.ways.find((w) => w.id === 'lock')
     assert.deepEqual(lock.steps.map((x) => x.id), ['lock-fill', 'lock-mark', 'lock-roll', 'lock-reset', 'finish'])
