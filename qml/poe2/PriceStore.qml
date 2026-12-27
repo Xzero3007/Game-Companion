@@ -165,8 +165,11 @@ QtObject {
     /// the search: as a must-have, or into "at least N of these" (`any`).
     function want(group, tier, any) {
         if (!view || !group || !tier) return
-        const kind = group.lord ? "desecrated" : "explicit"
-        const note = group.lord ? group.lord : group.blood ? "Bloodmark · " + group.blood : group.only ? "Essence" : ""
+        // A Vaal Orb's implicit is an enchant on the trade site, and only
+        // corrupted items have one.
+        const kind = group.corr ? "enchant" : group.lord ? "desecrated" : "explicit"
+        const note = group.corr ? "Corruption" : group.lord ? group.lord : group.blood ? "Bloodmark · " + group.blood : group.alloy ? "Alloy" : group.only ? "Essence" : ""
+        if (group.corr && view.blank && view.corrupt === "no") kit("setCorrupt", ["yes"]).then(function () { }, function () { })
         const side = group.t === "p" ? "prefix" : "suffix"
         // A mod of two lines is two stats on the trade site; in the group
         // of choices only its first line counts (the group counts lines).
@@ -428,12 +431,17 @@ QtObject {
         result = null
         kit("setTrade", [key, value]).then(function (v) { if (v) view = v }, function () { })
     }
+    /// The augment sockets asked for: at least `min`, at most `max`
+    /// (null = no bound, undefined = as it is).
+    function setSockets(min, max) {
+        if (!view) return
+        result = null
+        kit("setSockets", [min === undefined ? "keep" : min, max === undefined ? "keep" : max]).then(function (v) { if (v) view = v }, function () { })
+    }
     function toggleFilter(key) {
         const f = view && view.filters.find(function (x) { return x.key === key })
         // The rarity walks Not unique, Normal, Magic, Rare.
         if (f && f.cycle) { result = null; kit("setRarity", ["next"]).then(function (v) { if (v) view = v }, function () { }); return }
-        // The augment sockets walk any, 1+, 2+, 3+.
-        if (f && f.step) { result = null; kit("stepSockets", []).then(function (v) { if (v) view = v }, function () { }); return }
         if (!f || f.fixed) return
         result = null
         kit("setFilter", [key, !f.disabled]).then(function (v) { if (v) view = v }, function () { })
@@ -483,6 +491,7 @@ QtObject {
         // GC_DEMO=price,belt,pick,coldtag: a belt's possible mods narrowed to the Cold tag.
         if (demo.indexOf("coldtag") >= 0) onlyTag = "cold"
         if (demo.indexOf("onlydes") >= 0) onlySource = "des"
+        if (demo.indexOf("onlycorr") >= 0) onlySource = "corr"
         if (demo.indexOf("belt") >= 0) { shown = true; startBlank({ base: "Double Belt", itemLevel: 82, sockets: 0, corrupt: "no", exact: true }); return }
         if (demo.indexOf("blank") >= 0) { shown = true; startBlank({ base: "Vile Robe", itemLevel: 80, sockets: 2, corrupt: "no", exact: true }); return }
         // GC_DEMO=price,find: a unique jewel opened from the search from nothing.

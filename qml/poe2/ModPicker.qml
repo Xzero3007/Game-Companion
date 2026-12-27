@@ -14,7 +14,7 @@ Column {
     id: picker
     /// The price store (`possible`, `want`).
     property var store: null
-    property string side: store && (store.demo.indexOf("coldtag") >= 0 || store.demo.indexOf("sfx") >= 0) ? "s" : "p"
+    property string side: store && (store.demo.indexOf("coldtag") >= 0 || store.demo.indexOf("sfx") >= 0) ? "s" : store && store.demo.indexOf("bothsides") >= 0 ? "b" : "p"
     readonly property var pool: store ? store.possible : null
     spacing: 0
 
@@ -31,39 +31,68 @@ Column {
     function noteOf(g) {
         if (g.lord) return "only by desecration · " + g.lord
         if (g.blood) return "only by Bloodvial and the Reforging Bench · " + g.blood
+        if (g.alloy && g.alloy.length > 0) return "only from " + g.alloy[g.alloy.length - 1].name
         if (g.ess && g.ess.length > 0) return (g.only ? "only from " : "also from ") + g.ess[g.ess.length - 1].name
         return ""
     }
+    /// The sources of the list: the crafting kit's, then a Vaal Orb's
+    /// implicits (no prefix or suffix) and what the trade site has no
+    /// filter for (MN, 2026-12-27: nothing may be missing from the list).
+    readonly property var sources: CK.SOURCES.concat([
+        { key: "corr", label: "CORRUPTION", color: String(Theme.purple) },
+        { key: "other", label: "OTHER", color: "#77747f" }
+    ])
     /// The one tag the list is narrowed to ("" = every mod): kept in the
     /// store, so it stays while the list is closed and opened.
     readonly property string only: store ? store.onlyTag : ""
-    /// This side's mods that can be searched, each with its source.
+    /// The implicits a Vaal Orb may give this base, with their trade numbers.
+    readonly property var corruptions: {
+        const data = store && store.craft ? store.craft.data : null
+        if (!pool || !data || !data.corrupted) return []
+        const list = CK.corruptionsOf(data, pool.base)
+        const out = []
+        for (let i = 0; i < list.length; i++) {
+            let h = []
+            for (let j = 0; j < data.corrupted.length && h.length === 0; j++) if (data.corrupted[j].g === list[i].group && String(data.corrupted[j].x) === String(list[i].lines)) h = data.corrupted[j].h || []
+            out.push({ group: { key: "corr:" + list[i].group, t: "", corr: true, tiers: [1], top: 1 }, tier: { tier: 1, lines: list[i].lines, h: h } })
+        }
+        return out
+    }
+    /// The chosen side's mods (both sides with "b"), each with its source.
     readonly property var sided: {
         if (!pool) return []
         const out = []
         for (let i = 0; i < pool.groups.length; i++) {
             const g = pool.groups[i]
-            if (g.t !== side || g.tiers.length === 0) continue
+            if ((side !== "b" && g.t !== side) || g.tiers.length === 0) continue
             const tier = startTier(g)
-            if (!tier.h || tier.h.length === 0) continue
             const tags = g.tags.filter(Tags.shown)
             if (only !== "" && tags.indexOf(only) < 0) continue
-            out.push({ group: g, tier: tier, tags: tags, src: CK.sourceOf(g), note: noteOf(g) })
+            const dead = !tier.h || tier.h.length === 0
+            const where = side === "b" ? (g.t === "p" ? "Prefix" : "Suffix") : ""
+            const note = noteOf(g)
+            out.push({ group: g, tier: tier, tags: tags, src: dead ? "other" : CK.sourceOf(g), dead: dead, of: g.tiers.length,
+                note: [where, note, dead ? "the trade site has no filter for it" : ""].filter(function (x) { return x !== "" }).join(" · ") })
+        }
+        if (only === "") for (let c = 0; c < corruptions.length; c++) {
+            const r = corruptions[c]
+            const dead = r.tier.h.length === 0
+            out.push({ group: r.group, tier: r.tier, tags: [], src: "corr", dead: dead, of: 0, note: "implicit a Vaal Orb may give; it corrupts the item" + (dead ? " · the trade site has no filter for it" : "") })
         }
         return out
     }
     function sourceCount(key) { let n = 0; for (let i = 0; i < sided.length; i++) if (sided[i].src === key) n++; return n }
     /// The list in sections by source, each with its heading:
-    /// { head, color } or { group, tier, tags, frame, note }.
+    /// { head, color } or { group, tier, tags, frame, note, dead, of }.
     readonly property var rows: {
         const out = []
-        for (let k = 0; k < CK.SOURCES.length; k++) {
-            const src = CK.SOURCES[k]
+        for (let k = 0; k < sources.length; k++) {
+            const src = sources[k]
             if (source !== "" && source !== src.key) continue
             const list = sided.filter(function (r) { return r.src === src.key })
             if (list.length === 0) continue
             out.push({ head: src.label + "  " + list.length, color: src.key === "roll" ? Theme.textSoft() : src.color })
-            for (let j = 0; j < list.length; j++) out.push({ head: "", group: list[j].group, tier: list[j].tier, tags: list[j].tags, note: list[j].note, frame: src.key === "roll" ? "" : src.color })
+            for (let j = 0; j < list.length; j++) out.push({ head: "", group: list[j].group, tier: list[j].tier, tags: list[j].tags, note: list[j].note, dead: list[j].dead, of: list[j].of, frame: src.key === "roll" || src.key === "other" ? "" : src.color })
         }
         return out
     }
@@ -85,7 +114,7 @@ Column {
         let n = 0
         for (let i = 0; i < pool.groups.length; i++) {
             const g = pool.groups[i]
-            if (g.t !== side && g.tiers.length > 0 && g.tags.indexOf(only) >= 0) n++
+            if (side !== "b" && g.t !== side && g.tiers.length > 0 && g.tags.indexOf(only) >= 0) n++
         }
         return n
     }
@@ -99,10 +128,11 @@ Column {
         bottomPadding: 6
         Chip { text: "Prefixes"; on: picker.side === "p"; onClicked: picker.side = "p" }
         Chip { text: "Suffixes"; on: picker.side === "s"; onClicked: picker.side = "s" }
+        Chip { text: "Both"; on: picker.side === "b"; onClicked: picker.side = "b" }
         Item { width: 10; height: 24; Rectangle { anchors.centerIn: parent; width: 1; height: 18; color: Theme.divider } }
         Chip { text: "All"; on: picker.source === ""; onClicked: picker.store.onlySource = "" }
         Repeater {
-            model: CK.SOURCES
+            model: picker.sources
             delegate: Item {
                 required property var modelData
                 readonly property int count: picker.sourceCount(modelData.key)
@@ -157,7 +187,7 @@ Column {
         visible: picker.only !== ""
         bottomPadding: 4
         wrapMode: Text.WordWrap
-        text: (picker.shownMods === 0 ? "No " + (picker.side === "p" ? "prefix" : "suffix") + " of this base has the " + Tags.label(picker.only) + " tag" : picker.shownMods + (picker.side === "p" ? (picker.shownMods === 1 ? " prefix" : " prefixes") : (picker.shownMods === 1 ? " suffix" : " suffixes")) + " with the " + Tags.label(picker.only) + " tag")
+        text: (picker.shownMods === 0 ? "No " + (picker.side === "p" ? "prefix" : picker.side === "s" ? "suffix" : "mod") + " of this base has the " + Tags.label(picker.only) + " tag" : picker.shownMods + (picker.side === "p" ? (picker.shownMods === 1 ? " prefix" : " prefixes") : picker.side === "s" ? (picker.shownMods === 1 ? " suffix" : " suffixes") : (picker.shownMods === 1 ? " mod" : " mods")) + " with the " + Tags.label(picker.only) + " tag")
             + (picker.otherSide > 0 ? "; " + picker.otherSide + " more under " + (picker.side === "p" ? "Suffixes" : "Prefixes") : "") + ". Click the tag again for every mod."
         color: Theme.dim()
         font.family: Theme.body
@@ -212,7 +242,7 @@ Column {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         text: entry.modelData.head === "" ? entry.modelData.tier.lines.join(" · ") : ""
-                        color: Theme.textSoft()
+                        color: entry.modelData.dead ? Theme.dim() : Theme.textSoft()
                         font.family: Theme.body
                         font.pixelSize: 12
                         style: Theme.textStyle(); styleColor: Theme.shadow
@@ -245,14 +275,14 @@ Column {
                     spacing: 4
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: entry.modelData.head === "" ? "T" + entry.modelData.tier.tier + " of " + entry.modelData.group.tiers.length : ""
+                        text: entry.modelData.head === "" && entry.modelData.of > 0 ? "T" + entry.modelData.tier.tier + " of " + entry.modelData.of : ""
                         color: Theme.dim()
                         font.family: Theme.body
                         font.pixelSize: 10
                         style: Theme.textStyle(); styleColor: Theme.shadow
                     }
-                    Chip { text: "Must"; onClicked: picker.store.want(entry.modelData.group, entry.modelData.tier, false) }
-                    Chip { text: "One of"; onClicked: picker.store.want(entry.modelData.group, entry.modelData.tier, true) }
+                    Chip { visible: !entry.modelData.dead; text: "Must"; onClicked: picker.store.want(entry.modelData.group, entry.modelData.tier, false) }
+                    Chip { visible: !entry.modelData.dead; text: "One of"; onClicked: picker.store.want(entry.modelData.group, entry.modelData.tier, true) }
                 }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine }
             }

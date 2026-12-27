@@ -266,24 +266,35 @@ function run(EE2, host, items, log, done) {
             if (q().filters.misc_filters.filters.corrupted.option !== "false" || w.corrupt !== "no") failed.push("new search: not corrupted")
             w = EE2.addStat({ hash: 3299347043, text: "# to maximum Life", min: 80, max: null, any: false, side: "prefix" })
             if (w.stats.length !== 1 || q().stats[0].filters.length !== 1) failed.push("new search: a wanted mod")
+            // A Vaal Orb's implicit is searched as an enchant.
+            w = EE2.addStat({ hash: 1515657623, text: "+# to Maximum Endurance Charges", min: 1, max: null, any: false, side: "", kind: "enchant", note: "Corruption" })
+            if (!q().stats[0].filters.some(function (f) { return f.id === "enchant.stat_1515657623" })) failed.push("new search: a corruption's implicit is not searched as an enchant")
+            w = EE2.removeStat(w.stats.length - 1)
             if (!q().filters.misc_filters.filters.sanctified || q().filters.misc_filters.filters.sanctified.option !== "false") failed.push("new search: Sanctified items not left out")
             // Fractured items (MN, 2026-12-27) are left out too, by a switch;
-            // the augment sockets walk any, 1+, 2+, 3+.
+            // the augment sockets take a lowest and a highest count.
             var fr = function () { var m = q().filters.misc_filters; return m ? m.filters.fractured_item : undefined }
             if (!fr() || fr().option !== "false") failed.push("new search: fractured items not left out")
             w = EE2.setFilter("fractured", true)
             if (fr() !== undefined || !w.filters.filter(function (x) { return x.key === "fractured" })[0].disabled) failed.push("fractured: switching it off")
             EE2.setFilter("fractured", false)
-            var so = function (x) { return x.filters.filter(function (f) { return f.key === "augmentSockets" })[0] }
-            var rs = function () { var e = q().filters.equipment_filters; return e && e.filters.rune_sockets ? e.filters.rune_sockets.min : undefined }
+            var rs = function () { var e = q().filters.equipment_filters; return e && e.filters.rune_sockets ? e.filters.rune_sockets : {} }
             w = EE2.view()
-            if (!so(w) || !so(w).step || so(w).disabled || rs() !== 2) failed.push("sockets: the chosen two are not asked for")
-            w = EE2.stepSockets()
-            if (rs() !== 3 || so(w).label !== "Augment sockets 3+") failed.push("sockets: a step to three")
-            w = EE2.stepSockets()
-            if (rs() !== undefined || !so(w).disabled || so(w).label !== "Augment sockets: any") failed.push("sockets: a step to any")
-            w = EE2.stepSockets()
-            if (rs() !== 1) failed.push("sockets: a step to one")
+            if (!w.sockets || w.sockets.min !== 2 || w.sockets.max !== null || rs().min !== 2) failed.push("sockets: the chosen two are not asked for")
+            if (w.sockets.most !== 3) failed.push("sockets: a bow can have up to three, got " + w.sockets.most)
+            if (w.filters.some(function (f) { return f.key === "augmentSockets" })) failed.push("sockets: still among the chips")
+            w = EE2.setSockets(3, "keep")
+            if (rs().min !== 3 || w.sockets.min !== 3) failed.push("sockets: three or more")
+            w = EE2.setSockets("keep", 4)
+            if (rs().min !== 3 || rs().max !== 4 || w.sockets.max !== 4) failed.push("sockets: at most four")
+            w = EE2.setSockets(5, "keep")
+            if (rs().min !== 5 || rs().max !== 5) failed.push("sockets: a lowest count above the highest lifts it")
+            w = EE2.setSockets(null, 2)
+            if (rs().min !== undefined || rs().max !== 2 || w.sockets.min !== null) failed.push("sockets: only a highest count")
+            w = EE2.setSockets(null, null)
+            if (rs().min !== undefined || rs().max !== undefined) failed.push("sockets: any")
+            w = EE2.setSockets(1, "keep")
+            if (rs().min !== 1) failed.push("sockets: one or more")
         }).then(function () {
             // Sanctified items (MN, 2026-12-24): left out of the search unless
             // the checked item is one; a Sanctified one says so.

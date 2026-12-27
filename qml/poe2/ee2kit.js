@@ -7352,10 +7352,10 @@ var EE2 = (() => {
     setPrefs: () => setPrefs,
     setPreset: () => setPreset,
     setRarity: () => setRarity,
+    setSockets: () => setSockets,
     setStat: () => setStat,
     setTrade: () => setTrade,
     setup: () => setup,
-    stepSockets: () => stepSockets,
     tradeLink: () => tradeLink,
     view: () => view
   });
@@ -18425,17 +18425,7 @@ var EE2 = (() => {
           key = _a115$_i[0],
           label = _a115$_i[1];
         const v = f[key];
-        if (key === "augmentSockets" && v && typeof v.value === "number" && socketsOk(c)) {
-          filters.push({
-            key,
-            label: v.disabled ? "Augment sockets: any" : "Augment sockets " + v.value + "+",
-            value: null,
-            max: null,
-            disabled: !!v.disabled,
-            step: true
-          });
-          continue;
-        }
+        if (key === "augmentSockets" && socketsOk(c)) continue;
         if (v && typeof v.value === "number") filters.push({
           key,
           label,
@@ -18448,17 +18438,7 @@ var EE2 = (() => {
         const key = _ref0[0];
         const label = _ref0[1];
         const v = f[key];
-        if (key === "augmentSockets" && v && typeof v.value === "number" && socketsOk(c)) {
-          filters.push({
-            key,
-            label: v.disabled ? "Augment sockets: any" : "Augment sockets " + v.value + "+",
-            value: null,
-            max: null,
-            disabled: !!v.disabled,
-            step: true
-          });
-          continue;
-        }
+        if (key === "augmentSockets" && socketsOk(c)) continue;
         if (v && typeof v.value === "number") filters.push({
           key,
           label,
@@ -18543,6 +18523,7 @@ var EE2 = (() => {
       chosen: c.choices.length > 1 && it.info.unique ? it.info.refName : "",
       ninja: prefs.ninja ? priceOf(known(p.filters.trade.league), it.info.refName) : null,
       filters,
+      sockets: socketView(c),
       stats: p.stats.map((s, i) => __spreadValues(__spreadValues({
         index: i,
         text: s.text,
@@ -18625,18 +18606,54 @@ var EE2 = (() => {
   function socketsOk(c) {
     return api(c) !== "bulk" && WEARABLE.indexOf(String(c.item.category)) >= 0 && NO_SOCKETS.indexOf(String(c.item.category)) < 0;
   }
-  function stepSockets() {
+  var TWO_HANDED = ["Bow", "Staff", "Warstaff", "Two Hand Axe", "Two Hand Mace", "Two Hand Sword", "Crossbow", "Talisman"];
+  function mostSockets(c) {
+    const cat = String(c.item.category);
+    return cat === "Body Armour" ? 6 : TWO_HANDED.indexOf(cat) >= 0 ? 3 : 2;
+  }
+  var socketMax = /* @__PURE__ */new WeakMap();
+  function socketView(c) {
+    const v = preset(c).filters.augmentSockets;
+    if (!socketsOk(c) || !v) return null;
+    const max = socketMax.get(c);
+    return {
+      min: v.disabled ? null : v.value,
+      max: max === void 0 ? null : max,
+      most: mostSockets(c)
+    };
+  }
+  function setSockets(min, max) {
     if (!current || !socketsOk(current)) return view();
     const v = preset(current).filters.augmentSockets;
     if (!v) return view();
-    if (v.disabled) {
-      v.disabled = false;
-      v.value = 1;
-    } else if (v.value >= 3) {
+    const n = function (x) {
+      return Math.max(0, Math.min(6, Math.floor(Number(x) || 0)));
+    };
+    if (min === null) {
       v.disabled = true;
       v.value = 1;
-    } else v.value += 1;
+    } else if (min !== "keep" && min !== void 0) {
+      v.disabled = false;
+      v.value = n(min);
+    }
+    if (max === null) socketMax.delete(current);else if (max !== "keep" && max !== void 0) socketMax.set(current, n(max));
+    const top = socketMax.get(current);
+    if (top !== void 0 && !v.disabled && v.value > top) {
+      if (max !== "keep" && max !== null && max !== void 0) v.value = top;else socketMax.set(current, v.value);
+    }
     return view();
+  }
+  function socketFilter(c, req) {
+    const top = socketMax.get(c);
+    const q = req && req.query;
+    if (top === void 0 || !q || !socketsOk(c)) return;
+    if (!q.filters) q.filters = {};
+    const eq = q.filters.equipment_filters || (q.filters.equipment_filters = {
+      filters: {}
+    });
+    if (!eq.filters) eq.filters = {};
+    const r = eq.filters.rune_sockets || (eq.filters.rune_sockets = {});
+    r.max = top;
   }
   function fractFilter(c, req) {
     const q = req && req.query;
@@ -19033,7 +19050,7 @@ var EE2 = (() => {
       tradeId: [id],
       statRef: known2 ? known2.ref : spec.text,
       text: spec.text,
-      tag: spec.kind === "desecrated" ? "desecrated" : "explicit",
+      tag: spec.kind === "desecrated" ? "desecrated" : spec.kind === "enchant" ? "enchant" : "explicit",
       sources: [],
       disabled: false
     };
@@ -19269,6 +19286,7 @@ var EE2 = (() => {
     const req = createTradeRequest(p.filters, (stats || p.stats).concat(nots.get(p) || []), c.item);
     sanctFilter(c, req);
     fractFilter(c, req);
+    socketFilter(c, req);
     if (stats) return req;
     if (c.blank) blankFilters(c, req);
     const any = anyStats(c);

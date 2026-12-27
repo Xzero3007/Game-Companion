@@ -609,8 +609,46 @@ Panel {
             }
         }
 
-        // One list for the stats and the listings: scrolls with the wheel
-        // and grows with the lower corner.
+        // The augment sockets wanted (MN, 2026-12-27): the counts this
+        // kind of gear can have as buttons, or typed as lowest and highest.
+        Flow {
+            id: socketRow
+            readonly property var so: win.v ? win.v.sockets : null
+            width: parent.width
+            spacing: 6
+            visible: !!so && !win.baseOpen && !win.ratesOpen
+            Text {
+                height: 26
+                verticalAlignment: Text.AlignVCenter
+                text: "AUGMENT SOCKETS"
+                color: Theme.muted()
+                font.family: "Rajdhani"
+                font.weight: Font.Bold
+                font.pixelSize: 11
+                font.letterSpacing: 1.6
+            }
+            Chip { text: "Any"; on: !!socketRow.so && socketRow.so.min === null && socketRow.so.max === null; onClicked: win.store.setSockets(null, null) }
+            Repeater {
+                model: socketRow.so ? socketRow.so.most : 0
+                delegate: Chip {
+                    required property int index
+                    text: (index + 1) + "+"
+                    on: !!socketRow.so && socketRow.so.min === index + 1
+                    onClicked: win.store.setSockets(index + 1, undefined)
+                }
+            }
+            Item { width: 4; height: 26 }
+            RangeField { y: 2; placeholder: "min"; value: socketRow.so ? socketRow.so.min : null; onEdited: (n) => win.store.setSockets(n, undefined) }
+            RangeField { y: 2; placeholder: "max"; value: socketRow.so ? socketRow.so.max : null; onEdited: (n) => win.store.setSockets(undefined, n) }
+            Text {
+                width: parent.width
+                text: "Counts every socket on the item, filled or empty."
+                color: Theme.dim()
+                font.family: "Inter"
+                font.pixelSize: 11
+            }
+        }
+
         Item {
             width: parent.width
             height: Math.max(80, Math.min(pageColumn.implicitHeight, 470 + win.grow + win.demoTall))

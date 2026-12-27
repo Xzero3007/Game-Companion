@@ -641,6 +641,23 @@ on disk; a new base or Clear starts afresh). Demos `craft,skip`,
 
 **Fractured listings, "Not fractured", augment sockets** (MN, 2026-12-27: a listed Gelid Staff's dead mod was "of Blood (≥65, Fractured)" on the trade site, the opened listing only said S1; "das muss angezeigt werden"). build.mjs patches EE2's `parseModBlock` so each listed mod line carries `affix` (the mod's name), `level` and `fractured` (`gcModNote`: EE2's types do not name the site's field, so the mod's details are searched for "fractur"; could not be read from the real site in the sandbox, which answers 403) and the listing `fracturedItem` (the item's own `fractured`). `shownItem` gives each line a `mark` (Fractured, Desecrated, Mutated, Unrevealed, Enchant, Rune, by its block or its own flag); `ListedItem` writes mark, name with "(≥level)" and tier on the right, a fractured line in the fractured colour, and the opened listing says "Fractured: the marked mod can never be changed or removed"; the row says "FRACTURED ·" in red like SANCTIFIED. The chip "Not fractured" (`noFract`, `fractFilter`: `misc_filters.fractured_item = false`, EE2's id) is there where "Not sanctified" is and on unless the checked item is fractured itself. The augment sockets chip is always there for gear that can have sockets (`socketsOk`: not jewellery, jewels, quivers, traps) and walks any, 1+, 2+, 3+ on clicks (`stepSockets`, view filter `step`; EE2's `rune_sockets.min`). Demo: `GC_DEMO=price,gloves,results,listing` (the second listing has a fractured mod).
 
+**Both, Corruption, Other; the socket row (MN, 2026-12-27).** The list of
+possible mods has a third side "Both" (each row then says Prefix or Suffix)
+and two sources of its own beside the crafting kit's (`ModPicker.sources`):
+CORRUPTION, the implicits a Vaal Orb may give the base
+(`CK.corruptionsOf`, trade numbers from `craft.json` "corrupted" `h`),
+searched as the trade site's kind "enchant" (`addStat` kind; wanting one
+sets the corruption chip of a search from nothing to Corrupted), and OTHER,
+mods without a trade number, shown dimmed without buttons instead of being
+dropped. Alloys join as a source once the crafter's data has them
+(`noteOf` already names the alloy). The augment sockets are no chip any
+more but a row under the chips: Any, 1+ … up to what the kind can have
+(`mostSockets`: body armour 6, two-handed 3, else 2) and two fields for the
+lowest and highest count (`setSockets`, the highest written into
+`equipment_filters.rune_sockets.max` by `socketFilter`). That the trade
+site counts every socket of the item there is not checked against the real
+site.
+
 **Base pictures learnt from listings** (MN's picture of 2026-12-27: Abyssal Cuirass, Adorned Coat, Ancient Mail without a symbol). EE2 1.0.104's data has no picture for about a third of the gear bases. A listing shows its item's picture (web.poecdn.com/gen/image/, the allowed host), so after a search `PriceStore.learnIcons` keeps base -> address for every listed item that is no unique and whose base has no picture yet (pref `baseIcons`; the listing's `base` is the trade item's `baseType`, patched into EE2's result by build.mjs). The base list and the header of a search from nothing use it where the data has none. No connection of its own: only what a search brought anyway, and the picture file is fetched once like every other.
 
 ## Waystone checker (MN, 2026-12-20, "ja bau")

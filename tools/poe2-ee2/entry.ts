@@ -317,11 +317,11 @@ export function view(): any {
   const it = c.item;
   const filters = [] as any[];
   // The augment sockets can always be asked for on gear that has them
-  // (MN, 2026-12-27): a click walks any, 1+, 2+, 3+ (`step`).
+  // (MN, 2026-12-27): they have their own row (`sockets` below).
   if (socketsOk(c) && !f.augmentSockets) (f as any).augmentSockets = { value: 1, disabled: true };
   for (const [key, label] of NUMERIC) {
     const v = f[key] as any;
-    if (key === "augmentSockets" && v && typeof v.value === "number" && socketsOk(c)) { filters.push({ key, label: v.disabled ? "Augment sockets: any" : "Augment sockets " + v.value + "+", value: null, max: null, disabled: !!v.disabled, step: true }); continue; }
+    if (key === "augmentSockets" && socketsOk(c)) continue;
     if (v && typeof v.value === "number") filters.push({ key, label, value: v.value, max: v.max === undefined ? null : v.max, disabled: !!v.disabled });
   }
   if (f.corrupted && !c.blank) filters.push({ key: "corrupted", label: f.corrupted.value ? "Corrupted" : "Not corrupted", value: null, max: null, disabled: false, fixed: true });
@@ -360,6 +360,7 @@ export function view(): any {
     chosen: c.choices.length > 1 && it.info.unique ? it.info.refName : "",
     ninja: prefs.ninja ? Ninja.priceOf(Ninja.known(p.filters.trade.league), it.info.refName) : null,
     filters,
+    sockets: socketView(c),
     stats: p.stats.map((s: StatFilter, i: number) => ({
       index: i,
       text: s.text,
@@ -449,15 +450,52 @@ const NO_SOCKETS = ["Amulet", "Belt", "Ring", "Jewel", "Quiver", "TrapTool"];
 function socketsOk(c: Checked) {
   return api(c) !== "bulk" && WEARABLE.indexOf(String(c.item.category)) >= 0 && NO_SOCKETS.indexOf(String(c.item.category)) < 0;
 }
-/** The augment sockets asked for: any, then 1, 2, 3 or more, then any again. */
-export function stepSockets() {
+// How many augment sockets a kind of gear can have at most: a body armour
+// up to six on some uniques, a two-handed weapon two and by corruption
+// three, the rest one and by corruption two (MN, 2026-12-27). The fields
+// take any number up to six.
+const TWO_HANDED = ["Bow", "Staff", "Warstaff", "Two Hand Axe", "Two Hand Mace", "Two Hand Sword", "Crossbow", "Talisman"];
+function mostSockets(c: Checked) {
+  const cat = String(c.item.category);
+  return cat === "Body Armour" ? 6 : TWO_HANDED.indexOf(cat) >= 0 ? 3 : 2;
+}
+const socketMax = new WeakMap<object, number>();
+function socketView(c: Checked) {
+  const v = preset(c).filters.augmentSockets as any;
+  if (!socketsOk(c) || !v) return null;
+  const max = socketMax.get(c);
+  return { min: v.disabled ? null : v.value, max: max === undefined ? null : max, most: mostSockets(c) };
+}
+/**
+ * The augment sockets asked for: at least `min` and at most `max` of the
+ * whole number on the item (null for no bound; "keep" leaves it).
+ */
+export function setSockets(min: number | null | "keep", max: number | null | "keep") {
   if (!current || !socketsOk(current)) return view();
   const v = preset(current).filters.augmentSockets as any;
   if (!v) return view();
-  if (v.disabled) { v.disabled = false; v.value = 1; }
-  else if (v.value >= 3) { v.disabled = true; v.value = 1; }
-  else v.value += 1;
+  const n = function (x: any) { return Math.max(0, Math.min(6, Math.floor(Number(x) || 0))); };
+  if (min === null) { v.disabled = true; v.value = 1; }
+  else if (min !== "keep" && min !== undefined) { v.disabled = false; v.value = n(min); }
+  if (max === null) socketMax.delete(current);
+  else if (max !== "keep" && max !== undefined) socketMax.set(current, n(max));
+  // A lowest count above the highest finds nothing: the one just set wins.
+  const top = socketMax.get(current);
+  if (top !== undefined && !v.disabled && v.value > top) {
+    if (max !== "keep" && max !== null && max !== undefined) v.value = top; else socketMax.set(current, v.value);
+  }
   return view();
+}
+/** The highest count of augment sockets, put into the trade request. */
+function socketFilter(c: Checked, req: any) {
+  const top = socketMax.get(c);
+  const q = req && req.query;
+  if (top === undefined || !q || !socketsOk(c)) return;
+  if (!q.filters) q.filters = {};
+  const eq = q.filters.equipment_filters || (q.filters.equipment_filters = { filters: {} });
+  if (!eq.filters) eq.filters = {};
+  const r = eq.filters.rune_sockets || (eq.filters.rune_sockets = {});
+  r.max = top;
 }
 /** The trade site's own filter for fractured items, set or taken away. */
 function fractFilter(c: Checked, req: any) {
@@ -704,7 +742,8 @@ function knownStat(id: string): any {
  * (Path of Building's tradeHashes), `text` its line with # for the value,
  * `min`/`max` the wanted values (null for none), `any` puts it into the
  * "at least N of these" group instead of the must-haves, `side` "prefix" or
- * "suffix", `kind` the trade site's kind of mod ("explicit", "desecrated").
+ * "suffix", `kind` the trade site's kind of mod ("explicit", "desecrated", or
+ * "enchant" for the implicit a Vaal Orb gives).
  */
 export function addStat(spec: { hash: number; text: string; min: number | null; max: number | null; any: boolean; side: string; kind?: string; note?: string }) {
   if (!current || !spec || !(spec.hash > 0)) return view();
@@ -718,7 +757,7 @@ export function addStat(spec: { hash: number; text: string; min: number | null; 
     tradeId: [id],
     statRef: known ? known.ref : spec.text,
     text: spec.text,
-    tag: (spec.kind === "desecrated" ? "desecrated" : "explicit") as any,
+    tag: (spec.kind === "desecrated" ? "desecrated" : spec.kind === "enchant" ? "enchant" : "explicit") as any,
     sources: [],
     disabled: false,
   };
@@ -924,6 +963,7 @@ function request(c: Checked, stats?: StatFilter[]): any {
   const req: any = createTradeRequest(p.filters, (stats || p.stats).concat(nots.get(p) || []), c.item);
   sanctFilter(c, req);
   fractFilter(c, req);
+  socketFilter(c, req);
   // A wider search of the value estimate: its own lines, no choice groups.
   if (stats) return req;
   if (c.blank) blankFilters(c, req);
