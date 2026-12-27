@@ -7,7 +7,8 @@
 // Shield light blue; the rest grey. Tags come as the game writes them
 // ("Energy Shield", "Cold Resistance") or as PoB keeps them
 // ("energy_shield", "cold_resistance"): both work. Tags that only say
-// where a mod comes from ("..._mod") are not shown at all (`shown`).
+// where a mod comes from ("..._mod") and PoB's compound tags are not shown
+// at all (`shown`).
 
 var TINTS = {
     "fire": "#ec6a55", "fire resistance": "#ec6a55",
@@ -33,7 +34,17 @@ function key(tag) { return String(tag || "").toLowerCase().replace(/_/g, " ").tr
 /// The tag's colour.
 function tint(tag) { return TINTS[key(tag)] || OTHER }
 /// Whether a tag is shown: "..._mod" tags only say where a mod comes from.
-function shown(tag) { return !/_mod$/.test(String(tag || "")) }
+/// PoB also keeps compound tags the game's own copy never shows
+/// ("cold_resistance" beside "cold" and "resistance"): those are left out
+/// too. The Affinities and catalysts count only plain tags.
+var HIDDEN = {
+    "elemental resistance": true, "fire resistance": true, "cold resistance": true, "lightning resistance": true,
+    "chaos resistance": true, "elemental damage": true, "physical damage": true, "chaos damage": true,
+    "caster damage": true, "caster speed": true, "caster critical": true, "minion damage": true, "minion speed": true,
+    "minion resistance": true, "flat life regen": true, "has attack mod": true, "dot multi": true, "life flask": true,
+    "drop": true
+}
+function shown(tag) { return !/_mod$/.test(String(tag || "")) && !HIDDEN[key(tag)] }
 /// A tag as the game writes it: "energy_shield" → "Energy Shield".
 function label(tag) {
     return key(tag).replace(/\b[a-z]/g, function (c) { return c.toUpperCase() })
