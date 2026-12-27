@@ -27,10 +27,9 @@ pub mod qobject {
         #[qinvokable]
         fn open_site(self: &Poe2Files, url: &QString) -> bool;
 
-        /// Opens a build's own page in the browser (on a click); with a
-        /// token, as an update the Brave extension answers.
+        /// Opens a build's own page in the browser (on a click).
         #[qinvokable]
-        fn open_build_page(self: &Poe2Files, page: &QString, token: &QString) -> bool;
+        fn open_build_page(self: &Poe2Files, page: &QString) -> bool;
 
         /// Whether an address is a build's own page (kept with a build).
         #[qinvokable]
@@ -156,9 +155,9 @@ impl qobject::Poe2Files {
         crate::poe2_files::open_site(&url.to_string()).is_ok()
     }
 
-    fn open_build_page(&self, page: &QString, token: &QString) -> bool {
-        let result = crate::poe2_files::open_build_page(&page.to_string(), &token.to_string());
-        crate::log::write("poe2", &format!("a build's page opened{}: {result:?}", if token.is_empty() { "" } else { " for an update" }));
+    fn open_build_page(&self, page: &QString) -> bool {
+        let result = crate::poe2_files::open_build_page(&page.to_string());
+        crate::log::write("poe2", &format!("a build's page opened: {result:?}"));
         result.is_ok()
     }
 

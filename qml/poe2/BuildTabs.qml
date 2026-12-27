@@ -105,10 +105,10 @@ Flow {
     TextButton {
         readonly property string own: tabs.store ? tabs.store.nameOf(tabs.store.mine) : ""
         visible: own !== ""
-        text: tabs.busy ? "Reading…" : tabs.page !== "" ? "Update my character from its page" : "Update my character from the copied code"
+        text: tabs.busy ? "Reading…" : tabs.page !== "" ? "Update my character (opens its page to copy the code)" : "Update my character from the copied code"
         height: 30; pixelSize: 11; pad: 10
         onClicked: if (!tabs.busy) tabs.updateAsked()
-        Accessible.name: tabs.page !== "" ? "Update " + own + " from its page in Brave" : "Update " + own + " with the build you copied"
+        Accessible.name: tabs.page !== "" ? "Update " + own + ": open its page, copy its code there" : "Update " + own + " with the build you copied"
     }
     TextButton {
         visible: tabs.page !== "" && !!tabs.store && tabs.store.mine !== ""
@@ -119,8 +119,8 @@ Flow {
     }
     Text {
         visible: tabs.note !== "" && !tabs.last && !tabs.doubt
-        // Whole, on a row of its own when long (MN's "Brave gave no build
-        // back …" was cut off, 2026-12-27).
+        // Whole, on a row of its own when long (a long note was cut off,
+        // MN 2026-12-27).
         height: Math.max(30, implicitHeight)
         width: Math.min(implicitWidth, tabs.width)
         verticalAlignment: Text.AlignVCenter
@@ -134,6 +134,34 @@ Flow {
     property var doubt: null
     signal anywayAsked
     signal dropAsked
+    /// Waiting for a code copied on a build's page (FollowStore.awaiting).
+    property bool waiting: false
+    signal stopAsked
+    /// A code was copied after a build's page was opened: { file, role, code, where }.
+    property var offer: null
+    signal offerTaken
+    signal offerDropped
+    TextButton {
+        visible: tabs.waiting && !tabs.offer
+        text: "Stop waiting"
+        height: 30; pixelSize: 11; pad: 10
+        onClicked: tabs.stopAsked()
+    }
+    Row {
+        visible: !!tabs.offer && !tabs.doubt
+        height: 30
+        spacing: 8
+        readonly property string who: tabs.offer && tabs.store ? "\u201c" + tabs.store.nameOf(tabs.offer.file) + "\u201d" + (tabs.offer.role === "mine" ? " (my character)" : tabs.offer.role === "follow" ? " (the build I follow)" : "") : ""
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Code copied: update " + parent.who + " with it?"
+            color: Theme.text()
+            font.family: Theme.body
+            font.pixelSize: 13
+        }
+        TextButton { text: "Update"; height: 30; pixelSize: 11; pad: 10; onClicked: tabs.offerTaken(); Accessible.name: "Update " + parent.who + " with the copied code" }
+        TextButton { text: "Not now"; height: 30; pixelSize: 11; pad: 10; onClicked: tabs.offerDropped() }
+    }
     Row {
         visible: !!tabs.doubt
         height: 30

@@ -235,9 +235,9 @@ Item {
                         spacing: 8
                         TextButton {
                             visible: parent.parent.page !== ""
-                            text: view.follow && view.follow.asking && view.f && view.follow.asking.file === view.f.file ? "Waiting for Brave…" : "Update from its page"
+                            text: view.follow && view.follow.awaiting && view.f && view.follow.awaiting.file === view.f.file ? "Waiting for the copied code…" : "Update from its page"
                             height: 32
-                            onClicked: view.follow.updateFromPage(view.f.file)
+                            onClicked: view.follow.openToUpdate(nativeWindow, view.f.file)
                         }
                         TextButton { visible: parent.parent.page !== ""; text: "Open its page ↗"; height: 32; onClicked: view.follow.openPage(view.f.file) }
                         TextButton {
