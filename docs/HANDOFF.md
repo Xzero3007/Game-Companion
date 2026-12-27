@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.145 beta (2026-12-27): #324 PoE 2 planner: a tier or a reason at every explicit mod line.
 - 0.8.144 beta (2026-12-27): #322 Brave extension back to YouTube links only; planner offers the copied code.
 - 0.8.143 beta (2026-12-27): #319 PoE 2 price check: search from nothing finds everything; mod tags in colours.
 - 0.8.142 beta (2026-12-27): #320 PoE 2 planner: tiers, ranges and coloured tags at every mod; GEAR MATH overview.
