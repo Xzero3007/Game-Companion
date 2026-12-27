@@ -229,3 +229,43 @@ Plan in the project folder `poe2-rechner/plan.md`.
   `math-tags`, `math-amulet`, `math-overview`.
 - Open: whether the game counts weapon set II for Affinities (PoB counts
   only the held set; the tab says so).
+
+### Round 2 (MN, 2026-12-27 15:14 to 15:20, on 0.8.139)
+
+MN: "die tags und neben die lines die t stufe die range und mach noch
+linien zu den lines die zusammen gehören", "die tags bekommen farben. die
+lines bekommen trennlinien ... links muss eine aufschlüsselung an tags und
+dem jeweiligen gear geben ... was ich austauschen kann und wo ich aufpassen
+muss".
+
+- Tiers and ranges: `tierInfo(item)` in pob_gear.lua. A rare's or magic
+  item's explicit line is matched by shape and numbers against its pool
+  (`item.affixes`, indexed once per pool) at its own value (a raised line
+  goes back by the catalyst's quality first, `ownText`). Tier = rank by
+  level among the pool's mods of the same group and type that can roll on
+  the base (`GetModSpawnWeight > 0`). Mods PoB's build names
+  (prefixes/suffixes) win. A mod of two lines counts only when both lines
+  are there, and is taken over two single mods only when the item would
+  otherwise have more than 3 prefixes or suffixes (1 on magic; "Can have N
+  additional Crafted Modifier" adds N): a guess, said as one bracket. A
+  unique's line shows the range in its own text.
+- `itemView` (pob_engine.lua) calls `judge.lineInfo` (set by pob_gear.lua):
+  every item card gets `tags`, `tier`, `tiers`, `range`, `mod` per line.
+  `gc_parts` is cleared by pob_judge.lua, so use `judge`, not `gc_parts`.
+- QML: `qml/poe2/ModLines.qml` draws lines with tier/range on the right,
+  tag chips under them, a thin line between, a gold bracket for one mod's
+  lines (moved next to each other). `qml/poe2/ModTag.qml` + `tags.js` are
+  the shared chip and colour table, also used by the price check's item
+  search (thread "Item-Suche und Bilder", PR #319); `Tags.shown` hides
+  "_mod" origins and PoB's compound tags (cold_resistance, drop, ...).
+- GEAR MATH left: Affinity cards (an empty one folded), each counted piece
+  with every line that carries the tag and "KEEP COLD" (no spare: swapping
+  it for a piece without the tag loses a step; two lines only protect
+  against crafting one away) or "SPARE"; "FREE TO SWAP" for pieces without
+  it; then `tagTable` (every tag × worn piece), counts, the gear by
+  ModLines. Demos `math-grid`, `math-character`.
+- Catalyst on it now: compared at its own quality; max quality is at least
+  the current one (MN's build from a code lacked "+20% to Maximum Quality",
+  so his Sibilant amulet showed "+4 → 3, -13% DPS" at 20%).
+- The tab row goes under the title when the window is too narrow
+  (`head.twoRows`); BuildTabs' note wraps instead of being cut.

@@ -1035,7 +1035,7 @@ local RARITY = { NORMAL = "normal", MAGIC = "magic", RARE = "rare", UNIQUE = "un
 -- An item for showing: its names, its lines as PoB reads them (ranges
 -- applied) and whether PoB counts each line.
 local function itemView(item)
-	local lines = { }
+	local lines, src = { }, { }
 	local function add(list, kind)
 		for _, m in ipairs(list or { }) do
 			local line = m.line or ""
@@ -1052,6 +1052,7 @@ local function itemView(item)
 					-- PoB could not read (all of) this line: it is not (fully) in the numbers.
 					uncounted = m.extra and true or nil,
 				}
+				src[#lines] = m
 			end
 		end
 	end
@@ -1059,6 +1060,8 @@ local function itemView(item)
 	add(item.runeModLines, "rune")
 	add(item.implicitModLines, "implicit")
 	add(item.explicitModLines, "explicit")
+	-- Tags, tiers and ranges (src/pob_gear.lua).
+	if judge and judge.lineInfo then pcall(judge.lineInfo, item, lines, src) end
 	local base = { }
 	local a, w = item.armourData, item.weaponData and item.weaponData[1]
 	if a then
