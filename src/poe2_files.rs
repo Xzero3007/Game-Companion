@@ -38,10 +38,9 @@ pub fn open_site(url: &str) -> Result<(), String> {
 }
 
 /// One build's own page on a site (MN, 2026-12-24: the page a build was
-/// taken from is kept with it, "Open page" opens it, "Update" has Game
-/// Companion's Brave extension read it again): a Mobalytics guide or
-/// profile build, or a character or build on poe.ninja. Without a query or
-/// a fragment: those are the app's own (`update_address`).
+/// taken from is kept with it and "Open its page" opens it; the person copies
+/// its code there, MN 2026-12-27): a Mobalytics guide or profile build, or a
+/// character or build on poe.ninja. Without a query or a fragment.
 pub fn build_page_ok(url: &str) -> bool {
     if url.len() >= 400 || !url.bytes().all(|b| b.is_ascii_graphic() && !b"\"'`\\<>?#%".contains(&b)) || url.contains("..") {
         return false;
@@ -70,18 +69,10 @@ pub fn build_page_ok(url: &str) -> bool {
     false
 }
 
-/// The address "Update" opens: the build's page with the request's token
-/// after `#gc-update=`, which the extension answers (16 to 32 hex digits).
-pub fn update_address(page: &str, token: &str) -> Option<String> {
-    let token_ok = (16..=32).contains(&token.len()) && token.bytes().all(|b| b.is_ascii_hexdigit());
-    (build_page_ok(page) && token_ok).then(|| format!("{page}#gc-update={token}"))
-}
-
-/// Opens a build's own page in the browser (only on a click), with an
-/// update's token when one is given.
-pub fn open_build_page(page: &str, token: &str) -> Result<(), String> {
-    let url = if token.is_empty() { build_page_ok(page).then(|| page.to_string()) } else { update_address(page, token) };
-    let url = url.ok_or("not a build's page")?;
+/// Opens a build's own page in the browser (only on a click): the person
+/// copies its code there themselves (MN, 2026-12-27).
+pub fn open_build_page(page: &str) -> Result<(), String> {
+    let url = build_page_ok(page).then(|| page.to_string()).ok_or("not a build's page")?;
     let mut child = std::process::Command::new("xdg-open").arg(url).spawn().map_err(|e| e.to_string())?;
     let _ = std::thread::Builder::new().name("poe2-site".into()).spawn(move || child.wait());
     Ok(())
@@ -367,11 +358,6 @@ mod tests {
         ] {
             assert!(!build_page_ok(bad), "{bad}");
         }
-        let page = "https://mobalytics.gg/poe-2/builds/x";
-        assert_eq!(update_address(page, "0123456789abcdef").as_deref(), Some("https://mobalytics.gg/poe-2/builds/x#gc-update=0123456789abcdef"));
-        assert_eq!(update_address(page, "short"), None);
-        assert_eq!(update_address(page, "0123456789abcdeg"), None);
-        assert_eq!(update_address("https://mobalytics.gg/account", "0123456789abcdef"), None);
     }
 
     #[test]

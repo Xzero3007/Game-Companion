@@ -572,12 +572,17 @@ Panel {
             width: parent.width
             bottomPadding: 6
             store: compareStore
-            busy: (!!win.store && win.store.busy) || (!!win.follow && (win.follow.updating !== "" || !!win.follow.asking))
+            busy: (!!win.store && win.store.busy) || (!!win.follow && win.follow.updating !== "")
             last: win.store ? win.store.lastRenew : null
             page: win.follow ? win.follow.pageOf(compareStore.mine) : ""
             note: win.follow ? win.follow.updateNote : ""
             noteFailed: !!win.follow && win.follow.updateFailed
-            onUpdateAsked: if (win.follow) { if (page !== "") win.follow.updateFromPage(compareStore.mine); else win.follow.updateCopied(nativeWindow, compareStore.mine) }
+            onUpdateAsked: if (win.follow) { if (page !== "") win.follow.openToUpdate(nativeWindow, compareStore.mine); else win.follow.updateCopied(nativeWindow, compareStore.mine) }
+            waiting: !!win.follow && !!win.follow.awaiting
+            onStopAsked: win.follow.stopWaiting()
+            offer: win.follow ? win.follow.offer : null
+            onOfferTaken: win.follow.takeOffer()
+            onOfferDropped: win.follow.dropOffer()
             onPageAsked: win.follow.openPage(compareStore.mine)
             onMineAsked: (file) => compareStore.setMine(file)
             doubt: win.store ? win.store.renewDoubt : null
@@ -2334,7 +2339,7 @@ Panel {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             visible: !!win.store && !!win.store.builds && win.store.builds.builds.length > 0
-                            text: "A build can keep its page on Mobalytics or poe.ninja: send it from there with the Game Companion button on the page, or copy the page's address and press \u201cLink its page\u201d. \u201cUpdate from its page\u201d opens it in Brave, reads it and closes it again; \u201cOpen its page\u201d only opens it."
+                            text: "A build can keep its page on Mobalytics or poe.ninja: copy the page's address and press \u201cLink its page\u201d. \u201cUpdate from its page\u201d opens it in the browser: copy the Path of Building code there, click back into the planner, and it offers to update that build with one click. \u201cOpen its page\u201d only opens it."
                             color: Theme.dim()
                             font.family: Theme.body
                             font.pixelSize: 11
@@ -2418,17 +2423,17 @@ Panel {
                                     onClicked: { win.deleting = ""; win.renaming = row.naming ? "" : row.modelData.file }
                                     Accessible.name: text + " " + row.modelData.name
                                 }
-                                // The build's own page (MN, 2026-12-24): update from it
-                                // through Brave, or open it.
+                                // The build's own page (MN, 2026-12-24): open it to copy
+                                // its code for an update, or only open it.
                                 Row {
                                     x: 12; y: 42
                                     spacing: 6
                                     TextButton {
                                         visible: row.page !== ""
-                                        text: win.follow && win.follow.asking && win.follow.asking.file === row.modelData.file ? "Waiting for Brave…" : "Update from its page"
+                                        text: win.follow && win.follow.awaiting && win.follow.awaiting.file === row.modelData.file ? "Waiting for the copied code…" : "Update from its page"
                                         height: 24; pixelSize: 11; pad: 10
-                                        onClicked: win.follow.updateFromPage(row.modelData.file)
-                                        Accessible.name: "Update " + row.modelData.name + " from its page in Brave"
+                                        onClicked: win.follow.openToUpdate(nativeWindow, row.modelData.file)
+                                        Accessible.name: "Update " + row.modelData.name + ": open its page, copy its code there"
                                     }
                                     TextButton {
                                         visible: row.page !== ""
