@@ -14,6 +14,7 @@ Column {
     property var pictures: null
     property var iconOf: function (n) { return "" }
     property var amount: function (n) { return "" }
+    function shortAmount(n) { return amount(n).split(" \u00b7 ").slice(0, 2).join(" \u00b7 ") }
     property string craftKey: ""
     /// The card whose explanation shows (-1: the NOW step).
     property int sel: -1
@@ -49,7 +50,8 @@ Column {
             model: cards.route ? cards.route.ways : []
             delegate: Chip {
                 required property var modelData
-                text: modelData.label + (modelData.perTry ? " · ~" + cards.amount(modelData.perTry) + " a try" : modelData.total !== null ? " · ~" + cards.amount(modelData.total) : "")
+                // Short on the button (ex and div); the full cost is in the frame and the overview.
+                text: modelData.label + (modelData.perTry ? " · ~" + cards.shortAmount(modelData.perTry) + " a try" : modelData.total !== null ? " · ~" + cards.shortAmount(modelData.total) : "")
                 on: cards.route.way === modelData.id
                 onClicked: { cards.sel = -1; cards.store.setRoute(modelData.id) }
             }
@@ -234,7 +236,7 @@ Column {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: modelData.kind !== "bench"
                         store: cards.pictures
-                        amount: cards.amount(modelData.price).replace(" ex", "")
+                        amount: cards.amount(modelData.price).split(" \u00b7 ")[0].replace(" ex", "")
                         currency: modelData.price === null ? "" : "exalted"
                         color: Theme.textSoft(); size: 12; bold: false; family: Theme.body
                     }

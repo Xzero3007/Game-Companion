@@ -225,9 +225,10 @@ Item {
                             id: costCol
                             anchors.left: hitCol.right; anchors.leftMargin: 12
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 70
-                            Text { anchors.right: parent.right; text: wayRow.modelData.cost === null ? "price ?" : "~" + view.amount(wayRow.modelData.cost); color: Theme.text(); font.family: Theme.body; font.pixelSize: 12; font.weight: Font.DemiBold }
-                            Text { anchors.right: parent.right; text: wayRow.modelData.sure || !wayRow.works ? "one go" : "a try"; color: Theme.muted(); font.family: Theme.body; font.pixelSize: 11 }
+                            width: 100
+                            readonly property var parts: wayRow.modelData.cost === null ? [] : view.amount(wayRow.modelData.cost).split(" \u00b7 ")
+                            Text { anchors.right: parent.right; text: costCol.parts.length ? "~" + costCol.parts[0] + (wayRow.modelData.sure || !wayRow.works ? "" : " a try") : "price ?"; color: Theme.text(); font.family: Theme.body; font.pixelSize: 12; font.weight: Font.DemiBold }
+                            Text { anchors.right: parent.right; visible: costCol.parts.length > 1; text: costCol.parts.slice(1).join(" \u00b7 "); color: Theme.muted(); font.family: Theme.body; font.pixelSize: 11 }
                         }
                         Text {
                             id: wayText

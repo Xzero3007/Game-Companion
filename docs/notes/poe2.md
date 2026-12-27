@@ -768,3 +768,9 @@ with headings in the source's colour; rows have frames: essence blue
 headings keep Bloodmark apart from the red of mods on the item). Mods on the
 item get a frame only when desecrated. Demos `craft,cap`, `craft,cap,des`,
 `craft,cap,corr`.
+
+Costs in the crafter (MN, 2026-12-27: "keine Ahnung was 4000 exalted
+sind"): `CraftWindow.amount` gives "N ex · N div · N c" by poe.ninja's
+rates (`CraftStore.exOf("Divine Orb")`, `exOf("Chaos Orb")`); way buttons
+show ex and div only (`CraftCards.shortAmount`), cards and CHANGE A MOD put
+div and chaos on a second line.

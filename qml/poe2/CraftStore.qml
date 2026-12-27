@@ -112,6 +112,8 @@ QtObject {
         if (item) for (let i = 0; i < item.mods.length; i++) if (modKeep[linesOf(item.mods[i])]) out[i] = true
         return out
     }
+    /// A price in exalted orbs by name, with the rates and overviews now.
+    function exOf(name) { return priceOf(name, rates ? rates.rates : null, extra) }
     function modPrice() { const r = rates ? rates.rates : null; const more = extra; return function (name) { return store.priceOf(name, r, more) } }
     readonly property var modWays: item && pool && modAt >= 0 ? CK.modWays(pool, item, modAt, modKeepAt, modPrice()) : null
     readonly property var modLevels: item && pool ? CK.levelsOf(pool, item) : []

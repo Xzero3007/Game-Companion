@@ -107,7 +107,18 @@ Panel {
         return out
     }
     function joinLines(lines) { return (lines || []).join(", ").replace(/-/g, "–").replace(/–(?=\d+ to)/g, "-") }
-    function amount(n) { return n === null ? "—" : n < 10 ? String(Math.round(n * 100) / 100) + " ex" : String(Math.round(n)) + " ex" }
+    // A cost in exalted orbs, then in divine and chaos orbs (MN, 2026-12-27:
+    // "keine Ahnung was 4000 exalted sind"), by poe.ninja's rates.
+    function exText(n) { return n < 10 ? String(Math.round(n * 100) / 100) + " ex" : String(Math.round(n)) + " ex" }
+    function amount(n) {
+        if (n === null) return "—"
+        const div = store ? store.exOf("Divine Orb") : null
+        const chaos = store ? store.exOf("Chaos Orb") : null
+        let t = exText(n)
+        if (div) { const d = n / div; t += " \u00b7 " + (d >= 10 ? String(Math.round(d)) : d >= 1 ? String(Math.round(d * 10) / 10) : String(Number(d.toPrecision(2)))) + " div" }
+        if (chaos) { const c = n / chaos; t += " \u00b7 " + (c >= 10 ? String(Math.round(c)) : String(Math.round(c * 10) / 10)) + " c" }
+        return t
+    }
     readonly property var route: store ? store.route : null
     // The pictures of what the steps use and of the essences in the pool
     // (MN, 2026-12-21: "überall auch die Bilder nutzen"): name -> address,
