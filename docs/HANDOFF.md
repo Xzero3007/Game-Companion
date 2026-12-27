@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.139 beta (2026-12-27): #311 PoE 2 planner: GEAR MATH (mod tags, Affinities, catalysts).
 - 0.8.138 beta (2026-12-27): #310 PoE 2 crafter: every way side by side, then the chosen way as cards.
 - 0.8.137 beta (2026-12-26): #308 GAMES and Settings can be moved up again: a panel's height never depends on its place.
 - 0.8.136 beta (2026-12-26): #306 PoE 2: Ctrl+C is heard from a game running as a Wayland window.
