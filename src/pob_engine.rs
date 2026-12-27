@@ -1833,6 +1833,24 @@ pub(crate) mod tests {
         let boots = piece(&g, "Boots");
         let light = boots["lines"].as_array().unwrap().iter().find(|l| l["text"] == "+42% to Lightning Resistance").cloned().unwrap();
         assert_eq!((light["tier"].as_u64(), light["range"].as_str()), (Some(1), Some("41\u{2013}45")), "{light}");
+        // Every explicit line has a tier or says why not.
+        for p in g["pieces"].as_array().unwrap() {
+            for l in p["lines"].as_array().unwrap().iter().filter(|l| l["kind"] == "explicit") {
+                assert!(l["tier"].is_u64() || l["noTier"] == true, "{} {l}", p["slot"]);
+            }
+        }
+        let helmet = piece(&g, "Helmet");
+        // The helmet's hybrid (MN, 2026-12-27): "Sacred" T4 on both lines,
+        // not a mod that cannot roll on the base.
+        for text in ["25% increased Energy Shield", "+17 to maximum Mana"] {
+            let l = helmet["lines"].as_array().unwrap().iter().find(|l| l["text"] == text).cloned().unwrap();
+            assert_eq!((l["tier"].as_u64(), l["modName"].as_str(), l["mod"].is_u64()), (Some(4), Some("Sacred"), true), "{l}");
+        }
+        let body = piece(&g, "Body Armour");
+        let es = body["lines"].as_array().unwrap().iter().find(|l| l["text"] == "148% increased Energy Shield").cloned().unwrap();
+        assert_eq!(es["note"], "above T1 (2 mods?)", "{es}");
+        let frozen = boots["lines"].as_array().unwrap().iter().find(|l| l["text"] == "Cannot be Frozen").cloned().unwrap();
+        assert_eq!(frozen["note"], "Bloodmark", "{frozen}");
         let cards = reply(&out, 37)["value"].to_string();
         assert!(cards.contains("\"range\":\"35\u{2013}40\""), "no ranges on the item cards");
         // The copied ring: its catalysts, and where it fits nothing changes in the counts.

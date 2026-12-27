@@ -438,7 +438,7 @@ Item {
             }
 
             Head { id: gearHead; topPadding: 6; text: "YOUR GEAR, MOD BY MOD" }
-            Say { text: "Each line with its tier (T1 is the best that can roll on that base) and its roll range, and the tags the game counts for Affinities and catalysts; lit tags are counted by your Affinities. A gold bracket joins the lines of one mod." }
+            Say { text: "Each line with its tier (T1 is the best that can roll on that base) and its roll range, and the tags the game counts for Affinities and catalysts; lit tags are counted by your Affinities. A gold bracket joins the lines of one mod. A line with NO TIER has none, and the reason stands under it." }
             Repeater {
                 model: page.math ? page.math.pieces.concat(page.math.jewels) : []
                 delegate: Rectangle {
