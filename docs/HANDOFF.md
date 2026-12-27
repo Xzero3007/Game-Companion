@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.147 beta (2026-12-27): #328 PoE 2 crafter: alloys, Astrid's Creativity, crafted-mod limit, temple guide.
 - 0.8.146 beta (2026-12-27): #327 Planner: a long red line under the title wraps.
 - 0.8.145 beta (2026-12-27): #324 PoE 2 planner: a tier or a reason at every explicit mod line.
 - 0.8.144 beta (2026-12-27): #322 Brave extension back to YouTube links only; planner offers the copied code.

@@ -1,0 +1,29 @@
+Item Class: Staves
+Rarity: Rare
+Wrath Mast
+Gelid Staff
+--------
+Requires: Level 78, 165 Int
+--------
+Sockets: S S
+--------
+Item Level: 82
+--------
+Can have 1 additional Crafted Modifier (rune)
+--------
+{ Implicit Modifier }
++1 to Level of all Spell Skills (implicit)
+--------
+{ Prefix Modifier "Sorceror's" (Tier: 1) — Caster, Gem }
++4 to Level of all Spell Skills
+{ Prefix Modifier "Tempest's" (Tier: 1) — Damage, Elemental, Lightning }
+Gain 60(55-60)% of Damage as Extra Lightning Damage (desecrated)
+{ Crafted Prefix Modifier "Sorcerous" (Tier: 3) — Caster, Damage }
+75(67-76)% more Spell Damage (crafted)
+{ Suffix Modifier "of the Iceberg" (Tier: 1) — Elemental, Cold, Ailment }
+79(71-80)% increased Freeze Buildup
+{ Suffix Modifier "of Absorption" (Tier: 2) — Mana }
+Gain 39(36-45) Mana per enemy killed
+{ Crafted Suffix Modifier "of the Stars" — Caster, Speed }
+Gain 15(11-16)% of Elemental Damage as Extra Cold Damage (crafted)
+44(39-47)% increased Cast Speed (crafted)

@@ -257,7 +257,7 @@ Column {
                 spacing: 6
                 visible: !!detail.s && detail.s.id.length > 0 && detail.s.id !== "finish"
                 Repeater {
-                    model: detail.s && detail.s.state === "now" && detail.s.ways.length > 1 ? detail.s.ways : []
+                    model: detail.s && (detail.s.state === "now" || detail.s.state === "later") && detail.s.ways.length > 1 ? detail.s.ways : []
                     delegate: Chip {
                         required property var modelData
                         text: modelData.label
