@@ -726,6 +726,25 @@ tierInfo = function(item)
 		end
 		if best then choice[i] = { c = best, with = bestWith } end
 	end
+	-- A line that only a mod of several lines can make: that mod it is,
+	-- with its other lines (MN's staff: the Transcendent Alloy's two lines).
+	for i, ch in pairs(choice) do
+		if not ch.multi then
+			local n = 0
+			for _ in pairs(ch.with) do n = n + 1 end
+			local single = false
+			for _, c in ipairs(cands[i]) do
+				local count = 0
+				for k = 1, 6 do if type(c.mod[k]) == "string" and c.mod[k] ~= "" then count = count + 1 end end
+				if count == 1 then single = true end
+			end
+			if n > 1 and not single then
+				for k, j in pairs(ch.with) do
+					choice[j] = { c = { id = ch.c.id, mod = ch.c.mod, n = k }, with = ch.with, multi = i }
+				end
+			end
+		end
+	end
 	-- Too many prefixes or suffixes for a rare (3 each) or magic item (1
 	-- each): two lines that a mod of two lines can make are that one mod.
 	local limit = rarity == "MAGIC" and 1 or 3
@@ -799,6 +818,13 @@ tierInfo = function(item)
 			-- or another base's) has no tier: said so beside its range.
 			local o = { tier = tier, tiers = tiers, range = rangeText(mod[ch.c.n]), affix = mod.type:lower(), modName = mod.affix,
 				noTier = not tier or nil }
+			-- Where such a mod comes from: an Alloy (MN's staff, Transcendent
+			-- Alloy), an essence, an Abyssal Lord; else it is not a roll here.
+			if not tier then
+				local id = tostring(ch.c.id)
+				o.note = id:match("^Alloy") and "from an Alloy" or id:match("^Essence") and "from an essence"
+					or id:match("^SoulInfluence") and "Abyssal Lord" or "not a roll here"
+			end
 			if o.range == "" then o.range = nil end
 			if ch.multi then
 				if not groups[ch.multi] then group = group + 1; groups[ch.multi] = group end
