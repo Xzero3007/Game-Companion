@@ -361,6 +361,8 @@ export function view(): any {
       max: s.roll && typeof s.roll.max === "number" ? s.roll.max : null,
       option: s.option ? s.option.value : null,
       dp: !!(s.roll && s.roll.dp),
+      // The trade site's stat number: the window finds the mod's tags by it.
+      hash: Number((/stat_(\d+)/.exec(String((s.tradeId || [])[0] || "")) || [])[1] || 0),
       ...placeOf(s),
       ...wantedOf(s),
     })),
@@ -484,6 +486,8 @@ interface ModRow {
   lines: { text: string; parts: Array<{ t: string; range: boolean }> }[];
   filter: number | null;
   folded: string;
+  /** The mod's tags as the advanced copy names them ("Life", "Defences"). */
+  tags: string[];
 }
 function modsOf(item: ParsedItem, stats: StatFilter[]): ModRow[] {
   const out: ModRow[] = [];
@@ -512,7 +516,7 @@ function modsOf(item: ParsedItem, stats: StatFilter[]): ModRow[] {
         const m = l.match(/^(.*\S) \(([^()]+)\)$/);
         if (!m || !/^(rune|added rune|enchant|implicit|Rune|Verzauberung|implizit)$/i.test(m[2])) continue;
         const text = m[1];
-        out.push({ group: "fixed", name: "", tier: null, lines: [line(text)], ...filterOf(null, text) });
+        out.push({ group: "fixed", name: "", tier: null, lines: [line(text)], tags: [], ...filterOf(null, text) });
       }
       continue;
     }
@@ -529,7 +533,7 @@ function modsOf(item: ParsedItem, stats: StatFilter[]): ModRow[] {
         const gen = mod ? mod.info.generation : undefined;
         const group = gen === "prefix" || gen === "suffix" ? gen : type === "explicit" || type === "" ? "lines" : "fixed";
         const tierNo = mod && typeof mod.info.tier === "number" ? mod.info.tier : tier;
-        row = { group, name, tier: tierNo, lines: [], filter: null, folded: "", mod } as any;
+        row = { group, name, tier: tierNo, lines: [], filter: null, folded: "", tags: mod && mod.info.tags ? mod.info.tags.slice() : [], mod } as any;
         out.push(row!);
         continue;
       }

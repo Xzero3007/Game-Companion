@@ -1,5 +1,6 @@
 import QtQuick
 import "craftkit.js" as CK
+import "tags.js" as Tags
 import GameCompanion
 
 // The PoE 2 price check's brain (in Main, lives with the app). Exiled
@@ -89,6 +90,52 @@ QtObject {
         if (!craft.data) return null
         return CK.pool(craft.data, view.base, view.itemLevel > 0 ? view.itemLevel : 100, { blood: true })
     }
+    /// A mod's tags (MN, 2026-12-27: the tags in colours in the item
+    /// search, to swap a belt without losing the Cold tag an Affinity
+    /// counts). `tagIndex`: the trade site's stat number -> the tags every
+    /// mod with that stat shares, from the crafting data (PoB's modTags);
+    /// the mods the checked base can have go first (`possible`).
+    readonly property var tagIndex: {
+        if (!craft || !craft.data) return ({})
+        const out = {}
+        const lists = [craft.data.mods, craft.data.desecrated, craft.data.blood]
+        for (let n = 0; n < lists.length; n++) {
+            const list = lists[n] || []
+            for (let i = 0; i < list.length; i++) {
+                const m = list[i]
+                if (!m.h || !m.k || m.k.length === 0) continue
+                for (let j = 0; j < m.h.length; j++) {
+                    const had = out[m.h[j]]
+                    out[m.h[j]] = had ? had.filter(function (t) { return m.k.indexOf(t) >= 0 }) : m.k.filter(Tags.shown)
+                }
+            }
+        }
+        return out
+    }
+    readonly property var poolTags: {
+        const out = {}
+        const gs = possible ? possible.groups : []
+        for (let i = 0; i < gs.length; i++) {
+            const tags = gs[i].tags.filter(Tags.shown)
+            if (tags.length === 0) continue
+            for (let j = 0; j < gs[i].tiers.length; j++) {
+                const h = gs[i].tiers[j].h || []
+                // A mod of two lines: the tags are the whole mod's.
+                for (let k = 0; k < h.length; k++) if (!out[h[k]]) out[h[k]] = tags
+            }
+        }
+        return out
+    }
+    /// The tags of a row of the checked item: the advanced copy's own
+    /// where it names them, else by the line's stat number.
+    function tagsOf(st, md) {
+        if (md && md.tags && md.tags.length > 0) return md.tags.filter(Tags.shown)
+        const h = st && st.hash ? st.hash : 0
+        if (!h || (st.tag !== "explicit" && st.tag !== "desecrated" && st.tag !== "fractured" && !st.added)) return []
+        return poolTags[h] || tagIndex[h] || []
+    }
+    /// The one tag the list of possible mods is narrowed to ("" = all).
+    property string onlyTag: ""
     // The crafting data is read outside the binding (reading it inside set
     // what the binding reads: a binding loop on every first check).
     onViewChanged: if (view && craft && !craft.data) craft.load()
@@ -408,6 +455,9 @@ QtObject {
         { id: "exalted", name: "Exalted Orb", divine: 0.00208, exalted: 1, chaos: 0.075, change: -3, spark: [0, 1, -1, -2, -2, -3, -3], icon: "" },
         { id: "regal", name: "Regal Orb", divine: 0.0009, exalted: 0.43, chaos: 0.032, change: 0, spark: [0, 0, 1, 0, -1, 0, 0], icon: "" }] })
     function showDemo() {
+        // GC_DEMO=price,belt,pick,coldtag: a belt's possible mods narrowed to the Cold tag.
+        if (demo.indexOf("coldtag") >= 0) onlyTag = "cold"
+        if (demo.indexOf("belt") >= 0) { shown = true; startBlank({ base: "Double Belt", itemLevel: 82, sockets: 0, corrupt: "no", exact: true }); return }
         if (demo.indexOf("blank") >= 0) { shown = true; startBlank({ base: "Vile Robe", itemLevel: 80, sockets: 2, corrupt: "no", exact: true }); return }
         // GC_DEMO=price,find: a unique jewel opened from the search from nothing.
         if (demo.indexOf("find") >= 0) { shown = true; find({ name: "Heart of the Well", ns: "UNIQUE", cat: "", base: "Diamond" }); return }

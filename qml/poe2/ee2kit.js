@@ -18494,7 +18494,9 @@ var EE2 = (() => {
         min: s.roll && typeof s.roll.min === "number" ? s.roll.min : null,
         max: s.roll && typeof s.roll.max === "number" ? s.roll.max : null,
         option: s.option ? s.option.value : null,
-        dp: !!(s.roll && s.roll.dp)
+        dp: !!(s.roll && s.roll.dp),
+        // The trade site's stat number: the window finds the mod's tags by it.
+        hash: Number((/stat_(\d+)/.exec(String((s.tradeId || [])[0] || "")) || [])[1] || 0)
       }, placeOf(s)), wantedOf(s))),
       // The "at least N of these" group: N and how many mods are in it.
       anyMin: Math.min(c.anyMin, Math.max(1, anyStats(c).length)),
@@ -18639,7 +18641,8 @@ var EE2 = (() => {
                 group: "fixed",
                 name: "",
                 tier: null,
-                lines: [line(text)]
+                lines: [line(text)],
+                tags: []
               }, filterOf(null, text)));
             } else for (const l of _a116) {
               const m = l.match(/^(.*\S) \(([^()]+)\)$/);
@@ -18649,7 +18652,8 @@ var EE2 = (() => {
                 group: "fixed",
                 name: "",
                 tier: null,
-                lines: [line(text)]
+                lines: [line(text)],
+                tags: []
               }, filterOf(null, text)));
             }
           }
@@ -18677,6 +18681,7 @@ var EE2 = (() => {
                 lines: [],
                 filter: null,
                 folded: "",
+                tags: mod && mod.info.tags ? mod.info.tags.slice() : [],
                 mod
               };
               out.push(row);
@@ -18702,6 +18707,7 @@ var EE2 = (() => {
                 lines: [],
                 filter: null,
                 folded: "",
+                tags: mod && mod.info.tags ? mod.info.tags.slice() : [],
                 mod
               };
               out.push(row);
@@ -18725,7 +18731,8 @@ var EE2 = (() => {
                 group: "fixed",
                 name: "",
                 tier: null,
-                lines: [line(text)]
+                lines: [line(text)],
+                tags: []
               }, filterOf(null, text)));
             } else for (const l of _a118) {
               const m = l.match(/^(.*\S) \(([^()]+)\)$/);
@@ -18735,7 +18742,8 @@ var EE2 = (() => {
                 group: "fixed",
                 name: "",
                 tier: null,
-                lines: [line(text)]
+                lines: [line(text)],
+                tags: []
               }, filterOf(null, text)));
             }
           }
@@ -18763,6 +18771,7 @@ var EE2 = (() => {
                 lines: [],
                 filter: null,
                 folded: "",
+                tags: mod && mod.info.tags ? mod.info.tags.slice() : [],
                 mod
               };
               out.push(row);
@@ -18788,6 +18797,7 @@ var EE2 = (() => {
                 lines: [],
                 filter: null,
                 folded: "",
+                tags: mod && mod.info.tags ? mod.info.tags.slice() : [],
                 mod
               };
               out.push(row);

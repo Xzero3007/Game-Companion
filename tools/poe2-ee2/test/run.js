@@ -199,6 +199,15 @@ function run(EE2, host, items, log, done) {
             var f = v.filters.filter(function (x) { return x.key === "rarity" })[0]
             if (f && f.cycle) failed.push("rarity: a unique's can be changed")
         }).then(function () {
+            // Mod tags (MN, 2026-12-27): an advanced copy's mods carry the
+            // tags the game names, and every stat its trade number.
+            return EE2.check(items.RareWithImplicit, "Standard")
+        }).then(function (v) {
+            var tagged = (v.mods || []).filter(function (m) { return m.tags && m.tags.length > 0 })
+            var imp = (v.mods || []).filter(function (m) { return m.group === "fixed" })[0]
+            log("tags: " + tagged.length + " of " + (v.mods || []).length + " mods tagged, implicit " + (imp ? imp.tags.join("/") : "none"))
+            if (!imp || imp.tags.indexOf("Resistance") < 0 || tagged.length < 2) failed.push("tags: the advanced copy's tags are missing")
+            if (v.stats.some(function (s) { return (s.tag === "explicit" || s.tag === "implicit") && !(s.hash > 0) })) failed.push("tags: a stat without its number")
             // The search from nothing beyond bases: every unique, gem,
             // currency and map item is listed, and each one is read as if it
             // had been copied (MN, 2026-12-27: Heart of the Well was missing).
