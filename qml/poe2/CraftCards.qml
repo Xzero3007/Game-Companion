@@ -6,7 +6,7 @@ import "craftkit.js" as CK
 
 // The chosen way as cards side by side (MN, 2026-12-27, proposal A): the
 // item now, then one card per step with the item after it; the steps you
-// repeat in a gold frame. A click on a card shows its explanation below.
+// repeat in a gold frame. A click on a card shows its explanation beside them.
 Column {
     id: cards
     property var store: null
@@ -71,9 +71,15 @@ Column {
         font.family: Theme.body; font.pixelSize: 12; font.weight: Font.DemiBold
     }
 
-    // The cards.
-    Item {
+    // The cards, and the chosen card's explanation beside them, so that the
+    // explanation shows at the window's first size without scrolling (QA,
+    // beta 0.8.138: below the cards it was cut off).
+    Row {
     width: parent.width
+    spacing: 14
+    Item {
+    id: stripBox
+    width: parent.width - detail.width - 15 - parent.spacing * 2
     height: strip.height
     Flickable {
         id: strip
@@ -84,7 +90,18 @@ Column {
         flickableDirection: Flickable.HorizontalFlick
         boundsBehavior: Flickable.StopAtBounds
         readonly property int count: cards.steps.length + 1
-        readonly property real cardWidth: Math.max(160, Math.min(206, (width - 12 * count - 40) / count))
+        readonly property real cardWidth: Math.max(150, Math.min(206, (width - 12 * count - 40) / count))
+        // Keep the card whose explanation shows in sight.
+        function follow() {
+            const room = contentWidth - width
+            if (room <= 0) { contentX = 0; return }
+            const left = (cards.shownIndex + 1) * (cardWidth + 12) + 10
+            if (left + cardWidth + 20 > contentX + width) contentX = Math.min(room, left + cardWidth + 20 - width)
+            else if (left - 10 < contentX) contentX = Math.max(0, left - 10)
+        }
+        onContentWidthChanged: follow()
+        onWidthChanged: follow()
+        Connections { target: cards; function onShownIndexChanged() { strip.follow() } }
         Row {
             id: stripRow
             spacing: 12
@@ -158,16 +175,10 @@ Column {
         }
     }
     }
-
-    Rectangle { width: parent.width; height: 1; color: Theme.divider }
-
-    // The chosen card's explanation, and what the boxes mean.
-    Row {
-        width: parent.width
-        spacing: 24
+    Rectangle { width: 1; height: Math.max(stripBox.height, detail.implicitHeight); color: Theme.divider }
         Column {
             id: detail
-            width: parent.width - legend.width - 24
+            width: 330
             spacing: 6
             readonly property var s: cards.shown
             Text {
@@ -266,20 +277,20 @@ Column {
                 font.family: Theme.body; font.pixelSize: 12
             }
         }
-        Column {
-            id: legend
-            width: 250
-            spacing: 4
-            Text { text: "WHAT THE BOXES MEAN"; color: Theme.muted(); font.family: Theme.display; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 2; bottomPadding: 2 }
-            Repeater {
-                model: [["stay", "stays", "stays as it is"], ["new", "new, random", "new mod, random"], ["maybe", "may go", "one of these goes"], ["gone", "goes", "removed by this step"],
-                        ["fixed", "fixed", "fractured: nothing changes it"], ["want", "target", "what you want"], ["hit", "yours", "wanted, on the item"]]
-                delegate: Row {
-                    required property var modelData
-                    spacing: 8
-                    CraftSlot { width: 96; slot: ({ text: modelData[1], kind: modelData[0] }) }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[2]; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 11 }
-                }
+    }
+    // What the boxes mean, in one line.
+    Flow {
+        width: parent.width
+        spacing: 14
+        Text { height: 22; verticalAlignment: Text.AlignVCenter; text: "BOXES"; color: Theme.muted(); font.family: Theme.display; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 2 }
+        Repeater {
+            model: [["stay", "", "stays"], ["new", "", "new mod, random"], ["maybe", "", "one of these goes"], ["gone", "", "removed"],
+                    ["fixed", "", "fractured, nothing changes it"], ["want", "", "you want it"], ["hit", "", "yours, on the item"]]
+            delegate: Row {
+                required property var modelData
+                spacing: 6
+                CraftSlot { width: modelData[0] === "stay" ? 28 : 64; slot: ({ text: modelData[1], kind: modelData[0] }) }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: modelData[2]; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 11 }
             }
         }
     }

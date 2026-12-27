@@ -734,3 +734,9 @@ omen spares the other side. Tries in a loop are counted per copy that
 changed the item (`CraftStore.tries`). Demos: `GC_DEMO=craft,amulet`
 (MN's amulet, the ways), `craft,amulet,cards` (the lock way as cards),
 `craft,amulet,breach`, `craft,cards` (the gloves' route as cards).
+
+Card view layout (QA, beta 0.8.138): the chosen card's explanation sits to
+the right of the cards (330 px), not under them, so it shows at the window's
+first size without scrolling; the cards scroll sideways when they do not fit
+and follow the shown card (`strip.follow`). The box legend is one line under
+them.
