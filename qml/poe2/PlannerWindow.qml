@@ -64,6 +64,13 @@ Panel {
     readonly property var rarityTint: ({ normal: "#c8c8c8", magic: "#8888ff", rare: "#ffff77", unique: "#af6025" })
     readonly property color modTint: "#8888ff"
     readonly property color enchantTint: "#b4b4ff"
+    /// The tags the worn jewels' Affinities count (GEAR MATH): lit on the cards.
+    readonly property var countedTags: {
+        const out = {}
+        const list = store && store.gearMath && store.gearMath.affinities ? store.gearMath.affinities : []
+        for (let i = 0; i < list.length; i++) out[list[i].tag] = true
+        return out
+    }
 
     /// The gear in two columns of about the same height.
     readonly property var gearColumns: {
@@ -465,18 +472,13 @@ Panel {
             bottomPadding: 3
         }
         BaseValues { width: parent.width; item: itemLines.item }
-        Repeater {
-            model: itemLines.item ? itemLines.item.lines : []
-            delegate: Text {
-                required property var modelData
-                width: itemLines.width
-                wrapMode: Text.WordWrap
-                text: modelData.text + (modelData.uncounted ? "  (not counted)" : "")
-                color: modelData.uncounted ? Theme.dim() : (modelData.kind === "enchant" || modelData.kind === "rune" ? win.enchantTint : win.modTint)
-                font.family: Theme.body
-                font.pixelSize: 12
-                font.italic: modelData.kind === "implicit"
-            }
+        // Each line with its tier, range and tags; one mod's lines joined.
+        ModLines {
+            width: parent.width
+            lines: itemLines.item ? itemLines.item.lines : []
+            countedTags: win.countedTags
+            modTint: win.modTint
+            enchantTint: win.enchantTint
         }
     }
     // A slot of the gear: the piece in it, and what the build loses without it.
@@ -587,13 +589,18 @@ Panel {
         }
         // The build, the tabs.
         Item {
+            id: head
             width: parent.width
-            height: 54
+            // Too narrow for the title and every tab in one row: the tabs go
+            // under the title, nothing is cut off at the right (MN,
+            // 2026-12-27: GEAR MATH was out of sight).
+            readonly property bool twoRows: width < tools.implicitWidth + 320
+            height: twoRows ? 54 + 34 : 54
             Column {
-                anchors.left: parent.left
-                anchors.right: tools.left
-                anchors.rightMargin: 16
-                anchors.verticalCenter: parent.verticalCenter
+                id: titleColumn
+                x: 0
+                y: head.twoRows ? 7 : (54 - implicitHeight) / 2
+                width: head.twoRows ? head.width : head.width - tools.implicitWidth - 16
                 spacing: 2
                 Text {
                     width: parent.width
@@ -619,8 +626,8 @@ Panel {
             }
             Row {
                 id: tools
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
+                x: head.twoRows ? 0 : head.width - implicitWidth
+                y: head.twoRows ? 54 : (54 - height) / 2
                 spacing: 22
                 // What was changed here (points, skills, items) one step
                 // back, and forward again.
