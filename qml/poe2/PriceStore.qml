@@ -34,6 +34,26 @@ QtObject {
     readonly property string league: prefs.league || ""
     readonly property bool autoOpen: prefs.autoOpen !== false
 
+    /// Pictures of bases the item data has none for (about a third of the
+    /// gear bases): learnt from the trade site's listings, which show each
+    /// item's picture, and kept (base -> address at web.poecdn.com). No
+    /// connection of its own: only what a search brought anyway.
+    readonly property var learntIcons: prefs.baseIcons || ({})
+    function learnIcons(r) {
+        if (!r) return
+        const lists = [r.listed || [], r.similar && r.similar.listed ? r.similar.listed : []]
+        let out = null
+        for (let n = 0; n < lists.length; n++) for (let i = 0; i < lists[n].length; i++) {
+            const l = lists[n][i]
+            if (!l || !l.base || !l.item || !l.item.icon || l.item.rarity === "Unique") continue
+            if (l.item.icon.indexOf("https://web.poecdn.com/gen/image/") !== 0 || l.base.length > 60) continue
+            if (learntIcons[l.base] || (out && out[l.base]) || (knownBases && knownBases[l.base])) continue
+            if (!out) { out = {}; for (const k in learntIcons) out[k] = learntIcons[k] }
+            out[l.base] = l.item.icon
+        }
+        if (out && Object.keys(out).length <= 2000) setPref("baseIcons", out)
+    }
+
     /// "Wear it or sell it" by the planner's kept build (Settings).
     readonly property bool verdicts: prefs.verdict !== false
     /// The text the planner compares with what is worn: the checked item
@@ -136,6 +156,8 @@ QtObject {
     }
     /// The one tag the list of possible mods is narrowed to ("" = all).
     property string onlyTag: ""
+    /// The one source it is narrowed to ("" = all; craftkit's SOURCES).
+    property string onlySource: ""
     // The crafting data is read outside the binding (reading it inside set
     // what the binding reads: a binding loop on every first check).
     onViewChanged: if (view && craft && !craft.data) craft.load()
@@ -143,8 +165,11 @@ QtObject {
     /// the search: as a must-have, or into "at least N of these" (`any`).
     function want(group, tier, any) {
         if (!view || !group || !tier) return
-        const kind = group.lord ? "desecrated" : "explicit"
-        const note = group.lord ? group.lord : group.blood ? "Bloodmark · " + group.blood : group.only ? "Essence" : ""
+        // A Vaal Orb's implicit is an enchant on the trade site, and only
+        // corrupted items have one.
+        const kind = group.corr ? "enchant" : group.lord ? "desecrated" : "explicit"
+        const note = group.corr ? "Corruption" : group.lord ? group.lord : group.blood ? "Bloodmark · " + group.blood : group.alloy ? "Alloy" : group.only ? "Essence" : ""
+        if (group.corr && view.blank && view.corrupt === "no") kit("setCorrupt", ["yes"]).then(function () { }, function () { })
         const side = group.t === "p" ? "prefix" : "suffix"
         // A mod of two lines is two stats on the trade site; in the group
         // of choices only its first line counts (the group counts lines).
@@ -367,6 +392,7 @@ QtObject {
             busy = false
             Companion.log("poe2", "search: done" + (r && r.error ? ", " + r.error : ""))
             if (r && r.error) error = r.error
+            learnIcons(result)
         }, function (e) { Companion.log("poe2", "search: failed: " + e); if (e.message === "gone") return; busy = false; error = String(e.message || e) })
     }
 
@@ -404,6 +430,13 @@ QtObject {
         if (!view) return
         result = null
         kit("setTrade", [key, value]).then(function (v) { if (v) view = v }, function () { })
+    }
+    /// The augment sockets asked for: at least `min`, at most `max`
+    /// (null = no bound, undefined = as it is).
+    function setSockets(min, max) {
+        if (!view) return
+        result = null
+        kit("setSockets", [min === undefined ? "keep" : min, max === undefined ? "keep" : max]).then(function (v) { if (v) view = v }, function () { })
     }
     function toggleFilter(key) {
         const f = view && view.filters.find(function (x) { return x.key === key })
@@ -457,6 +490,8 @@ QtObject {
     function showDemo() {
         // GC_DEMO=price,belt,pick,coldtag: a belt's possible mods narrowed to the Cold tag.
         if (demo.indexOf("coldtag") >= 0) onlyTag = "cold"
+        if (demo.indexOf("onlydes") >= 0) onlySource = "des"
+        if (demo.indexOf("onlycorr") >= 0) onlySource = "corr"
         if (demo.indexOf("belt") >= 0) { shown = true; startBlank({ base: "Double Belt", itemLevel: 82, sockets: 0, corrupt: "no", exact: true }); return }
         if (demo.indexOf("blank") >= 0) { shown = true; startBlank({ base: "Vile Robe", itemLevel: 80, sockets: 2, corrupt: "no", exact: true }); return }
         // GC_DEMO=price,find: a unique jewel opened from the search from nothing.

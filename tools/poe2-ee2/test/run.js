@@ -37,7 +37,7 @@ function run(EE2, host, items, log, done) {
     }
     EE2.setup(host)
     function listing(id, amount, currency, account) {
-        return { id: id, gone: false, listing: { indexed: new Date(Date.now() - 3600000).toISOString(), price: { type: "~price", amount: amount, currency: currency }, account: { name: account, lastCharacterName: account + "C", online: { league: "Standard" } } }, item: { ilvl: 80, frameType: 2, rarity: "Rare", name: "Gale Song", typeLine: "Test", identified: true, properties: [], requirements: [{ name: "Level", values: [["51", 0]], displayMode: 0 }, { name: "Dex", values: [["103", 1]], displayMode: 1 }], implicitMods: ["+57 to Accuracy Rating"], explicitMods: [{ description: "+32 to Spirit", hash: "h1", mods: [{ tier: "P2" }] }, { description: "15% increased Light Radius", hash: "h2", mods: [{ tier: "S5" }] }], extended: { mods: {}, hashes: {} } } }
+        return { id: id, gone: false, listing: { indexed: new Date(Date.now() - 3600000).toISOString(), price: { type: "~price", amount: amount, currency: currency }, account: { name: account, lastCharacterName: account + "C", online: { league: "Standard" } } }, item: { ilvl: 80, frameType: 2, rarity: "Rare", name: "Gale Song", typeLine: "Test", baseType: "Rider Bow", identified: true, properties: [], requirements: [{ name: "Level", values: [["51", 0]], displayMode: 0 }, { name: "Dex", values: [["103", 1]], displayMode: 1 }], implicitMods: ["+57 to Accuracy Rating"], explicitMods: [{ description: "+32 to Spirit", hash: "h1", mods: [{ tier: "P2" }] }, { description: "15% increased Light Radius", hash: "h2", mods: id === "b" ? [{ tier: "S5", name: "of Blood", level: 65, fractured: true }] : [{ tier: "S5" }] }], extended: { mods: {}, hashes: {} } } }
     }
     function records(file) { return host.readData("en/" + file).split("\n").filter(function (l) { return l }).map(function (l) { return JSON.parse(l) }) }
     function siteItems() {
@@ -87,8 +87,14 @@ function run(EE2, host, items, log, done) {
             log("listed item: " + JSON.stringify(shown))
             var lines = shown ? [].concat.apply([], shown.blocks.map(function (b) { return b.lines })) : []
             if (!shown || shown.title.join(" ") !== "Gale Song Test") failed.push("listed item: title")
+            if (r.listed[0].base !== "Rider Bow") failed.push("listed item: its base is missing")
             if (!lines.some(function (l) { return l.text === "+32 to Spirit" && l.tier === "P2" })) failed.push("listed item: explicit with tier")
             if (!lines.some(function (l) { return l.text.indexOf("Item Level: 80") === 0 })) failed.push("listed item: item level")
+            // A fractured mod is said on the listing and on its line (MN, 2026-12-27).
+            var fb = r.listed.filter(function (l) { return l.account === "Seller2" })[0]
+            var fl = fb && fb.item ? [].concat.apply([], fb.item.blocks.map(function (b) { return b.lines })).filter(function (l) { return l.text === "15% increased Light Radius" })[0] : null
+            if (!fb || !fb.fractured || !fl || !fl.fractured || fl.mark !== "Fractured" || fl.affix !== "of Blood" || fl.level !== 65) failed.push("listed item: the fractured mod is not marked " + JSON.stringify(fl))
+            if (r.listed[0].fractured || lines.some(function (l) { return l.fractured })) failed.push("listed item: marked fractured without one")
             if (!lines.some(function (l) { return l.text === "+57 to Accuracy Rating" })) failed.push("listed item: implicit")
             // poe.ninja: 3 ex stays, 1 divine stays; nothing to convert. A chaos price would.
             var t = EE2.ninjaRead("Standard", JSON.stringify(ninja))
@@ -213,12 +219,12 @@ function run(EE2, host, items, log, done) {
             // had been copied (MN, 2026-12-27: Heart of the Well was missing).
             return EE2.catalog()
         }).then(function (c) {
-            var all = [].concat(c.unique, c.gem, c.currency, c.maps, c.other)
+            var all = [].concat(c.unique, c.gem, c.currency, c.runes, c.maps, c.other)
             var hw = c.unique.filter(function (r) { return r.name === "Heart of the Well" })[0]
-            log("catalogue: " + ["unique", "gem", "currency", "maps", "other"].map(function (k) { return k + " " + c[k].length }).join(", "))
+            log("catalogue: " + ["unique", "gem", "currency", "runes", "maps", "other"].map(function (k) { return k + " " + c[k].length }).join(", "))
             if (!hw || hw.kind !== "Jewel" || hw.base !== "Diamond" || !/^https:\/\/web\.poecdn\.com\/gen\/image\//.test(hw.icon)) failed.push("catalogue: Heart of the Well " + JSON.stringify(hw))
-            if (c.unique.length < 500 || c.gem.length < 1000 || c.currency.length < 600 || c.maps.length < 70 || c.other.length < 30) failed.push("catalogue: too few entries")
-            if (!c.currency.some(function (r) { return r.name === "Divine Orb" && r.kind === "Currency" }) || !c.maps.some(function (r) { return r.kind === "Waystones" }) || !c.gem.some(function (r) { return r.kind === "Support gems" })) failed.push("catalogue: kinds")
+            if (c.unique.length < 500 || c.gem.length < 1000 || c.currency.length < 300 || c.runes.length < 300 || c.maps.length < 70 || c.other.length < 30) failed.push("catalogue: too few entries")
+            if (!c.currency.some(function (r) { return r.name === "Divine Orb" && r.kind === "Orbs and more" }) || !c.currency.some(function (r) { return r.name === "Essence of Battle" && r.kind === "Essences" }) || !c.currency.some(function (r) { return r.name === "Ancient Jawbone" && r.kind === "Abyssal bones" }) || !c.runes.some(function (r) { return r.name === "Adept Rune" && r.kind === "Runes" }) || !c.runes.some(function (r) { return r.name === "Bear Idol" && r.kind === "Idols" }) || !c.gem.some(function (r) { return r.kind === "Uncut gems" }) || !c.maps.some(function (r) { return r.kind === "Waystones" }) || !c.gem.some(function (r) { return r.kind === "Support gems" })) failed.push("catalogue: kinds")
             if (all.some(function (r) { return r.icon !== "" && !/^https:\/\/web\.poecdn\.com\/gen\/image\//.test(r.icon) })) failed.push("catalogue: a picture from another place")
             var bad = [], i = 0
             var step = function () {
@@ -260,7 +266,35 @@ function run(EE2, host, items, log, done) {
             if (q().filters.misc_filters.filters.corrupted.option !== "false" || w.corrupt !== "no") failed.push("new search: not corrupted")
             w = EE2.addStat({ hash: 3299347043, text: "# to maximum Life", min: 80, max: null, any: false, side: "prefix" })
             if (w.stats.length !== 1 || q().stats[0].filters.length !== 1) failed.push("new search: a wanted mod")
+            // A Vaal Orb's implicit is searched as an enchant.
+            w = EE2.addStat({ hash: 1515657623, text: "+# to Maximum Endurance Charges", min: 1, max: null, any: false, side: "", kind: "enchant", note: "Corruption" })
+            if (!q().stats[0].filters.some(function (f) { return f.id === "enchant.stat_1515657623" })) failed.push("new search: a corruption's implicit is not searched as an enchant")
+            w = EE2.removeStat(w.stats.length - 1)
             if (!q().filters.misc_filters.filters.sanctified || q().filters.misc_filters.filters.sanctified.option !== "false") failed.push("new search: Sanctified items not left out")
+            // Fractured items (MN, 2026-12-27) are left out too, by a switch;
+            // the augment sockets take a lowest and a highest count.
+            var fr = function () { var m = q().filters.misc_filters; return m ? m.filters.fractured_item : undefined }
+            if (!fr() || fr().option !== "false") failed.push("new search: fractured items not left out")
+            w = EE2.setFilter("fractured", true)
+            if (fr() !== undefined || !w.filters.filter(function (x) { return x.key === "fractured" })[0].disabled) failed.push("fractured: switching it off")
+            EE2.setFilter("fractured", false)
+            var rs = function () { var e = q().filters.equipment_filters; return e && e.filters.rune_sockets ? e.filters.rune_sockets : {} }
+            w = EE2.view()
+            if (!w.sockets || w.sockets.min !== 2 || w.sockets.max !== null || rs().min !== 2) failed.push("sockets: the chosen two are not asked for")
+            if (w.sockets.most !== 3) failed.push("sockets: a bow can have up to three, got " + w.sockets.most)
+            if (w.filters.some(function (f) { return f.key === "augmentSockets" })) failed.push("sockets: still among the chips")
+            w = EE2.setSockets(3, "keep")
+            if (rs().min !== 3 || w.sockets.min !== 3) failed.push("sockets: three or more")
+            w = EE2.setSockets("keep", 4)
+            if (rs().min !== 3 || rs().max !== 4 || w.sockets.max !== 4) failed.push("sockets: at most four")
+            w = EE2.setSockets(5, "keep")
+            if (rs().min !== 5 || rs().max !== 5) failed.push("sockets: a lowest count above the highest lifts it")
+            w = EE2.setSockets(null, 2)
+            if (rs().min !== undefined || rs().max !== 2 || w.sockets.min !== null) failed.push("sockets: only a highest count")
+            w = EE2.setSockets(null, null)
+            if (rs().min !== undefined || rs().max !== undefined) failed.push("sockets: any")
+            w = EE2.setSockets(1, "keep")
+            if (rs().min !== 1) failed.push("sockets: one or more")
         }).then(function () {
             // Sanctified items (MN, 2026-12-24): left out of the search unless
             // the checked item is one; a Sanctified one says so.
