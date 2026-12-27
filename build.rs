@@ -136,6 +136,7 @@ fn main() {
         QmlFile::from("qml/poe2/CraftCard.qml"),
         QmlFile::from("qml/poe2/CraftWays.qml"),
         QmlFile::from("qml/poe2/CraftCards.qml"),
+        QmlFile::from("qml/poe2/CraftChange.qml"),
         QmlFile::from("qml/poe2/WaystoneStore.qml"),
         QmlFile::from("qml/poe2/WaystoneWindow.qml"),
         QmlFile::from("qml/poe2/PlannerStore.qml"),

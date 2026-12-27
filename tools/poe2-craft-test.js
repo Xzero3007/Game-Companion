@@ -10,7 +10,7 @@ const src = fs.readFileSync(path.join(root, 'qml', 'poe2', 'craftkit.js'), 'utf8
 assert.ok(!/\bfor\s*\(\s*(?:const|let|var)\s+\w+\s+of\b/.test(src), 'craftkit.js uses for…of')
 assert.ok(!/\.\.\.\w/.test(src), 'craftkit.js spreads an array')
 const K = {}
-new Function('K', src + '\nfor (const n of ["parseItem","pool","matchMods","state","route","changes","rollShare","label","oneIn","shape","percent","chipHas","slotsOf","sidesOf","ORBS"]) K[n]=eval(n);')(K)
+new Function('K', src + '\nfor (const n of ["parseItem","pool","matchMods","state","route","changes","rollShare","label","oneIn","shape","percent","chipHas","slotsOf","sidesOf","ORBS","levelsOf","modWays"]) K[n]=eval(n);')(K)
 const data = JSON.parse(fs.readFileSync(path.join(root, 'data', 'poe2', 'craft.json'), 'utf8'))
 assert.ok(/Path of Building/.test(data.source) && /MIT/.test(data.source))
 
@@ -397,6 +397,49 @@ assert.equal(K.percent(0.25), '25 %')
     const sk = K.route(ap, amu, as, (n) => pr[n] || null, { route: 'lock', skip: { 'lock-fill': true } })
     assert.equal(sk.steps[0].state, 'skipped')
     assert.equal(sk.steps.filter((x) => x.state === 'now').length, 1)
+}
+
+// CHANGE A MOD (MN, 2026-12-27): a friend's sword whose desecrated cold
+// prefix must go. Whittling goes by the mod's level, not its tier; a tie
+// of levels is no sure hit (the sword after its first try: Accuracy T5 and
+// +3 Melee T3 are both level 36).
+{
+    const swText = fs.readFileSync(path.join(root, 'tools', 'poe2-items', 'sword-desecrated-cold.txt'), 'utf8')
+    const sw = K.parseItem(swText, data.bases)
+    const sp = K.pool(data, sw.base, sw.ilvl, { blood: true })
+    assert.deepEqual(K.levelsOf(sp, sw).map((x) => x.level), [16, 38, 72, 52, 59, 36])
+    const pr = { 'Chaos Orb': 1, 'Omen of Whittling': 300, 'Omen of Light': 2000, 'Orb of Annulment': 20 }
+    const mw = K.modWays(sp, sw, 0, {}, (n) => pr[n] || null)
+    assert.equal(mw.remove[0].id, 'light'); assert.ok(mw.remove[0].sure)
+    const wh = mw.swap.find((x) => x.id === 'whittle')
+    assert.ok(wh.sure)
+    assert.equal(mw.swap.find((x) => x.id === 'chaos-side').chance, 1 / 3)
+    assert.ok(mw.off.some((x) => /Desecrate again/.test(x.label)))
+    // Another mod: Whittling does not take it; keeping Extra Physical puts
+    // the side's ways that may hit it last.
+    const crit = K.modWays(sp, sw, 4, {}, (n) => pr[n] || null)
+    assert.ok(crit.off.some((x) => /Whittling/.test(x.label) && /level 16/.test(x.off)))
+    const phys = K.modWays(sp, sw, 1, { 2: true }, (n) => pr[n] || null)
+    assert.equal(phys.swap.find((x) => x.id === 'chaos-side').risk.length, 1)
+    assert.ok(phys.swap[phys.swap.length - 1].risk.length > 0)
+    // After the try: cold gone, Accuracy T5 (level 36) came; it ties +3 Melee.
+    const after = swText.replace(/\{ Prefix Modifier "Frosted"[^\n]*\n[^\n]*\n/, '{ Prefix Modifier "of the Ranger" (Tier: 5) — Attack }\n+147(124-167) to Accuracy Rating\n')
+    const sw2 = K.parseItem(after, data.bases)
+    const lv2 = K.levelsOf(sp, sw2)
+    const acc = sw2.mods.findIndex((m) => /Accuracy Rating$/.test(m.lines[0]) && m.lines.length === 1)
+    assert.equal(lv2[acc].level, 36)
+    const mw2 = K.modWays(sp, sw2, acc, {}, (n) => pr[n] || null)
+    const wh2 = mw2.swap.find((x) => x.id === 'whittle')
+    assert.equal(wh2.chance, 1 / 2); assert.ok(!wh2.sure)
+    assert.ok(/level, not its tier/.test(wh2.text))
+    // Planned: the change is the route's first step, and it can be skipped.
+    const st2 = K.state(sp, sw2, {})
+    const plan = { lines: sw2.mods[acc].lines.join('\n'), way: 'chaos-side', keep: {} }
+    const rt = K.route(sp, sw2, st2, (n) => pr[n] || null, { change: plan })
+    assert.equal(rt.steps[0].id, 'change'); assert.equal(rt.steps[0].state, 'now')
+    assert.ok(rt.steps[0].slots.p.some((x) => x.kind === 'maybe'))
+    const rs = K.route(sp, sw2, st2, (n) => pr[n] || null, { change: plan, skip: { change: true } })
+    assert.equal(rs.steps[0].state, 'skipped')
 }
 
 console.log('poe2 craft: all good')
