@@ -168,10 +168,14 @@ QtObject {
         // The price check's kit keeps the same Currency overview 30 minutes:
         // take it from there, so a copied item and the crafter ask poe.ninja
         // once, not twice (QA, beta 0.8.147).
-        // Only a kit that does not answer falls back to an own request; an
-        // error from poe.ninja waits the usual 4 minutes.
+        // A kit that does not answer, or no trade site, falls back to an own
+        // request; an error from poe.ninja waits the usual 4 minutes.
         const fromKit = function () {
             return store.price.kit("rates", [chosen]).then(function (v) {
+                // The kit needs the trade site's league list; when the trade
+                // site does not answer, ask poe.ninja directly (the league
+                // from the settings or poe.ninja's own list).
+                if (v && v.error && /^The trade site/.test(v.error)) return own()
                 if (!v || !v.list || !v.exalted) throw new Error(v && v.error || "no rates from the price check")
                 const byId = {}
                 const list = []
