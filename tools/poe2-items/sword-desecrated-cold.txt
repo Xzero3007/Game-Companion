@@ -1,0 +1,29 @@
+Item Class: Two Hand Swords
+Rarity: Rare
+Gale Gutter
+Tyrant Blade
+--------
+Quality: +20% (augmented)
+Physical Damage: 110-230 (augmented)
+Cold Damage: 12-16 (augmented)
+--------
+Requires: Level 78, 71 Str, 51 Dex
+--------
+Item Level: 79
+--------
+{ Implicit Modifier }
+Intimidate enemies in your Presence on kill (implicit)
+--------
+{ Prefix Modifier "Frosted" (Tier: 8) — Damage, Elemental, Cold, Attack }
+Adds 12(9-13) to 16(14-22) Cold Damage (desecrated)
+{ Prefix Modifier "Dictator's" (Tier: 5) — Damage, Physical, Attack }
+39(35-44)% increased Physical Damage
++73(73-97) to Accuracy Rating
+{ Prefix Modifier "Tyrannical" (Tier: 1) — Damage, Physical }
+Gain 31(25-33)% of Damage as Extra Physical Damage
+{ Suffix Modifier "of the Worthy" (Tier: 2) }
+30% reduced Attribute Requirements
+{ Suffix Modifier "of Unmaking" (Tier: 2) — Attack, Critical }
+49(47-56)% increased Critical Hit Chance
+{ Suffix Modifier "of Battle" (Tier: 3) — Attack }
++3 to Level of all Melee Skills

@@ -46,9 +46,13 @@ Panel {
     property string chip: ""
     /// The mod pool instead of the route (to choose the target).
     property bool poolOpen: false
+    /// CHANGE A MOD (MN, 2026-12-27; GC_DEMO=craft,sword opens it).
+    property bool changeOpen: !!store && store.demo.indexOf("sword") >= 0 && store.demo.indexOf("plan") < 0
+    /// A change from CHANGE A MOD leads the route (also without a target).
+    readonly property bool planned: !!route && route.steps.length > 0 && route.steps[0].id === "change"
     readonly property bool hasTarget: !!st && st.target.p.want + st.target.s.want + st.target.any.want > 0
     // A new item without a target opens on the pool.
-    onItemChanged: Qt.callLater(function () { if (win.item && !win.hasTarget) win.poolOpen = true })
+    onItemChanged: Qt.callLater(function () { if (win.item && !win.hasTarget && !win.planned) win.poolOpen = true })
     property bool reachableOnly: true
     property string query: ""
 
@@ -151,8 +155,9 @@ Panel {
         Row {
             height: 34
             spacing: 6
-            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Route"; on: !win.guideOpen && !win.baseOpen && !win.poolOpen; onClicked: { win.guideOpen = false; win.choosing = false; win.poolOpen = false } }
-            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Mod pool"; on: !win.guideOpen && !win.baseOpen && win.poolOpen; onClicked: { win.guideOpen = false; win.choosing = false; win.poolOpen = true } }
+            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Route"; on: !win.guideOpen && !win.baseOpen && !win.poolOpen && !win.changeOpen; onClicked: { win.guideOpen = false; win.choosing = false; win.poolOpen = false; win.changeOpen = false } }
+            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Mod pool"; on: !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen; onClicked: { win.guideOpen = false; win.choosing = false; win.poolOpen = true; win.changeOpen = false } }
+            Chip { anchors.verticalCenter: parent.verticalCenter; visible: win.item !== null; text: "Change a mod"; on: !win.guideOpen && !win.baseOpen && win.changeOpen; onClicked: { win.guideOpen = false; win.choosing = false; win.poolOpen = false; win.changeOpen = true } }
             Chip { anchors.verticalCenter: parent.verticalCenter; text: "Choose a base"; on: win.baseOpen; onClicked: { win.guideOpen = false; win.choosing = true } }
             Chip { anchors.verticalCenter: parent.verticalCenter; text: "Guide"; on: win.guideOpen; onClicked: { win.choosing = false; win.guideOpen = true } }
             // The same base in the price check's search, to buy one.
@@ -298,7 +303,7 @@ Panel {
         Item {
             width: parent.width
             height: 40
-            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen
+            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen
             Row {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
@@ -352,12 +357,12 @@ Panel {
             }
         }
 
-        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen }
+        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen }
 
         // The mod pool: prefixes · suffixes.
         Row {
             width: parent.width
-            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen
+            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen
             height: Math.max(220, 560 + win.grow)
             Repeater {
                 model: [["p", "PREFIXES"], ["s", "SUFFIXES"]]
@@ -442,10 +447,17 @@ Panel {
         }
             // The route (MN, 2026-12-27, "B zuerst, dann A"): every way side by
         // side until one is picked, then that way as cards.
+        CraftChange {
+            width: parent.width
+            height: Math.max(220, 560 + win.grow)
+            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.changeOpen
+            store: win.store; pictures: win.pictures; iconOf: win.iconOf; amount: win.amount
+            onPlanned: { win.changeOpen = false; win.poolOpen = false }
+        }
         Item {
             width: parent.width
             height: Math.max(220, 560 + win.grow)
-            visible: win.item !== null && !win.guideOpen && !win.baseOpen && !win.poolOpen
+            visible: win.item !== null && !win.guideOpen && !win.baseOpen && !win.poolOpen && !win.changeOpen
             Flickable {
                 id: side
                 anchors.fill: parent
@@ -572,7 +584,7 @@ Panel {
                     }
                     Loader {
                         width: parent.width
-                        active: win.hasTarget && !!win.route && !(win.route.ways.length > 1 && (!win.route.picked || win.store.comparing))
+                        active: (win.hasTarget || win.planned) && !!win.route && !(win.route.ways.length > 1 && (!win.route.picked || win.store.comparing))
                         visible: active
                         sourceComponent: CraftCards { store: win.store; route: win.route; pictures: win.pictures; iconOf: win.iconOf; amount: win.amount; craftKey: win.craftKey }
                     }
