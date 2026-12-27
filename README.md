@@ -367,7 +367,7 @@ opens the settings with a shocked enemy, `planner-sets` takes a point for
 weapon set II, `planner-itemtext` opens the main hand's text,
 `planner-edit` shows the gear and skills with their edit buttons,
 `planner-math` opens GEAR MATH on a test copy of MN's gear (with
-`math-tags`, `math-amulet`, `math-overview`); a demo
+`math-tags`, `math-grid`, `math-character`, `math-amulet`, `math-overview`); a demo
 saves nothing and sends nothing) and `craft,plannerfit`. The price check's
 views: `price,gloves,results,planner-verdict` (wear or sell, beside the test
 character), `price,unique,results` (a unique's rolls),

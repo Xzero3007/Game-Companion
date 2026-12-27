@@ -119,10 +119,12 @@ Flow {
     }
     Text {
         visible: tabs.note !== "" && !tabs.last && !tabs.doubt
-        height: 30
-        width: Math.min(implicitWidth, 520)
+        // Whole, on a row of its own when long (MN's "Brave gave no build
+        // back …" was cut off, 2026-12-27).
+        height: Math.max(30, implicitHeight)
+        width: Math.min(implicitWidth, tabs.width)
         verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
+        wrapMode: Text.WordWrap
         text: tabs.note
         color: tabs.noteFailed ? Theme.red : Theme.textSoft()
         font.family: Theme.body
