@@ -52,7 +52,7 @@ local index
 local function modIndex()
 	if index then return index end
 	index = { }
-	local function addAll(list)
+	local function addAll(list, from)
 		for id, mod in pairs(list or { }) do
 			if type(mod) == "table" and type(mod.modTags) == "table" then
 				local tags = { }
@@ -70,14 +70,14 @@ local function modIndex()
 						local key = shape(line)
 						local at = index[key]
 						if not at then at = { }; index[key] = at end
-						at[#at + 1] = { id = id, tags = tags, single = count == 1 }
+						at[#at + 1] = { id = id, tags = tags, single = count == 1, from = from, mod = mod }
 					end
 				end
 			end
 		end
 	end
-	for _, list in pairs(data.itemMods or { }) do addAll(list) end
-	addAll(data.modJewel)
+	for name, list in pairs(data.itemMods or { }) do addAll(list, name) end
+	addAll(data.modJewel, "Jewel")
 	return index
 end
 
@@ -255,7 +255,7 @@ local function worn()
 end
 
 -- Each line's tier and roll range (below, once the catalyst parts are known).
-local tierInfo
+local tierInfo, whyNoTier
 
 local function linesOut(lines, item)
 	local info = item and tierInfo(item) or { }
@@ -265,7 +265,7 @@ local function linesOut(lines, item)
 		for _, t in ipairs(l.tags) do tags[#tags + 1] = tagName(t) end
 		local o = { text = l.text, kind = l.kind, tags = tags, from = l.from }
 		local t = info[l.modLine]
-		if t then o.tier, o.tiers, o.range, o.mod, o.affix, o.modName, o.noTier = t.tier, t.tiers, t.range, t.mod, t.affix, t.modName, t.noTier end
+		if t then o.tier, o.tiers, o.range, o.mod, o.affix, o.modName, o.noTier, o.note = t.tier, t.tiers, t.range, t.mod, t.affix, t.modName, t.noTier, t.note end
 		out[#out + 1] = o
 	end
 	return out
@@ -602,6 +602,45 @@ local function tierOf(item, pool, mod)
 	return nil
 end
 
+-- Where a line without a tier comes from, said in a few words (MN,
+-- 2026-12-27: "nicht jeder line hat eine T Stufe. Warum?"): every line
+-- gets a tier or one of these.
+local SOURCE = { Corruption = "corrupted", Desecrated = "desecrated", Bloodmarked = "Bloodmark", Runes = "rune",
+	Exclusive = "special mod", Jewel = "jewel mod", Flask = "flask mod", Charm = "charm mod" }
+whyNoTier = function(item, m, mine, index)
+	local text = ownText(item, m)
+	local r = rangeText((m.line or ""):gsub("\n.*", ""))
+	local o = { range = r ~= "" and r or nil, noTier = true }
+	if text:match("^Grants Skill:") then o.note = "granted skill"; return o end
+	if text:match("^Grants .+ Affinity$") then o.note = "Affinity"; return o end
+	-- Its words roll here, but the number is above every tier: the game
+	-- added two mods into one line (a plain and a hybrid one).
+	local here = index[shape(text)]
+	if here and #here > 0 then
+		local top = 0
+		for _, c in ipairs(here) do
+			for _, t in ipairs(slotsOf(c.mod[c.n])) do top = math.max(top, t[2]) end
+		end
+		local over = false
+		for _, v in ipairs(mine) do if v[1] > top then over = true end end
+		o.note = over and "above T1 (2 mods?)" or "outside every tier"
+		return o
+	end
+	-- A mod of another kind: corrupted, desecrated, a Bloodmark ...
+	local found = modIndex()[shape(text)]
+	if found and #found > 0 then
+		-- The same words in several lists: the most telling kind first.
+		local from
+		for _, name in ipairs({ "Bloodmarked", "Desecrated", "Corruption", "Runes", "Jewel", "Flask", "Charm", "Exclusive" }) do
+			for _, c in ipairs(found) do if not from and c.from == name then from = SOURCE[name] end end
+		end
+		o.note = from or "no tier"
+		return o
+	end
+	o.note = "unknown mod"
+	return o
+end
+
 -- For each explicit line of a rare or magic item: the mod it most likely
 -- is (by its words and its numbers), its tier and range; the lines of one
 -- mod with several lines share `mod`. A unique's line shows its range.
@@ -612,9 +651,11 @@ tierInfo = function(item)
 	local lines = item.explicitModLines or { }
 	local rarity = item.rarity or ""
 	if rarity == "UNIQUE" or rarity == "RELIC" or not item.affixes or not item.base then
+		local unique = rarity == "UNIQUE" or rarity == "RELIC"
 		for _, m in ipairs(lines) do
 			local r = rangeText((m.line or ""):gsub("\n.*", ""))
-			if r ~= "" then out[m] = { range = r } end
+			-- A unique's lines have no tiers, only their own ranges.
+			out[m] = { range = r ~= "" and r or nil, noTier = true, note = unique and "unique" or "no tier" }
 		end
 		return out
 	end
@@ -659,9 +700,13 @@ tierInfo = function(item)
 	local choice = { }
 	local function score(i, c, whole, multi)
 		local s = 0
-		if named[c.id] then s = s + 100 end
 		if not whole then return -1 end
-		if item:GetModSpawnWeight(c.mod) > 0 then s = s + 10 end
+		local rolls = item:GetModSpawnWeight(c.mod) > 0
+		-- The build names its mods (from the site it came from), but a named
+		-- mod that cannot roll here loses to one that can and fits the
+		-- numbers too (MN's helmet: "Medved's" named, "Sacred" T4 fits).
+		if named[c.id] then s = s + (rolls and 100 or 5) end
+		if rolls then s = s + 10 end
 		-- One that names this kind of base (rolled here once, or with weight 0 now).
 		for _, k in ipairs(c.mod.weightKey or { }) do
 			if k ~= "default" and item.base.tags and item.base.tags[k] then s = s + 1; break end
@@ -708,6 +753,9 @@ tierInfo = function(item)
 			local merged = false
 			for i, list in ipairs(cands) do
 				if not merged and choice[i] and not choice[i].multi and choice[i].c.mod.type == kind then
+					-- The best such mod: one that can roll here before one
+					-- that cannot (MN's helmet: "Sacred" T4, not "Medved's").
+					local best, bestScore, bestWith
 					for _, c in ipairs(list) do
 						local with, whole = partners(i, c)
 						local n = 0
@@ -715,14 +763,17 @@ tierInfo = function(item)
 						if whole and n > 1 and c.mod.type == kind then
 							local ok = true
 							for _, j in pairs(with) do if choice[j] and choice[j].multi then ok = false end end
-							if ok then
-								for k, j in pairs(with) do
-									choice[j] = { c = { id = c.id, mod = c.mod, n = k }, with = with, multi = i }
-								end
-								merged = true
-								break
+							local sc = ok and score(i, c, true, true) or -1
+							if sc >= 0 and (not best or sc > bestScore or (sc == bestScore and c.id < best.id)) then
+								best, bestScore, bestWith = c, sc, with
 							end
 						end
+					end
+					if best then
+						for k, j in pairs(bestWith) do
+							choice[j] = { c = { id = best.id, mod = best.mod, n = k }, with = bestWith, multi = i }
+						end
+						merged = true
 					end
 				end
 			end
@@ -755,8 +806,7 @@ tierInfo = function(item)
 			end
 			out[m] = o
 		else
-			local r = rangeText((m.line or ""):gsub("\n.*", ""))
-			if r ~= "" then out[m] = { range = r } end
+			out[m] = whyNoTier(item, m, own[i], index)
 		end
 	end
 	return out
@@ -932,7 +982,7 @@ E.lineInfo = function(item, lines, src)
 				l.tags = tags
 			end
 			local t = info[m]
-			if t then l.tier, l.tiers, l.range, l.mod, l.affix, l.modName, l.noTier = t.tier, t.tiers, t.range, t.mod, t.affix, t.modName, t.noTier end
+			if t then l.tier, l.tiers, l.range, l.mod, l.affix, l.modName, l.noTier, l.note = t.tier, t.tiers, t.range, t.mod, t.affix, t.modName, t.noTier, t.note end
 		end
 	end
 end

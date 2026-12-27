@@ -438,7 +438,7 @@ Item {
             }
 
             Head { id: gearHead; topPadding: 6; text: "YOUR GEAR, MOD BY MOD" }
-            Say { text: "Each line with its tier (T1 is the best that can roll on that base) and its roll range, and the tags the game counts for Affinities and catalysts; lit tags are counted by your Affinities. A gold bracket joins the lines of one mod. \u201cno tier\u201d: the mod cannot roll on that base (an old mod from before 1.0, an essence's or another base's); implicits, enchants, runes and fixed lines have none either." }
+            Say { text: "Each line with its tier (T1 is the best that can roll on that base) and its roll range, and the tags the game counts for Affinities and catalysts; lit tags are counted by your Affinities. A gold bracket joins the lines of one mod. \u201cno tier\u201d: the mod cannot roll on that base (an old mod from before 1.0, an essence's or another base's); \u201cabove T1 (2 mods?)\u201d: higher than any tier, most likely a plain and a hybrid mod the game adds into one line; \u201ccorrupted\u201d, \u201cdesecrated\u201d, \u201cBloodmark\u201d: mods of their own kind; implicits, enchants and runes have no tiers either." }
             Repeater {
                 model: page.math ? page.math.pieces.concat(page.math.jewels) : []
                 delegate: Rectangle {

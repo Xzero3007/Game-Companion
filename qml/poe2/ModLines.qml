@@ -44,6 +44,8 @@ Column {
         const parts = []
         if (l.tier) parts.push("T" + l.tier)
         // A mod that cannot roll on this base (old, an essence's): no tier.
+        // Why: "above T1 (2 mods?)", "corrupted", "unknown mod" ...
+        else if (l.note) parts.push(l.note)
         else if (l.noTier) parts.push("no tier")
         if (l.range) parts.push(l.range)
         return parts.join("  ·  ")
@@ -131,7 +133,7 @@ Column {
                 color: Qt.rgba(1, 1, 1, 0.06)
             }
             Accessible.role: Accessible.StaticText
-            Accessible.name: row.line.text + (row.line.tier ? ", tier " + row.line.tier : row.line.noTier ? ", no tier: cannot roll on this base" : "") + (row.line.range ? ", range " + row.line.range : "")
+            Accessible.name: row.line.text + (row.line.tier ? ", tier " + row.line.tier : row.line.note ? ", " + row.line.note : row.line.noTier ? ", no tier: cannot roll on this base" : "") + (row.line.range ? ", range " + row.line.range : "")
                 + (row.tags.length ? ", tags " + row.tags.join(", ") : "")
         }
     }
