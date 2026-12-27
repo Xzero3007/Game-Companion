@@ -122,7 +122,7 @@ Column {
                         id: tier
                         anchors.right: parent.right
                         spacing: 6
-                        readonly property bool box: !!row.line.noTier && row.modelData.lead
+                        readonly property bool box: !!row.line.noTier
                         // The tier on every line of a mod, so a joined line does not look
                         // as if it had none (MN's Ghoul Roar, 2026-12-27).
                         readonly property string words: list.tierText(row.line)

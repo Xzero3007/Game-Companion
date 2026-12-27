@@ -726,6 +726,33 @@ tierInfo = function(item)
 		end
 		if best then choice[i] = { c = best, with = bestWith } end
 	end
+	-- A mod group rolls once on an item: two lines that picked the same one
+	-- (MN's ring: 18% and 16% Rarity, a suffix and a prefix) take the next
+	-- best that is free.
+	local taken = { }
+	for i = 1, #lines do
+		local ch = choice[i]
+		if ch then
+			local key = ch.c.mod.type .. "|" .. tostring(ch.c.mod.group)
+			local own = ch.multi or i
+			if taken[key] and taken[key] ~= own then
+				local best, bestScore, bestWith
+				for _, c in ipairs(cands[i]) do
+					local k = c.mod.type .. "|" .. tostring(c.mod.group)
+					if not taken[k] then
+						local with, whole = partners(i, c)
+						local sc = score(i, c, whole, false)
+						if sc >= 0 and (not best or sc > bestScore or (sc == bestScore and c.id < best.id)) then best, bestScore, bestWith = c, sc, with end
+					end
+				end
+				if best then
+					choice[i] = { c = best, with = bestWith }
+					key = best.mod.type .. "|" .. tostring(best.mod.group)
+				end
+			end
+			taken[key] = taken[key] or (choice[i].multi or i)
+		end
+	end
 	-- A line that only a mod of several lines can make: that mod it is,
 	-- with its other lines (MN's staff: the Transcendent Alloy's two lines).
 	for i, ch in pairs(choice) do
