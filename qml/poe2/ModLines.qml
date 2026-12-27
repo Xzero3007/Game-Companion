@@ -43,12 +43,27 @@ Column {
     function tierText(l) {
         const parts = []
         if (l.tier) parts.push("T" + l.tier)
-        // A mod that cannot roll on this base (old, an essence's): no tier.
-        // Why: "above T1 (2 mods?)", "corrupted", "unknown mod" ...
-        else if (l.note) parts.push(l.note)
-        else if (l.noTier) parts.push("no tier")
         if (l.range) parts.push(l.range)
         return parts.join("  ·  ")
+    }
+    /// Why a line has no tier, in a short sentence under it (MN chose an
+    /// outlined NO TIER box with the reason under the line, 2026-12-27).
+    function whyText(l) {
+        const n = l.note || ""
+        const kinds = { "corrupted": "A corrupted mod", "desecrated": "A desecrated mod", "Bloodmark": "A Bloodmark mod",
+            "rune": "A rune's mod", "special mod": "A special mod", "jewel mod": "A jewel mod", "flask mod": "A flask mod", "charm mod": "A charm mod" }
+        if (n === "from an Alloy") return "From an Alloy: an Alloy brings its own mod, which has no tier."
+        if (n === "from an essence") return "From an essence: an essence's own mod has no tier."
+        if (n === "Abyssal Lord") return "An Abyssal Lord's mod: it has no tier."
+        if (n === "not a roll here") return "This mod does not roll on this base (an old mod or another base's), so it has no tier."
+        if (n === "above T1 (2 mods?)") return "Higher than any tier: most likely two mods that the game adds into one line."
+        if (n === "outside every tier") return "The number lies outside every tier of this mod (raised by quality, or an older roll)."
+        if (n === "granted skill") return "A skill the item grants: no tier."
+        if (n === "Affinity") return "The jewel's Affinity: no tier."
+        if (n === "unique") return "A unique item: its lines have ranges, no tiers."
+        if (n === "unknown mod") return "A mod the planner's data does not know."
+        if (kinds[n]) return kinds[n] + ": these have no tiers."
+        return "No tier."
     }
     function tierTint(l) {
         if (!l.tier) return Theme.dim()
@@ -102,16 +117,41 @@ Column {
                         font.italic: row.line.kind === "implicit"
                     }
                     // Tier and range: once for a mod of several lines, on
-                    // each line its own range.
-                    Text {
+                    // each line its own range; no tier: an outlined box.
+                    Row {
                         id: tier
                         anchors.right: parent.right
-                        visible: text !== ""
-                        text: row.modelData.lead || !row.line.tier ? list.tierText(row.line) : (row.line.range || "")
-                        color: list.tierTint(row.line)
-                        font.family: Theme.body
-                        font.pixelSize: list.pixelSize - 1
-                        font.weight: row.line.tier === 1 ? Font.DemiBold : Font.Normal
+                        spacing: 6
+                        readonly property bool box: !!row.line.noTier && row.modelData.lead
+                        readonly property string words: row.modelData.lead || !row.line.tier ? list.tierText(row.line) : (row.line.range || "")
+                        visible: box || words !== ""
+                        Rectangle {
+                            visible: tier.box
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: boxText.implicitWidth + 8
+                            height: boxText.implicitHeight + 2
+                            color: "transparent"
+                            border.width: 1
+                            border.color: "#6d6a78"
+                            Text {
+                                id: boxText
+                                anchors.centerIn: parent
+                                text: "NO TIER"
+                                color: "#b9b6c4"
+                                font.family: Theme.display
+                                font.pixelSize: 9
+                                font.weight: Font.Bold
+                                font.letterSpacing: 1
+                            }
+                        }
+                        Text {
+                            visible: text !== ""
+                            text: tier.words
+                            color: list.tierTint(row.line)
+                            font.family: Theme.body
+                            font.pixelSize: list.pixelSize - 1
+                            font.weight: row.line.tier === 1 ? Font.DemiBold : Font.Normal
+                        }
                     }
                 }
                 Flow {
@@ -123,6 +163,16 @@ Column {
                         delegate: ModTag { required property var modelData; text: modelData; lit: !!list.countedTags[Tags.label(modelData)] }
                     }
                 }
+                // Why there is no tier: once, under the mod's last line.
+                Text {
+                    visible: !!row.line.noTier && row.modelData.last
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: list.whyText(row.line)
+                    color: Theme.muted()
+                    font.family: Theme.body
+                    font.pixelSize: list.pixelSize - 1
+                }
             }
             Rectangle {
                 visible: row.index < list.shown.length - 1
@@ -133,7 +183,7 @@ Column {
                 color: Qt.rgba(1, 1, 1, 0.06)
             }
             Accessible.role: Accessible.StaticText
-            Accessible.name: row.line.text + (row.line.tier ? ", tier " + row.line.tier : row.line.note ? ", " + row.line.note : row.line.noTier ? ", no tier: cannot roll on this base" : "") + (row.line.range ? ", range " + row.line.range : "")
+            Accessible.name: row.line.text + (row.line.tier ? ", tier " + row.line.tier : row.line.noTier ? ", no tier: " + list.whyText(row.line) : "") + (row.line.range ? ", range " + row.line.range : "")
                 + (row.tags.length ? ", tags " + row.tags.join(", ") : "")
         }
     }
