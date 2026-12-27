@@ -1,0 +1,19 @@
+Item Class: Rings
+Rarity: Rare
+Vortex Spiral
+Sapphire Ring
+--------
+Quality (Cold Modifiers): +20% (augmented)
+--------
+Requires: Level 61
+--------
+Item Level: 80
+--------
++31% to Cold Resistance (implicit)
+--------
+Enemies in your Storms have -22% to all Elemental Resistances (desecrated)
+31% increased Spell Damage
+48% increased Cold Damage
+26% increased Mana Cost Efficiency of Spells
+Remnants can be collected from 42% further away
+18% increased Exposure Effect

@@ -255,7 +255,14 @@ to the game.
   boss or not, its resistances), what is up in combat (charges, a shocked
   or frozen enemy, your buffs), each skill's own switches and the
   campaign's quest rewards; only what the build can use is listed, and
-  the numbers follow each change. Undo and Redo cover all of it. BUILDS also starts
+  the numbers follow each change. Undo and Redo cover all of it.
+  GEAR MATH shows what the game counts but its item window does not: the
+  tags at each mod of your gear, the Affinities of a worn jewel (which
+  pieces count and by which mod, which steps are on, what a swap would
+  cost), other counts of items your build uses, and what each catalyst
+  does to a ring, an amulet or a jewel, worn or just copied (Ctrl+Alt+C),
+  with the lines it raises and what that brings your build; catalyst
+  prices from poe.ninja. BUILDS also starts
   a new character or duplicates the open build. TREE has the passive tree and a heatmap of what each point would
   bring, with the best next points and what a hovered point changes.
   STRONGER works out what to do next, for damage, toughness or both: a
@@ -358,7 +365,9 @@ new character form, `planner-stronger` works out what to do next,
 of Stealth, `planner-try` tries a skill in the build, `planner-config`
 opens the settings with a shocked enemy, `planner-sets` takes a point for
 weapon set II, `planner-itemtext` opens the main hand's text,
-`planner-edit` shows the gear and skills with their edit buttons; a demo
+`planner-edit` shows the gear and skills with their edit buttons,
+`planner-math` opens GEAR MATH on a test copy of MN's gear (with
+`math-tags`, `math-amulet`, `math-overview`); a demo
 saves nothing and sends nothing) and `craft,plannerfit`. The price check's
 views: `price,gloves,results,planner-verdict` (wear or sell, beside the test
 character), `price,unique,results` (a unique's rolls),

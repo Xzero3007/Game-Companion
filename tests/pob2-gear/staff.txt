@@ -1,0 +1,21 @@
+Item Class: Staves
+Rarity: Rare
+Wrath Mast
+Gelid Staff
+--------
+Requires: Level 64
+--------
+Item Level: 80
+--------
+Can have 1 additional Crafted Modifier (enchant)
++1 to Level of all Spell Skills (enchant)
+--------
+Grants Skill: Level 18 Freezing Shards
+--------
++4 to Level of all Spell Skills
+Gain 39 Mana per enemy killed
+79% increased Freeze Buildup
+Gain 60% of Damage as Extra Lightning Damage
+Gain 15% of Elemental Damage as Extra Cold Damage
+75% more Spell Damage
+44% increased Cast Speed

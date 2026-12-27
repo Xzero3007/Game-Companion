@@ -700,6 +700,8 @@ Overlay {
         asking: referenceStore.needsEngine
         // The trade search for a slot's offers goes through the price check's kit.
         price: priceStore
+        // GEAR MATH's catalyst prices: poe.ninja's league and rates.
+        rates: sessionStore
     }
     Surface {
         wanted: plannerStore.shown
