@@ -60,7 +60,17 @@ Panel {
     readonly property color redSoft: "#e88a84"
 
     function rarityColour(r) { return r === "Magic" ? "#8888ff" : r === "Rare" ? "#ffff77" : r === "Unique" ? "#af6025" : "#c8c8c8" }
+    /// The MOD POOL's source filter ("" all, craftkit's SOURCES keys, "corr").
+    property string source: !store ? "" : store.demo.indexOf(",corr") >= 0 ? "corr" : store.demo.indexOf(",des") >= 0 ? "des" : ""
+    readonly property var corruptions: store && item && store.data ? CK.corruptionsOf(store.data, item.base) : []
+    function sourceCount(key) {
+        if (!st) return 0
+        let n = 0
+        for (let i = 0; i < st.rows.length; i++) if ((!win.reachableOnly || st.rows[i].status !== "out") && CK.sourceOf(st.rows[i]) === key) n++
+        return n
+    }
     function shown(row) {
+        if (win.source && row.status !== "has" && CK.sourceOf(row) !== win.source) return false
         if (win.reachableOnly && row.status === "out") return false
         if (win.chip && row.status !== "has" && !CK.chipHas(win.chip, row.tags)) return false
         if (win.query) {
@@ -79,6 +89,22 @@ Panel {
         const keyed = out.map(function (r, i) { return { r: r, i: i } })
         keyed.sort(function (a, b) { return rank[a.r.status] - rank[b.r.status] || a.i - b.i })
         return keyed.map(function (k) { return k.r })
+    }
+    /// The pool in sections (MN, 2026-12-27, proposal C): on the item, then
+    /// by source, each with its heading: { head, color } or { row }.
+    function entriesOf(t) {
+        const rows = rowsOf(t)
+        const out = []
+        const on = rows.filter(function (r) { return r.status === "has" })
+        if (on.length) { out.push({ head: "ON YOUR ITEM", color: Theme.red }); for (let i = 0; i < on.length; i++) out.push({ row: on[i] }) }
+        for (let k = 0; k < CK.SOURCES.length; k++) {
+            const src = CK.SOURCES[k]
+            const list = rows.filter(function (r) { return r.status !== "has" && CK.sourceOf(r) === src.key })
+            if (!list.length) continue
+            out.push({ head: src.label, color: src.key === "roll" ? Theme.textSoft() : src.color })
+            for (let j = 0; j < list.length; j++) out.push({ row: list[j] })
+        }
+        return out
     }
     function joinLines(lines) { return (lines || []).join(", ").replace(/-/g, "–").replace(/–(?=\d+ to)/g, "-") }
     function amount(n) { return n === null ? "—" : n < 10 ? String(Math.round(n * 100) / 100) + " ex" : String(Math.round(n)) + " ex" }
@@ -304,8 +330,10 @@ Panel {
             width: parent.width
             height: 40
             visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen
+            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; width: 78; text: "KIND"; color: Theme.muted(); font.family: Theme.display; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 2 }
             Row {
                 anchors.left: parent.left
+                anchors.leftMargin: 78
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
                 Chip { text: "All"; on: win.chip === ""; onClicked: win.chip = "" }
@@ -357,12 +385,88 @@ Panel {
             }
         }
 
+        // Where the mods come from (MN, 2026-12-27): only these show.
+        Item {
+            width: parent.width
+            height: 36
+            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen
+            Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "COMES BY"; color: Theme.muted(); font.family: Theme.display; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 2 }
+            Row {
+                anchors.left: parent.left
+                anchors.leftMargin: 78
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+                Chip { text: "All sources"; on: win.source === ""; onClicked: win.source = "" }
+                Repeater {
+                    model: CK.SOURCES
+                    delegate: Item {
+                        required property var modelData
+                        width: srcChip.width; height: srcChip.height
+                        Chip {
+                            id: srcChip
+                            text: "      " + modelData.label + "  " + win.sourceCount(modelData.key)
+                            on: win.source === modelData.key
+                            onClicked: win.source = win.source === modelData.key ? "" : modelData.key
+                        }
+                        Rectangle { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; color: modelData.color }
+                    }
+                }
+                Item {
+                    visible: win.corruptions.length > 0
+                    width: corrChip.width; height: corrChip.height
+                    Chip { id: corrChip; text: "      CORRUPTION  " + win.corruptions.length; on: win.source === "corr"; onClicked: win.source = win.source === "corr" ? "" : "corr" }
+                    Rectangle { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; color: Theme.purple }
+                }
+            }
+        }
+
         Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen }
+
+        // A Vaal Orb's implicits (the "Corruption" source): they are no
+        // prefix or suffix, so they show in a list of their own.
+        Item {
+            width: parent.width
+            height: Math.max(220, 560 + win.grow)
+            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen && win.source === "corr"
+            Flickable {
+                id: corrList
+                anchors.fill: parent
+                contentHeight: corrCol.implicitHeight + 8
+                clip: true
+                interactive: false
+                boundsBehavior: Flickable.StopAtBounds
+                Column {
+                    id: corrCol
+                    width: corrList.width
+                    spacing: 0
+                    Text {
+                        width: parent.width
+                        topPadding: 10; bottomPadding: 8
+                        wrapMode: Text.WordWrap
+                        text: "A Vaal Orb corrupts the item: after it, no currency changes the item any more. It may add one of these implicits, change nothing, or reroll or ruin mods. Not part of a route: shown so that you know what it can give."
+                        color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 12
+                    }
+                    Repeater {
+                        model: win.corruptions
+                        delegate: Rectangle {
+                            required property var modelData
+                            width: corrCol.width
+                            height: 34
+                            color: "transparent"
+                            border.color: Theme.purple
+                            Text { x: 12; anchors.verticalCenter: parent.verticalCenter; text: win.joinLines(modelData.lines); color: Theme.text(); font.family: Theme.body; font.pixelSize: 13 }
+                            Text { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: "IMPLICIT"; color: Theme.purpleText; font.family: Theme.display; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.3 }
+                        }
+                    }
+                }
+            }
+            WheelScroll { anchors.fill: corrList; flick: corrList; step: 80 }
+        }
 
         // The mod pool: prefixes · suffixes.
         Row {
             width: parent.width
-            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen
+            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen && win.source !== "corr"
             height: Math.max(220, 560 + win.grow)
             Repeater {
                 model: [["p", "PREFIXES"], ["s", "SUFFIXES"]]
@@ -371,7 +475,7 @@ Panel {
                     required property var modelData
                     required property int index
                     readonly property string side: modelData[0]
-                    readonly property var rows: win.rowsOf(side)
+                    readonly property var rows: win.entriesOf(side)
                     width: parent.width / 2
                     height: parent.height
                     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.divider }
@@ -421,14 +525,33 @@ Panel {
                             width: list.width
                             Repeater {
                                 model: column.rows
-                                delegate: CraftRow {
+                                delegate: Loader {
+                                    required property var modelData
                                     width: listColumn.width
-                                    row: modelData
-                                    pictures: win.pictures
-                                    sourceIcon: modelData.ess ? win.iconOf(modelData.ess[modelData.ess.length - 1].name) : ""
-                                    onToggled: win.store.toggle(modelData)
-                                    onTierPicked: (tier) => win.store.setWant(modelData.key, tier)
-                                    onAnyPicked: (on) => win.store.setAny(modelData.key, on)
+                                    readonly property var entry: modelData
+                                    sourceComponent: entry.head ? headPart : rowPart
+                                    Component {
+                                        id: headPart
+                                        Item {
+                                            width: listColumn.width
+                                            height: 28
+                                            Text { id: headText; anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.bottomMargin: 5; text: entry.head; color: entry.color; font.family: Theme.display; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 2 }
+                                            Rectangle { anchors.left: headText.right; anchors.leftMargin: 8; anchors.right: parent.right; anchors.verticalCenter: headText.verticalCenter; height: 1; color: entry.color; opacity: 0.35 }
+                                        }
+                                    }
+                                    Component {
+                                        id: rowPart
+                                        CraftRow {
+                                            width: listColumn.width
+                                            row: entry.row
+                                            frame: { if (entry.row.status === "has") return entry.row.hasDesecrated ? CK.sourceColor("des") : ""; const k = CK.sourceOf(entry.row); return k === "roll" ? "" : CK.sourceColor(k) }
+                                            pictures: win.pictures
+                                            sourceIcon: entry.row.ess ? win.iconOf(entry.row.ess[entry.row.ess.length - 1].name) : ""
+                                            onToggled: win.store.toggle(entry.row)
+                                            onTierPicked: (tier) => win.store.setWant(entry.row.key, tier)
+                                            onAnyPicked: (on) => win.store.setAny(entry.row.key, on)
+                                        }
+                                    }
                                 }
                             }
                             Text {
@@ -567,10 +690,13 @@ Panel {
             }
                     Item {
                         width: parent.width
-                        height: noTarget.implicitHeight + 50
+                        // With a planned change the cards come below: the hint takes one line
+                        // (QA, beta 0.8.140: the legend under them was cut off).
+                        height: noTarget.implicitHeight + (win.planned ? 4 : 50)
                         visible: !win.hasTarget
-                        Column {
+                        Flow {
                             id: noTarget
+                            width: parent.width
                             spacing: 10
                             Text { text: "Choose your target: click the mods you want in the MOD POOL. A click on a mod's tier bars sets the lowest tier you accept."; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 13 }
                             Chip { text: "Open the mod pool"; onClicked: win.poolOpen = true }

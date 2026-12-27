@@ -755,3 +755,16 @@ T3 as lower than T5. A tie of levels makes Whittling "1 in n", never sure.
 whole route. Desecrated mods: Omen of Light + Annulment; no second
 desecration. Demo `craft,sword` (and `craft,sword,plan`); test item
 `tools/poe2-items/sword-desecrated-cold.txt`.
+
+## MOD POOL by source (MN, 2026-12-27, proposal C)
+
+A second filter row "COMES BY" (`CraftWindow.source`): all, ROLLS, ESSENCE,
+DESECRATION, BLOODMARK (kit `SOURCES`, `sourceOf`: lord or desecrated on the
+item → des, blood → blood, any essence → ess), with counts, and CORRUPTION
+(`corruptionsOf`: craft.json's corrupted implicits for the base, a list of
+its own, read only). The pool is in sections (ON YOUR ITEM, then by source)
+with headings in the source's colour; rows have frames: essence blue
+#4fa8ff, desecration green #7fdc9a, Bloodmark red #e0524a (MN's colours; the
+headings keep Bloodmark apart from the red of mods on the item). Mods on the
+item get a frame only when desecrated. Demos `craft,cap`, `craft,cap,des`,
+`craft,cap,corr`.
