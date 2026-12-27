@@ -265,7 +265,7 @@ local function linesOut(lines, item)
 		for _, t in ipairs(l.tags) do tags[#tags + 1] = tagName(t) end
 		local o = { text = l.text, kind = l.kind, tags = tags, from = l.from }
 		local t = info[l.modLine]
-		if t then o.tier, o.tiers, o.range, o.mod, o.affix, o.modName = t.tier, t.tiers, t.range, t.mod, t.affix, t.modName end
+		if t then o.tier, o.tiers, o.range, o.mod, o.affix, o.modName, o.noTier = t.tier, t.tiers, t.range, t.mod, t.affix, t.modName, t.noTier end
 		out[#out + 1] = o
 	end
 	return out
@@ -662,6 +662,10 @@ tierInfo = function(item)
 		if named[c.id] then s = s + 100 end
 		if not whole then return -1 end
 		if item:GetModSpawnWeight(c.mod) > 0 then s = s + 10 end
+		-- One that names this kind of base (rolled here once, or with weight 0 now).
+		for _, k in ipairs(c.mod.weightKey or { }) do
+			if k ~= "default" and item.base.tags and item.base.tags[k] then s = s + 1; break end
+		end
 		if not multi then s = s + 2 end
 		return s
 	end
@@ -672,7 +676,8 @@ tierInfo = function(item)
 			local multi = false
 			for _ in pairs(with) do multi = multi or next(with, next(with)) ~= nil end
 			local s = score(i, c, whole, multi)
-			if s >= 0 and (not best or s > bestScore) then best, bestScore, bestWith = c, s, with end
+			-- Equal scores: the same pick every time (the pool is a hash).
+			if s >= 0 and (not best or s > bestScore or (s == bestScore and c.id < best.id)) then best, bestScore, bestWith = c, s, with end
 		end
 		if best then choice[i] = { c = best, with = bestWith } end
 	end
@@ -739,7 +744,10 @@ tierInfo = function(item)
 		if ch then
 			local mod = ch.c.mod
 			local tier, tiers = tierOf(item, pool, mod)
-			local o = { tier = tier, tiers = tiers, range = rangeText(mod[ch.c.n]), affix = mod.type:lower(), modName = mod.affix }
+			-- A mod that cannot roll on this base (an old mod, an essence's
+			-- or another base's) has no tier: said so beside its range.
+			local o = { tier = tier, tiers = tiers, range = rangeText(mod[ch.c.n]), affix = mod.type:lower(), modName = mod.affix,
+				noTier = not tier or nil }
 			if o.range == "" then o.range = nil end
 			if ch.multi then
 				if not groups[ch.multi] then group = group + 1; groups[ch.multi] = group end
@@ -924,7 +932,7 @@ E.lineInfo = function(item, lines, src)
 				l.tags = tags
 			end
 			local t = info[m]
-			if t then l.tier, l.tiers, l.range, l.mod, l.affix, l.modName = t.tier, t.tiers, t.range, t.mod, t.affix, t.modName end
+			if t then l.tier, l.tiers, l.range, l.mod, l.affix, l.modName, l.noTier = t.tier, t.tiers, t.range, t.mod, t.affix, t.modName, t.noTier end
 		end
 	end
 end
