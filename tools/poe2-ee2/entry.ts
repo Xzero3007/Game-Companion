@@ -166,6 +166,8 @@ interface Checked {
   exact?: boolean;
   /** Leave Sanctified items out of the search (they can no longer be changed). */
   noSanct?: boolean;
+  /** Fractured items left out (a fractured mod can never be changed). */
+  noFract?: boolean;
 }
 let current: Checked | null = null;
 const nots = new WeakMap<FilterPreset, StatFilter[]>();
@@ -256,6 +258,9 @@ function open(item: ParsedItem, league: string, choices: Data.BaseType[]): any {
   // MN, 2026-12-24, bought a Sanctified amulet that could not be instilled:
   // the search leaves them out unless the checked item is one itself.
   current.noSanct = !item.isSanctified;
+  // MN, 2026-12-27: a listed staff's dead mod was fractured; such items are
+  // left out unless the checked one is fractured itself.
+  current.noFract = !(item as any).isFractured;
   // poe.ninja's prices, asked in the background (the search waits for them).
   if (prefs.ninja) Ninja.load(league);
   const f = preset(current).filters;
@@ -311,14 +316,19 @@ export function view(): any {
   const f = p.filters;
   const it = c.item;
   const filters = [] as any[];
+  // The augment sockets can always be asked for on gear that has them
+  // (MN, 2026-12-27): a click walks any, 1+, 2+, 3+ (`step`).
+  if (socketsOk(c) && !f.augmentSockets) (f as any).augmentSockets = { value: 1, disabled: true };
   for (const [key, label] of NUMERIC) {
     const v = f[key] as any;
+    if (key === "augmentSockets" && v && typeof v.value === "number" && socketsOk(c)) { filters.push({ key, label: v.disabled ? "Augment sockets: any" : "Augment sockets " + v.value + "+", value: null, max: null, disabled: !!v.disabled, step: true }); continue; }
     if (v && typeof v.value === "number") filters.push({ key, label, value: v.value, max: v.max === undefined ? null : v.max, disabled: !!v.disabled });
   }
   if (f.corrupted && !c.blank) filters.push({ key: "corrupted", label: f.corrupted.value ? "Corrupted" : "Not corrupted", value: null, max: null, disabled: false, fixed: true });
   if (f.unidentified) filters.push({ key: "unidentified", label: "Unidentified", value: null, max: null, disabled: !!f.unidentified.disabled });
   // The rarity can be chosen for all but uniques (`cycle`: a click takes the next).
   if (sanctOk(c)) filters.push({ key: "sanctified", label: "Not sanctified", value: null, max: null, disabled: !c.noSanct });
+  if (sanctOk(c)) filters.push({ key: "fractured", label: "Not fractured", value: null, max: null, disabled: !c.noFract });
   if (f.rarity && f.rarity.value) filters.push({ key: "rarity", label: RARITY[f.rarity.value] || f.rarity.value, value: null, max: null, disabled: false, fixed: true, cycle: RARITIES.indexOf(f.rarity.value) >= 0 });
   return {
     name: it.info.name,
@@ -432,6 +442,33 @@ const LOWER = 0.85;
 function sanctOk(c: Checked) {
   if (c.blank) return true;
   return api(c) !== "bulk" && c.item.rarity !== "Unique" && WEARABLE.indexOf(String(c.item.category)) >= 0;
+}
+
+// Gear without augment sockets.
+const NO_SOCKETS = ["Amulet", "Belt", "Ring", "Jewel", "Quiver", "TrapTool"];
+function socketsOk(c: Checked) {
+  return api(c) !== "bulk" && WEARABLE.indexOf(String(c.item.category)) >= 0 && NO_SOCKETS.indexOf(String(c.item.category)) < 0;
+}
+/** The augment sockets asked for: any, then 1, 2, 3 or more, then any again. */
+export function stepSockets() {
+  if (!current || !socketsOk(current)) return view();
+  const v = preset(current).filters.augmentSockets as any;
+  if (!v) return view();
+  if (v.disabled) { v.disabled = false; v.value = 1; }
+  else if (v.value >= 3) { v.disabled = true; v.value = 1; }
+  else v.value += 1;
+  return view();
+}
+/** The trade site's own filter for fractured items, set or taken away. */
+function fractFilter(c: Checked, req: any) {
+  const q = req && req.query;
+  if (!q || !sanctOk(c)) return;
+  if (!q.filters) q.filters = {};
+  const misc = q.filters.misc_filters || (q.filters.misc_filters = { filters: {} });
+  if (!misc.filters) misc.filters = {};
+  if (c.noFract) misc.filters.fractured_item = { option: "false" };
+  else delete misc.filters.fractured_item;
+  if (!Object.keys(misc.filters).length) delete q.filters.misc_filters;
 }
 
 /** The trade site's own filter for Sanctified items, set or taken away. */
@@ -886,6 +923,7 @@ function request(c: Checked, stats?: StatFilter[]): any {
   const p = preset(c);
   const req: any = createTradeRequest(p.filters, (stats || p.stats).concat(nots.get(p) || []), c.item);
   sanctFilter(c, req);
+  fractFilter(c, req);
   // A wider search of the value estimate: its own lines, no choice groups.
   if (stats) return req;
   if (c.blank) blankFilters(c, req);
@@ -913,6 +951,10 @@ export function setFilter(key: string, disabled: boolean, value?: number) {
   if (!current) return view();
   if (key === "sanctified") {
     if (sanctOk(current)) current.noSanct = !disabled;
+    return view();
+  }
+  if (key === "fractured") {
+    if (sanctOk(current)) current.noFract = !disabled;
     return view();
   }
   const f = preset(current).filters as any;
@@ -1054,13 +1096,16 @@ function shownItem(d: any) {
     }
     else if (text.indexOf("{0}") >= 0) text = text.split("{0}").join(value);
     else if (value !== "") text = text + value;
-    return { text: text.trim(), tier: l.tier ? String(l.tier) : "", colour: LINE_COLOURS[l.color] || "" };
+    return { text: text.trim(), tier: l.tier ? String(l.tier) : "", colour: LINE_COLOURS[l.color] || "", affix: l.affix ? String(l.affix) : "", level: Number(l.level) > 0 ? Number(l.level) : 0, fractured: !!l.fractured };
   };
+  // What a block's lines are, beyond the colour: said in words on each line.
+  const MARKS: Record<string, string> = { fracturedMods: "Fractured", desecratedMods: "Desecrated", mutatedMods: "Mutated", veiledMods: "Unrevealed", enchantMods: "Enchant", runeMods: "Rune" };
   const keys = [
     "nameBlock", "itemProps", "grantSkill", "enchantMods", "runeMods", "implicitMods",
     "fracturedMods", "explicitMods", "desecratedMods", "mutatedMods", "veiledMods", "itemTags",
   ];
   const blocks: any[] = [];
+  let fractured = false;
   for (let k = 0; k < keys.length; k++) {
     const list = d[keys[k]];
     if (!list || !list.length) continue;
@@ -1069,9 +1114,13 @@ function shownItem(d: any) {
     if (keys[k] === "itemProps") {
       for (let n = 0; n < list.length; n++) if (String(list[n].text || "").indexOf("item.") !== 0) lines[n].text = "Requires " + lines[n].text;
     }
+    for (let n = 0; n < lines.length; n++) {
+      lines[n].mark = lines[n].fractured || keys[k] === "fracturedMods" ? "Fractured" : MARKS[keys[k]] || "";
+      if (lines[n].mark === "Fractured") { lines[n].fractured = true; fractured = true; }
+    }
     blocks.push({ kind: keys[k], lines });
   }
-  return { title: d.title || [], rarity: d.rarity || "", icon: pictureOf(d.icon && d.icon.url), blocks };
+  return { title: d.title || [], rarity: d.rarity || "", icon: pictureOf(d.icon && d.icon.url), blocks, fractured };
 }
 
 // ------------------------------------------------- what an item is worth
@@ -1222,6 +1271,8 @@ function trade(r: any) {
     corrupted: !!r.corrupted,
     // EE2 marks a Sanctified listing by a tag in the site's sanctified colour.
     sanctified: !!(r.displayItem && (r.displayItem.itemTags || []).some((t: any) => t.color === 8732)),
+    // A fractured mod can never be changed: said on the row.
+    fractured: !!r.fracturedItem || !!(r.displayItem && ["fracturedMods", "explicitMods", "desecratedMods"].some((k) => (r.displayItem[k] || []).some((l: any) => k === "fracturedMods" || l.fractured))),
     instant: !!r.isInstantBuyout,
     mine: !!r.isMine,
   };

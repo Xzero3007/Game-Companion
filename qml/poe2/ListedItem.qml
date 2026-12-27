@@ -95,7 +95,7 @@ Rectangle {
                             width: parent.width - (tierText.text !== "" ? tierText.width + 8 : 0)
                             wrapMode: Text.Wrap
                             text: row.modelData.text
-                            color: shown.lineColour(row.modelData.colour)
+                            color: row.modelData.fractured ? shown.lineColour("fractured") : shown.lineColour(row.modelData.colour)
                             font.family: Theme.body
                             font.pixelSize: 12
                             style: Theme.textStyle(); styleColor: Theme.shadow
@@ -104,7 +104,18 @@ Rectangle {
                             id: tierText
                             anchors.right: parent.right
                             anchors.top: parent.top
-                            text: row.modelData.tier
+                            // What the trade site says beside a mod: what it
+                            // is (fractured, desecrated …), its name and the
+                            // level it needs, its tier.
+                            textFormat: Text.StyledText
+                            text: {
+                                const m = row.modelData
+                                const parts = []
+                                if (m.mark) parts.push("<font color=\"" + (m.fractured ? "#ee6a62" : shown.lineColour(m.colour)) + "\">" + m.mark.toUpperCase() + "</font>")
+                                if (m.affix) parts.push(m.affix + (m.level > 0 ? " (\u2265" + m.level + ")" : ""))
+                                if (m.tier) parts.push(m.tier)
+                                return parts.join("  \u00b7  ")
+                            }
                             color: Theme.muted()
                             font.family: Theme.display
                             font.pixelSize: 11

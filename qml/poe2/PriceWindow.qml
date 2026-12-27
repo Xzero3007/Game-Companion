@@ -104,8 +104,8 @@ Panel {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - 158 - 96
                 elide: Text.ElideRight
-                text: listing.modelData.bait ? "not counted: bait" : (listing.modelData.sanctified ? "SANCTIFIED · " : "") + listing.modelData.account + (listing.modelData.itemLevel ? " · ilvl " + listing.modelData.itemLevel : "")
-                color: listing.modelData.bait || listing.modelData.sanctified ? "#ee6a62" : listing.modelData.mine ? Theme.accent() : Theme.textSoft()
+                text: listing.modelData.bait ? "not counted: bait" : (listing.modelData.sanctified ? "SANCTIFIED · " : "") + (listing.modelData.fractured ? "FRACTURED · " : "") + listing.modelData.account + (listing.modelData.itemLevel ? " · ilvl " + listing.modelData.itemLevel : "")
+                color: listing.modelData.bait || listing.modelData.sanctified || listing.modelData.fractured ? "#ee6a62" : listing.modelData.mine ? Theme.accent() : Theme.textSoft()
                 font.family: Theme.body
                 font.pixelSize: 11
                 style: Theme.textStyle(); styleColor: Theme.shadow
@@ -177,7 +177,7 @@ Panel {
             active: listing.open && !!listing.modelData.item
             width: parent.width
             visible: active
-            sourceComponent: ListedItem { item: listing.modelData.item; note: [listing.modelData.corrupted ? "Corrupted" : "", listing.modelData.sanctified ? "Sanctified: cannot be instilled or crafted any more" : ""].filter(function (x) { return x !== "" }).join(" · "); store: win.store }
+            sourceComponent: ListedItem { item: listing.modelData.item; note: [listing.modelData.corrupted ? "Corrupted" : "", listing.modelData.fractured ? "Fractured: the marked mod can never be changed or removed" : "", listing.modelData.sanctified ? "Sanctified: cannot be instilled or crafted any more" : ""].filter(function (x) { return x !== "" }).join(" · "); store: win.store }
         }
     }
 

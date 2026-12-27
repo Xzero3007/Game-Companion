@@ -7355,6 +7355,7 @@ var EE2 = (() => {
     setStat: () => setStat,
     setTrade: () => setTrade,
     setup: () => setup,
+    stepSockets: () => stepSockets,
     tradeLink: () => tradeLink,
     view: () => view
   });
@@ -14039,6 +14040,7 @@ var EE2 = (() => {
           level: (_l = (_k = result.item.properties) == null ? void 0 : _k.find(prop => prop.type === 5)) == null ? void 0 : _l.values[0][0],
           gemSockets: ((_m = result.item.gemSockets) == null ? void 0 : _m.length) ? (_n = result.item.gemSockets) == null ? void 0 : _n.length : (_p = (_o = result.item.socketedItems) == null ? void 0 : _o.filter(s => s.gemSockets).map(s => s.gemSockets).toSorted((a, b) => a.length - b.length)[0]) == null ? void 0 : _p.length,
           indexedAt: result.listing.indexed,
+          fracturedItem: !!result.item.fractured,
           relativeDate: (_q = DateTime.fromISO(result.listing.indexed).toRelative({
             style: "short"
           })) != null ? _q : "",
@@ -14193,19 +14195,19 @@ var EE2 = (() => {
     if (typeof translated[0] === "string") {
       return translated.map((s, index) => {
         const tier = getTier(index, mods, hashes);
-        return {
+        return __spreadValues({
           text: parseAffixStrings(s),
           color,
           tier
-        };
+        }, gcModNote(((hashes || [])[index] || [])[1] ? ((hashes || [])[index] || [])[1].map(i => (mods || [])[i]) : void 0));
       });
     }
     return translated.map(s => {
-      return {
+      return __spreadValues({
         text: parseAffixStrings(s.description),
         color,
         tier: getTierV2(s.mods)
-      };
+      }, gcModNote(s.mods));
     });
   }
   function getTier(displayIndex, mods, hashes) {
@@ -14219,6 +14221,28 @@ var EE2 = (() => {
       return (_a2 = mods[modIndex]) == null ? void 0 : _a2.tier;
     }).filter(tier => tier != null).join(" + ");
   }
+  function gcModNote(mods) {
+    const list2 = (mods || []).filter(m => m != null);
+    if (!list2.length) return {};
+    const names = [];
+    let level = 0;
+    {
+      const _a85 = list2;
+      if (Array.isArray(_a85)) for (let _i83 = 0; _i83 < _a85.length; _i83++) {
+        const m = _a85[_i83];
+        if (m.name && names.indexOf(m.name) < 0) names.push(m.name);
+        if (Number(m.level) > level) level = Number(m.level);
+      } else for (const m of _a85) {
+        if (m.name && names.indexOf(m.name) < 0) names.push(m.name);
+        if (Number(m.level) > level) level = Number(m.level);
+      }
+    }
+    return {
+      affix: names.join(" + "),
+      level,
+      fractured: /fractur/i.test(JSON.stringify(list2))
+    };
+  }
   function getTierV2(mods) {
     if (!(mods == null ? void 0 : mods.length)) return;
     return mods.map(mod => mod.tier).join(" + ");
@@ -14229,9 +14253,9 @@ var EE2 = (() => {
     if (props) {
       let hasDamage = false;
       {
-        const _a85 = props;
-        if (Array.isArray(_a85)) for (let _i83 = 0; _i83 < _a85.length; _i83++) {
-          const prop = _a85[_i83];
+        const _a86 = props;
+        if (Array.isArray(_a86)) for (let _i84 = 0; _i84 < _a86.length; _i84++) {
+          const prop = _a86[_i84];
           const name = prop.name,
             values = prop.values,
             type = prop.type;
@@ -14332,7 +14356,7 @@ var EE2 = (() => {
             value: values.length ? values[0][0] : "",
             color: values.length ? values[0][1] : 0 /* White */
           });
-        } else for (const prop of _a85) {
+        } else for (const prop of _a86) {
           const name = prop.name,
             values = prop.values,
             type = prop.type;
@@ -14477,15 +14501,15 @@ var EE2 = (() => {
     if (!skills || skills.length === 0) return [];
     const block = [];
     {
-      const _a86 = skills;
-      if (Array.isArray(_a86)) for (let _i84 = 0; _i84 < _a86.length; _i84++) {
-        const skill = _a86[_i84];
+      const _a87 = skills;
+      if (Array.isArray(_a87)) for (let _i85 = 0; _i85 < _a87.length; _i85++) {
+        const skill = _a87[_i85];
         block.push({
           text: `${parseAffixStrings(skill.name)}: `,
           value: parseAffixStrings(skill.values[0][0]),
           color: skill.values[0][1]
         });
-      } else for (const skill of _a86) {
+      } else for (const skill of _a87) {
         block.push({
           text: `${parseAffixStrings(skill.name)}: `,
           value: parseAffixStrings(skill.values[0][0]),
@@ -15179,15 +15203,15 @@ var EE2 = (() => {
   function floorToBracket(value, brackets) {
     let prev = brackets[0];
     {
-      const _a87 = brackets;
-      if (Array.isArray(_a87)) for (let _i85 = 0; _i85 < _a87.length; _i85++) {
-        const num = _a87[_i85];
+      const _a88 = brackets;
+      if (Array.isArray(_a88)) for (let _i86 = 0; _i86 < _a88.length; _i86++) {
+        const num = _a88[_i86];
         if (num > value) {
           return prev;
         } else {
           prev = num;
         }
-      } else for (const num of _a87) {
+      } else for (const num of _a88) {
         if (num > value) {
           return prev;
         } else {
@@ -15200,15 +15224,15 @@ var EE2 = (() => {
   function ceilToBracket(value, brackets) {
     let prev = brackets[0];
     {
-      const _a88 = brackets;
-      if (Array.isArray(_a88)) for (let _i86 = 0; _i86 < _a88.length; _i86++) {
-        const num = _a88[_i86];
+      const _a89 = brackets;
+      if (Array.isArray(_a89)) for (let _i87 = 0; _i87 < _a89.length; _i87++) {
+        const num = _a89[_i87];
         if (num < value) {
           return prev;
         } else {
           prev = num;
         }
-      } else for (const num of _a88) {
+      } else for (const num of _a89) {
         if (num < value) {
           return prev;
         } else {
@@ -15925,9 +15949,9 @@ var EE2 = (() => {
     var _a2, _b, _c, _d, _e;
     const filterByGroup = /* @__PURE__ */new Map();
     {
-      const _a89 = PSEUDO_RULES;
-      if (Array.isArray(_a89)) rulesLoop: for (let _i87 = 0; _i87 < _a89.length; _i87++) {
-        const rule = _a89[_i87];
+      const _a90 = PSEUDO_RULES;
+      if (Array.isArray(_a90)) rulesLoop: for (let _i88 = 0; _i88 < _a90.length; _i88++) {
+        const rule = _a90[_i88];
         const sources = filterPseudoSources(ctx.statsByType, ({
           stat: stat2
         }, source) => {
@@ -15946,13 +15970,13 @@ var EE2 = (() => {
         if (!sources.length) continue;
         if (rule.stats.some(s => s.required)) {
           {
-            const _a91 = rule.stats;
-            if (Array.isArray(_a91)) for (let _i89 = 0; _i89 < _a91.length; _i89++) {
-              const stat2 = _a91[_i89];
+            const _a92 = rule.stats;
+            if (Array.isArray(_a92)) for (let _i90 = 0; _i90 < _a92.length; _i90++) {
+              const stat2 = _a92[_i90];
               if (stat2.required && !sources.some(source => source.stat.stat.ref === stat2.ref)) {
                 continue rulesLoop;
               }
-            } else for (const stat2 of _a91) {
+            } else for (const stat2 of _a92) {
               if (stat2.required && !sources.some(source => source.stat.stat.ref === stat2.ref)) {
                 continue rulesLoop;
               }
@@ -15980,7 +16004,7 @@ var EE2 = (() => {
             filterByGroup.set(rule.group, [filter]);
           }
         }
-      } else rulesLoop: for (const rule of _a89) {
+      } else rulesLoop: for (const rule of _a90) {
         const sources = filterPseudoSources(ctx.statsByType, ({
           stat: stat2
         }, source) => {
@@ -15999,13 +16023,13 @@ var EE2 = (() => {
         if (!sources.length) continue;
         if (rule.stats.some(s => s.required)) {
           {
-            const _a90 = rule.stats;
-            if (Array.isArray(_a90)) for (let _i88 = 0; _i88 < _a90.length; _i88++) {
-              const stat2 = _a90[_i88];
+            const _a91 = rule.stats;
+            if (Array.isArray(_a91)) for (let _i89 = 0; _i89 < _a91.length; _i89++) {
+              const stat2 = _a91[_i89];
               if (stat2.required && !sources.some(source => source.stat.stat.ref === stat2.ref)) {
                 continue rulesLoop;
               }
-            } else for (const stat2 of _a90) {
+            } else for (const stat2 of _a91) {
               if (stat2.required && !sources.some(source => source.stat.stat.ref === stat2.ref)) {
                 continue rulesLoop;
               }
@@ -16098,31 +16122,9 @@ var EE2 = (() => {
         }
       };
       {
-        const _a92 = filter.sources;
-        if (Array.isArray(_a92)) for (let _i90 = 0; _i90 < _a92.length; _i90++) {
-          const source = _a92[_i90];
-          const info = RESISTANCES_INFO.find(info2 => info2.ref === source.stat.stat.ref);
-          if (!info) continue;
-          if (info.elements.length === 3) {
-            all.value += source.contributes.value;
-            all.min += source.contributes.min;
-            all.max += source.contributes.max;
-          } else {
-            {
-              const _a93 = info.elements;
-              if (Array.isArray(_a93)) for (let _i91 = 0; _i91 < _a93.length; _i91++) {
-                const element = _a93[_i91];
-                elements[element].value += source.contributes.value;
-                elements[element].min += source.contributes.min;
-                elements[element].max += source.contributes.max;
-              } else for (const element of _a93) {
-                elements[element].value += source.contributes.value;
-                elements[element].min += source.contributes.min;
-                elements[element].max += source.contributes.max;
-              }
-            }
-          }
-        } else for (const source of _a92) {
+        const _a93 = filter.sources;
+        if (Array.isArray(_a93)) for (let _i91 = 0; _i91 < _a93.length; _i91++) {
+          const source = _a93[_i91];
           const info = RESISTANCES_INFO.find(info2 => info2.ref === source.stat.stat.ref);
           if (!info) continue;
           if (info.elements.length === 3) {
@@ -16138,6 +16140,28 @@ var EE2 = (() => {
                 elements[element].min += source.contributes.min;
                 elements[element].max += source.contributes.max;
               } else for (const element of _a94) {
+                elements[element].value += source.contributes.value;
+                elements[element].min += source.contributes.min;
+                elements[element].max += source.contributes.max;
+              }
+            }
+          }
+        } else for (const source of _a93) {
+          const info = RESISTANCES_INFO.find(info2 => info2.ref === source.stat.stat.ref);
+          if (!info) continue;
+          if (info.elements.length === 3) {
+            all.value += source.contributes.value;
+            all.min += source.contributes.min;
+            all.max += source.contributes.max;
+          } else {
+            {
+              const _a95 = info.elements;
+              if (Array.isArray(_a95)) for (let _i93 = 0; _i93 < _a95.length; _i93++) {
+                const element = _a95[_i93];
+                elements[element].value += source.contributes.value;
+                elements[element].min += source.contributes.min;
+                elements[element].max += source.contributes.max;
+              } else for (const element of _a95) {
                 elements[element].value += source.contributes.value;
                 elements[element].min += source.contributes.min;
                 elements[element].max += source.contributes.max;
@@ -16187,25 +16211,9 @@ var EE2 = (() => {
   function filterPseudoSources(stats, mapFn) {
     const out = [];
     {
-      const _a95 = stats;
-      if (Array.isArray(_a95)) for (let _i93 = 0; _i93 < _a95.length; _i93++) {
-        const calc = _a95[_i93];
-        {
-          const _a96 = calc.sources;
-          if (Array.isArray(_a96)) for (let _i94 = 0; _i94 < _a96.length; _i94++) {
-            const source = _a96[_i94];
-            const result = mapFn(calc, source);
-            if (result) {
-              out.push(result);
-            }
-          } else for (const source of _a96) {
-            const result = mapFn(calc, source);
-            if (result) {
-              out.push(result);
-            }
-          }
-        }
-      } else for (const calc of _a95) {
+      const _a96 = stats;
+      if (Array.isArray(_a96)) for (let _i94 = 0; _i94 < _a96.length; _i94++) {
+        const calc = _a96[_i94];
         {
           const _a97 = calc.sources;
           if (Array.isArray(_a97)) for (let _i95 = 0; _i95 < _a97.length; _i95++) {
@@ -16215,6 +16223,22 @@ var EE2 = (() => {
               out.push(result);
             }
           } else for (const source of _a97) {
+            const result = mapFn(calc, source);
+            if (result) {
+              out.push(result);
+            }
+          }
+        }
+      } else for (const calc of _a96) {
+        {
+          const _a98 = calc.sources;
+          if (Array.isArray(_a98)) for (let _i96 = 0; _i96 < _a98.length; _i96++) {
+            const source = _a98[_i96];
+            const result = mapFn(calc, source);
+            if (result) {
+              out.push(result);
+            }
+          } else for (const source of _a98) {
             const result = mapFn(calc, source);
             if (result) {
               out.push(result);
@@ -16376,19 +16400,19 @@ var EE2 = (() => {
   ];
   function applyRules(filters) {
     {
-      const _a98 = filters;
-      if (Array.isArray(_a98)) for (let _i96 = 0; _i96 < _a98.length; _i96++) {
-        const filter = _a98[_i96];
+      const _a99 = filters;
+      if (Array.isArray(_a99)) for (let _i97 = 0; _i97 < _a99.length; _i97++) {
+        const filter = _a99[_i97];
         filter.disabled = true;
-      } else for (const filter of _a98) {
+      } else for (const filter of _a99) {
         filter.disabled = true;
       }
     }
     const hasExplosives = RULES.filter(rule => rule.explosivesRoom).some(rule => filters.some(filter => filter.statRef === rule.ref && filter.option.value === 1 /* Open */));
     {
-      const _a99 = RULES;
-      if (Array.isArray(_a99)) for (let _i97 = 0; _i97 < _a99.length; _i97++) {
-        const rule = _a99[_i97];
+      const _a100 = RULES;
+      if (Array.isArray(_a100)) for (let _i98 = 0; _i98 < _a100.length; _i98++) {
+        const rule = _a100[_i98];
         const index = filters.findIndex(filter2 => filter2.statRef === rule.ref);
         if (index === -1) continue;
         const filter = filters[index];
@@ -16406,7 +16430,7 @@ var EE2 = (() => {
         if (isObstructed) {
           filter.option = void 0;
         }
-      } else for (const rule of _a99) {
+      } else for (const rule of _a100) {
         const index = filters.findIndex(filter2 => filter2.statRef === rule.ref);
         if (index === -1) continue;
         const filter = filters[index];
@@ -16750,14 +16774,14 @@ var EE2 = (() => {
     (_ctx$filters = ctx.filters).push.apply(_ctx$filters, _toConsumableArray(ctx.statsByType.map(mod => calculatedStatToFilter(mod, ctx.searchInRange, item))));
     if (item.category === "Map" /* Map */) {
       {
-        const _a100 = ctx.filters;
-        if (Array.isArray(_a100)) for (let _i98 = 0; _i98 < _a100.length; _i98++) {
-          const filter = _a100[_i98];
+        const _a101 = ctx.filters;
+        if (Array.isArray(_a101)) for (let _i99 = 0; _i99 < _a101.length; _i99++) {
+          const filter = _a101[_i99];
           if (filter.tag !== "property" /* Property */ && filter.tag !== "pseudo" /* Pseudo */ && filter.tag !== "desecrated" /* Desecrated */) {
             filter.disabled = true;
             filter.hidden = "filters.hide_for_map";
           }
-        } else for (const filter of _a100) {
+        } else for (const filter of _a101) {
           if (filter.tag !== "property" /* Property */ && filter.tag !== "pseudo" /* Pseudo */ && filter.tag !== "desecrated" /* Desecrated */) {
             filter.disabled = true;
             filter.hidden = "filters.hide_for_map";
@@ -16775,9 +16799,9 @@ var EE2 = (() => {
       return ctx.filters;
     }
     {
-      const _a101 = ctx.filters;
-      if (Array.isArray(_a101)) for (let _i99 = 0; _i99 < _a101.length; _i99++) {
-        const filter = _a101[_i99];
+      const _a102 = ctx.filters;
+      if (Array.isArray(_a102)) for (let _i100 = 0; _i100 < _a102.length; _i100++) {
+        const filter = _a102[_i100];
         filter.hidden = void 0;
         if (
         // Should select only fractured explicit
@@ -16800,7 +16824,7 @@ var EE2 = (() => {
           filter.roll.default.min = filter.roll.value;
           filter.roll.default.max = filter.roll.value;
         }
-      } else for (const filter of _a101) {
+      } else for (const filter of _a102) {
         filter.hidden = void 0;
         if (
         // Should select only fractured explicit
@@ -17169,9 +17193,9 @@ var EE2 = (() => {
     }
     const possibleCatalyst = item.qualityType ? (_a2 = item.category === "Jewel" /* Jewel */ ? CATALYST_TYPES.Refined : item.category === "Ring" /* Ring */ || item.category === "Amulet" /* Amulet */ ? CATALYST_TYPES.Normal : void 0) == null ? void 0 : _a2.find(c => c.tags[1] === item.qualityType) : void 0;
     {
-      const _a102 = ctx.filters;
-      if (Array.isArray(_a102)) for (let _i100 = 0; _i100 < _a102.length; _i100++) {
-        const filter = _a102[_i100];
+      const _a103 = ctx.filters;
+      if (Array.isArray(_a103)) for (let _i101 = 0; _i101 < _a103.length; _i101++) {
+        const filter = _a103[_i101];
         if (filter.tag === "fractured" /* Fractured */ || filter.tag === "desecrated" /* Desecrated */ || filter.tag === "crafted" /* Crafted */) {
           const mod = ctx.item.statsByType.find(mod2 => mod2.stat.ref === filter.statRef);
           if (mod.stat.trade.ids["explicit" /* Explicit */]) {
@@ -17200,7 +17224,7 @@ var EE2 = (() => {
         if (filter.sources.some(s => s.modifier.info.addedIncr) && possibleCatalyst) {
           filter.editorAdded = possibleCatalyst;
         }
-      } else for (const filter of _a102) {
+      } else for (const filter of _a103) {
         if (filter.tag === "fractured" /* Fractured */ || filter.tag === "desecrated" /* Desecrated */ || filter.tag === "crafted" /* Crafted */) {
           const mod = ctx.item.statsByType.find(mod2 => mod2.stat.ref === filter.statRef);
           if (mod.stat.trade.ids["explicit" /* Explicit */]) {
@@ -17251,9 +17275,9 @@ var EE2 = (() => {
   }
   function applyClusterJewelRules(filters) {
     {
-      const _a103 = filters;
-      if (Array.isArray(_a103)) for (let _i101 = 0; _i101 < _a103.length; _i101++) {
-        const filter = _a103[_i101];
+      const _a104 = filters;
+      if (Array.isArray(_a104)) for (let _i102 = 0; _i102 < _a104.length; _i102++) {
+        const filter = _a104[_i102];
         if (filter.statRef === "# Added Passive Skills are Jewel Sockets") {
           filter.hidden = "filters.hide_const_roll";
           filter.disabled = true;
@@ -17269,7 +17293,7 @@ var EE2 = (() => {
             filter.roll.max = void 0;
           }
         }
-      } else for (const filter of _a103) {
+      } else for (const filter of _a104) {
         if (filter.statRef === "# Added Passive Skills are Jewel Sockets") {
           filter.hidden = "filters.hide_const_roll";
           filter.disabled = true;
@@ -17291,14 +17315,14 @@ var EE2 = (() => {
   function applyFlaskRules(filters) {
     const usedEnkindling = filters.find(filter => filter.statRef === "Gains no Charges during Flask Effect");
     {
-      const _a104 = filters;
-      if (Array.isArray(_a104)) for (let _i102 = 0; _i102 < _a104.length; _i102++) {
-        const filter = _a104[_i102];
+      const _a105 = filters;
+      if (Array.isArray(_a105)) for (let _i103 = 0; _i103 < _a105.length; _i103++) {
+        const filter = _a105[_i103];
         if (filter.tag === "enchant" /* Enchant */ && !usedEnkindling) {
           filter.hidden = "hide_harvest_and_instilling";
           filter.disabled = true;
         }
-      } else for (const filter of _a104) {
+      } else for (const filter of _a105) {
         if (filter.tag === "enchant" /* Enchant */ && !usedEnkindling) {
           filter.hidden = "hide_harvest_and_instilling";
           filter.disabled = true;
@@ -17321,9 +17345,9 @@ var EE2 = (() => {
   }
   function hideAllAugments(filters) {
     {
-      const _a105 = filters;
-      if (Array.isArray(_a105)) for (let _i103 = 0; _i103 < _a105.length; _i103++) {
-        const filter = _a105[_i103];
+      const _a106 = filters;
+      if (Array.isArray(_a106)) for (let _i104 = 0; _i104 < _a106.length; _i104++) {
+        const filter = _a106[_i104];
         if (filter.tag === "rune" /* Augment */ || filter.tag === "added-rune" /* AddedAugment */) {
           filter.disabled = true;
           if (filter.statRef === "Destroys all Augment Sockets on the item to create a Jewel Socket") {
@@ -17331,7 +17355,7 @@ var EE2 = (() => {
           }
           filter.hidden = "filters.hide_const_roll";
         }
-      } else for (const filter of _a105) {
+      } else for (const filter of _a106) {
         if (filter.tag === "rune" /* Augment */ || filter.tag === "added-rune" /* AddedAugment */) {
           filter.disabled = true;
           if (filter.statRef === "Destroys all Augment Sockets on the item to create a Jewel Socket") {
@@ -17371,13 +17395,13 @@ var EE2 = (() => {
   }
   function enableAllFilters(filters) {
     {
-      const _a106 = filters;
-      if (Array.isArray(_a106)) for (let _i104 = 0; _i104 < _a106.length; _i104++) {
-        const filter = _a106[_i104];
+      const _a107 = filters;
+      if (Array.isArray(_a107)) for (let _i105 = 0; _i105 < _a107.length; _i105++) {
+        const filter = _a107[_i105];
         if (!filter.hidden) {
           filter.disabled = false;
         }
-      } else for (const filter of _a106) {
+      } else for (const filter of _a107) {
         if (!filter.hidden) {
           filter.disabled = false;
         }
@@ -17414,17 +17438,17 @@ var EE2 = (() => {
     const base = itemBaseMaxModifiersOfType(item.category, item.rarity);
     const maxAmount = [2 * base, base, base];
     {
-      const _a107 = statsAndRolls;
-      if (Array.isArray(_a107)) for (let _i105 = 0; _i105 < _a107.length; _i105++) {
-        const _a107$_i = _a107[_i105],
-          statRef = _a107$_i.statRef,
-          roll = _a107$_i.roll;
+      const _a108 = statsAndRolls;
+      if (Array.isArray(_a108)) for (let _i106 = 0; _i106 < _a108.length; _i106++) {
+        const _a108$_i = _a108[_i106],
+          statRef = _a108$_i.statRef,
+          roll = _a108$_i.roll;
         if (statRef === "# Prefix Modifier allowed") {
           maxAmount[1 /* Prefix */] += (_a2 = roll == null ? void 0 : roll.value) != null ? _a2 : 0;
         } else if (statRef === "# Suffix Modifier allowed") {
           maxAmount[2 /* Suffix */] += (_b = roll == null ? void 0 : roll.value) != null ? _b : 0;
         }
-      } else for (const _ref8 of _a107) {
+      } else for (const _ref8 of _a108) {
         const statRef = _ref8.statRef;
         const roll = _ref8.roll;
         if (statRef === "# Prefix Modifier allowed") {
@@ -17513,16 +17537,16 @@ var EE2 = (() => {
       return f;
     })));
     {
-      const _a108 = ctx.filters;
-      if (Array.isArray(_a108)) for (let _i106 = 0; _i106 < _a108.length; _i106++) {
-        const filter = _a108[_i106];
+      const _a109 = ctx.filters;
+      if (Array.isArray(_a109)) for (let _i107 = 0; _i107 < _a109.length; _i107++) {
+        const filter = _a109[_i107];
         if (!filter.hidden) {
           filter.disabled = false;
         }
         if (filter.hidden === "dont_hide_me") {
           filter.hidden = void 0;
         }
-      } else for (const filter of _a108) {
+      } else for (const filter of _a109) {
         if (!filter.hidden) {
           filter.disabled = false;
         }
@@ -17774,11 +17798,11 @@ var EE2 = (() => {
     }
     let v = messages;
     {
-      const _a109 = path.split(".");
-      if (Array.isArray(_a109)) for (let _i107 = 0; _i107 < _a109.length; _i107++) {
-        const p = _a109[_i107];
+      const _a110 = path.split(".");
+      if (Array.isArray(_a110)) for (let _i108 = 0; _i108 < _a110.length; _i108++) {
+        const p = _a110[_i108];
         v = v && v[p];
-      } else for (const p of _a109) {
+      } else for (const p of _a110) {
         v = v && v[p];
       }
     }
@@ -18180,25 +18204,25 @@ var EE2 = (() => {
   function languageOf(text) {
     const lines2 = String(text || "").split(/\r?\n/);
     {
-      const _a110 = LANGUAGES;
-      if (Array.isArray(_a110)) for (let _i108 = 0; _i108 < _a110.length; _i108++) {
-        const l = _a110[_i108];
-        {
-          const _a111 = lines2.slice(0, 2);
-          if (Array.isArray(_a111)) for (let _i109 = 0; _i109 < _a111.length; _i109++) {
-            const line2 = _a111[_i109];
-            if (line2.indexOf(l.itemClass) === 0 || line2.indexOf(l.rarity) === 0) return l.lang;
-          } else for (const line2 of _a111) {
-            if (line2.indexOf(l.itemClass) === 0 || line2.indexOf(l.rarity) === 0) return l.lang;
-          }
-        }
-      } else for (const l of _a110) {
+      const _a111 = LANGUAGES;
+      if (Array.isArray(_a111)) for (let _i109 = 0; _i109 < _a111.length; _i109++) {
+        const l = _a111[_i109];
         {
           const _a112 = lines2.slice(0, 2);
           if (Array.isArray(_a112)) for (let _i110 = 0; _i110 < _a112.length; _i110++) {
             const line2 = _a112[_i110];
             if (line2.indexOf(l.itemClass) === 0 || line2.indexOf(l.rarity) === 0) return l.lang;
           } else for (const line2 of _a112) {
+            if (line2.indexOf(l.itemClass) === 0 || line2.indexOf(l.rarity) === 0) return l.lang;
+          }
+        }
+      } else for (const l of _a111) {
+        {
+          const _a113 = lines2.slice(0, 2);
+          if (Array.isArray(_a113)) for (let _i111 = 0; _i111 < _a113.length; _i111++) {
+            const line2 = _a113[_i111];
+            if (line2.indexOf(l.itemClass) === 0 || line2.indexOf(l.rarity) === 0) return l.lang;
+          } else for (const line2 of _a113) {
             if (line2.indexOf(l.itemClass) === 0 || line2.indexOf(l.rarity) === 0) return l.lang;
           }
         }
@@ -18340,20 +18364,21 @@ var EE2 = (() => {
       anyMin: 1
     };
     current.noSanct = !item.isSanctified;
+    current.noFract = !item.isFractured;
     if (prefs.ninja) load(league);
     const f = preset(current).filters;
     if (api(current) === "bulk") f.trade.listingType = "online";
     if (prefs.fillMax) {
       {
-        const _a113 = preset(current).stats;
-        if (Array.isArray(_a113)) for (let _i111 = 0; _i111 < _a113.length; _i111++) {
-          const st = _a113[_i111];
+        const _a114 = preset(current).stats;
+        if (Array.isArray(_a114)) for (let _i112 = 0; _i112 < _a114.length; _i112++) {
+          const st = _a114[_i112];
           if (st.roll && typeof st.roll.min === "number") {
             const v = st.roll.value;
             const d = Math.abs(v) * prefs.searchStatRange / 100;
             st.roll.max = st.roll.dp ? Math.round((v + d) * 100) / 100 : Math.ceil(v + d);
           }
-        } else for (const st of _a113) {
+        } else for (const st of _a114) {
           if (st.roll && typeof st.roll.min === "number") {
             const v = st.roll.value;
             const d = Math.abs(v) * prefs.searchStatRange / 100;
@@ -18388,13 +18413,28 @@ var EE2 = (() => {
     const f = p.filters;
     const it = c.item;
     const filters = [];
+    if (socketsOk(c) && !f.augmentSockets) f.augmentSockets = {
+      value: 1,
+      disabled: true
+    };
     {
-      const _a114 = NUMERIC;
-      if (Array.isArray(_a114)) for (let _i112 = 0; _i112 < _a114.length; _i112++) {
-        const _a114$_i = _slicedToArray(_a114[_i112], 2),
-          key = _a114$_i[0],
-          label = _a114$_i[1];
+      const _a115 = NUMERIC;
+      if (Array.isArray(_a115)) for (let _i113 = 0; _i113 < _a115.length; _i113++) {
+        const _a115$_i = _slicedToArray(_a115[_i113], 2),
+          key = _a115$_i[0],
+          label = _a115$_i[1];
         const v = f[key];
+        if (key === "augmentSockets" && v && typeof v.value === "number" && socketsOk(c)) {
+          filters.push({
+            key,
+            label: v.disabled ? "Augment sockets: any" : "Augment sockets " + v.value + "+",
+            value: null,
+            max: null,
+            disabled: !!v.disabled,
+            step: true
+          });
+          continue;
+        }
         if (v && typeof v.value === "number") filters.push({
           key,
           label,
@@ -18402,11 +18442,22 @@ var EE2 = (() => {
           max: v.max === void 0 ? null : v.max,
           disabled: !!v.disabled
         });
-      } else for (const _ref9 of _a114) {
+      } else for (const _ref9 of _a115) {
         var _ref0 = _slicedToArray(_ref9, 2);
         const key = _ref0[0];
         const label = _ref0[1];
         const v = f[key];
+        if (key === "augmentSockets" && v && typeof v.value === "number" && socketsOk(c)) {
+          filters.push({
+            key,
+            label: v.disabled ? "Augment sockets: any" : "Augment sockets " + v.value + "+",
+            value: null,
+            max: null,
+            disabled: !!v.disabled,
+            step: true
+          });
+          continue;
+        }
         if (v && typeof v.value === "number") filters.push({
           key,
           label,
@@ -18437,6 +18488,13 @@ var EE2 = (() => {
       value: null,
       max: null,
       disabled: !c.noSanct
+    });
+    if (sanctOk(c)) filters.push({
+      key: "fractured",
+      label: "Not fractured",
+      value: null,
+      max: null,
+      disabled: !c.noFract
     });
     if (f.rarity && f.rarity.value) filters.push({
       key: "rarity",
@@ -18562,6 +18620,36 @@ var EE2 = (() => {
     if (c.blank) return true;
     return api(c) !== "bulk" && c.item.rarity !== "Unique" && WEARABLE.indexOf(String(c.item.category)) >= 0;
   }
+  var NO_SOCKETS = ["Amulet", "Belt", "Ring", "Jewel", "Quiver", "TrapTool"];
+  function socketsOk(c) {
+    return api(c) !== "bulk" && WEARABLE.indexOf(String(c.item.category)) >= 0 && NO_SOCKETS.indexOf(String(c.item.category)) < 0;
+  }
+  function stepSockets() {
+    if (!current || !socketsOk(current)) return view();
+    const v = preset(current).filters.augmentSockets;
+    if (!v) return view();
+    if (v.disabled) {
+      v.disabled = false;
+      v.value = 1;
+    } else if (v.value >= 3) {
+      v.disabled = true;
+      v.value = 1;
+    } else v.value += 1;
+    return view();
+  }
+  function fractFilter(c, req) {
+    const q = req && req.query;
+    if (!q || !sanctOk(c)) return;
+    if (!q.filters) q.filters = {};
+    const misc = q.filters.misc_filters || (q.filters.misc_filters = {
+      filters: {}
+    });
+    if (!misc.filters) misc.filters = {};
+    if (c.noFract) misc.filters.fractured_item = {
+      option: "false"
+    };else delete misc.filters.fractured_item;
+    if (!Object.keys(misc.filters).length) delete q.filters.misc_filters;
+  }
   function sanctFilter(c, req) {
     const q = req && req.query;
     if (!q || !sanctOk(c)) return;
@@ -18625,15 +18713,15 @@ var EE2 = (() => {
       };
     };
     {
-      const _a115 = sections;
-      if (Array.isArray(_a115)) for (let _i113 = 0; _i113 < _a115.length; _i113++) {
-        const section = _a115[_i113];
+      const _a116 = sections;
+      if (Array.isArray(_a116)) for (let _i114 = 0; _i114 < _a116.length; _i114++) {
+        const section = _a116[_i114];
         const rows2 = section.split(/\r?\n/).filter(l => l.length > 0);
         if (!rows2.some(l => /^\{.*\}$/.test(l))) {
           {
-            const _a116 = rows2;
-            if (Array.isArray(_a116)) for (let _i114 = 0; _i114 < _a116.length; _i114++) {
-              const l = _a116[_i114];
+            const _a117 = rows2;
+            if (Array.isArray(_a117)) for (let _i115 = 0; _i115 < _a117.length; _i115++) {
+              const l = _a117[_i115];
               const m = l.match(/^(.*\S) \(([^()]+)\)$/);
               if (!m || !/^(rune|added rune|enchant|implicit|Rune|Verzauberung|implizit)$/i.test(m[2])) continue;
               const text = m[1];
@@ -18644,7 +18732,7 @@ var EE2 = (() => {
                 lines: [line(text)],
                 tags: []
               }, filterOf(null, text)));
-            } else for (const l of _a116) {
+            } else for (const l of _a117) {
               const m = l.match(/^(.*\S) \(([^()]+)\)$/);
               if (!m || !/^(rune|added rune|enchant|implicit|Rune|Verzauberung|implizit)$/i.test(m[2])) continue;
               const text = m[1];
@@ -18661,9 +18749,9 @@ var EE2 = (() => {
         }
         let row = null;
         {
-          const _a117 = rows2;
-          if (Array.isArray(_a117)) for (let _i115 = 0; _i115 < _a117.length; _i115++) {
-            const l = _a117[_i115];
+          const _a118 = rows2;
+          if (Array.isArray(_a118)) for (let _i116 = 0; _i116 < _a118.length; _i116++) {
+            const l = _a118[_i116];
             if (/^\{.*\}$/.test(l)) {
               const name = (l.match(/"([^"]+)"/) || [])[1] || "";
               const num = l.match(/\((?:[^():]+):\s*(\d+)\)/);
@@ -18689,7 +18777,7 @@ var EE2 = (() => {
             }
             if (!row) continue;
             row.lines.push(line(l.replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
-          } else for (const l of _a117) {
+          } else for (const l of _a118) {
             if (/^\{.*\}$/.test(l)) {
               const name = (l.match(/"([^"]+)"/) || [])[1] || "";
               const num = l.match(/\((?:[^():]+):\s*(\d+)\)/);
@@ -18717,13 +18805,13 @@ var EE2 = (() => {
             row.lines.push(line(l.replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
           }
         }
-      } else for (const section of _a115) {
+      } else for (const section of _a116) {
         const rows2 = section.split(/\r?\n/).filter(l => l.length > 0);
         if (!rows2.some(l => /^\{.*\}$/.test(l))) {
           {
-            const _a118 = rows2;
-            if (Array.isArray(_a118)) for (let _i116 = 0; _i116 < _a118.length; _i116++) {
-              const l = _a118[_i116];
+            const _a119 = rows2;
+            if (Array.isArray(_a119)) for (let _i117 = 0; _i117 < _a119.length; _i117++) {
+              const l = _a119[_i117];
               const m = l.match(/^(.*\S) \(([^()]+)\)$/);
               if (!m || !/^(rune|added rune|enchant|implicit|Rune|Verzauberung|implizit)$/i.test(m[2])) continue;
               const text = m[1];
@@ -18734,7 +18822,7 @@ var EE2 = (() => {
                 lines: [line(text)],
                 tags: []
               }, filterOf(null, text)));
-            } else for (const l of _a118) {
+            } else for (const l of _a119) {
               const m = l.match(/^(.*\S) \(([^()]+)\)$/);
               if (!m || !/^(rune|added rune|enchant|implicit|Rune|Verzauberung|implizit)$/i.test(m[2])) continue;
               const text = m[1];
@@ -18751,9 +18839,9 @@ var EE2 = (() => {
         }
         let row = null;
         {
-          const _a119 = rows2;
-          if (Array.isArray(_a119)) for (let _i117 = 0; _i117 < _a119.length; _i117++) {
-            const l = _a119[_i117];
+          const _a120 = rows2;
+          if (Array.isArray(_a120)) for (let _i118 = 0; _i118 < _a120.length; _i118++) {
+            const l = _a120[_i118];
             if (/^\{.*\}$/.test(l)) {
               const name = (l.match(/"([^"]+)"/) || [])[1] || "";
               const num = l.match(/\((?:[^():]+):\s*(\d+)\)/);
@@ -18779,7 +18867,7 @@ var EE2 = (() => {
             }
             if (!row) continue;
             row.lines.push(line(l.replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
-          } else for (const l of _a119) {
+          } else for (const l of _a120) {
             if (/^\{.*\}$/.test(l)) {
               const name = (l.match(/"([^"]+)"/) || [])[1] || "";
               const num = l.match(/\((?:[^():]+):\s*(\d+)\)/);
@@ -18810,15 +18898,15 @@ var EE2 = (() => {
       }
     }
     {
-      const _a120 = out;
-      if (Array.isArray(_a120)) for (let _i118 = 0; _i118 < _a120.length; _i118++) {
-        const r = _a120[_i118];
+      const _a121 = out;
+      if (Array.isArray(_a121)) for (let _i119 = 0; _i119 < _a121.length; _i119++) {
+        const r = _a121[_i119];
         if (r.mod === void 0) continue;
         const f = r.mod ? filterOf(r.mod, "") : filterOf(null, r.lines.length ? r.lines[0].text : "");
         r.filter = f.filter;
         r.folded = f.folded;
         delete r.mod;
-      } else for (const r of _a120) {
+      } else for (const r of _a121) {
         if (r.mod === void 0) continue;
         const f = r.mod ? filterOf(r.mod, "") : filterOf(null, r.lines.length ? r.lines[0].text : "");
         r.filter = f.filter;
@@ -19179,6 +19267,7 @@ var EE2 = (() => {
     const p = preset(c);
     const req = createTradeRequest(p.filters, (stats || p.stats).concat(nots.get(p) || []), c.item);
     sanctFilter(c, req);
+    fractFilter(c, req);
     if (stats) return req;
     if (c.blank) blankFilters(c, req);
     const any = anyStats(c);
@@ -19212,6 +19301,10 @@ var EE2 = (() => {
     if (!current) return view();
     if (key === "sanctified") {
       if (sanctOk(current)) current.noSanct = !disabled;
+      return view();
+    }
+    if (key === "fractured") {
+      if (sanctOk(current)) current.noFract = !disabled;
       return view();
     }
     const f = preset(current).filters;
@@ -19352,17 +19445,36 @@ var EE2 = (() => {
       return {
         text: text.trim(),
         tier: l.tier ? String(l.tier) : "",
-        colour: LINE_COLOURS[l.color] || ""
+        colour: LINE_COLOURS[l.color] || "",
+        affix: l.affix ? String(l.affix) : "",
+        level: Number(l.level) > 0 ? Number(l.level) : 0,
+        fractured: !!l.fractured
       };
+    };
+    const MARKS = {
+      fracturedMods: "Fractured",
+      desecratedMods: "Desecrated",
+      mutatedMods: "Mutated",
+      veiledMods: "Unrevealed",
+      enchantMods: "Enchant",
+      runeMods: "Rune"
     };
     const keys = ["nameBlock", "itemProps", "grantSkill", "enchantMods", "runeMods", "implicitMods", "fracturedMods", "explicitMods", "desecratedMods", "mutatedMods", "veiledMods", "itemTags"];
     const blocks = [];
+    let fractured = false;
     for (let k = 0; k < keys.length; k++) {
       const list2 = d[keys[k]];
       if (!list2 || !list2.length) continue;
       const lines2 = list2.map(line2);
       if (keys[k] === "itemProps") {
         for (let n = 0; n < list2.length; n++) if (String(list2[n].text || "").indexOf("item.") !== 0) lines2[n].text = "Requires " + lines2[n].text;
+      }
+      for (let n = 0; n < lines2.length; n++) {
+        lines2[n].mark = lines2[n].fractured || keys[k] === "fracturedMods" ? "Fractured" : MARKS[keys[k]] || "";
+        if (lines2[n].mark === "Fractured") {
+          lines2[n].fractured = true;
+          fractured = true;
+        }
       }
       blocks.push({
         kind: keys[k],
@@ -19373,7 +19485,8 @@ var EE2 = (() => {
       title: d.title || [],
       rarity: d.rarity || "",
       icon: pictureOf(d.icon && d.icon.url),
-      blocks
+      blocks,
+      fractured
     };
   }
   function askOf(r, one) {
@@ -19564,6 +19677,8 @@ var EE2 = (() => {
       corrupted: !!r.corrupted,
       // EE2 marks a Sanctified listing by a tag in the site's sanctified colour.
       sanctified: !!(r.displayItem && (r.displayItem.itemTags || []).some(t3 => t3.color === 8732)),
+      // A fractured mod can never be changed: said on the row.
+      fractured: !!r.fracturedItem || !!(r.displayItem && ["fracturedMods", "explicitMods", "desecratedMods"].some(k => (r.displayItem[k] || []).some(l => k === "fracturedMods" || l.fractured))),
       instant: !!r.isInstantBuyout,
       mine: !!r.isMine
     };
@@ -19797,9 +19912,9 @@ var EE2 = (() => {
   function grouped(results) {
     const out = [];
     {
-      const _a121 = results;
-      if (Array.isArray(_a121)) for (let _i119 = 0; _i119 < _a121.length; _i119++) {
-        const result = _a121[_i119];
+      const _a122 = results;
+      if (Array.isArray(_a122)) for (let _i120 = 0; _i120 < _a122.length; _i120++) {
+        const result = _a122[_i120];
         if (result == null) break;
         if (out.length === 0) {
           out.push(Object.assign({
@@ -19815,7 +19930,7 @@ var EE2 = (() => {
             listedTimes: 1
           }, result));
         }
-      } else for (const result of _a121) {
+      } else for (const result of _a122) {
         if (result == null) break;
         if (out.length === 0) {
           out.push(Object.assign({
@@ -19847,11 +19962,11 @@ var EE2 = (() => {
     const req = request(c);
     const groups = req && req.query && req.query.filters || {};
     {
-      const _a122 = Object.keys(groups);
-      if (Array.isArray(_a122)) for (let _i120 = 0; _i120 < _a122.length; _i120++) {
-        const k = _a122[_i120];
+      const _a123 = Object.keys(groups);
+      if (Array.isArray(_a123)) for (let _i121 = 0; _i121 < _a123.length; _i121++) {
+        const k = _a123[_i121];
         if (groups[k] && typeof groups[k] === "object" && groups[k].disabled === void 0) groups[k].disabled = false;
-      } else for (const k of _a122) if (groups[k] && typeof groups[k] === "object" && groups[k].disabled === void 0) groups[k].disabled = false;
+      } else for (const k of _a123) if (groups[k] && typeof groups[k] === "object" && groups[k].disabled === void 0) groups[k].disabled = false;
     }
     const q = JSON.stringify(req);
     return `https://www.pathofexile.com/trade2/search/poe2/${league}?q=${encodeURIComponent(q)}`;

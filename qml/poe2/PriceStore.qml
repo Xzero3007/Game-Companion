@@ -411,6 +411,8 @@ QtObject {
         const f = view && view.filters.find(function (x) { return x.key === key })
         // The rarity walks Not unique, Normal, Magic, Rare.
         if (f && f.cycle) { result = null; kit("setRarity", ["next"]).then(function (v) { if (v) view = v }, function () { }); return }
+        // The augment sockets walk any, 1+, 2+, 3+.
+        if (f && f.step) { result = null; kit("stepSockets", []).then(function (v) { if (v) view = v }, function () { }); return }
         if (!f || f.fixed) return
         result = null
         kit("setFilter", [key, !f.disabled]).then(function (v) { if (v) view = v }, function () { })
