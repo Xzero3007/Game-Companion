@@ -172,26 +172,6 @@ pub mod qobject {
         #[qinvokable]
         fn brave_extension_dir(self: &Companion) -> QString;
 
-        /// A PoE 2 build came from Brave's extension: the planner takes it
-        /// with `take_build`.
-        #[qsignal]
-        fn build_arrived(self: Pin<&mut Companion>);
-
-        /// The build from Brave waiting (once, JSON: page, name, code or
-        /// file, ask), "" for none.
-        #[qinvokable]
-        fn take_build(self: &Companion) -> QString;
-
-        /// Makes sure Brave's extension can hand builds over (its host
-        /// file written, its copy up to date): "" or why not.
-        #[qinvokable]
-        fn brave_builds_ready(self: &Companion) -> QString;
-
-        /// Notes the token of the update the planner asks Brave for ("":
-        /// none waits any more).
-        #[qinvokable]
-        fn set_build_ask(self: &Companion, token: &QString);
-
         /// The tray's "Check for updates": QML asks Updates and opens
         /// Settings → General, where the answer shows.
         #[qsignal]
@@ -531,7 +511,6 @@ impl cxx_qt::Initialize for qobject::Companion {
                     crate::browser_link::set_pending(id);
                     show_thread.queue(|obj: Pin<&mut qobject::Companion>| obj.video_requested())
                 }
-                crate::instance::Request::Build => show_thread.queue(|obj: Pin<&mut qobject::Companion>| obj.build_arrived()),
             };
         });
         // Brave's copy of the extension follows an update of the app.
@@ -743,24 +722,6 @@ impl qobject::Companion {
         let result = crate::browser_link::set_on(on);
         crate::log::write("brave", &format!("YouTube links from Brave {}: {result:?}", if on { "on" } else { "off" }));
         QString::from(&result.err().unwrap_or_default())
-    }
-
-    fn take_build(&self) -> QString {
-        QString::from(&crate::browser_link::take_build())
-    }
-
-    fn brave_builds_ready(&self) -> QString {
-        let result = crate::browser_link::extension_dir().and_then(|_| if crate::browser_link::is_on() { Ok(()) } else { crate::browser_link::set_on(true) });
-        if let Err(e) = &result {
-            crate::log::write("brave", &format!("builds from Brave: {e}"));
-        }
-        QString::from(&result.err().unwrap_or_default())
-    }
-
-    fn set_build_ask(&self, token: &QString) {
-        if let Err(e) = crate::browser_link::set_build_ask(&token.to_string()) {
-            crate::log::write("brave", &format!("update token: {e}"));
-        }
     }
 
     fn brave_extension_dir(&self) -> QString {
