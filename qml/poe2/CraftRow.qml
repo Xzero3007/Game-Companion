@@ -54,20 +54,22 @@ Item {
         if (has) return row.hasTier === 1 ? "The best tier" : (row.top > 1 ? "T" + row.top + " (best at this item level): " : "T1: ") + values(row.best.lines)
         if (want && row.blood) return "by Bloodvial and the Reforging Bench · " + row.blood
         if (want && row.lord) return "by desecration · " + row.lord
+        if (want && row.alloy) return "by " + row.alloy[0].name + " · crafted"
         if (want) return row.min > 0 && row.minTier ? "min T" + row.min + ": " + values(row.minTier.lines) : "any tier"
         if (out) return "Item level too low (needs " + row.best.level + ")"
         if (row.fit && row.fit.why) return String(row.fit.why)
         if (row.blood) return "only by Bloodvial and the Reforging Bench · " + row.blood
         if (row.lord) return "only by desecration · " + row.lord
+        if (row.alloy) return "only from " + row.alloy[0].name + " · crafted"
         if (row.ess) return (row.only ? "only from " : "also from ") + row.ess[row.ess.length - 1].name
         return row.tags.slice(0, 3).join(" · ").replace(/_/g, " ")
     }
     readonly property string tierLabel: {
         if (!row) return ""
         if (has) return row.hasTier !== null ? "T" + row.hasTier : "ON"
-        if (want) return row.blood ? "BLD" : row.lord ? "DES" : row.only ? "ESS" : row.min > 0 ? (row.top === row.min ? "T" + row.min : "T" + row.top + "–" + row.min) : "ANY"
+        if (want) return row.blood ? "BLD" : row.lord ? "DES" : row.alloy ? "ALY" : row.only ? "ESS" : row.min > 0 ? (row.top === row.min ? "T" + row.min : "T" + row.top + "–" + row.min) : "ANY"
         if (out) return "ILVL"
-        if (row.only) return row.blood ? "BLD" : row.lord ? "DES" : "ESS"
+        if (row.only) return row.blood ? "BLD" : row.lord ? "DES" : row.alloy ? "ALY" : "ESS"
         return row.top === row.tiers ? "T" + row.top : "T" + row.top + "–" + row.tiers
     }
 
@@ -155,7 +157,7 @@ Item {
             // An essence gives this mod for sure, or only desecration
             // gives it (a mod of the Abyssal Lords).
             Rectangle {
-                visible: !!r.row && (!!r.row.ess || !!r.row.lord || !!r.row.blood) && !r.has
+                visible: !!r.row && (!!r.row.ess || !!r.row.lord || !!r.row.blood || !!r.row.alloy) && !r.has
                 width: essText.implicitWidth + 10
                 height: 15
                 color: "transparent"
@@ -163,7 +165,7 @@ Item {
                 Text {
                     id: essText
                     anchors.centerIn: parent
-                    text: r.row && r.row.blood ? "BLOODMARK" : r.row && r.row.lord ? "DESECRATED" : "ESSENCE"
+                    text: r.row && r.row.blood ? "BLOODMARK" : r.row && r.row.lord ? "DESECRATED" : r.row && r.row.alloy ? "ALLOY" : "ESSENCE"
                     color: r.frame !== "" ? r.frame : Theme.textSoft()
                     font.family: Theme.display
                     font.pixelSize: 10

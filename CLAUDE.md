@@ -102,6 +102,9 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   Währungsumrechnungen und Verläufen"); the exchange overview "Breach" (the catalysts' prices) once in 30
   minutes while the planner's GEAR MATH shows (MN, 2026-12-27, "Ja, so
   bauen" on a plan with catalyst prices from poe.ninja).
+  The same exchange overview "Verisium" (the alloys) and "Runes" (Serle's
+  Triumph, Astrid's Creativity) once in 30 minutes while the crafting
+  helper shows an item (MN, 2026-12-27, "Ja, Alloy-Preise abfragen").
   PoE 2 item pictures (MN, 2026-12-20: "Bilder von allen items ...
   lokal abgelegt"): web.poecdn.com/gen/image/ only (`poe2::icon_name`),
   each fetched once when first shown and kept in
