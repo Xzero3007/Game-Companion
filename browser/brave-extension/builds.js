@@ -5,12 +5,16 @@
 // caught instead of saved. When Game Companion's planner asks for an
 // update it opens the page with #gc-update=<token>: then the same happens
 // by itself and the tab closes again. Nothing is sent anywhere but to
-// Game Companion on this PC; only what the page itself has is read.
+// Game Companion on this PC; only what the page itself has is read (on
+// poe.ninja also the code it serves for the page's own pob2:// link).
 (() => {
   "use strict";
   const MOBALYTICS = /^https:\/\/(www\.)?mobalytics\.gg\/poe-2\/(builds\/[^/]+|profile\/[^/]+\/builds\/[^/]+)\/?$/;
   const NINJA = /^https:\/\/poe\.ninja\/poe2\/(builds|profile)\/([^/]+\/){0,4}character\/[^/]+(\/[^/]+)?\/?$/;
+  const CODE = /eN[A-Za-z0-9_\-+/=]{200,}/;
   const looksLikeCode = (t) => typeof t === "string" && /^eN[A-Za-z0-9_\-+/=]{200,}$/.test(t.trim());
+  // A code somewhere in a text (a field may hold more than the code).
+  const codeIn = (t) => { const m = typeof t === "string" ? CODE.exec(t.replace(/\s+/g, "")) : null; return m ? m[0] : ""; };
 
   const here = () => location.origin + location.pathname.replace(/\/+$/, "");
   const site = () => (MOBALYTICS.test(here()) ? "mobalytics" : NINJA.test(here()) ? "ninja" : "");
@@ -89,6 +93,11 @@
       const shown = codeOnPage();
       if (shown) return { code: shown };
       if (looksLikeCode(copied)) return { code: copied };
+      // The page's "open in Path of Building" link (pob2://poeninja/<id>):
+      // poe.ninja serves that build's code at /poe2/pob/raw/<id>, as Path of
+      // Building itself reads it. Same site, asked only on this click.
+      const raw = await rawCode();
+      if (raw) return { code: raw };
       const pob = button(/path of building|^pob\b|export to pob|copy pob/i);
       if (!pob) return { why: "No Path of Building code found on this page yet. Wait until it has loaded, then press again." };
       const got = waitFor("copied", 6000);
@@ -107,13 +116,36 @@
   // A Path of Building code the page shows: in a field, or as the text of
   // an element of its own.
   function codeOnPage() {
-    for (const field of document.querySelectorAll("input, textarea")) {
-      if (looksLikeCode(field.value)) return field.value.trim();
-    }
-    for (const el of document.querySelectorAll("code, pre, span, div, p")) {
-      if (el.childElementCount === 0 && looksLikeCode(el.textContent || "")) return el.textContent.trim();
+    const roots = [document];
+    for (let i = 0; i < roots.length && i < 200; i++) {
+      const root = roots[i];
+      for (const field of root.querySelectorAll("input, textarea")) {
+        const c = codeIn(field.value) || codeIn(field.getAttribute("value") || "");
+        if (c) return c;
+      }
+      for (const el of root.querySelectorAll("[role=textbox], [contenteditable], code, pre, span, div, p")) {
+        if (el.childElementCount > 3) continue;
+        const c = codeIn(el.textContent || "");
+        if (c) return c;
+      }
+      for (const el of root.querySelectorAll("*")) if (el.shadowRoot) roots.push(el.shadowRoot);
     }
     return "";
+  }
+  // The code poe.ninja serves for its pob2://poeninja/<id> link.
+  async function rawCode() {
+    const link = document.querySelector('a[href^="pob2://poeninja/"]');
+    if (!link) return "";
+    const id = link.getAttribute("href").slice("pob2://poeninja/".length);
+    if (!/^[A-Za-z0-9_\-]+(\/[A-Za-z0-9_\-]+){0,5}$/.test(id) || id.length > 200) return "";
+    try {
+      const answer = await fetch("/poe2/pob/raw/" + id, { credentials: "omit", cache: "no-store" });
+      if (!answer.ok) return "";
+      const text = (await answer.text()).trim();
+      return looksLikeCode(text) ? text : "";
+    } catch (e) {
+      return "";
+    }
   }
   function title() {
     const h1 = document.querySelector("h1");

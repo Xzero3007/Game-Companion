@@ -151,7 +151,12 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   `takeBuild`, checked again). Not running: it waits for the next start.
 - poe.ninja (MN's screenshot, 2026-12-24): the code stands in a field under
   "Import code for Path of Building" with icon-only buttons; `codeOnPage`
-  reads fields first. The page's exact address shape and its button were not
+  reads fields first. MN's test 2026-12-27 on beta 0.8.130 (1.1.2) still
+  found no code there, so 1.1.3 searches tolerantly (code anywhere in a field
+  or textbox, open shadow roots) and then reads poe.ninja's own
+  `/poe2/pob/raw/<id>` for the page's `pob2://poeninja/<id>` link (the
+  address Path of Building turns that link into, BuildSiteTools.lua); for
+  MN's page that is `profile/code/<account>/<league>/<name>`. The page's exact address shape and its button were not
   known from the sandbox (the sites answer 403): `build_page_ok` takes any
   `poe2/builds|profile/…/character/<name>[/…]` page; check on MN's PC.
 - Check: Playwright's Chromium with the extension and the debug app as

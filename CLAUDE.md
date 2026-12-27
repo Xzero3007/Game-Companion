@@ -148,7 +148,10 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   Companion's own Brave extension reads a build's page on mobalytics.gg or
   poe.ninja that the person has open (its PoB code or the build file it
   offers) and hands it to the app over native messaging, nothing to the
-  net; the planner opens a build's own page in the browser only on a click
+  net; on poe.ninja, when the page shows no code, it reads the code poe.ninja
+  serves for the page's own pob2://poeninja/<id> link
+  (poe.ninja/poe2/pob/raw/<id>, GET without cookies, only on the press,
+  MN 2026-12-27 test); the planner opens a build's own page in the browser only on a click
   ("Open its page", or "Update from its page" with a token,
   `poe2_files::build_page_ok`).
   The TV sync (MN, 2026-11-29): the person's own `gc-tv-sync` server,
