@@ -671,6 +671,13 @@ equipment areas only. A change handler there must not read a binding that
 depends on the changed property (`needCatalog` reads the raw choices): the
 handler can run before the binding has followed.
 
+**A search without a base (MN, 2026-12-28).** With a kind chosen and no
+base, the picker's button reads "Search any <kind>": the first listed base
+of that kind and defence stands in (`BasePicker.standIn`) for the list of
+possible mods, and the search is opened with `exact: false`, so any base
+of the kind is found. The trade request does not narrow by the defence
+(Energy Shield only): a wanted defence line does that.
+
 **Base pictures learnt from listings** (MN's picture of 2026-12-27: Abyssal Cuirass, Adorned Coat, Ancient Mail without a symbol). EE2 1.0.104's data has no picture for about a third of the gear bases. A listing shows its item's picture (web.poecdn.com/gen/image/, the allowed host), so after a search `PriceStore.learnIcons` keeps base -> address for every listed item that is no unique and whose base has no picture yet (pref `baseIcons`; the listing's `base` is the trade item's `baseType`, patched into EE2's result by build.mjs). The base list and the header of a search from nothing use it where the data has none. No connection of its own: only what a search brought anyway, and the picture file is fetched once like every other.
 
 ## Waystone checker (MN, 2026-12-20, "ja bau")
