@@ -376,7 +376,7 @@ Panel {
             Text {
                 width: parent.width
                 elide: Text.ElideRight
-                text: win.v ? (win.v.blank ? win.v.base : win.v.name) : ""
+                text: win.v ? (win.v.blank ? (win.v.exact ? win.v.base : "Any " + win.v.category) : win.v.name) : ""
                 color: win.rarityColour(win.v ? win.v.rarity : "")
                 font.family: Theme.display
                 font.pixelSize: 19
@@ -388,7 +388,7 @@ Panel {
                 elide: Text.ElideRight
                 text: {
                     if (!win.v) return ""
-                    if (win.v.blank) return "New search · add the mods you want, then SEARCH"
+                    if (win.v.blank) return win.v.exact ? "New search · add the mods you want, then SEARCH" : "New search · mods as on " + win.v.base + " · add what you want, then SEARCH"
                     const parts = [win.v.rarity]
                     if (win.v.baseType) parts.push(win.v.baseType)
                     if (win.v.itemLevel) parts.push("Item level " + win.v.itemLevel)
