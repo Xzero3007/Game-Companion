@@ -165,10 +165,35 @@ QtObject {
                 return String(l.selected)
             })
         }
-        const league = chosen ? Promise.resolve(chosen) : store.price ? fromTrade().then(null, fromNinja) : fromNinja()
-        league.then(function (lg) {
-            return ask(base + "exchange/current/overview?league=" + encodeURIComponent(lg) + "&type=Currency").then(function (b) { return store.readRates(lg, b) })
-        }).then(function (r) {
+        // The price check's kit keeps the same Currency overview 30 minutes:
+        // take it from there, so a copied item and the crafter ask poe.ninja
+        // once, not twice (QA, beta 0.8.147).
+        // A kit that does not answer, or no trade site, falls back to an own
+        // request; an error from poe.ninja waits the usual 4 minutes.
+        const fromKit = function () {
+            return store.price.kit("rates", [chosen]).then(function (v) {
+                // The kit needs the trade site's league list; when the trade
+                // site does not answer, ask poe.ninja directly (the league
+                // from the settings or poe.ninja's own list).
+                if (v && v.error && /^The trade site/.test(v.error)) return own()
+                if (!v || !v.list || !v.exalted) throw new Error(v && v.error || "no rates from the price check")
+                const byId = {}
+                const list = []
+                for (let i = 0; i < v.list.length; i++) {
+                    const l = v.list[i]
+                    byId[l.id] = { div: l.divine, name: l.name }
+                    list.push({ id: l.id, name: l.name, div: l.divine })
+                }
+                return { league: v.league, at: v.at || Date.now(), exalted: v.exalted, byId: byId, list: list }
+            }, own)
+        }
+        const own = function () {
+            const league = chosen ? Promise.resolve(chosen) : store.price ? fromTrade().then(null, fromNinja) : fromNinja()
+            return league.then(function (lg) {
+                return ask(base + "exchange/current/overview?league=" + encodeURIComponent(lg) + "&type=Currency").then(function (b) { return store.readRates(lg, b) })
+            })
+        }
+        ;(store.price ? fromKit() : own()).then(function (r) {
             rates = r
             ratesError = ""
             ratesAsking = false
