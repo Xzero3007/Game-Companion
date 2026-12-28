@@ -164,6 +164,8 @@ interface Checked {
   corrupt?: string;
   /** Only this base ("exact") or any base of its kind. */
   exact?: boolean;
+  /** The base values asked for on a search from nothing, by the trade site's key. */
+  values?: Record<string, { min: number | null; max: number | null }>;
   /** Leave Sanctified items out of the search (they can no longer be changed). */
   noSanct?: boolean;
   /** Fractured items left out (a fractured mod can never be changed). */
@@ -361,6 +363,7 @@ export function view(): any {
     ninja: prefs.ninja ? Ninja.priceOf(Ninja.known(p.filters.trade.league), it.info.refName) : null,
     filters,
     sockets: socketView(c),
+    baseValues: valueView(c),
     stats: p.stats.map((s: StatFilter, i: number) => ({
       index: i,
       text: s.text,
@@ -485,6 +488,49 @@ export function setSockets(min: number | null | "keep", max: number | null | "ke
     if (max !== "keep" && max !== null && max !== undefined) v.value = top; else socketMax.set(current, v.value);
   }
   return view();
+}
+// The base values a search from nothing can ask for (MN, 2026-12-28: "wie
+// viel Armour, ES oder andere Basiswerte das Item haben soll"), by the
+// trade site's keys under equipment_filters.
+const DEFENCES: Array<[string, string]> = [["ar", "Armour"], ["ev", "Evasion"], ["es", "Energy Shield"]];
+const DAMAGE: Array<[string, string]> = [["dps", "Total DPS"], ["pdps", "Physical DPS"], ["edps", "Elemental DPS"]];
+const DEFENDED = ["Helmet", "Body Armour", "Gloves", "Boots", "Shield", "Buckler", "Targe", "CrestShield", "Focus"];
+const NO_DAMAGE = ["Amulet", "Belt", "Ring", "Jewel", "Quiver", "TrapTool", "Sceptre"];
+function valueFields(c: Checked): Array<[string, string]> {
+  const cat = String(c.item.category);
+  if (!c.blank || WEARABLE.indexOf(cat) < 0) return [];
+  if (DEFENDED.indexOf(cat) >= 0) return cat === "Focus" ? [DEFENCES[2]] : DEFENCES;
+  return NO_DAMAGE.indexOf(cat) >= 0 ? [] : DAMAGE;
+}
+function valueView(c: Checked) {
+  const v = c.values || {};
+  return valueFields(c).map(function (f) { return { key: f[0], label: f[1], min: v[f[0]] ? v[f[0]].min : null, max: v[f[0]] ? v[f[0]].max : null }; });
+}
+/** A base value asked for: `min`/`max` numbers, null for none, "keep" as it is. */
+export function setBaseValue(key: string, min: number | null | "keep", max: number | null | "keep") {
+  if (!current || !valueFields(current).some(function (f) { return f[0] === key; })) return view();
+  const all = current.values || (current.values = {});
+  const v = all[key] || (all[key] = { min: null, max: null });
+  const n = function (x: any) { return typeof x === "number" && isFinite(x) && x >= 0 ? Math.floor(x) : null; };
+  if (min !== "keep" && min !== undefined) v.min = n(min);
+  if (max !== "keep" && max !== undefined) v.max = n(max);
+  return view();
+}
+function valueFilter(c: Checked, req: any) {
+  const q = req && req.query;
+  const fields = valueFields(c);
+  if (!q || !c.values) return;
+  for (let i = 0; i < fields.length; i++) {
+    const v = c.values[fields[i][0]];
+    if (!v || (v.min === null && v.max === null)) continue;
+    if (!q.filters) q.filters = {};
+    const eq = q.filters.equipment_filters || (q.filters.equipment_filters = { filters: {} });
+    if (!eq.filters) eq.filters = {};
+    const r: any = {};
+    if (v.min !== null) r.min = v.min;
+    if (v.max !== null) r.max = v.max;
+    eq.filters[fields[i][0]] = r;
+  }
 }
 /** The highest count of augment sockets, put into the trade request. */
 function socketFilter(c: Checked, req: any) {
@@ -930,7 +976,7 @@ export async function find(spec: { name: string; ns: string; cat?: string; base?
  * Starts a search from nothing: a Rare of the chosen base with no mods, as
  * if it had been copied in the game. The wanted mods are added to it.
  */
-export async function blank(spec: { base: string; itemLevel?: number; sockets?: number; corrupt?: string; exact?: boolean; rarity?: string }, league: string): Promise<any> {
+export async function blank(spec: { base: string; itemLevel?: number; sockets?: number; corrupt?: string; exact?: boolean; rarity?: string; values?: Record<string, { min: number | null; max: number | null }> }, league: string): Promise<any> {
   await load("en");
   const lg = await leagues(league);
   if (!lg.selected) return { error: "leagues", detail: lg.error };
@@ -948,6 +994,7 @@ export async function blank(spec: { base: string; itemLevel?: number; sockets?: 
   c.blank = true;
   c.corrupt = ["no", "any", "yes", "twice"].indexOf(String(spec.corrupt)) >= 0 ? String(spec.corrupt) : "no";
   c.exact = spec.exact !== false;
+  if (spec.values) for (const k in spec.values) { const w = spec.values[k]; if (w) setBaseValue(k, w.min === undefined ? null : w.min, w.max === undefined ? null : w.max); }
   const il = preset(c).filters.itemLevel as any;
   if (il && typeof il.value === "number") { il.value = level || il.value; il.disabled = level === 0; }
   // A crafting base: Normal, Magic or Rare only.
@@ -980,6 +1027,7 @@ function request(c: Checked, stats?: StatFilter[]): any {
   sanctFilter(c, req);
   fractFilter(c, req);
   socketFilter(c, req);
+  valueFilter(c, req);
   // A wider search of the value estimate: its own lines, no choice groups.
   if (stats) return req;
   if (c.blank) blankFilters(c, req);

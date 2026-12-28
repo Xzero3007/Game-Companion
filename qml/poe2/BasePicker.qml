@@ -76,6 +76,35 @@ Column {
         { key: "flasks", label: "Flasks", gear: false, rows: [["", [["Flasks", "other", "Flasks"], ["Charms", "other", "Charms"], ["Relics", "other", "Relics"]]]] }
     ]
     property string area: "armour"
+    /// Runeforged and Runemastered bases are left out unless asked for
+    /// (MN, 2026-12-28: "weil ich das für gewöhnlich nicht will").
+    property bool runeforged: false
+    /// The base values wanted, by the trade site's key: { min, max }.
+    property var values: ({})
+    readonly property var valueFields: {
+        if (forCraft || !gear || what === "unique") return []
+        const def = [["ar", "Armour"], ["ev", "Evasion"], ["es", "Energy Shield"]]
+        if (area === "armour" || (area === "offhand" && kind !== "Quiver")) {
+            if (kind === "Focus") return [def[2]]
+            if (sub === "") return def
+            return def.filter(function (f) { return sub.indexOf(f[1]) >= 0 })
+        }
+        if (area === "weapons" && kind !== "Sceptre" && kind !== "Trap") return [["dps", "Total DPS"], ["pdps", "Physical DPS"], ["edps", "Elemental DPS"]]
+        return []
+    }
+    function setValue(key, min, max) {
+        const v = JSON.parse(JSON.stringify(values))
+        const w = v[key] || { min: null, max: null }
+        if (min !== undefined) w.min = min
+        if (max !== undefined) w.max = max
+        v[key] = w
+        values = v
+    }
+    function wantedValues() {
+        const out = {}
+        for (let i = 0; i < valueFields.length; i++) { const k = valueFields[i][0]; if (values[k] && (values[k].min !== null || values[k].max !== null)) out[k] = values[k] }
+        return out
+    }
     /// Bases to craft on, uniques, or both (gear only).
     property string what: "base"
     readonly property var areaNow: { for (let i = 0; i < areas.length; i++) if (areas[i].key === area) return areas[i]; return areas[2] }
@@ -152,6 +181,7 @@ Column {
         if (q.length > 0 || (gear && (forCraft || what !== "unique"))) for (const n in known) {
             const b = all[n]
             if (!b) continue
+            if (!runeforged && !forCraft && b[2].indexOf("runeforged") >= 0) continue
             if (q.length > 0) { if (n.toLowerCase().indexOf(q) < 0) continue }
             else if (!areaKinds[b[0]] || (kind !== "" && b[0] !== kind) || (sub !== "" && b[1] !== sub)) continue
             const wide = q.length > 0 || kind === "" || (what === "both" && !forCraft)
@@ -266,6 +296,8 @@ Column {
         Chip { text: "Bases"; on: picker.what === "base"; onClicked: picker.what = "base" }
         Chip { text: "Uniques"; on: picker.what === "unique"; onClicked: picker.what = "unique" }
         Chip { text: "Both"; on: picker.what === "both"; onClicked: picker.what = "both" }
+        Item { width: 8; height: 1 }
+        Chip { text: picker.runeforged ? "With Runeforged" : "No Runeforged"; on: !picker.runeforged; onClicked: picker.runeforged = !picker.runeforged }
     }
     Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: picker.query.length === 0 }
     // The area's kinds, in labelled rows.
@@ -434,6 +466,24 @@ Column {
                 onEdited: (v) => picker.itemLevel = v === null ? null : Math.max(1, Math.min(100, v))
             }
         }
+        Repeater {
+            model: picker.valueFields
+            delegate: Row {
+                id: wantBox
+                required property var modelData
+                spacing: 6
+                height: 24
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: wantBox.modelData[1].toUpperCase()
+                    color: Theme.muted()
+                    font.family: Theme.display; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1
+                    style: Theme.textStyle(); styleColor: Theme.shadow
+                }
+                RangeField { anchors.verticalCenter: parent.verticalCenter; placeholder: "min"; value: picker.values[wantBox.modelData[0]] ? picker.values[wantBox.modelData[0]].min : null; onEdited: (v) => picker.setValue(wantBox.modelData[0], v, undefined) }
+                RangeField { anchors.verticalCenter: parent.verticalCenter; placeholder: "max"; value: picker.values[wantBox.modelData[0]] ? picker.values[wantBox.modelData[0]].max : null; onEdited: (v) => picker.setValue(wantBox.modelData[0], undefined, v) }
+            }
+        }
         Row {
             spacing: 6
             height: 24
@@ -500,8 +550,8 @@ Column {
     }
     function start() {
         if (chosenRow) { found(chosenRow); return }
-        if (chosen === "" && standIn !== "") { picked({ base: standIn, kind: rawBases[standIn][0], itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: false }); return }
+        if (chosen === "" && standIn !== "") { picked({ base: standIn, kind: rawBases[standIn][0], itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: false, values: wantedValues(), runeforged: runeforged }); return }
         if (chosen === "" || !all || !all[chosen]) return
-        picked({ base: chosen, kind: rawBases[chosen][0], itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: true })
+        picked({ base: chosen, kind: rawBases[chosen][0], itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: true, values: wantedValues() })
     }
 }
