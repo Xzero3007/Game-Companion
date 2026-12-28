@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.151 beta (2026-12-28): #332 PoE 2: poe.ninja's currency overview asked once, not twice.
 - 0.8.150 beta (2026-12-28): #334 PoE 2 price check: No Runeforged chip, base value fields, at-least-N buttons beside the heading.
 - 0.8.149 beta (2026-12-28): #334 PoE 2 price check: NEW SEARCH without choosing a base.
 - 0.8.148 beta (2026-12-27): #326 PoE 2 price check: mods by source, corruption and other chips, augment sockets, NEW SEARCH in ten areas.
