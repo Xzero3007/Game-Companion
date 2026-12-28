@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.149 beta (2026-12-28): #334 PoE 2 price check: NEW SEARCH without choosing a base.
 - 0.8.148 beta (2026-12-27): #326 PoE 2 price check: mods by source, corruption and other chips, augment sockets, NEW SEARCH in ten areas.
 - 0.8.147 beta (2026-12-27): #328 PoE 2 crafter: alloys, Astrid's Creativity, crafted-mod limit, temple guide.
 - 0.8.146 beta (2026-12-27): #327 Planner: a long red line under the title wraps.
