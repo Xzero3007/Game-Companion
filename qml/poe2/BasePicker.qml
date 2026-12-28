@@ -550,7 +550,7 @@ Column {
     }
     function start() {
         if (chosenRow) { found(chosenRow); return }
-        if (chosen === "" && standIn !== "") { picked({ base: standIn, kind: rawBases[standIn][0], itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: false, values: wantedValues() }); return }
+        if (chosen === "" && standIn !== "") { picked({ base: standIn, kind: rawBases[standIn][0], itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: false, values: wantedValues(), runeforged: runeforged }); return }
         if (chosen === "" || !all || !all[chosen]) return
         picked({ base: chosen, kind: rawBases[chosen][0], itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: true, values: wantedValues() })
     }

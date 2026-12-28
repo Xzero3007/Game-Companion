@@ -682,7 +682,9 @@ of the kind is found. The trade request does not narrow by the defence
 Runeforged and Runemastered bases out of the list unless "No Runeforged"
 is switched to "With Runeforged" (they are bases of their own names; a
 search for any base of a kind cannot leave them out on the trade site as
-far as known). Base values (Armour, Evasion, Energy Shield; for weapons
+far as known, so `PriceStore.withoutRuneforged` drops those offers from
+what is shown, by the name of their base, and the line under the list
+says how many were hidden; the prices' statistics still count them). Base values (Armour, Evasion, Energy Shield; for weapons
 total, physical and elemental DPS) can be typed in the picker and in the
 search from nothing (`valueFields`, `setBaseValue`, written into
 `equipment_filters` ar/ev/es/dps/pdps/edps by `valueFilter`).

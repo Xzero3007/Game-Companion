@@ -1219,7 +1219,7 @@ Panel {
                 text: {
                     if (!win.r) return win.v && win.v.api === "bulk" ? "Currency exchange" : ""
                     if (win.r.kind === "bulk") return "Currency exchange" + (win.r.done ? "" : " …")
-                    return win.r.listed.length + " shown · " + (win.r.similar && win.r.similar.listed.length ? win.r.similar.listed.length + " similar · " : "") + win.r.total + " listed" + (win.r.done ? "" : " …")
+                    return win.r.listed.length + " shown · " + (win.r.runeforgedHidden > 0 ? win.r.runeforgedHidden + " Runeforged hidden · " : "") + (win.r.similar && win.r.similar.listed.length ? win.r.similar.listed.length + " similar · " : "") + win.r.total + " listed" + (win.r.done ? "" : " …")
                 }
                 color: Theme.muted()
                 font.family: Theme.body

@@ -296,7 +296,22 @@ QtObject {
             if (v.atOnce || demo.indexOf("results") >= 0) search()
         }, function (e) { Companion.log("poe2", "new search: failed: " + e); if (e.message === "gone") return; busy = false; view = null; error = String(e.message || e) })
     }
+    /// A search for any base of a kind leaves Runeforged and Runemastered
+    /// bases out of what is shown, unless they were asked for (MN,
+    /// 2026-12-28): the trade site has no filter for it, so the offers are
+    /// dropped here by the name of their base and counted (`runeforgedHidden`).
+    property bool noRuneforged: false
+    function withoutRuneforged(r) {
+        if (!r || !noRuneforged || !view || !view.blank || view.exact || r.kind !== "trade" || !r.listed) return r
+        const keep = r.listed.filter(function (l) { return !/^(Runeforged|Runemastered) /.test(String(l.base || "")) })
+        const out = {}
+        for (const k in r) out[k] = r[k]
+        out.runeforgedHidden = r.listed.length - keep.length
+        out.listed = keep
+        return out
+    }
     function startBlank(spec) {
+        noRuneforged = spec.exact === false && spec.runeforged === false
         checkedText = ""
         error = ""
         result = null
@@ -388,7 +403,7 @@ QtObject {
         busy = true
         error = ""
         Companion.log("poe2", "search: start")
-        kit("search", [], function (r) { if (r) { Companion.log("poe2", "search: part of the results in"); result = r } }).then(function (r) {
+        kit("search", [], function (r) { if (r) { Companion.log("poe2", "search: part of the results in"); result = withoutRuneforged(r) } }).then(function (r) {
             busy = false
             Companion.log("poe2", "search: done" + (r && r.error ? ", " + r.error : ""))
             if (r && r.error) error = r.error
