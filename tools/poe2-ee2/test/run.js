@@ -294,6 +294,17 @@ function run(EE2, host, items, log, done) {
             w = EE2.setSockets(null, null)
             if (rs().min !== undefined || rs().max !== undefined) failed.push("sockets: any")
             w = EE2.setSockets(1, "keep")
+            // Base values on a search from nothing (MN, 2026-12-28).
+            var bv = function () { var e = q().filters.equipment_filters; return e ? e.filters : {} }
+            if (!w.baseValues || w.baseValues.map(function (f) { return f.key }).join() !== "dps,pdps,edps") failed.push("base values: a bow's fields " + JSON.stringify(w.baseValues))
+            w = EE2.setBaseValue("pdps", 300, "keep")
+            if (!bv().pdps || bv().pdps.min !== 300 || bv().pdps.max !== undefined) failed.push("base values: physical dps from 300")
+            w = EE2.setBaseValue("pdps", "keep", 500)
+            if (bv().pdps.min !== 300 || bv().pdps.max !== 500 || w.baseValues[1].max !== 500) failed.push("base values: up to 500")
+            w = EE2.setBaseValue("es", 100, null)
+            if (bv().es) failed.push("base values: a bow has no energy shield field")
+            w = EE2.setBaseValue("pdps", null, null)
+            if (bv().pdps) failed.push("base values: cleared")
             if (rs().min !== 1) failed.push("sockets: one or more")
         }).then(function () {
             // Sanctified items (MN, 2026-12-24): left out of the search unless
