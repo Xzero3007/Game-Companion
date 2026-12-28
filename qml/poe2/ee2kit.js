@@ -7346,6 +7346,7 @@ var EE2 = (() => {
     search: () => search,
     setAny: () => setAny,
     setAnyMin: () => setAnyMin,
+    setBaseValue: () => setBaseValue,
     setCorrupt: () => setCorrupt,
     setExact: () => setExact,
     setFilter: () => setFilter,
@@ -18524,6 +18525,7 @@ var EE2 = (() => {
       ninja: prefs.ninja ? priceOf(known(p.filters.trade.league), it.info.refName) : null,
       filters,
       sockets: socketView(c),
+      baseValues: valueView(c),
       stats: p.stats.map((s, i) => __spreadValues(__spreadValues({
         index: i,
         text: s.text,
@@ -18642,6 +18644,61 @@ var EE2 = (() => {
       if (max !== "keep" && max !== null && max !== void 0) v.value = top;else socketMax.set(current, v.value);
     }
     return view();
+  }
+  var DEFENCES = [["ar", "Armour"], ["ev", "Evasion"], ["es", "Energy Shield"]];
+  var DAMAGE = [["dps", "Total DPS"], ["pdps", "Physical DPS"], ["edps", "Elemental DPS"]];
+  var DEFENDED = ["Helmet", "Body Armour", "Gloves", "Boots", "Shield", "Buckler", "Targe", "CrestShield", "Focus"];
+  var NO_DAMAGE = ["Amulet", "Belt", "Ring", "Jewel", "Quiver", "TrapTool", "Sceptre"];
+  function valueFields(c) {
+    const cat = String(c.item.category);
+    if (!c.blank || WEARABLE.indexOf(cat) < 0) return [];
+    if (DEFENDED.indexOf(cat) >= 0) return cat === "Focus" ? [DEFENCES[2]] : DEFENCES;
+    return NO_DAMAGE.indexOf(cat) >= 0 ? [] : DAMAGE;
+  }
+  function valueView(c) {
+    const v = c.values || {};
+    return valueFields(c).map(function (f) {
+      return {
+        key: f[0],
+        label: f[1],
+        min: v[f[0]] ? v[f[0]].min : null,
+        max: v[f[0]] ? v[f[0]].max : null
+      };
+    });
+  }
+  function setBaseValue(key, min, max) {
+    if (!current || !valueFields(current).some(function (f) {
+      return f[0] === key;
+    })) return view();
+    const all = current.values || (current.values = {});
+    const v = all[key] || (all[key] = {
+      min: null,
+      max: null
+    });
+    const n = function (x) {
+      return typeof x === "number" && isFinite(x) && x >= 0 ? Math.floor(x) : null;
+    };
+    if (min !== "keep" && min !== void 0) v.min = n(min);
+    if (max !== "keep" && max !== void 0) v.max = n(max);
+    return view();
+  }
+  function valueFilter(c, req) {
+    const q = req && req.query;
+    const fields = valueFields(c);
+    if (!q || !c.values) return;
+    for (let i = 0; i < fields.length; i++) {
+      const v = c.values[fields[i][0]];
+      if (!v || v.min === null && v.max === null) continue;
+      if (!q.filters) q.filters = {};
+      const eq = q.filters.equipment_filters || (q.filters.equipment_filters = {
+        filters: {}
+      });
+      if (!eq.filters) eq.filters = {};
+      const r = {};
+      if (v.min !== null) r.min = v.min;
+      if (v.max !== null) r.max = v.max;
+      eq.filters[fields[i][0]] = r;
+    }
   }
   function socketFilter(c, req) {
     const top = socketMax.get(c);
@@ -19277,6 +19334,10 @@ var EE2 = (() => {
       c.blank = true;
       c.corrupt = ["no", "any", "yes", "twice"].indexOf(String(spec.corrupt)) >= 0 ? String(spec.corrupt) : "no";
       c.exact = spec.exact !== false;
+      if (spec.values) for (const k in spec.values) {
+        const w = spec.values[k];
+        if (w) setBaseValue(k, w.min === void 0 ? null : w.min, w.max === void 0 ? null : w.max);
+      }
       const il = preset(c).filters.itemLevel;
       if (il && typeof il.value === "number") {
         il.value = level || il.value;
@@ -19303,6 +19364,7 @@ var EE2 = (() => {
     sanctFilter(c, req);
     fractFilter(c, req);
     socketFilter(c, req);
+    valueFilter(c, req);
     if (stats) return req;
     if (c.blank) blankFilters(c, req);
     const any = anyStats(c);

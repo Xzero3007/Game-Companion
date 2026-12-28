@@ -649,6 +649,33 @@ Panel {
             }
         }
 
+        // The base values wanted on a search from nothing.
+        Flow {
+            width: parent.width
+            spacing: 6
+            visible: !!win.v && !!win.v.baseValues && win.v.baseValues.length > 0 && !win.baseOpen && !win.ratesOpen
+            Text {
+                height: 26
+                verticalAlignment: Text.AlignVCenter
+                text: "BASE VALUES"
+                color: Theme.muted()
+                font.family: "Rajdhani"; font.weight: Font.Bold; font.pixelSize: 11; font.letterSpacing: 1.6
+            }
+            Repeater {
+                model: win.v && win.v.baseValues ? win.v.baseValues : []
+                delegate: Row {
+                    id: valueBox
+                    required property var modelData
+                    spacing: 4
+                    height: 26
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: valueBox.modelData.label; color: Theme.textSoft(); font.family: "Inter"; font.pixelSize: 12 }
+                    RangeField { anchors.verticalCenter: parent.verticalCenter; placeholder: "min"; value: valueBox.modelData.min; onEdited: (n) => win.store.setBaseValue(valueBox.modelData.key, n, undefined) }
+                    RangeField { anchors.verticalCenter: parent.verticalCenter; placeholder: "max"; value: valueBox.modelData.max; onEdited: (n) => win.store.setBaseValue(valueBox.modelData.key, undefined, n) }
+                    Item { width: 6; height: 1 }
+                }
+            }
+        }
+
         Item {
             width: parent.width
             height: Math.max(80, Math.min(pageColumn.implicitHeight, 470 + win.grow + win.demoTall))
@@ -929,6 +956,7 @@ Panel {
                                 width: parent.width
                                 height: 26
                                 Text {
+                                    id: groupTitle
                                     anchors.left: parent.left
                                     anchors.bottom: parent.bottom
                                     anchors.bottomMargin: 4
@@ -942,7 +970,8 @@ Panel {
                                 }
                                 // "At least N of these": N down and up.
                                 Row {
-                                    anchors.right: parent.right
+                                    anchors.left: groupTitle.right
+                                    anchors.leftMargin: 10
                                     anchors.bottom: parent.bottom
                                     anchors.bottomMargin: 1
                                     spacing: 4

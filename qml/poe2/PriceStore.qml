@@ -438,6 +438,12 @@ QtObject {
         result = null
         kit("setSockets", [min === undefined ? "keep" : min, max === undefined ? "keep" : max]).then(function (v) { if (v) view = v }, function () { })
     }
+    /// A base value of a search from nothing (Armour, Energy Shield, DPS …).
+    function setBaseValue(key, min, max) {
+        if (!view) return
+        result = null
+        kit("setBaseValue", [key, min === undefined ? "keep" : min, max === undefined ? "keep" : max]).then(function (v) { if (v) view = v }, function () { })
+    }
     function toggleFilter(key) {
         const f = view && view.filters.find(function (x) { return x.key === key })
         // The rarity walks Not unique, Normal, Magic, Rare.
