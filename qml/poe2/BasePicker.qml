@@ -468,7 +468,7 @@ Column {
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideRight
-            text: picker.chosen !== "" ? picker.chosen + (picker.chosenRow && picker.chosenRow.base ? " · " + picker.chosenRow.base : "") : picker.forCraft || (picker.basesOnly && picker.query.length === 0) ? "No base chosen yet" : "Nothing chosen yet"
+            text: picker.chosen !== "" ? picker.chosen + (picker.chosenRow && picker.chosenRow.base ? " · " + picker.chosenRow.base : "") : picker.standIn !== "" ? "No base needed: search the kind, or pick one above" : picker.forCraft || (picker.basesOnly && picker.query.length === 0) ? "No base chosen yet" : "Nothing chosen yet"
             color: picker.chosen !== "" ? Theme.text() : Theme.dim()
             font.family: Theme.body
             font.pixelSize: 12
@@ -478,15 +478,29 @@ Column {
             id: go
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: picker.chosenRow || (!picker.forCraft && picker.chosen === "" && (!picker.basesOnly || picker.query.length > 0)) ? "Search this" : picker.goText
-            on: picker.chosen !== ""
-            opacity: picker.chosen !== "" ? 1 : 0.45
+            text: picker.standIn !== "" ? "Search any " + picker.kindLabel + (picker.sub !== "" ? " · " + picker.sub : "") : picker.chosenRow || (!picker.forCraft && picker.chosen === "" && (!picker.basesOnly || picker.query.length > 0)) ? "Search this" : picker.goText
+            on: picker.chosen !== "" || picker.standIn !== ""
+            opacity: picker.chosen !== "" || picker.standIn !== "" ? 1 : 0.45
             onClicked: picker.start()
         }
     }
     function choose(row) { chosenRow = row.ns ? row : null; chosen = row.name }
+    /// Without a base chosen the kind is enough (MN, 2026-12-28: "es muss
+    /// reichen was ich ausgewählt habe"): the first base of the chosen kind
+    /// and defence stands in for the list of mods, and the search takes any
+    /// base of that kind.
+    readonly property string standIn: {
+        if (forCraft || chosen !== "" || query.length > 0 || !gear || what === "unique" || kind === "") return ""
+        for (let i = 0; i < rows.length; i++) if (rows[i].ns === "") return rows[i].name
+        return ""
+    }
+    readonly property string kindLabel: {
+        for (let r = 0; r < areaNow.rows.length; r++) for (let i = 0; i < areaNow.rows[r][1].length; i++) if (areaNow.rows[r][1][i][1] === kind) return kind
+        return kind
+    }
     function start() {
         if (chosenRow) { found(chosenRow); return }
+        if (chosen === "" && standIn !== "") { picked({ base: standIn, kind: rawBases[standIn][0], itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: false }); return }
         if (chosen === "" || !all || !all[chosen]) return
         picked({ base: chosen, kind: rawBases[chosen][0], itemLevel: itemLevel || 0, sockets: sockets || 0, corrupt: corrupt, exact: true })
     }
