@@ -85,6 +85,18 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   --exit-with-session "<test binary> wayland_copies --ignored"` with
   wl-clipboard (Ubuntu's KWin 5.27: copy the binary to another folder under
   the same name when its capability stops it) or headless sway; both passed.
+  Quitting the game is no copy (MN 2026-12-29: a search, once another
+  window, opened when the game was quit): the game owned the clipboard, it
+  closes, the clipboard is empty, and KDE's Klipper ("Prevent empty
+  clipboard", default on) gives back its last entry, the item copied last.
+  The game is still "running" for up to 3 s (poll, Proton's shutdown), so
+  the watcher read it as a copy. Klipper marks that offer with
+  `application/x-kde-onlyReplaceEmpty` (plasma-workspace
+  klipper/systemclipboard.cpp; KWin's seat.cpp checks it too):
+  `clip_wayland::REFILL`, skipped, log "clipboard given back by the
+  clipboard manager". Test: `refill_is_not_heard` (ignored) in headless
+  sway 1.9 (`WLR_BACKENDS=headless WLR_RENDERER=pixman sway -c conf` with
+  `exec <test binary> refill_is_not_heard --ignored`); fails without the fix.
   Unidentified uniques (MN 2026-12-20): the game's text names only the
   base ("Diamond"), which several uniques share. As EE2's
   UnidentifiedResolver does, `check` collects the uniques of that base
