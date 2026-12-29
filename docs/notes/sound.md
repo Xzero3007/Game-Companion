@@ -128,7 +128,8 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   (`updater::test_build`), package `packaging/test` in
   /opt/game-companion-test beside the normal one, no update check, no
   autostart change, Brave's link left alone; `src/load_log.rs` writes
-  "load:" lines into the sound log while a game runs (PSI, the game's CPU
+  "load:" lines into the sound log while a game runs and 30 s after it
+  ended (MN: the PC also stutters when the game is quit) (PSI, the game's CPU
   time, xruns from one running pw-top, GPU from one running nvidia-smi,
   CPU clock and temperature, at an event the busiest programs, the game's
   thread states and the kernel's messages).

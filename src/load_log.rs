@@ -1,6 +1,6 @@
 //! The test build's load log (MN, 2026-12-29: Path of Exile 2 stops for a
 //! moment, the fans spin up, and the sound graph's xrun count rose in just
-//! those minutes): while a game runs, one thread reads once a second what
+//! those minutes): while a game runs and 30 seconds after it ended, one thread reads once a second what
 //! Linux counts anyway and writes into the sound log, with the time, when
 //! something changes sharply, plus one line of state every 30 seconds.
 //!
@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -36,8 +36,18 @@ const STATE_EVERY: Duration = Duration::from_secs(30);
 const CPU_WAIT: f64 = 40.0;
 const MEM_WAIT: f64 = 5.0;
 const IO_WAIT: f64 = 25.0;
+/// Measured on after the game ended (MN, 2026-12-29: the PC also stutters
+/// when the game is quit), with a line of state this often.
+const AFTER_END: Duration = Duration::from_secs(30);
+const STATE_AFTER_END: Duration = Duration::from_secs(5);
 
-static RUNNING: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+/// What the thread is told: go on, the game ended (measure on for
+/// `AFTER_END`), stop now (another game started).
+const GO: u8 = 0;
+const ENDED: u8 = 1;
+const STOP: u8 = 2;
+
+static RUNNING: Mutex<Option<Arc<AtomicU8>>> = Mutex::new(None);
 
 /// Starts the load log for this game, or stops it (no game). Does nothing
 /// in the normal app.
@@ -46,13 +56,14 @@ pub fn set_game(game: &GameAudio) {
         return;
     }
     let mut running = RUNNING.lock().unwrap_or_else(|p| p.into_inner());
+    let none = game.processes.is_empty() && game.steam_appid.is_none();
     if let Some(stop) = running.take() {
-        stop.store(true, Ordering::SeqCst);
+        stop.store(if none { ENDED } else { STOP }, Ordering::SeqCst);
     }
-    if game.processes.is_empty() && game.steam_appid.is_none() {
+    if none {
         return;
     }
-    let stop = Arc::new(AtomicBool::new(false));
+    let stop = Arc::new(AtomicU8::new(GO));
     *running = Some(stop.clone());
     let game = game.clone();
     let _ = std::thread::Builder::new().name("load-log".into()).spawn(move || run(&game, &stop));
@@ -245,7 +256,7 @@ fn kernel_later() {
 
 // ---------------------------------------------------------------- run ----
 
-fn run(game: &GameAudio, stop: &AtomicBool) {
+fn run(game: &GameAudio, stop: &AtomicU8) {
     // Children end with the app even if this thread is not told to stop.
     unsafe {
         libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
@@ -295,7 +306,19 @@ fn run(game: &GameAudio, stop: &AtomicBool) {
     // tells from it who was busy.
     let mut busy_from: Option<(Instant, Ticks)> = None;
 
-    while !stop.load(Ordering::SeqCst) {
+    let mut ended: Option<Instant> = None;
+    loop {
+        match stop.load(Ordering::SeqCst) {
+            STOP => break,
+            ENDED if ended.is_none() => {
+                ended = Some(Instant::now());
+                say(&format!("the game ended; measuring {} s more", AFTER_END.as_secs()));
+            }
+            _ => {}
+        }
+        if ended.is_some_and(|t| t.elapsed() >= AFTER_END) {
+            break;
+        }
         std::thread::sleep(TICK);
         let now = Instant::now();
         let micros = now.duration_since(last).as_micros();
@@ -351,7 +374,7 @@ fn run(game: &GameAudio, stop: &AtomicBool) {
             let gpu = gpu.lock().unwrap_or_else(|p| p.into_inner()).clone();
             format!(
                 "wait cpu {cpu:.0} % mem {mem:.0} % disk {io:.0} %; game {}; free {free:.1} GB; cpu {}; gpu {}; xruns {xrun1}",
-                use_now.map(|u| format!("{u:.0} % CPU, {faults} disk faults")).unwrap_or_else(|| "not found".into()),
+                use_now.map(|u| format!("{u:.0} % CPU, {faults} disk faults")).unwrap_or_else(|| if ended.is_some() { "gone".into() } else { "not found".into() }),
                 cpu_state(),
                 if gpu.is_empty() { "not told".to_string() } else { format!("[use %, MiB used, MiB all, °C, MHz, W] {gpu}") }
             )
@@ -359,7 +382,8 @@ fn run(game: &GameAudio, stop: &AtomicBool) {
         // Who was busy since the event a look ago.
         if let Some((at, before)) = busy_from.take() {
             let span = now.duration_since(at).as_micros();
-            say(&format!("busiest in the second after: {}", busiest(&before, &all_ticks(&proc_root), span, hz)));
+            let who = busiest(&before, &all_ticks(&proc_root), span, hz);
+            say(&format!("busiest in the second after: {}", if who.is_empty() { "no program above 1 % CPU" } else { &who }));
         }
         if !why.is_empty() && last_event.is_none_or(|t| t.elapsed() >= EVENT_EVERY) {
             last_event = Some(now);
@@ -371,7 +395,7 @@ fn run(game: &GameAudio, stop: &AtomicBool) {
             }
             busy_from = Some((Instant::now(), all_ticks(&proc_root)));
             kernel_later();
-        } else if last_state.elapsed() >= STATE_EVERY {
+        } else if last_state.elapsed() >= if ended.is_some() { STATE_AFTER_END } else { STATE_EVERY } {
             last_state = now;
             say(&state());
         }
@@ -381,7 +405,7 @@ fn run(game: &GameAudio, stop: &AtomicBool) {
     }
     drop(top);
     drop(smi);
-    say("end: the game ended, nothing is measured any more");
+    say(if ended.is_some() { "end: nothing is measured any more" } else { "end: another game started" });
 }
 
 #[cfg(test)]
@@ -434,11 +458,12 @@ mod tests {
         std::thread::sleep(Duration::from_secs(3));
         unsafe { libc::kill(child.id() as i32, libc::SIGCONT) };
         std::thread::sleep(Duration::from_secs(8));
-        set_game(&GameAudio::default());
-        std::thread::sleep(Duration::from_millis(1500));
+        // The game ends: measured on, with a line of state every 5 s.
         let _ = child.kill();
         let _ = child.wait();
-        println!("own CPU ticks in 25 s: {}", own() - before);
+        set_game(&GameAudio::default());
+        std::thread::sleep(Duration::from_secs(7));
+        println!("own CPU ticks in 32 s: {}", own() - before);
     }
 
     #[test]
