@@ -1009,23 +1009,48 @@ pub fn latency_words(latency: &str) -> String {
     }
 }
 
-/// The running game's streams, from pactl's JSON lists.
-pub fn game_streams(inputs: &str, sinks: &str, game: &GameAudio, proc_root: &Path) -> Vec<GameStream> {
+/// The process ids pactl's JSON list of clients tells for one client:
+/// the one PipeWire took from the socket (`pipewire.sec.pid`) and the one
+/// the program told itself.
+fn client_pids(clients: &[Value], client: &str) -> Vec<u32> {
+    let Some(p) = clients.iter().find(|c| c.get("index").and_then(Value::as_u64).map(|i| i.to_string()).as_deref() == Some(client)).and_then(|c| c.get("properties")) else { return Vec::new() };
+    ["pipewire.sec.pid", "application.process.id"].iter().filter_map(|k| p.get(*k).and_then(Value::as_str)?.parse().ok()).collect()
+}
+
+/// The running game's streams, from pactl's JSON lists. A stream made
+/// through PipeWire's own library (Proton's PipeWire sound driver: Path of
+/// Exile 2, MN, 2026-12-29) carries no process id itself, only its
+/// client does (`clients`: `pactl -f json list clients`); such a stream
+/// also counts when it is named like one of the game's processes.
+pub fn game_streams(inputs: &str, sinks: &str, clients: &str, game: &GameAudio, proc_root: &Path) -> Vec<GameStream> {
     let raw: Vec<Value> = serde_json::from_str(inputs).unwrap_or_default();
-    let state = |index: u64| {
-        let i = raw.iter().find(|i| i.get("index").and_then(Value::as_u64) == Some(index));
-        let corked = i.and_then(|i| i.get("corked")).and_then(Value::as_bool).unwrap_or(false);
-        let latency = i.and_then(|i| i.pointer("/properties/node.latency")).and_then(Value::as_str).unwrap_or("").to_string();
-        (corked, latency)
+    let clients: Vec<Value> = serde_json::from_str(clients).unwrap_or_default();
+    let find = |index: u64| raw.iter().find(|i| i.get("index").and_then(Value::as_u64) == Some(index));
+    let ours = |a: &App| {
+        if is_game(a.pid, game, proc_root) {
+            return true;
+        }
+        let client = find(a.index).and_then(|i| i.get("client")).map(|c| c.as_str().map(str::to_string).unwrap_or_else(|| c.to_string())).unwrap_or_default();
+        if client_pids(&clients, &client).into_iter().any(|pid| is_game(pid, game, proc_root)) {
+            return true;
+        }
+        a.pid == 0 && [&a.name, &a.node, &a.binary].iter().any(|n| !n.is_empty() && game.processes.iter().any(|p| *p == n.to_lowercase()))
     };
     parse_apps(inputs, sinks)
         .into_iter()
-        .filter(|a| is_game(a.pid, game, proc_root))
+        .filter(ours)
         .map(|a| {
-            let (corked, latency) = state(a.index);
+            let i = find(a.index);
+            let corked = i.and_then(|i| i.get("corked")).and_then(Value::as_bool).unwrap_or(false);
+            let latency = i.and_then(|i| i.pointer("/properties/node.latency")).and_then(Value::as_str).unwrap_or("").to_string();
             GameStream { index: a.index, who: program(&a).to_string(), sink: a.sink, corked, latency }
         })
         .collect()
+}
+
+/// A stream's sink for the log: a new stream has none for a moment.
+fn sink_words(sink: &str) -> &str {
+    if sink.is_empty() { "no device yet" } else { sink }
 }
 
 /// What happened to the game's streams between two looks, one line each
@@ -1040,7 +1065,7 @@ pub fn stream_changes(before: &[GameStream], now: &[GameStream]) -> Vec<String> 
                     out.push(format!("game stream {} ({}) {}", n.index, n.who, if n.corked { "paused by the game" } else { "plays again" }));
                 }
                 if n.sink != b.sink {
-                    out.push(format!("game stream {} ({}) now plays to {} (was {})", n.index, n.who, n.sink, b.sink));
+                    out.push(format!("game stream {} ({}) now plays to {} (was {})", n.index, n.who, sink_words(&n.sink), sink_words(&b.sink)));
                 }
                 if n.latency != b.latency {
                     out.push(format!("game stream {} ({}) now asks for a buffer of {}", n.index, n.who, latency_words(&n.latency)));
@@ -1049,7 +1074,7 @@ pub fn stream_changes(before: &[GameStream], now: &[GameStream]) -> Vec<String> 
         }
     }
     for n in now.iter().filter(|n| before.iter().all(|b| b.index != n.index)) {
-        out.push(format!("game stream {} ({}) started on {}, asks for a buffer of {}{}", n.index, n.who, n.sink, latency_words(&n.latency), if n.corked { ", paused" } else { "" }));
+        out.push(format!("game stream {} ({}) started on {}, asks for a buffer of {}{}", n.index, n.who, sink_words(&n.sink), latency_words(&n.latency), if n.corked { ", paused" } else { "" }));
     }
     out
 }
@@ -1480,7 +1505,8 @@ impl<F: Fn(Event)> Worker<F> {
         self.game_look_waits = false;
         self.game_looked = Some(std::time::Instant::now());
         let (Some(inputs), Some(sinks)) = (output("pactl", &["-f", "json", "list", "sink-inputs"]), output("pactl", &["-f", "json", "list", "sinks"])) else { return };
-        let now = game_streams(&inputs, &sinks, &self.game, &self.proc_root);
+        let clients = output("pactl", &["-f", "json", "list", "clients"]).unwrap_or_default();
+        let now = game_streams(&inputs, &sinks, &clients, &self.game, &self.proc_root);
         for line in stream_changes(&self.game_streams, &now) {
             crate::log::sound(&line);
         }
@@ -2594,26 +2620,37 @@ mod tests {
         };
         let list = |v: Vec<Value>| Value::Array(v).to_string();
         let first = list(vec![input(596, 500, "PathOfExileSteam.exe", 69, false, "480/48000"), input(216, 700, "Legcord", 69, false, "1024/48000")]);
-        let a = game_streams(&first, sinks, &game, &tmp);
+        let a = game_streams(&first, sinks, "[]", &game, &tmp);
         assert_eq!(a, [GameStream { index: 596, who: "PathOfExileSteam.exe".into(), sink: "alsa_output.ur22".into(), corked: false, latency: "480/48000".into() }]);
         // No game, no streams to follow.
-        assert!(game_streams(&first, sinks, &GameAudio::default(), &tmp).is_empty());
+        assert!(game_streams(&first, sinks, "[]", &GameAudio::default(), &tmp).is_empty());
         assert_eq!(stream_changes(&[], &a), ["game stream 596 (PathOfExileSteam.exe) started on alsa_output.ur22, asks for a buffer of 480/48000 (10 ms)"]);
         // Nothing changed: no line.
         assert!(stream_changes(&a, &a).is_empty());
         // Our router moved it; then the game paused it.
-        let b = game_streams(&list(vec![input(596, 500, "PathOfExileSteam.exe", 139, false, "480/48000")]), sinks, &game, &tmp);
+        let b = game_streams(&list(vec![input(596, 500, "PathOfExileSteam.exe", 139, false, "480/48000")]), sinks, "[]", &game, &tmp);
         assert_eq!(stream_changes(&a, &b), ["game stream 596 (PathOfExileSteam.exe) now plays to sonar_game (was alsa_output.ur22)"]);
-        let c = game_streams(&list(vec![input(596, 500, "PathOfExileSteam.exe", 139, true, "480/48000")]), sinks, &game, &tmp);
+        let c = game_streams(&list(vec![input(596, 500, "PathOfExileSteam.exe", 139, true, "480/48000")]), sinks, "[]", &game, &tmp);
         assert_eq!(stream_changes(&b, &c), ["game stream 596 (PathOfExileSteam.exe) paused by the game"]);
         assert_eq!(stream_changes(&c, &b), ["game stream 596 (PathOfExileSteam.exe) plays again"]);
         // The game ends its stream and opens another with a larger buffer.
-        let d = game_streams(&list(vec![input(615, 500, "PathOfExileSteam.exe", 69, true, "2880/48000")]), sinks, &game, &tmp);
+        let d = game_streams(&list(vec![input(615, 500, "PathOfExileSteam.exe", 69, true, "2880/48000")]), sinks, "[]", &game, &tmp);
         assert_eq!(
             stream_changes(&b, &d),
             ["game stream 596 (PathOfExileSteam.exe) ended", "game stream 615 (PathOfExileSteam.exe) started on alsa_output.ur22, asks for a buffer of 2880/48000 (60 ms), paused"]
         );
         assert_eq!(stream_changes(&d, &[]), ["game stream 615 (PathOfExileSteam.exe) ended"]);
+        // Proton's PipeWire driver: the stream has no process id of its
+        // own, its client has (pactl gives the client as a string); a new
+        // stream has no sink for a moment.
+        let native = |client: &str, name: &str| serde_json::json!({"index": 5865, "client": client, "corked": false, "properties": {"application.name": name, "node.name": name, "node.latency": "480/48000"}}).to_string();
+        let clients = r#"[{"index":43,"properties":{"pipewire.sec.pid":"500","application.process.id":"12"}},{"index":44,"properties":{"pipewire.sec.pid":"700"}}]"#;
+        let e = game_streams(&format!("[{}]", native("43", "wine")), sinks, clients, &game, &tmp);
+        assert_eq!(stream_changes(&[], &e), ["game stream 5865 (wine) started on no device yet, asks for a buffer of 480/48000 (10 ms)"]);
+        assert!(game_streams(&format!("[{}]", native("44", "wine")), sinks, clients, &game, &tmp).is_empty(), "another program's client");
+        // No client to ask: named like the game's process.
+        assert_eq!(game_streams(&format!("[{}]", native("9", "PathOfExileSteam.exe")), sinks, "", &game, &tmp).len(), 1);
+        assert!(game_streams(&format!("[{}]", native("9", "PathOfExileSteam.exe")), sinks, "", &GameAudio::default(), &tmp).is_empty());
         assert_eq!(latency_words(""), "not told");
         assert_eq!(latency_words("662/44100"), "662/44100 (15 ms)");
         assert_eq!(latency_words("odd"), "odd");
