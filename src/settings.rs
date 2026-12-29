@@ -52,6 +52,9 @@ pub struct Settings {
     /// Whether the hub shows when a game starts (each game's own start
     /// option applies on top).
     pub show_on_game: bool,
+    /// Whether the overlay starts unlocked (clicks on the bar and panels
+    /// go to it at once). Off: it starts locked (MN, 2026-12-29).
+    pub start_unlocked: bool,
     /// The screen the overlay is on, by its connector name ("" = KDE's
     /// primary screen). Read by the C++ side at the start.
     pub screen: String,
@@ -523,6 +526,7 @@ impl Default for Settings {
             beta_updates: false,
             tray: true,
             show_on_game: true,
+            start_unlocked: false,
             screen: String::new(),
             pins: BTreeSet::new(),
             open_panels: None,
@@ -671,7 +675,17 @@ mod tests {
         std::fs::write(&path, r#"{"alpha":0.5}"#).unwrap();
         let s = Settings::load_from(&path);
         assert!(s.tray && s.show_on_game);
+        assert!(!s.start_unlocked, "older files keep starting locked");
         assert_eq!(s.alpha, 0.5);
+    }
+
+    #[test]
+    fn start_unlocked_is_kept() {
+        let path = temp_file("start-unlocked");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let s = Settings { start_unlocked: true, ..Settings::default() };
+        std::fs::write(&path, serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(Settings::load_from(&path).start_unlocked);
     }
 
     #[test]

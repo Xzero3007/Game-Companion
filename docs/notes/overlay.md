@@ -164,3 +164,8 @@ child of its parent (the bar's app menu, the map's search results).
 To check QML input on the person's Qt version without the Arch bench:
 `pip install PySide6-Essentials` in a venv, load the QML in a `QQuickView`
 (offscreen) with a small stand-in `GameCompanion` module, click with `QTest`.
+- Start unlocked (MN, 2026-12-29): Settings → General → Start "Start
+  unlocked", settings `start_unlocked`, off by default (older files start
+  locked). `CompanionRust::default` sets `locked: !start_unlocked`; the
+  switch applies from the next start on. Check: offscreen demo `settings`
+  with `{"start_unlocked":true}` shows the gold open lock.
