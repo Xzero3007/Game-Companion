@@ -615,6 +615,15 @@ Panel {
                     Hint { text: "Hides again when the game ends. Each game's own start options (Games) apply on top." }
                     OnOff {
                         width: parent.width
+                        text: "Start unlocked"
+                        on: Companion.startUnlocked
+                        onToggled: Companion.setStartUnlockedOn(!Companion.startUnlocked)
+                    }
+                    Hint { text: Companion.startUnlocked
+                        ? "Starts unlocked: clicks on the bar and panels go to Game Companion, not to the game, until you lock it with Alt+Q or the lock. From the next start on."
+                        : "Starts locked: every click goes to the game until you unlock it with Alt+Q or the lock." }
+                    OnOff {
+                        width: parent.width
                         text: "Tray icon"
                         on: Companion.tray
                         onToggled: Companion.setTrayOn(!Companion.tray)
