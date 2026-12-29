@@ -1,0 +1,39 @@
+# "Game Companion Test" (MN, 2026-12-29): the app as it is plus the load log
+# (src/load_log.rs), as its own package beside the normal one, for one test.
+# It replaces no file of `game-companion`, has no updater and no autostart,
+# and reads the normal package's data in /usr/share/game-companion (so that
+# package must stay installed). Remove it with `pacman -R game-companion-test`.
+pkgname=game-companion-test
+pkgver=0.8.152
+pkgrel=1
+pkgdesc="Game Companion with the load log, for one test (beside the normal app)"
+arch=(x86_64)
+url="https://github.com/Xzero3007/Game-Companion"
+license=(GPL-3.0-or-later)
+depends=(game-companion pipewire)
+optdepends=('nvidia-utils: the graphics card in the load log (nvidia-smi)')
+makedepends=(rust clang mpv git)
+options=(!lto !debug)
+
+_root() { cd "$startdir/../.."; }
+
+pkgver() {
+    _root
+    sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1
+}
+
+build() {
+    _root
+    export CARGO_TARGET_DIR="$startdir/../arch/target"
+    GC_CHANNEL=test cargo build --release --locked
+}
+
+package() {
+    _root
+    install -Dm755 "$startdir/../arch/target/release/game-companion" "$pkgdir/opt/game-companion-test/game-companion-test"
+    install -Dm644 packaging/test/io.github.xzero3007.GameCompanionTest.desktop \
+        "$pkgdir/usr/share/applications/io.github.xzero3007.GameCompanionTest.desktop"
+    install -Dm644 packaging/test/io.github.xzero3007.GameCompanionTestNoGpu.desktop \
+        "$pkgdir/usr/share/applications/io.github.xzero3007.GameCompanionTestNoGpu.desktop"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

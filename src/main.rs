@@ -19,6 +19,7 @@ mod instance;
 mod jellyfin;
 mod jellyfin_object;
 mod library;
+mod load_log;
 mod log;
 mod library_object;
 mod launch_check;

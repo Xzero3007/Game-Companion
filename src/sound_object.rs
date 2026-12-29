@@ -579,6 +579,8 @@ impl qobject::Sound {
 
     fn set_game(self: Pin<&mut Self>, id: &QString) {
         let game = crate::games_object::game_audio(&id.to_string()).unwrap_or_default();
+        // The test build measures the load while a game runs (never the normal app).
+        crate::load_log::set_game(&game);
         self.send(Cmd::Game(game));
     }
 

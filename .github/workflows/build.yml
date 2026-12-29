@@ -12,7 +12,9 @@ name: Build
 # every later push. Changes to text only start no build at all.
 on:
   push:
-    branches: [main, beta]
+    # The last branch: the test build "Game Companion Test" (MN, 2026-12-29),
+    # never merged; it publishes only its own pre-release, see the end.
+    branches: [main, beta, 'claude/project-thread-da1bvr']
     paths-ignore: ['**.md', 'docs/**', 'mockups/**']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -75,7 +77,7 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       # The package (a release build) only for pushes, which publish it.
       - name: Package
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/claude/project-thread-da1bvr'
         env:
           GC_BUILD: ${{ github.run_number }}
           GC_CHANNEL: ${{ github.ref == 'refs/heads/beta' && 'beta' || 'stable' }}
@@ -85,7 +87,7 @@ jobs:
           cd packaging/arch
           su builder -c "CARGO_HOME=$CARGO_HOME CARGO_INCREMENTAL=0 GC_BUILD=$GC_BUILD GC_CHANNEL=$GC_CHANNEL makepkg --noconfirm --nocheck"
       - uses: actions/upload-artifact@v4
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/claude/project-thread-da1bvr'
         with:
           name: game-companion-arch-package
           path: packaging/arch/*.pkg.tar.zst
@@ -139,3 +141,33 @@ jobs:
               --prerelease --latest=false
           fi
           gh release upload beta-channel latest.json --clobber --repo "$GITHUB_REPOSITORY"
+      # The test build: its own package under its own name, published as a
+      # pre-release of its own. No latest.json, not "latest", the beta
+      # channel is not touched: no update check ever sees it.
+      - name: Test package
+        if: github.event_name == 'push' && github.ref == 'refs/heads/claude/project-thread-da1bvr'
+        env:
+          GC_BUILD: ${{ github.run_number }}
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          cd packaging/test
+          su builder -c "CARGO_HOME=$CARGO_HOME CARGO_INCREMENTAL=0 GC_BUILD=$GC_BUILD makepkg --noconfirm --nocheck --nodeps"
+      - name: Test release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/claude/project-thread-da1bvr'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          pacman -S --noconfirm --needed github-cli
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          pkg=$(ls packaging/test/game-companion-test-[0-9]*.pkg.tar.zst | head -n1)
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          tag="v$version-test-$BUILD"
+          sha256sum "$pkg" | cut -d' ' -f1 > sha256.txt
+          cat sha256.txt
+          gh release create "$tag" "$pkg" sha256.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Game Companion Test $version (build $BUILD)" \
+            --notes "Game Companion with the load log, for one test. Its own package beside the normal app: install with pacman -U, remove with pacman -R game-companion-test. Not an update of Game Companion." \
+            --prerelease --latest=false

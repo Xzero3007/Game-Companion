@@ -153,6 +153,10 @@ fn start_with_video(id: &str) -> Result<(), String> {
 /// This program's path; the installed one while it was replaced by an
 /// update (the kernel then names it "… (deleted)").
 fn own_program() -> PathBuf {
+    // The test build leaves Brave's link pointing at the normal app.
+    if crate::updater::test_build() {
+        return PathBuf::from("/usr/bin/game-companion");
+    }
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("/usr/bin/game-companion"));
     match exe.to_str().and_then(|s| s.strip_suffix(" (deleted)")) {
         Some(path) => PathBuf::from(path),

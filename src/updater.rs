@@ -47,6 +47,14 @@ pub fn running_beta() -> bool {
     option_env!("GC_CHANNEL") == Some("beta")
 }
 
+/// Whether this is the test build "Game Companion Test" (MN, 2026-12-29):
+/// its own package beside the normal one, built with GC_CHANNEL=test. It
+/// never looks for updates, never installs one, writes no autostart entry,
+/// and measures the load while a game runs (`load_log`).
+pub fn test_build() -> bool {
+    option_env!("GC_CHANNEL") == Some("test")
+}
+
 /// Whether to offer the release: a newer build of the channel this app came
 /// from, or, when the user picked the other channel, its build (older or
 /// newer: going back to stable installs stable's latest).

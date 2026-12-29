@@ -83,6 +83,11 @@ impl cxx_qt::Initialize for qobject::Updates {
         if std::env::var_os("GC_NO_UPDATES").is_some() {
             return;
         }
+        // The test build stays what it is: it never looks for an update.
+        if updater::test_build() {
+            self.as_mut().say("current", "Test build with the load log. It doesn't look for updates.");
+            return;
+        }
         // Shortly after the start, then every 20 minutes.
         let thread = self.qt_thread();
         std::thread::Builder::new()
@@ -107,6 +112,9 @@ impl qobject::Updates {
     }
 
     fn check(mut self: Pin<&mut Self>) {
+        if updater::test_build() {
+            return;
+        }
         let state = self.state().to_string();
         if matches!(state.as_str(), "checking" | "downloading" | "installing") {
             return;
@@ -141,6 +149,9 @@ impl qobject::Updates {
     }
 
     fn install(mut self: Pin<&mut Self>) {
+        if updater::test_build() {
+            return;
+        }
         let Some(release) = self.rust().release.clone() else { return };
         if self.state().to_string() != "available" {
             return;
@@ -178,6 +189,10 @@ impl qobject::Updates {
 
 impl qobject::Updates {
     fn set_channel(mut self: Pin<&mut Self>, beta: bool) {
+        // The test build changes no setting of the normal app's updates.
+        if updater::test_build() {
+            return;
+        }
         if *self.beta() == beta {
             return;
         }

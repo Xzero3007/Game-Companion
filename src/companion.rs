@@ -595,6 +595,10 @@ impl qobject::Companion {
     }
 
     fn set_autostart_to(mut self: Pin<&mut Self>, mode: &QString) {
+        // The test build leaves the normal app's autostart entry as it is.
+        if crate::updater::test_build() {
+            return;
+        }
         let mode = mode.to_string();
         let Some(file) = autostart_file() else { return };
         let done = match mode.as_str() {

@@ -167,13 +167,18 @@ impl GcTray {
     }
 }
 
+/// The name the tray shows: the test build says what it is.
+fn own_name() -> &'static str {
+    if crate::updater::test_build() { "Game Companion Test" } else { "Game Companion" }
+}
+
 impl ksni::Tray for GcTray {
     fn id(&self) -> String {
         "game-companion".into()
     }
 
     fn title(&self) -> String {
-        "Game Companion".into()
+        own_name().into()
     }
 
     fn icon_pixmap(&self) -> Vec<Icon> {
@@ -182,7 +187,7 @@ impl ksni::Tray for GcTray {
 
     fn tool_tip(&self) -> ToolTip {
         ToolTip {
-            title: "Game Companion".into(),
+            title: own_name().into(),
             description: state_text(self.shown, self.locked),
             icon_name: String::new(),
             icon_pixmap: Vec::new(),

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Game Companion Test (without graphics card readings)
+GenericName=Game overlay (test build)
+Comment=The same test build; it doesn't run nvidia-smi
+Exec=env GC_TEST_NO_GPU=1 /opt/game-companion-test/game-companion-test
+Icon=input-gaming
+Terminal=false
+Categories=Game;Utility;
+Keywords=overlay;game;hud;test;
+StartupNotify=false

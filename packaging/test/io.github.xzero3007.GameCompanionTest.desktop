@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Game Companion Test
+GenericName=Game overlay (test build)
+Comment=Game Companion with the load log, for one test
+Exec=/opt/game-companion-test/game-companion-test
+Icon=input-gaming
+Terminal=false
+Categories=Game;Utility;
+Keywords=overlay;game;hud;test;
+StartupNotify=false
