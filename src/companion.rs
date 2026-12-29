@@ -34,6 +34,9 @@ pub mod qobject {
         #[qproperty(QString, autostart_mode)]
         /// Whether the hub shows when a game starts.
         #[qproperty(bool, show_on_game)]
+        /// Starts unlocked instead of locked (settings `start_unlocked`,
+        /// off by default; MN, 2026-12-29).
+        #[qproperty(bool, start_unlocked)]
         /// A game's layout ends: the arrangement from before it comes back
         /// (settings `layout_back`).
         #[qproperty(bool, layout_back)]
@@ -133,6 +136,10 @@ pub mod qobject {
         /// Shows the hub when a game starts, or not.
         #[qinvokable]
         fn set_show_on_game_on(self: Pin<&mut Companion>, on: bool);
+
+        /// Starts unlocked from the next start on, or locked again.
+        #[qinvokable]
+        fn set_start_unlocked_on(self: Pin<&mut Companion>, on: bool);
 
         /// Shows the tray icon or takes it away.
         #[qinvokable]
@@ -308,6 +315,7 @@ pub struct CompanionRust {
     shown: bool,
     autostart_mode: QString,
     show_on_game: bool,
+    start_unlocked: bool,
     layout_back: bool,
     desktop_layout: QString,
     tray: bool,
@@ -348,17 +356,20 @@ impl Default for CompanionRust {
         let (accent_level, accent_presets) = settings::read(|s| (s.accent_level, numbers_json(&s.accent_presets)));
         let (show_on_game, tray, layout_back, desktop_layout) =
             settings::read(|s| (s.show_on_game, s.tray, s.layout_back, QString::from(&s.desktop_layout)));
+        let start_unlocked = settings::read(|s| s.start_unlocked);
         let wheel_speed = settings::read(|s| settings::clamp_wheel_speed(s.wheel_speed as i32)) as i32;
         let shortcut_state: Vec<_> = shortcuts::ALL.iter().map(|s| (s.id, shortcuts::Status::Bound(None))).collect();
         Self {
-            // Always start locked: the game gets every click until the user
-            // unlocks the overlay.
-            locked: true,
+            // Start locked: the game gets every click until the user
+            // unlocks the overlay, unless Settings → General → Start says
+            // to start unlocked.
+            locked: !start_unlocked,
             // Started with the desktop (--hidden): out of sight until a game
             // starts or the user shows it.
             shown: !std::env::args().any(|a| a == "--hidden"),
             autostart_mode: QString::from(autostart_mode()),
             show_on_game,
+            start_unlocked,
             layout_back,
             desktop_layout,
             tray,
@@ -606,6 +617,11 @@ impl qobject::Companion {
     fn set_show_on_game_on(self: Pin<&mut Self>, on: bool) {
         settings::change(|s| s.show_on_game = on);
         self.set_show_on_game(on);
+    }
+
+    fn set_start_unlocked_on(self: Pin<&mut Self>, on: bool) {
+        settings::change(|s| s.start_unlocked = on);
+        self.set_start_unlocked(on);
     }
 
     fn set_tray_on(mut self: Pin<&mut Self>, on: bool) {
