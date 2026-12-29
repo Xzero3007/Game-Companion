@@ -982,6 +982,95 @@ pub fn channel_for(app: &App, routes: &BTreeMap<String, String>, game: &GameAudi
     "media"
 }
 
+/// One of the running game's streams, as the sound log follows it (MN,
+/// 2026-12-29: Path of Exile 2 stops, picture and sound, when many sounds
+/// come together, and nothing showed what its sound did in that second).
+#[derive(Debug, Clone, PartialEq)]
+pub struct GameStream {
+    pub index: u64,
+    /// The program, as `program` names it.
+    pub who: String,
+    /// The sink it plays to.
+    pub sink: String,
+    /// Paused by the program itself.
+    pub corked: bool,
+    /// The buffer it asks for: PipeWire's `node.latency` ("480/48000").
+    pub latency: String,
+}
+
+/// `node.latency` in plain words: "480/48000 (10 ms)"; as it is when it
+/// cannot be read, "not told" when the stream has none.
+pub fn latency_words(latency: &str) -> String {
+    let ms = latency.split_once('/').and_then(|(n, d)| Some((n.trim().parse::<f64>().ok()?, d.trim().parse::<f64>().ok()?))).filter(|(_, d)| *d > 0.0).map(|(n, d)| n * 1000.0 / d);
+    match ms {
+        Some(ms) => format!("{latency} ({ms:.0} ms)"),
+        None if latency.is_empty() => "not told".into(),
+        None => latency.to_string(),
+    }
+}
+
+/// The running game's streams, from pactl's JSON lists.
+pub fn game_streams(inputs: &str, sinks: &str, game: &GameAudio, proc_root: &Path) -> Vec<GameStream> {
+    let raw: Vec<Value> = serde_json::from_str(inputs).unwrap_or_default();
+    let state = |index: u64| {
+        let i = raw.iter().find(|i| i.get("index").and_then(Value::as_u64) == Some(index));
+        let corked = i.and_then(|i| i.get("corked")).and_then(Value::as_bool).unwrap_or(false);
+        let latency = i.and_then(|i| i.pointer("/properties/node.latency")).and_then(Value::as_str).unwrap_or("").to_string();
+        (corked, latency)
+    };
+    parse_apps(inputs, sinks)
+        .into_iter()
+        .filter(|a| is_game(a.pid, game, proc_root))
+        .map(|a| {
+            let (corked, latency) = state(a.index);
+            GameStream { index: a.index, who: program(&a).to_string(), sink: a.sink, corked, latency }
+        })
+        .collect()
+}
+
+/// What happened to the game's streams between two looks, one line each
+/// for the sound log; nothing when nothing changed.
+pub fn stream_changes(before: &[GameStream], now: &[GameStream]) -> Vec<String> {
+    let mut out = Vec::new();
+    for b in before {
+        match now.iter().find(|n| n.index == b.index) {
+            None => out.push(format!("game stream {} ({}) ended", b.index, b.who)),
+            Some(n) => {
+                if n.corked != b.corked {
+                    out.push(format!("game stream {} ({}) {}", n.index, n.who, if n.corked { "paused by the game" } else { "plays again" }));
+                }
+                if n.sink != b.sink {
+                    out.push(format!("game stream {} ({}) now plays to {} (was {})", n.index, n.who, n.sink, b.sink));
+                }
+                if n.latency != b.latency {
+                    out.push(format!("game stream {} ({}) now asks for a buffer of {}", n.index, n.who, latency_words(&n.latency)));
+                }
+            }
+        }
+    }
+    for n in now.iter().filter(|n| before.iter().all(|b| b.index != n.index)) {
+        out.push(format!("game stream {} ({}) started on {}, asks for a buffer of {}{}", n.index, n.who, n.sink, latency_words(&n.latency), if n.corked { ", paused" } else { "" }));
+    }
+    out
+}
+
+/// How a line of `pactl subscribe` concerns the playing streams: 'n' a new
+/// one, 'c' one changed or ended.
+pub fn stream_event(line: &str) -> Option<char> {
+    if !line.contains("on sink-input") {
+        None
+    } else if line.contains("'new'") {
+        Some('n')
+    } else if line.contains("'remove'") || line.contains("'change'") {
+        Some('c')
+    } else {
+        None
+    }
+}
+
+/// The least time between two looks at the game's streams.
+const GAME_LOOK_MS: u64 = 200;
+
 /// The moves that put every stream on its channel: (stream index, sink).
 pub fn moves(apps: &[App], s: &SoundSettings, game: &GameAudio, proc_root: &Path) -> Vec<(u64, &'static str)> {
     apps.iter()
@@ -1112,6 +1201,9 @@ pub enum Cmd {
     MicBack(u8),
     /// A recording stream came, went or moved: note who records our mic.
     MicNote,
+    /// A playing stream came, went or changed: log what the running game's
+    /// streams did (only while a game runs).
+    GameSound,
     /// The mic's level meter on or off (only while something shows it).
     Meter(bool),
     /// From the meter's reader: level 0 to 100, voice passes the gate.
@@ -1194,6 +1286,11 @@ struct Worker<F: Fn(Event)> {
     /// Duck while I talk: `parec` of the finished mic, and the duck set now.
     ducker: Option<std::process::Child>,
     ducked: f64,
+    /// The running game's streams at the last look, for the sound log.
+    game_streams: Vec<GameStream>,
+    /// When that look was, and whether one more is already asked for.
+    game_looked: Option<std::time::Instant>,
+    game_look_waits: bool,
     /// The front's child (gc_mic, gc_stream) and its config.
     front: Option<std::process::Child>,
     front_conf: String,
@@ -1230,7 +1327,7 @@ fn ours(node: &str) -> bool {
 
 impl<F: Fn(Event)> Worker<F> {
     fn new(tell: F, me: std::sync::mpsc::Sender<Cmd>) -> Self {
-        Self { tell, me, settings: SoundSettings::default(), game: GameAudio::default(), child: None, watcher: None, running_conf: String::new(), ids: BTreeMap::new(), proc_root: PathBuf::from("/proc"), pinned: BTreeMap::new(), meter: None, meter_wanted: false, hearing: false, channel_meters: Vec::new(), channel_meters_wanted: false, ducker: None, ducked: 0.0, front: None, front_conf: String::new(), mic_back_busy: false }
+        Self { tell, me, settings: SoundSettings::default(), game: GameAudio::default(), child: None, watcher: None, running_conf: String::new(), ids: BTreeMap::new(), proc_root: PathBuf::from("/proc"), pinned: BTreeMap::new(), meter: None, meter_wanted: false, hearing: false, channel_meters: Vec::new(), channel_meters_wanted: false, ducker: None, ducked: 0.0, game_streams: Vec::new(), game_looked: None, game_look_waits: false, front: None, front_conf: String::new(), mic_back_busy: false }
     }
 
     fn run(mut self, rx: std::sync::mpsc::Receiver<Cmd>) {
@@ -1275,6 +1372,8 @@ impl<F: Fn(Event)> Worker<F> {
                     Cmd::Game(g) => {
                         self.game = g.clone();
                         refresh = true;
+                        // The log follows the new game's streams from here.
+                        let _ = self.me.send(Cmd::GameSound);
                     }
                     Cmd::Move(index, key) => {
                         if let Some((_, node, _)) = CHANNELS.iter().find(|(k, _, _)| k == key) {
@@ -1287,6 +1386,7 @@ impl<F: Fn(Event)> Worker<F> {
                     Cmd::Refresh => refresh = true,
                     Cmd::MicBack(n) => self.mic_back(*n),
                     Cmd::MicNote => self.note_mic_users(),
+                    Cmd::GameSound => self.game_sound(),
                     Cmd::Recheck(n) => {
                         self.recheck();
                         if *n < RECHECKS {
@@ -1356,6 +1456,35 @@ impl<F: Fn(Event)> Worker<F> {
                 let _ = me.send(cmd);
             })
             .ok();
+    }
+
+    /// Notes in the sound log what the running game's streams did since
+    /// the last look: started (with the buffer asked for), ended, paused,
+    /// playing again, on another sink. Asked for by `pactl subscribe`'s
+    /// events only, never by a timer, at most every `GAME_LOOK_MS`, and
+    /// only while a game runs or its streams are still known.
+    fn game_sound(&mut self) {
+        let game_runs = !self.game.processes.is_empty() || self.game.steam_appid.is_some();
+        if self.child.is_none() || (!game_runs && self.game_streams.is_empty()) {
+            self.game_streams.clear();
+            return;
+        }
+        let wait = std::time::Duration::from_millis(GAME_LOOK_MS);
+        if let Some(left) = self.game_looked.and_then(|t| wait.checked_sub(t.elapsed())).filter(|l| !l.is_zero()) {
+            if !self.game_look_waits {
+                self.game_look_waits = true;
+                self.send_later(left.as_millis() as u64 + 1, Cmd::GameSound);
+            }
+            return;
+        }
+        self.game_look_waits = false;
+        self.game_looked = Some(std::time::Instant::now());
+        let (Some(inputs), Some(sinks)) = (output("pactl", &["-f", "json", "list", "sink-inputs"]), output("pactl", &["-f", "json", "list", "sinks"])) else { return };
+        let now = game_streams(&inputs, &sinks, &self.game, &self.proc_root);
+        for line in stream_changes(&self.game_streams, &now) {
+            crate::log::sound(&line);
+        }
+        self.game_streams = now;
     }
 
     /// The recording streams now, and whether our mic exists.
@@ -1681,14 +1810,13 @@ impl<F: Fn(Event)> Worker<F> {
             .name("sound-watch".into())
             .spawn(move || {
                 for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                    let cmd = if line.contains("'new' on sink-input") {
-                        Cmd::Refresh
-                    } else if line.contains("on source-output") {
-                        Cmd::MicNote
-                    } else {
-                        continue;
+                    let cmds: &[Cmd] = match stream_event(&line) {
+                        Some('n') => &[Cmd::Refresh, Cmd::GameSound],
+                        Some(_) => &[Cmd::GameSound],
+                        None if line.contains("on source-output") => &[Cmd::MicNote],
+                        None => continue,
                     };
-                    if me.send(cmd).is_err() {
+                    if cmds.iter().any(|c| me.send(c.clone()).is_err()) {
                         break;
                     }
                 }
@@ -2018,6 +2146,7 @@ impl<F: Fn(Event)> Worker<F> {
             let _ = d.wait();
         }
         self.ducked = 0.0;
+        self.game_streams.clear();
         for mut m in self.channel_meters.drain(..) {
             let _ = m.kill();
             let _ = m.wait();
@@ -2191,7 +2320,7 @@ fn same_target(a: &Cmd, b: &Cmd) -> bool {
     match (a, b) {
         (Cmd::Eq(x, _), Cmd::Eq(y, _)) | (Cmd::Send(x, _), Cmd::Send(y, _)) => x == y,
         (Cmd::Move(x, _), Cmd::Move(y, _)) => x == y,
-        (Cmd::Recheck(_), Cmd::Recheck(_)) | (Cmd::MicBack(_), Cmd::MicBack(_)) | (Cmd::MicNote, Cmd::MicNote) => true,
+        (Cmd::Recheck(_), Cmd::Recheck(_)) | (Cmd::MicBack(_), Cmd::MicBack(_)) | (Cmd::MicNote, Cmd::MicNote) | (Cmd::GameSound, Cmd::GameSound) => true,
         (Cmd::ChannelLevel(x, _), Cmd::ChannelLevel(y, _)) => x == y,
         (Cmd::ChannelMeters(_), Cmd::ChannelMeters(_)) | (Cmd::Duck(_), Cmd::Duck(_)) | (Cmd::DuckPrefs(..), Cmd::DuckPrefs(..)) | (Cmd::Voices(..), Cmd::Voices(..)) => true,
         (Cmd::Apply(_), Cmd::Apply(_)) | (Cmd::Level(..), Cmd::Level(..)) | (Cmd::Meter(_), Cmd::Meter(_)) | (Cmd::Volumes(_), Cmd::Volumes(_)) | (Cmd::Gate(..), Cmd::Gate(..)) | (Cmd::Game(_), Cmd::Game(_)) => true,
@@ -2443,6 +2572,58 @@ mod tests {
         m.voice = false;
         m.even_out = true;
         assert!(gate_params(&m, &[0.0; 5], true).ends_with("\"hp:Freq\" 5.0 \"comp:Ratio (1:n)\" 2.0 \"comp:Makeup gain (dB)\" 3.0 ] }"));
+    }
+
+    #[test]
+    fn the_log_follows_the_games_streams() {
+        let tmp = std::env::temp_dir().join(format!("gc-sound-game-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        for (pid, comm, env) in [(500, "PathOfExileStea", "SteamAppId=2694490\0"), (700, "electron", "")] {
+            let d = tmp.join(pid.to_string());
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("comm"), format!("{comm}\n")).unwrap();
+            std::fs::write(d.join("environ"), env).unwrap();
+            std::fs::write(d.join("stat"), format!("{pid} ({comm}) S 1 0 0")).unwrap();
+        }
+        let game = GameAudio { processes: vec!["pathofexilesteam.exe".into()], steam_appid: Some(2_694_490) };
+        let sinks = r#"[{"index":69,"name":"alsa_output.ur22"},{"index":139,"name":"sonar_game"}]"#;
+        // pactl's JSON as PipeWire 1.0 gives it: `corked`, the sink's index,
+        // `node.latency` among the properties.
+        let input = |index: u64, pid: u32, name: &str, sink: u64, corked: bool, latency: &str| {
+            serde_json::json!({"index": index, "sink": sink, "corked": corked, "properties": {"application.name": name, "application.process.id": pid.to_string(), "node.name": name, "node.latency": latency}})
+        };
+        let list = |v: Vec<Value>| Value::Array(v).to_string();
+        let first = list(vec![input(596, 500, "PathOfExileSteam.exe", 69, false, "480/48000"), input(216, 700, "Legcord", 69, false, "1024/48000")]);
+        let a = game_streams(&first, sinks, &game, &tmp);
+        assert_eq!(a, [GameStream { index: 596, who: "PathOfExileSteam.exe".into(), sink: "alsa_output.ur22".into(), corked: false, latency: "480/48000".into() }]);
+        // No game, no streams to follow.
+        assert!(game_streams(&first, sinks, &GameAudio::default(), &tmp).is_empty());
+        assert_eq!(stream_changes(&[], &a), ["game stream 596 (PathOfExileSteam.exe) started on alsa_output.ur22, asks for a buffer of 480/48000 (10 ms)"]);
+        // Nothing changed: no line.
+        assert!(stream_changes(&a, &a).is_empty());
+        // Our router moved it; then the game paused it.
+        let b = game_streams(&list(vec![input(596, 500, "PathOfExileSteam.exe", 139, false, "480/48000")]), sinks, &game, &tmp);
+        assert_eq!(stream_changes(&a, &b), ["game stream 596 (PathOfExileSteam.exe) now plays to sonar_game (was alsa_output.ur22)"]);
+        let c = game_streams(&list(vec![input(596, 500, "PathOfExileSteam.exe", 139, true, "480/48000")]), sinks, &game, &tmp);
+        assert_eq!(stream_changes(&b, &c), ["game stream 596 (PathOfExileSteam.exe) paused by the game"]);
+        assert_eq!(stream_changes(&c, &b), ["game stream 596 (PathOfExileSteam.exe) plays again"]);
+        // The game ends its stream and opens another with a larger buffer.
+        let d = game_streams(&list(vec![input(615, 500, "PathOfExileSteam.exe", 69, true, "2880/48000")]), sinks, &game, &tmp);
+        assert_eq!(
+            stream_changes(&b, &d),
+            ["game stream 596 (PathOfExileSteam.exe) ended", "game stream 615 (PathOfExileSteam.exe) started on alsa_output.ur22, asks for a buffer of 2880/48000 (60 ms), paused"]
+        );
+        assert_eq!(stream_changes(&d, &[]), ["game stream 615 (PathOfExileSteam.exe) ended"]);
+        assert_eq!(latency_words(""), "not told");
+        assert_eq!(latency_words("662/44100"), "662/44100 (15 ms)");
+        assert_eq!(latency_words("odd"), "odd");
+        // pactl subscribe's lines.
+        assert_eq!(stream_event("Event 'new' on sink-input #51"), Some('n'));
+        assert_eq!(stream_event("Event 'change' on sink-input #51"), Some('c'));
+        assert_eq!(stream_event("Event 'remove' on sink-input #51"), Some('c'));
+        assert_eq!(stream_event("Event 'change' on sink #45"), None);
+        assert_eq!(stream_event("Event 'new' on source-output #7"), None);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]

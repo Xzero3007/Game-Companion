@@ -110,6 +110,13 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   8 s after a start and on the panel's "Copy sound log" (`Sound.report`,
   then `Sound.logText(700)` to the clipboard). Each EQ change logs what
   was asked and what the filter holds (`pw-cli enum-params`, `held_params`).
+  The game's streams (MN, 2026-12-29, "ja", for PoE 2's freezes with
+  sound): while a game runs, each sink-input event of `pactl subscribe`
+  (`stream_event`) makes the worker look at the game's streams
+  (`Cmd::GameSound`, `game_streams`, at most once in 200 ms, nothing while
+  no game runs) and log what changed (`stream_changes`): started (on which
+  device, the buffer it asks for, `node.latency`), ended, paused by the
+  game (corked), plays again, moved, another buffer. Only reads pactl.
   Channel meters in the MIXER (MN, 2026-11-16: "woran ich sehen kann das
   es funktioniert"): a `parec` per channel monitor (8 kHz mono, before the
   EQ), only while the MIXER shows (`Main.soundChannelMeters`,
