@@ -117,6 +117,12 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   no game runs) and log what changed (`stream_changes`): started (on which
   device, the buffer it asks for, `node.latency`), ended, paused by the
   game (corked), plays again, moved, another buffer. Only reads pactl.
+  A stream made with PipeWire's own library (Proton's PipeWire driver,
+  the game's main stream) has no `application.process.id` in pactl's
+  sink-inputs, only its client has (`pactl -f json list clients`,
+  `pipewire.sec.pid`, `client_pids`); 0.8.152 missed PoE 2's stream for
+  that. Such a stream also counts when named like a game process. The
+  router (`channel_for`) still knows a game only by the stream's own pid.
   Channel meters in the MIXER (MN, 2026-11-16: "woran ich sehen kann das
   es funktioniert"): a `parec` per channel monitor (8 kHz mono, before the
   EQ), only while the MIXER shows (`Main.soundChannelMeters`,
