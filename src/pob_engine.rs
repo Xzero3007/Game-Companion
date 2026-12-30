@@ -1792,6 +1792,11 @@ pub(crate) mod tests {
         let ring = piece(&g, "Ring 1");
         let cold = ring["lines"].as_array().unwrap().iter().find(|l| l["text"] == "39% increased Cold Damage").cloned().unwrap();
         assert_eq!(cold["tags"], serde_json::json!(["Elemental Damage", "Damage", "Elemental", "Cold"]), "{cold}");
+        // An Alloy's line has no tags in the game's data: it must not borrow
+        // a unique's Cold (MN, 2026-12-30: "8 of 7" was 7).
+        let staff = piece(&g, "Weapon 1");
+        let alloy = staff["lines"].as_array().unwrap().iter().find(|l| l["text"] == "Gain 15% of Elemental Damage as Extra Cold Damage").cloned().unwrap();
+        assert_eq!(alloy["tags"], serde_json::json!([]), "{alloy}");
         // The Gold Ring: Attack quality raises nothing; Tul's raises Cold Damage and the resistances.
         let cat = &ring["catalysts"];
         assert_eq!(cat["current"], "Reaver Catalyst", "{cat}");

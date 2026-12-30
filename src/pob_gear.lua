@@ -106,6 +106,18 @@ local function tagsFor(item, line)
 		end
 		return #single > 0 and single or some
 	end
+	-- A unique's mod is no candidate on a rare or magic item when a mod of
+	-- its own kind writes the line: an Alloy's "Gain #% of Elemental Damage
+	-- as Extra Cold Damage" has no tags in the game's data, and borrowing the
+	-- unique's Cold made it count for an Affinity it does not count for
+	-- (MN, 2026-12-30: "8 of 7" was 7).
+	if item and item.rarity ~= "UNIQUE" and item.rarity ~= "RELIC" then
+		local own = { }
+		for _, c in ipairs(found) do
+			if c.from ~= "Exclusive" then own[#own + 1] = c end
+		end
+		if #own > 0 then found = own end
+	end
 	local from = tagged(mine)
 	if #from == 0 then from = tagged(found) end
 	if #from == 0 then return { } end

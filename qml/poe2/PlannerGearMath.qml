@@ -201,7 +201,7 @@ Item {
                             text: (affCard.empty
                                     ? "No worn piece has a mod with the " + affCard.aff.tag + " tag: no step is on. " + affCard.aff.need + " pieces with such a mod turn on every step."
                                     : affCard.aff.count >= affCard.aff.need
-                                    ? (affCard.aff.spare > 0 ? "Every step is on, with " + affCard.aff.spare + " to spare." : "Every step is on, none to spare: every piece below must keep a " + affCard.aff.tag + " mod.")
+                                    ? (affCard.aff.spare > 0 ? "Every step is on, with " + affCard.aff.spare + " to spare: " + (affCard.aff.spare > 1 ? "any " + affCard.aff.spare + " of the pieces below may go, not more." : "any ONE of the pieces below may go, not two.") : "Every step is on, none to spare: every piece below must keep a " + affCard.aff.tag + " mod.")
                                     : (affCard.aff.need - affCard.aff.count) + " more pieces with a " + affCard.aff.tag + " mod turn on every step.")
                                 + "  From " + affCard.aff.jewel + "."
                             color: affCard.aff.count >= affCard.aff.need ? Theme.accentLight() : Theme.muted()
@@ -266,7 +266,7 @@ Item {
                                             Tag {
                                                 id: careTag
                                                 anchors.right: parent.right
-                                                text: affCard.tight ? "KEEP " + affCard.aff.tag.toUpperCase() : "SPARE"
+                                                text: affCard.tight ? "KEEP " + affCard.aff.tag.toUpperCase() : "COUNTS"
                                                 tint: affCard.tight ? Theme.red : Theme.accent()
                                             }
                                         }
@@ -287,7 +287,7 @@ Item {
                                             width: countedCol.width
                                             leftPadding: 12
                                             wrapMode: Text.WordWrap
-                                            text: (affCard.tight ? "Swap it only for a piece that has a " + affCard.aff.tag + " mod, or a step goes. " : "One of your spare pieces: it may go without losing a step. ")
+                                            text: (affCard.tight ? "Swap it only for a piece that has a " + affCard.aff.tag + " mod, or a step goes. " : (affCard.aff.spare > 1 ? "Counts for a step. Up to " + affCard.aff.spare + " of these pieces may go; each one beyond that costs a step. " : "Counts for a step. This one may go only if all the others stay. "))
                                                 + (counted.many > 1 ? counted.many + " of its lines carry " + affCard.aff.tag + ": crafting one away still leaves it counted."
                                                    : "Only this one line carries " + affCard.aff.tag + ": take care when crafting it away.")
                                             color: Theme.muted()

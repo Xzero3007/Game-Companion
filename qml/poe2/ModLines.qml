@@ -52,7 +52,7 @@ Column {
         const n = l.note || ""
         const kinds = { "corrupted": "A corrupted mod", "desecrated": "A desecrated mod", "Bloodmark": "A Bloodmark mod",
             "rune": "A rune's mod", "special mod": "A special mod", "jewel mod": "A jewel mod", "flask mod": "A flask mod", "charm mod": "A charm mod" }
-        if (n === "from an Alloy") return "From an Alloy: an Alloy brings its own mod, which has no tier."
+        if (n === "from an Alloy") return "From an Alloy: an Alloy brings its own mod. It has no tier and, in the game's data, no tags, so it counts for no Affinity."
         if (n === "from an essence") return "From an essence: an essence's own mod has no tier."
         if (n === "Abyssal Lord") return "An Abyssal Lord's mod: it has no tier."
         if (n === "not a roll here") return "This mod does not roll on this base (an old mod or another base's), so it has no tier."
