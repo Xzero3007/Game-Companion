@@ -1116,7 +1116,16 @@ Item {
         cursorShape: win.pointerIdle ? Qt.BlankCursor : Qt.ArrowCursor
         property string streak: ""
         property int streakSum: 0
-        readonly property int step: Math.max(1, win.keyPrefs.seek_step || 10)
+        // 10 s, as the bar's « 10 / 10 » and the sketch MN said yes to
+        // (the keys keep their own step from Settings).
+        readonly property int step: 10
+        // A click that only closes an open menu neither pauses nor jumps
+        // (QA, 0.8.159).
+        property bool closedMenu: false
+        onPressed: {
+            closedMenu = win.anyPicker
+            if (closedMenu) win.closePickers()
+        }
         function third(x) { return x < width / 3 ? "back" : x > width * 2 / 3 ? "on" : "middle" }
         function jump(side) {
             if (!win.seekable || video.duration <= 0) return
@@ -1129,6 +1138,7 @@ Item {
             streakTimer.restart()
         }
         onClicked: (m) => {
+            if (closedMenu) return
             const side = third(m.x)
             // Within a run of jumps a single click jumps again.
             if (streakTimer.running && side === streak) { tapTimer.stop(); jump(side); return }
@@ -1136,6 +1146,7 @@ Item {
         }
         onDoubleClicked: (m) => {
             tapTimer.stop()
+            if (closedMenu) return
             const side = third(m.x)
             if (side === "middle") win.toggleFullScreen()
             else jump(side)

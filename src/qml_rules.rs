@@ -211,6 +211,8 @@ fn the_video_picture_pauses_on_a_click_and_jumps_on_a_double_click() {
     assert!(block.contains("onDoubleClicked") && block.contains("tapTimer.stop()"), "a double click cancels the pause");
     assert!(block.contains("win.toggleFullScreen()") && block.contains("jump(side)"), "middle: full screen, sides: jump");
     assert!(block.contains("enabled: !Companion.locked"), "locked, clicks go through");
+    assert!(block.contains("readonly property int step: 10"), "a double click jumps 10 s, as the bar's buttons");
+    assert!(block.contains("if (closedMenu) return"), "a click that closes a menu does not pause");
     assert!(src.contains("anchors.topMargin: win.compact ? 0 : -12"), "the seek bar's hit area is 28 px");
     assert!(src.contains("height: timeLine.hot ? 14 : 10"), "the seek bar is 10 px, 14 under the pointer");
 }
