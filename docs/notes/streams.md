@@ -42,8 +42,18 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
     (`trend_gap`); what came so far shows meanwhile.
   - Feeds answering 404: their videos tab at most every 3 h per channel
     (`tab_at` in the feed cache, `tab_looks_due`).
-  - Feeds are asked only by the open Subscriptions tab, at most every 15
-    min per channel, as before. Lengths stay local (the TV sync is
+  - Subscriptions complete (MN, 2026-12-30, "viel zu wenig" new videos,
+    140 of 160 channels without an answer; "Ja, in beiden Apps"): when most
+    feeds fail (`feeds_down`) the burst ends; the channels that didn't
+    answer are asked once each in the background, 3 every 30 s
+    (`catch_up`: feed, else the videos tab as above), it ends after 9
+    failures in a row. "N channels still to come" under the list. No limit
+    of 120 channels any more (`MAX_CHANNELS` 1000). With Shorts hidden, a
+    feed half full of Shorts also asks `playlist_id=UULF…` (regular videos
+    only, not documented by YouTube; `youtube_long_feed`); at most 50 videos
+    and 25 Shorts are kept per channel.
+  - Feeds are asked by the open Subscriptions tab, at most every 15
+    min per channel, as before; only `catch_up` goes on after it closes. Lengths stay local (the TV sync is
     unchanged).
   - HDR badges only from playing (MN 2026-12-06, "Nur beim Abspielen"):
     `yt_hdr` no longer looks at list videos (that was one player request

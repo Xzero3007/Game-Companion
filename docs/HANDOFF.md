@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.161 beta (2026-12-30): #356 PR 356: YouTube subscriptions catch up on channels that did not answer.
 - 0.8.160 beta (2026-12-30): #354 PR 354: double click jumps 10 s, a click that closes a menu does not pause.
 - 0.8.159 beta (2026-12-30): #352 PR 352: video window playlist menu, click pauses, double click jumps, grab frame, share links.
 - 0.8.158 beta (2026-12-30): #350 Shader row: NVIDIA cache size, separate shaders option, badge stays until cleared.
