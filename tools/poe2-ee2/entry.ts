@@ -656,7 +656,9 @@ export function searchExact(row: number) {
       sources: [{ modifier: mod, stat: ps, contributes: ps.roll ? { value, min: up(ps.roll.min), max: up(ps.roll.max) } : undefined }] as any,
       disabled: false,
     };
-    if (ps.roll) filter.roll = { value, min: value, max: "", default: { min: value, max: value }, dp: !!ps.roll.dp, isNegated: false, tradeInvert: !!(ps.stat.trade && ps.stat.trade.inverted) };
+    // The least asked for: the tier's lowest roll, as EE2 sets it for the other lines.
+    const least = ps.roll && typeof ps.roll.min === "number" && up(ps.roll.min) <= value ? up(ps.roll.min) : value;
+    if (ps.roll) filter.roll = { value, min: least, max: "", default: { min: least, max: value }, dp: !!ps.roll.dp, isNegated: false, tradeInvert: !!(ps.stat.trade && ps.stat.trade.inverted) };
     stats.push(filter);
   }
   return view();
@@ -720,7 +722,7 @@ function modsOf(item: ParsedItem, stats: StatFilter[]): ModRow[] {
     r.folded = f.folded;
     // A mod of two lines: the stat lines that search for its other lines
     // (the staff's "extra Cold Damage" and "Cast Speed" of one alloy mod).
-    if (r.mod) stats.forEach((st, i) => {
+    if (r.mod && r.lines.length > 1) stats.forEach((st, i) => {
       const tag = st.tag as string;
       if (i !== r.filter && tag !== "property" && tag !== "pseudo" && (st.sources || []).some((x) => x.modifier === r.mod)) r.more.push(i);
     });
@@ -1154,7 +1156,10 @@ function tidy(req: any): any {
 }
 function request(c: Checked, stats?: StatFilter[]): any {
   const p = preset(c);
-  const req: any = createTradeRequest(p.filters, (stats || p.stats).concat(nots.get(p) || []), c.item);
+  // A line the trade site has no number for cannot be asked: it must not
+  // stop the whole search.
+  const known = (x: StatFilter) => !!x.tradeId && x.tradeId.length > 0;
+  const req: any = createTradeRequest(p.filters, (stats || p.stats).concat(nots.get(p) || []).filter(known), c.item);
   sanctFilter(c, req);
   fractFilter(c, req);
   socketFilter(c, req);
@@ -1165,7 +1170,7 @@ function request(c: Checked, stats?: StatFilter[]): any {
   // The choice groups: their lines are left out of the must-haves and
   // written as EE2 writes them, then put into one "count" group each.
   if (!req || !req.query) return req;
-  const all = p.stats.concat(nots.get(p) || []);
+  const all = p.stats.concat(nots.get(p) || []).filter(known);
   const chosen = all.filter((x) => setNo(x) > 0 && !x.disabled);
   if (!chosen.length) return tidy(req);
   const must: any = createTradeRequest(p.filters, all.filter((x) => chosen.indexOf(x) < 0), c.item);

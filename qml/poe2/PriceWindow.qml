@@ -240,6 +240,9 @@ Panel {
         const linked = {}
         // Index loops: no array iterators in Qt's JavaScript (0.8.43 crashed in one).
         for (let k = 0; k < mods.length; k++) if (mods[k].filter !== null) linked[mods[k].filter] = true
+        // A mod of two lines: its further lines stand right under it, each
+        // with its own tick box (not in a group of their own further down).
+        for (let k = 0; k < mods.length; k++) if (mods[k].filter !== null && mods[k].group !== "lines") for (let i = 0; i < (mods[k].more || []).length; i++) linked[mods[k].more[i]] = true
         for (let n = 0; n < order.length; n++) {
             const g = order[n]
             let list = []
@@ -257,13 +260,17 @@ Panel {
                     list.push({ mod: m, stat: s })
                 }
                 if (list.length === 0) continue
-                out.push({ key: g.key, set: g.set, min: info ? info.min : 1, count: info ? info.count : 0, title: "GROUP " + win.setNames[g.set] + " · AT LEAST " + (info ? info.min : 1) + " OF THESE", stats: list, first: out.length === 0 })
+                out.push({ key: g.key, set: g.set, min: info ? info.min : 1, count: info ? info.count : 0, title: "GROUP " + win.setNames[g.set] + " · AT LEAST " + (info ? info.min : 1) + " OF THESE " + list.length, stats: list, first: out.length === 0 })
                 continue
             }
             if (mods.length > 0 && (g.key === "fixed" || g.key === "prefix" || g.key === "suffix")) {
                 const own = mods.filter(function (m) { return m.group === g.key && !(m.filter !== null && v.stats[m.filter].set > 0) })
                 count = mods.filter(function (m) { return m.group === g.key }).length
-                list = own.map(function (m) { return { mod: m, stat: m.filter !== null ? v.stats[m.filter] : null } })
+                for (let k = 0; k < own.length; k++) {
+                    const m = own[k]
+                    list.push({ mod: m, stat: m.filter !== null ? v.stats[m.filter] : null })
+                    if (m.filter !== null) for (let i = 0; i < (m.more || []).length; i++) if (v.stats[m.more[i]].set === 0) list.push({ mod: null, stat: v.stats[m.more[i]] })
+                }
             } else {
                 const all = v.stats.filter(function (s) {
                     if (linked[s.index] || s.set > 0) return false
@@ -282,7 +289,10 @@ Panel {
     // A mod's lines as the game's advanced copy writes them: the rolled
     // value, the tier's range dim in brackets.
     function modText(m) {
-        return m.lines.map(function (l) {
+        // A mod of several lines with a stat line for each shows its first
+        // line here; the others stand under it.
+        const lines = m.filter !== null && m.more && m.more.length > 0 && m.more.length === m.lines.length - 1 ? [m.lines[0]] : m.lines
+        return lines.map(function (l) {
             return l.parts.map(function (p) {
                 const t = String(p.t).replace(/&/g, "&amp;").replace(/</g, "&lt;")
                 return p.range ? "<font color=\"#8d8996\">(" + t + ")</font>" : t
@@ -1060,7 +1070,7 @@ Panel {
                                             wrapMode: Text.WordWrap
                                             text: row.md
                                                 ? win.modText(row.md) + (row.md.note ? "  <font color=\"#8d8996\">(" + row.md.note + ")</font>" : "") + (row.md.folded ? "  <font color=\"#8d8996\">(" + (row.md.folded === "totals" ? (row.md.exact ? "in TOTALS · tick for this exact line" : "searched under TOTALS") : (row.md.exact ? "in VALUES · tick for this exact line" : "searched under VALUES")) + ")</font>" : "")
-                                                : win.lineText(row.st) + (win.secondLines[row.st.index] ? "  <font color=\"#8d8996\">(second line of a mod above, searched on its own)</font>" : "") + (row.st.note ? "  <font color=\"#8d8996\">(" + row.st.note + ")</font>" : "") + (row.st.hidden ? "  <font color=\"#8d8996\">(" + row.st.hidden + ")</font>" : "")
+                                                : win.lineText(row.st) + (win.secondLines[row.st.index] ? "  <font color=\"#8d8996\">(same mod as the line above)</font>" : "") + (row.st.note ? "  <font color=\"#8d8996\">(" + row.st.note + ")</font>" : "") + (row.st.hidden ? "  <font color=\"#8d8996\">(" + row.st.hidden + ")</font>" : "")
                                             textFormat: Text.StyledText
                                             color: row.off ? Theme.muted() : Theme.text()
                                             font.family: Theme.body
@@ -1087,7 +1097,8 @@ Panel {
                                         // Any line: into a choice group (A, then B, C), or back to the must-haves.
                                         Chip {
                                             visible: !!row.st && row.st.group !== "properties"
-                                            text: !row.st || row.st.set === 0 ? "One of" : row.st.set === 3 ? "Must" : "To " + win.setNames[row.st.set + 1]
+                                            text: !row.st || row.st.set === 0 ? "One of" : win.setNames[row.st.set] + " → " + (row.st.set < 3 ? win.setNames[row.st.set + 1] : "Must")
+                                            on: !!row.st && row.st.set > 0
                                             onClicked: win.store.setGroup(row.st.index, (row.st.set + 1) % 4)
                                         }
                                         Chip {

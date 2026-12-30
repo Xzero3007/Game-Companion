@@ -18811,12 +18811,13 @@ var EE2 = (() => {
         }],
         disabled: false
       };
+      const least = ps.roll && typeof ps.roll.min === "number" && up(ps.roll.min) <= value ? up(ps.roll.min) : value;
       if (ps.roll) filter.roll = {
         value,
-        min: value,
+        min: least,
         max: "",
         default: {
-          min: value,
+          min: least,
           max: value
         },
         dp: !!ps.roll.dp,
@@ -19066,7 +19067,7 @@ var EE2 = (() => {
         const f = r.mod ? filterOf(r.mod, "") : filterOf(null, r.lines.length ? r.lines[0].text : "");
         r.filter = f.filter;
         r.folded = f.folded;
-        if (r.mod) stats.forEach((st2, i) => {
+        if (r.mod && r.lines.length > 1) stats.forEach((st2, i) => {
           const tag = st2.tag;
           if (i !== r.filter && tag !== "property" && tag !== "pseudo" && (st2.sources || []).some(x => x.modifier === r.mod)) r.more.push(i);
         });
@@ -19088,7 +19089,7 @@ var EE2 = (() => {
         const f = r.mod ? filterOf(r.mod, "") : filterOf(null, r.lines.length ? r.lines[0].text : "");
         r.filter = f.filter;
         r.folded = f.folded;
-        if (r.mod) stats.forEach((st2, i) => {
+        if (r.mod && r.lines.length > 1) stats.forEach((st2, i) => {
           const tag = st2.tag;
           if (i !== r.filter && tag !== "property" && tag !== "pseudo" && (st2.sources || []).some(x => x.modifier === r.mod)) r.more.push(i);
         });
@@ -19537,7 +19538,8 @@ var EE2 = (() => {
   }
   function request(c, stats) {
     const p = preset(c);
-    const req = createTradeRequest(p.filters, (stats || p.stats).concat(nots.get(p) || []), c.item);
+    const known2 = x => !!x.tradeId && x.tradeId.length > 0;
+    const req = createTradeRequest(p.filters, (stats || p.stats).concat(nots.get(p) || []).filter(known2), c.item);
     sanctFilter(c, req);
     fractFilter(c, req);
     socketFilter(c, req);
@@ -19545,7 +19547,7 @@ var EE2 = (() => {
     if (stats) return req;
     if (c.blank) blankFilters(c, req);
     if (!req || !req.query) return req;
-    const all = p.stats.concat(nots.get(p) || []);
+    const all = p.stats.concat(nots.get(p) || []).filter(known2);
     const chosen = all.filter(x => setNo(x) > 0 && !x.disabled);
     if (!chosen.length) return tidy(req);
     const must = createTradeRequest(p.filters, all.filter(x => chosen.indexOf(x) < 0), c.item);

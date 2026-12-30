@@ -686,7 +686,7 @@ handler can run before the binding has followed.
 **Choice groups, exact lines, catalyst quality, a tidy request (MN,
 2026-12-30, who still had to use the trade site).** Any stat line, the
 item's own too, can go into choice group A, B or C (`setGroup`, chip "One
-of" → "To B" → "To C" → "Must"); each group asks for at least N of its
+of", then "A → B", "B → C", "C → Must"); each group asks for at least N of its
 lines (`setGroupMin`) and is written as one trade "count" group: the
 request is made from the must-haves alone and each group's lines are
 written by EE2 on their own (`request`), no matching by id any more.
@@ -697,8 +697,11 @@ least) and the row then behaves like any other. With a catalyst the copy
 writes the roll before the quality ("— 35% Increased" in the mod's
 header); the row shows the value the item has (+4, 32%) and says the roll
 beside it. Lines and groups that are switched off are no longer sent
-(`tidy`): they stood on the trade site's page as greyed lines. A stat line
-that searches a second line of a mod shown above says so.
+(`tidy`): they stood on the trade site's page as greyed lines. A mod of
+two lines (an alloy's) shows its first line in its row and the others
+right under it, each with its own tick box. A line the trade site has no
+number for no longer stops the search (`request` leaves it out). Demos:
+`price,rosary`, `price,rosary,groups`, `price,mast` (items shaped as MN's).
 
 **A search without a base (MN, 2026-12-28).** With a kind chosen and no
 base, the picker's button reads "Search any <kind>": the first listed base
