@@ -172,7 +172,7 @@ Panel {
     // racing game; ,detail opens its first flagged part, ,launcherrunning
     // shows Steam running), games,suggestions, games,proton, games,launchown,
     // games,updates | games,updateloading | games,updated (,ask: PLAY pressed),
-    // games,starting, games,shaders[,ask|,run|,done|,fail] (the LAUNCH tab scrolled to its
+    // games,starting, games,shaders[,ask|,run|,done|,fail|,sep|,separate] (the LAUNCH tab scrolled to its
     // SHADER CACHE, in that state).
     property bool demoDetail: false
     property string demoShaders: ""
@@ -198,7 +198,7 @@ Panel {
         if (has("shaders")) {
             editing = find("steam:2483190") || null
             formPage = "launch"
-            demoShaders = has("ask") ? "ask" : has("run") ? "run" : has("done") ? "done" : has("fail") ? "fail" : "plain"
+            demoShaders = has("ask") ? "ask" : has("run") ? "run" : has("done") ? "done" : has("fail") ? "fail" : has("sep") ? "sep" : "plain"
             demoShadersTimer.start()
         } else if (has("launch") || has("suggestions")) {
             demoDetail = has("detail")

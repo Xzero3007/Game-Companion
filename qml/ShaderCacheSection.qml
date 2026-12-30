@@ -26,6 +26,12 @@ Column {
     /// Opened from the game's CLEAR SHADERS badge: scrolled here.
     property bool jump: false
     /// After a clear: back to the list, or start the game.
+    /// PROTON_LOCAL_SHADER_CACHE=1 (the LAUNCH tab knows): "" not offered
+    /// (no such suggestion for this game's Proton), "offer", "pending" (in
+    /// the options field, not saved yet), "on" (saved).
+    property string separate: ""
+    /// Asks the LAUNCH tab to put PROTON_LOCAL_SHADER_CACHE=1 into its field.
+    signal separateClicked
     signal backToGames
     signal playClicked
 
@@ -69,6 +75,9 @@ Column {
     onAskingChanged: revealTimer.restart()
     onClearingChanged: revealTimer.restart()
     onResultChanged: revealTimer.restart()
+    // (The options above change height once checked: again a bit later.)
+    onSeparateChanged: { revealTimer.restart(); revealLater.restart() }
+    Timer { id: revealLater; interval: 600; onTriggered: section.reveal() }
     Timer { id: revealTimer; interval: 50; onTriggered: section.reveal() }
     function reveal() {
         let f = parent
@@ -100,6 +109,7 @@ Column {
     /// Screenshots: shows a state without clearing anything.
     function demo(state) {
         if (state === "ask") asked = ["game"]
+        else if (state === "sep") separateClicked()
         else if (state === "run") { asked = allKinds; clearing = true; progress = 0.42 }
         else if (state === "done") { failed = false; result = "Done: 1.6 GB cleared. The game builds its shaders again, so it may stutter more at first." }
         else if (state === "fail") { failed = true; result = "Cleared 1.2 GB, but 1 place could not be removed: ~/.local/share/Steam/steamapps/shadercache/2694490: Permission denied (os error 13)" }
@@ -199,6 +209,94 @@ Column {
                 font.pixelSize: 12
             }
         }
+    }
+    // NVIDIA's own shaders for this game (MN, 2026-12-30): in the cache all
+    // games share, unless the game keeps its own (Steam's pre-caching or
+    // PROTON_LOCAL_SHADER_CACHE=1); only its own is cleared above.
+    Text { style: Theme.textStyle(); styleColor: Theme.shadow
+        width: parent.width
+        wrapMode: Text.WordWrap
+        visible: text.length > 0
+        text: {
+            if (!section.info) return ""
+            if (section.info.ownDriverCache || section.separate === "on")
+                return "The graphics driver keeps this game's shaders apart, in Steam's cache: \"Clear all shader caches\" clears them too."
+            if (!(section.info.shared > 0)) return ""
+            return "The graphics driver keeps this game's finished shaders in NVIDIA's cache that all games share ("
+                + section.size(section.info.shared) + "). The buttons leave it alone."
+        }
+        color: Theme.textSoft()
+        font.family: Theme.body
+        font.pixelSize: 12
+    }
+    Row {
+        visible: section.info !== null && !section.info.ownDriverCache && (section.separate === "offer" || section.separate === "pending")
+        width: parent.width
+        spacing: 10
+        TextButton {
+            id: separateButton
+            visible: section.separate === "offer"
+            height: 32
+            text: "Keep this game's shaders separate"
+            onClicked: section.separateClicked()
+        }
+        Text { style: Theme.textStyle(); styleColor: Theme.shadow
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - (separateButton.visible ? separateButton.width + 10 : 0)
+            wrapMode: Text.WordWrap
+            text: section.separate === "pending"
+                ? "PROTON_LOCAL_SHADER_CACHE=1 is in the launch options above: press SAVE. The next start builds the shaders once."
+                : "Adds PROTON_LOCAL_SHADER_CACHE=1: a cache of its own in Steam's folder, which the buttons can clear."
+            color: section.separate === "pending" ? Theme.accentLight() : Theme.textSoft()
+            font.family: Theme.body
+            font.pixelSize: 12
+        }
+    }
+    // CLEAR SHADERS in the Games tab after an update stays until a clear
+    // (MN, 2026-12-30: on for PoE 2, switchable for any game).
+    Item {
+        id: hintCheck
+        property bool checked: Games.shaderHint(section.game.id)
+        width: parent.width
+        height: 26
+        Rectangle {
+            id: hintBox
+            anchors.verticalCenter: parent.verticalCenter
+            width: 16
+            height: 16
+            color: hintCheck.checked ? Theme.accent() : "transparent"
+            border.color: hintCheck.checked ? Theme.accent() : Theme.track
+            HudIcon {
+                anchors.centerIn: parent
+                visible: hintCheck.checked
+                name: "check"
+                size: 13
+                lineWidth: 2.4
+                color: "#121116"
+            }
+        }
+        Text { style: Theme.textStyle(); styleColor: Theme.shadow
+            anchors.left: hintBox.right
+            anchors.leftMargin: 10
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            elide: Text.ElideRight
+            text: "After an update, show CLEAR SHADERS in Games until the shaders are cleared"
+            color: Theme.textSoft()
+            font.family: Theme.body
+            font.pixelSize: 12
+        }
+        PressArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                hintCheck.checked = !hintCheck.checked
+                Games.setShaderHint(section.game.id, hintCheck.checked)
+            }
+        }
+        Accessible.role: Accessible.CheckBox
+        Accessible.name: "Show CLEAR SHADERS after an update until cleared"
+        Accessible.checked: checked
     }
     Item { width: 1; height: 2 }
     // The two buttons.

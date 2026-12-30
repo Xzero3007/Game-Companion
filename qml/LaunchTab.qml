@@ -73,6 +73,30 @@ Column {
         info = i
     }
 
+    /// PROTON_LOCAL_SHADER_CACHE=1 for the SHADER CACHE part: "" when this
+    /// Proton build has no such suggestion, else offer / pending / on.
+    readonly property string localCacheState: {
+        if (own || !suggest) return ""
+        const has = (t) => /(^|\s)PROTON_LOCAL_SHADER_CACHE=1(\s|$)/.test(t)
+        if (has(savedText)) return "on"
+        if (has(field.text)) return "pending"
+        const s = (suggest.suggestions || []).find((x) => x.id === "local_shader_cache")
+        return s && s.available !== false ? "offer" : ""
+    }
+    /// Puts PROTON_LOCAL_SHADER_CACHE=1 into the field (as a suggestion
+    /// would), keeping what the field has; SAVE writes it.
+    function addLocalCache() {
+        const text = field.text
+        req.ask(Games.suggestions(game.id, text), (a) => {
+            if (!a || field.text !== text) return
+            const ids = (a.suggestions || []).filter((x) => x.applied).map((x) => x.id)
+            if (ids.indexOf("local_shader_cache") < 0) ids.push("local_shader_cache")
+            req.ask(Games.combineOptions(game.id, JSON.stringify(ids), text), (b) => {
+                if (b && b.error === "" && field.text === text) tab.setText(b.text)
+            })
+        })
+    }
+
     /// Screenshots: the SHADER CACHE part in a state (ask, run, done, fail).
     function demoShaders(state) {
         shaders.demo(state)
@@ -615,6 +639,8 @@ Column {
         id: shaders
         game: tab.game
         jump: tab.toShaders
+        separate: tab.localCacheState
+        onSeparateClicked: tab.addLocalCache()
         onBackToGames: tab.backToGames()
         onPlayClicked: tab.playClicked()
         width: parent.width
