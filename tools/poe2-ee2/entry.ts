@@ -156,6 +156,8 @@ interface Checked {
   league: string;
   /** How many of the "at least N of these" mods are asked for. */
   anyMin: number;
+  /** The same for choice groups 2 and 3. */
+  setMins?: Record<number, number>;
   /** The uniques an unidentified unique can be (empty when it is known). */
   choices: Data.BaseType[];
   /** Made from a chosen base instead of a copied item (the search from nothing). */
@@ -366,6 +368,7 @@ export function view(): any {
     baseValues: valueView(c),
     stats: p.stats.map((s: StatFilter, i: number) => ({
       index: i,
+      set: setNo(s),
       text: s.text,
       tag: s.tag,
       hidden: s.hidden ? hiddenWhy(s.hidden) : "",
@@ -381,7 +384,9 @@ export function view(): any {
       ...wantedOf(s),
     })),
     // The "at least N of these" group: N and how many mods are in it.
-    anyMin: Math.min(c.anyMin, Math.max(1, anyStats(c).length)),
+    anyMin: setMin(c, 1),
+    // The choice groups in use: { n, min, count }.
+    sets: [1, 2, 3].map((n) => ({ n, min: setMin(c, n), count: anyStats(c, n).length })).filter((x) => x.count > 0),
     anyCount: anyStats(c).length,
     // A unique's rolls in their ranges, a weapon's damage per second, and
     // the ticked lines' minimums 15% lower ("nobody sells one like this").
@@ -609,6 +614,52 @@ interface ModRow {
   folded: string;
   /** The mod's tags as the advanced copy names them ("Life", "Defences"). */
   tags: string[];
+  /** Other stat lines that search for a further line of this mod. */
+  more: number[];
+  /** Said beside the line ("24 before the 35% quality"). */
+  note: string;
+  /** Counted in a total or the values, and searchable as its own line too (`searchExact`). */
+  exact: boolean;
+}
+// The mods behind the rows of the last view, for `searchExact`.
+let rowMods: any[] = [];
+function exactId(mod: any, ps: any): string {
+  const ids = ps && ps.stat && ps.stat.trade ? ps.stat.trade.ids : null;
+  if (!ids) return "";
+  const own = ids[String(mod.info.type)] || ids.explicit;
+  return own && own.length ? String(own[0]) : "";
+}
+/**
+ * A mod EE2 only counts in a total or in the item's values becomes a
+ * line of its own (MN, 2026-12-30: every mod on the item must be
+ * searchable as it stands, nothing barred): its stats are added as lines
+ * with the item's values as the least.
+ */
+export function searchExact(row: number) {
+  if (!current) return view();
+  const mod = rowMods[row];
+  if (!mod) return view();
+  const stats = preset(current).stats;
+  for (let k = 0; k < mod.stats.length; k++) {
+    const ps = mod.stats[k];
+    const id = exactId(mod, ps);
+    if (!id || stats.some((x) => x.tradeId[0] === id && (x.sources || []).some((y) => y.modifier === mod))) continue;
+    const incr = mod.info.rollIncr ? Number(mod.info.rollIncr) : 0;
+    const raw = ps.roll ? ps.roll.value : 0;
+    const up = (x: number) => ps.roll && incr > 0 && !ps.roll.unscalable ? Math.trunc((x + (x * incr) / 100 + Number.EPSILON) * (ps.roll.dp ? 100 : 1)) / (ps.roll.dp ? 100 : 1) : x;
+    const value = up(raw);
+    const filter: StatFilter = {
+      tradeId: [id],
+      statRef: ps.stat.ref,
+      text: ps.stat.ref,
+      tag: String(mod.info.type) as any,
+      sources: [{ modifier: mod, stat: ps, contributes: ps.roll ? { value, min: up(ps.roll.min), max: up(ps.roll.max) } : undefined }] as any,
+      disabled: false,
+    };
+    if (ps.roll) filter.roll = { value, min: value, max: "", default: { min: value, max: value }, dp: !!ps.roll.dp, isNegated: false, tradeInvert: !!(ps.stat.trade && ps.stat.trade.inverted) };
+    stats.push(filter);
+  }
+  return view();
 }
 function modsOf(item: ParsedItem, stats: StatFilter[]): ModRow[] {
   const out: ModRow[] = [];
@@ -637,7 +688,7 @@ function modsOf(item: ParsedItem, stats: StatFilter[]): ModRow[] {
         const m = l.match(/^(.*\S) \(([^()]+)\)$/);
         if (!m || !/^(rune|added rune|enchant|implicit|Rune|Verzauberung|implizit)$/i.test(m[2])) continue;
         const text = m[1];
-        out.push({ group: "fixed", name: "", tier: null, lines: [line(text)], tags: [], ...filterOf(null, text) });
+        out.push({ group: "fixed", name: "", tier: null, lines: [line(text)], tags: [], more: [], note: "", exact: false, ...filterOf(null, text) });
       }
       continue;
     }
@@ -654,7 +705,7 @@ function modsOf(item: ParsedItem, stats: StatFilter[]): ModRow[] {
         const gen = mod ? mod.info.generation : undefined;
         const group = gen === "prefix" || gen === "suffix" ? gen : type === "explicit" || type === "" ? "lines" : "fixed";
         const tierNo = mod && typeof mod.info.tier === "number" ? mod.info.tier : tier;
-        row = { group, name, tier: tierNo, lines: [], filter: null, folded: "", tags: mod && mod.info.tags ? mod.info.tags.slice() : [], mod } as any;
+        row = { group, name, tier: tierNo, lines: [], filter: null, folded: "", tags: mod && mod.info.tags ? mod.info.tags.slice() : [], more: [], note: "", exact: false, mod } as any;
         out.push(row!);
         continue;
       }
@@ -667,9 +718,35 @@ function modsOf(item: ParsedItem, stats: StatFilter[]): ModRow[] {
     const f = r.mod ? filterOf(r.mod, "") : filterOf(null, r.lines.length ? r.lines[0].text : "");
     r.filter = f.filter;
     r.folded = f.folded;
-    delete r.mod;
+    // A mod of two lines: the stat lines that search for its other lines
+    // (the staff's "extra Cold Damage" and "Cast Speed" of one alloy mod).
+    if (r.mod) stats.forEach((st, i) => {
+      const tag = st.tag as string;
+      if (i !== r.filter && tag !== "property" && tag !== "pseudo" && (st.sources || []).some((x) => x.modifier === r.mod)) r.more.push(i);
+    });
+    // The copy writes the roll before a catalyst's quality, the game's
+    // tooltip and the search the value with it (MN, 2026-12-30: "+3" read
+    // where the item has +4): the line shows what the item has, the roll
+    // is said beside it.
+    const st = r.filter !== null ? stats[r.filter] : null;
+    const incr = r.mod && (r.mod.info as any).rollIncr ? Number((r.mod.info as any).rollIncr) : 0;
+    if (st && st.roll && r.lines.length === 1 && incr > 0) {
+      const first = r.lines[0].parts[0];
+      const nums = r.lines[0].text.match(/\d+(?:\.\d+)?/g) || [];
+      const m = first && !first.range ? first.t.match(/^(\D*)(\d+(?:\.\d+)?)/) : null;
+      if (nums.length === 1 && m && Number(m[2]) !== st.roll.value && st.roll.value > Number(m[2])) {
+        first.t = m[1] + String(st.roll.value) + first.t.slice(m[0].length);
+        r.lines[0].text = r.lines[0].text.replace(m[2], String(st.roll.value));
+        r.note = m[2] + " before the " + incr + "% quality";
+      }
+    }
+    r.exact = !!r.mod && r.filter === null && r.folded !== "" && r.mod.stats.some((ps: any) => exactId(r.mod, ps) !== "");
   }
-  return out.filter((r) => r.lines.length > 0);
+  const shown = (out as any[]).filter((r) => r.lines.length > 0);
+  rowMods = shown.map((r) => r.mod || null);
+  shown.forEach((r, i) => { r.at = i; });
+  for (const r of shown) delete r.mod;
+  return shown;
 }
 // A line split into the rolled text and the tier's ranges: "+33(31-35)%"
 // becomes "+33", range "31–35", "%".
@@ -699,7 +776,7 @@ function sameLine(template: string, text: string) {
 function wantedOf(s: StatFilter): { added: boolean; any?: boolean; side?: string; note?: string; group?: string } {
   const a = added.get(s);
   if (!a) return { added: false };
-  return { added: true, any: a.any, side: a.side, note: a.note, group: a.any ? "anyof" : "wanted" };
+  return { added: true, any: setNo(s) > 0, side: a.side, note: a.note, group: setNo(s) > 0 ? "anyof" : "wanted" };
 }
 
 function placeOf(s: StatFilter): { group: string; tier: number | null; low: number | null; high: number | null } {
@@ -819,7 +896,8 @@ export function addStat(spec: { hash: number; text: string; min: number | null; 
       tradeInvert: !!(known && known.trade && known.trade.inverted),
     };
   }
-  added.set(filter, { any: !!spec.any, side: spec.side === "suffix" ? "suffix" : "prefix", note: spec.note || "" });
+  if (spec.any) setOf.set(filter, 1);
+  added.set(filter, { any: false, side: spec.side === "suffix" ? "suffix" : "prefix", note: spec.note || "" });
   stats.push(filter);
   return view();
 }
@@ -835,9 +913,7 @@ export function removeStat(index: number) {
 /** Moves a wanted mod between the must-haves and the "at least N of these" group. */
 export function setAny(index: number, any: boolean) {
   if (!current) return view();
-  const a = added.get(preset(current).stats[index]);
-  if (a) a.any = !!any;
-  return view();
+  return setGroup(index, any ? 1 : 0);
 }
 
 /** How many of the "at least N of these" mods an item must have. */
@@ -846,8 +922,43 @@ export function setAnyMin(n: number) {
   return view();
 }
 
-function anyStats(c: Checked): StatFilter[] {
-  return preset(c).stats.filter((s) => { const a = added.get(s); return !!a && a.any && !s.disabled; });
+// The choice groups (MN, 2026-12-30: "1 oder 2 von drei Mods", several
+// such groups, with the item's own mods too): any stat line can be put
+// into group 1, 2 or 3 (A, B, C in the window); each group asks for at
+// least N of its lines, as the trade site's "Count" group does.
+const setOf = new WeakMap<object, number>();
+const SETS = 3;
+function setNo(s: StatFilter): number {
+  const n = setOf.get(s);
+  if (n) return n;
+  const a = added.get(s);
+  return a && a.any ? 1 : 0;
+}
+function anyStats(c: Checked, n?: number): StatFilter[] {
+  return preset(c).stats.filter((s) => setNo(s) === (n || 1) && !s.disabled);
+}
+function setMin(c: Checked, n: number): number {
+  const want = n === 1 ? c.anyMin : (c.setMins && c.setMins[n]) || 1;
+  return Math.min(want, Math.max(1, anyStats(c, n).length));
+}
+/** Puts a stat line into choice group `n` (1 to 3), or back to the must-haves (0). */
+export function setGroup(index: number, n: number) {
+  if (!current) return view();
+  const s = preset(current).stats[index];
+  if (!s) return view();
+  const to = Math.max(0, Math.min(SETS, Math.floor(n) || 0));
+  const a = added.get(s);
+  if (a) a.any = false;
+  if (to) { setOf.set(s, to); s.disabled = false; } else setOf.delete(s);
+  return view();
+}
+/** How many of choice group `n`'s lines an item must have. */
+export function setGroupMin(n: number, min: number) {
+  if (!current) return view();
+  const v = Math.max(1, Math.floor(min) || 1);
+  if (n === 1) current.anyMin = v;
+  else { if (!current.setMins) current.setMins = {}; current.setMins[n] = v; }
+  return view();
 }
 
 /**
@@ -1021,6 +1132,26 @@ export function setExact(on: boolean) {
  * EE2's trade request with the "at least N of these" mods taken out of the
  * must-haves and put into a group of the trade site's kind "count".
  */
+/**
+ * Lines and groups that are switched off are left out of what is sent:
+ * they change nothing in the search, and on the trade site's page they
+ * stood as a long list of greyed lines beside what was really asked for
+ * (MN, 2026-12-30: "sehe ich auf der Trading Site, was sie versucht hat").
+ */
+function tidy(req: any): any {
+  const groups = req && req.query && req.query.stats;
+  if (!groups) return req;
+  const out: any[] = [];
+  for (let g = 0; g < groups.length; g++) {
+    if (groups[g].disabled) continue;
+    const filters = (groups[g].filters || []).filter((f: any) => !f.disabled);
+    if (!filters.length && groups[g].type !== "and") continue;
+    groups[g].filters = filters;
+    out.push(groups[g]);
+  }
+  req.query.stats = out.length ? out : [{ type: "and", filters: [] }];
+  return req;
+}
 function request(c: Checked, stats?: StatFilter[]): any {
   const p = preset(c);
   const req: any = createTradeRequest(p.filters, (stats || p.stats).concat(nots.get(p) || []), c.item);
@@ -1031,23 +1162,27 @@ function request(c: Checked, stats?: StatFilter[]): any {
   // A wider search of the value estimate: its own lines, no choice groups.
   if (stats) return req;
   if (c.blank) blankFilters(c, req);
-  const any = anyStats(c);
-  const groups = req && req.query && req.query.stats;
-  if (!any.length || !groups || !groups.length) return req;
-  const ids: Record<string, boolean> = {};
-  for (let i = 0; i < any.length; i++) ids[any[i].tradeId[0]] = true;
-  const moved: any[] = [];
-  for (let g = 0; g < groups.length; g++) {
-    if (groups[g].type !== "and" || !groups[g].filters) continue;
-    const keep: any[] = [];
-    for (let i = 0; i < groups[g].filters.length; i++) {
-      const f = groups[g].filters[i];
-      if (ids[f.id]) { moved.push(f); delete ids[f.id]; } else keep.push(f);
+  // The choice groups: their lines are left out of the must-haves and
+  // written as EE2 writes them, then put into one "count" group each.
+  if (!req || !req.query) return req;
+  const all = p.stats.concat(nots.get(p) || []);
+  const chosen = all.filter((x) => setNo(x) > 0 && !x.disabled);
+  if (!chosen.length) return tidy(req);
+  const must: any = createTradeRequest(p.filters, all.filter((x) => chosen.indexOf(x) < 0), c.item);
+  req.query.stats = must && must.query ? must.query.stats : req.query.stats;
+  for (let n = 1; n <= SETS; n++) {
+    const list = anyStats(c, n);
+    if (!list.length) continue;
+    const part: any = createTradeRequest(p.filters, list, c.item);
+    const lines: any[] = [];
+    const groups = part && part.query && part.query.stats ? part.query.stats : [];
+    for (let g = 0; g < groups.length; g++) {
+      if (groups[g].type !== "and" && groups[g].type !== "count") continue;
+      for (let i = 0; i < (groups[g].filters || []).length; i++) if (String(groups[g].filters[i].id).indexOf("pseudo.pseudo_number_of") !== 0) lines.push(groups[g].filters[i]);
     }
-    groups[g].filters = keep;
+    if (lines.length) req.query.stats.push({ type: "count", value: { min: setMin(c, n) }, filters: lines });
   }
-  if (moved.length) groups.push({ type: "count", value: { min: Math.min(c.anyMin, moved.length) }, filters: moved });
-  return req;
+  return tidy(req);
 }
 
 /** Switches an item filter (item level, quality …) on or off, or sets its value. */

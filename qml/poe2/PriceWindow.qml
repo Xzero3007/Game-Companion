@@ -204,6 +204,15 @@ Panel {
     readonly property bool baseOpen: !ratesChosen && (choosing || (store !== null && store.demo.indexOf("new") >= 0 && store.demo.indexOf("price") >= 0)) && !showSettings
     onBaseOpenChanged: if (baseOpen && store) store.loadBases()
     Component.onCompleted: if (baseOpen && store) store.loadBases()
+    readonly property var setNames: ["", "A", "B", "C"]
+    /// Stat lines that search for a further line of a mod shown above
+    /// (a mod of two lines), by their index.
+    readonly property var secondLines: {
+        const out = {}
+        const mods = v && v.mods ? v.mods : []
+        for (let k = 0; k < mods.length; k++) for (let i = 0; i < (mods[k].more || []).length; i++) out[mods[k].more[i]] = true
+        return out
+    }
     readonly property var corruptNames: ({ no: "Not corrupted", yes: "Corrupted", twice: "Twice corrupted", any: "Corrupted or not" })
     readonly property var corruptNext: ({ no: "yes", yes: "twice", twice: "any", any: "no" })
     readonly property bool tiersShown: store && store.showTiers && v !== null && ((v.mods || []).some(function (m) { return m.tier !== null }) || v.stats.some(function (s) { return s.tier !== null || s.low !== null }))
@@ -220,7 +229,8 @@ Panel {
             { key: "lines", title: v.rarity === "Unique" ? "MODS" : "LINES" },
             // Mods the person added from the base's possible ones.
             { key: "wanted", title: "WANTED" },
-            { key: "anyof", title: "AT LEAST " + v.anyMin + " OF THESE" },
+            // The choice groups: at least N of each one's lines.
+            { key: "anyof1", set: 1 }, { key: "anyof2", set: 2 }, { key: "anyof3", set: 3 },
             { key: "totals", title: "TOTALS" }
         ]
         const out = []
@@ -234,13 +244,29 @@ Panel {
             const g = order[n]
             let list = []
             let count = 0
+            if (g.set) {
+                // A group's lines, the item's own mods among them with their rows.
+                const sets = v.sets || []
+                let info = null
+                for (let k = 0; k < sets.length; k++) if (sets[k].n === g.set) info = sets[k]
+                for (let k = 0; k < v.stats.length; k++) {
+                    const s = v.stats[k]
+                    if (s.set !== g.set) continue
+                    let m = null
+                    for (let j = 0; j < mods.length; j++) if (mods[j].filter === s.index) m = mods[j]
+                    list.push({ mod: m, stat: s })
+                }
+                if (list.length === 0) continue
+                out.push({ key: g.key, set: g.set, min: info ? info.min : 1, count: info ? info.count : 0, title: "GROUP " + win.setNames[g.set] + " · AT LEAST " + (info ? info.min : 1) + " OF THESE", stats: list, first: out.length === 0 })
+                continue
+            }
             if (mods.length > 0 && (g.key === "fixed" || g.key === "prefix" || g.key === "suffix")) {
-                const own = mods.filter(function (m) { return m.group === g.key })
-                count = own.length
+                const own = mods.filter(function (m) { return m.group === g.key && !(m.filter !== null && v.stats[m.filter].set > 0) })
+                count = mods.filter(function (m) { return m.group === g.key }).length
                 list = own.map(function (m) { return { mod: m, stat: m.filter !== null ? v.stats[m.filter] : null } })
             } else {
                 const all = v.stats.filter(function (s) {
-                    if (linked[s.index]) return false
+                    if (linked[s.index] || s.set > 0) return false
                     if (mods.length > 0 && g.key === "lines") return s.group === "lines" || s.group === "fixed" || s.group === "prefix" || s.group === "suffix"
                     return s.group === g.key
                 })
@@ -975,9 +1001,9 @@ Panel {
                                     anchors.bottom: parent.bottom
                                     anchors.bottomMargin: 1
                                     spacing: 4
-                                    visible: groupBox.modelData.key === "anyof" && win.v !== null
-                                    Chip { text: "−"; onClicked: if (win.v.anyMin > 1) win.store.setAnyMin(win.v.anyMin - 1) }
-                                    Chip { text: "+"; onClicked: if (win.v.anyMin < win.v.anyCount) win.store.setAnyMin(win.v.anyMin + 1) }
+                                    visible: !!groupBox.modelData.set && win.v !== null
+                                    Chip { text: "−"; onClicked: if (groupBox.modelData.min > 1) win.store.setGroupMin(groupBox.modelData.set, groupBox.modelData.min - 1) }
+                                    Chip { text: "+"; onClicked: if (groupBox.modelData.min < groupBox.modelData.count) win.store.setGroupMin(groupBox.modelData.set, groupBox.modelData.min + 1) }
                                 }
                                 Text {
                                     anchors.right: parent.right
@@ -1007,14 +1033,16 @@ Panel {
                                     // The mod's tags, in their colours.
                                     readonly property var tags: win.store ? win.store.tagsOf(st, md) : []
                                     readonly property bool hasRange: !!st && (st.value !== null && st.group !== "totals" || st.min !== null)
-                                    Rectangle { anchors.fill: parent; color: statMouse.containsMouse && row.st ? Qt.rgba(1, 1, 1, 0.04) : "transparent" }
-                                    PressArea { id: statMouse; anchors.fill: parent; hoverEnabled: true; enabled: !!row.st; cursorShape: Qt.PointingHandCursor; onClicked: win.store.toggleStat(row.st.index) }
+                                    Rectangle { anchors.fill: parent; color: statMouse.containsMouse && (row.st || row.exact) ? Qt.rgba(1, 1, 1, 0.04) : "transparent" }
+                                    // A mod counted in a total can be ticked too: it then becomes a line of its own.
+                                    readonly property bool exact: !st && !!md && md.exact === true
+                                    PressArea { id: statMouse; anchors.fill: parent; hoverEnabled: true; enabled: !!row.st || row.exact; cursorShape: Qt.PointingHandCursor; onClicked: row.st ? win.store.toggleStat(row.st.index) : win.store.searchExact(row.md.at) }
                                     Rectangle {
                                         id: box
                                         x: 2
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: 12; height: 12
-                                        visible: !!row.st
+                                        visible: !!row.st || row.exact
                                         color: row.off ? "transparent" : Theme.accent()
                                         border.color: row.off ? "#5b5862" : Theme.accent()
                                     }
@@ -1031,8 +1059,8 @@ Panel {
                                             width: parent.width
                                             wrapMode: Text.WordWrap
                                             text: row.md
-                                                ? win.modText(row.md) + (row.md.folded ? "  <font color=\"#8d8996\">(" + (row.md.folded === "totals" ? "searched under TOTALS" : "searched under VALUES") + ")</font>" : "")
-                                                : win.lineText(row.st) + (row.st.note ? "  <font color=\"#8d8996\">(" + row.st.note + ")</font>" : "") + (row.st.hidden ? "  <font color=\"#8d8996\">(" + row.st.hidden + ")</font>" : "")
+                                                ? win.modText(row.md) + (row.md.note ? "  <font color=\"#8d8996\">(" + row.md.note + ")</font>" : "") + (row.md.folded ? "  <font color=\"#8d8996\">(" + (row.md.folded === "totals" ? (row.md.exact ? "in TOTALS · tick for this exact line" : "searched under TOTALS") : (row.md.exact ? "in VALUES · tick for this exact line" : "searched under VALUES")) + ")</font>" : "")
+                                                : win.lineText(row.st) + (win.secondLines[row.st.index] ? "  <font color=\"#8d8996\">(second line of a mod above, searched on its own)</font>" : "") + (row.st.note ? "  <font color=\"#8d8996\">(" + row.st.note + ")</font>" : "") + (row.st.hidden ? "  <font color=\"#8d8996\">(" + row.st.hidden + ")</font>" : "")
                                             textFormat: Text.StyledText
                                             color: row.off ? Theme.muted() : Theme.text()
                                             font.family: Theme.body
@@ -1056,10 +1084,11 @@ Panel {
                                         anchors.verticalCenter: parent.verticalCenter
                                         spacing: 4
                                         // A wanted mod: into the other group, or out again.
+                                        // Any line: into a choice group (A, then B, C), or back to the must-haves.
                                         Chip {
-                                            visible: !!row.st && row.st.added === true
-                                            text: row.st && row.st.any ? "Must" : "One of"
-                                            onClicked: win.store.setAny(row.st.index, !row.st.any)
+                                            visible: !!row.st && row.st.group !== "properties"
+                                            text: !row.st || row.st.set === 0 ? "One of" : row.st.set === 3 ? "Must" : "To " + win.setNames[row.st.set + 1]
+                                            onClicked: win.store.setGroup(row.st.index, (row.st.set + 1) % 4)
                                         }
                                         Chip {
                                             visible: !!row.st && row.st.added === true

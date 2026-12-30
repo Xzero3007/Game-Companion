@@ -180,6 +180,11 @@ QtObject {
         }
     }
     function unwant(i) { kit("removeStat", [i]).then(function (v) { if (v) view = v }, function () { }) }
+    /// A stat line into choice group n (1 to 3; 0 = back to the must-haves).
+    function setGroup(i, n) { result = null; kit("setGroup", [i, n]).then(function (v) { if (v) view = v }, function () { }) }
+    function setGroupMin(n, min) { result = null; kit("setGroupMin", [n, min]).then(function (v) { if (v) view = v }, function () { }) }
+    /// A mod counted in a total or the values, searched as its own line.
+    function searchExact(row) { result = null; kit("searchExact", [row]).then(function (v) { if (v) view = v }, function () { }) }
     function setAny(i, any) { kit("setAny", [i, any]).then(function (v) { if (v) view = v }, function () { }) }
     function setAnyMin(n) { kit("setAnyMin", [n]).then(function (v) { if (v) view = v }, function () { }) }
 
