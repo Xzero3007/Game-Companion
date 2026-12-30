@@ -14,7 +14,7 @@
   <WebUI>http://[IP]:[PORT:8765]/admin</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/Xzero3007/Game-Companion/beta/crates/tv-sync/unraid/gc-tv-sync.xml</TemplateURL>
   <Icon/>
-  <ExtraParams>--restart=unless-stopped</ExtraParams>
+  <ExtraParams>--restart=unless-stopped --read-only --tmpfs=/tmp:size=16m,mode=1777,noexec,nosuid,nodev --cap-drop=ALL --cap-add=CHOWN --cap-add=SETUID --cap-add=SETGID --security-opt=no-new-privileges:true --pids-limit=64 --memory=512m</ExtraParams>
   <PostArgs/>
   <CPUset/>
   <DonateText/>

@@ -22,12 +22,14 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 /// The apps the server knows: (name, release tag, APK file).
-pub const APPS: [(&str, &str, &str); 4] = [
+pub const APPS: [(&str, &str, &str); 5] = [
     ("tv", "tv-latest", "tv.apk"),
     ("micik", "micik-latest", "micik.apk"),
     ("kartal", "kartal-latest", "kartal.apk"),
     // MN's own Gadgetbridge, built by the hub from his fork (MN, 2026-12-08).
     ("gadgetbridge", "gadgetbridge-latest", "gadgetbridge.apk"),
+    // Signed on MN's PC; the app itself has no network, the hub fetches it.
+    ("aufgaben", "aufgaben-latest", "aufgaben.apk"),
 ];
 /// The repo the apps come from.
 const REPO: &str = "Xzero3007/Android-Handy-APP-Hub";

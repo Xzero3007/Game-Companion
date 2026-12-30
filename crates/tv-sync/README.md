@@ -9,8 +9,8 @@ YouTube or Twitch, so they can't block it.
 **Phone app updates** (Android-Handy-APP-Hub#26; that repo is private):
 with `GC_TV_SYNC_GITHUB_TOKEN` (or `GC_TV_SYNC_GITHUB_TOKEN_FILE`, a 0600
 file) set to a fine-grained token for that repo only, "Contents: Read", the
-server looks at the releases `tv-latest`, `micik-latest`, `kartal-latest` and
-`gadgetbridge-latest` on
+server looks at the releases `tv-latest`, `micik-latest`, `kartal-latest`,
+`gadgetbridge-latest` and `aufgaben-latest` on
 api.github.com at the start, every 30 minutes and on "Fetch now" on the
 admin page. It downloads `update.json`, and the APK only when its
 `versionCode` is higher (GitHub's redirect only to
@@ -19,6 +19,15 @@ without the token; at most 200 MB), and keeps it in `apps/<app>/` with
 its size and SHA-256. Devices ask `GET /v1/apps/<app>/update` and
 `GET /v1/apps/<app>/apk` (Range allowed) with their sync key. Without a
 token the server connects nowhere at all.
+
+**Update keys** (0.3.0): a key that reads the phone apps' updates and nothing
+else, for the phone's update hub. It may only `GET /v1/apps` (which updates
+are here) and `/v1/apps/<app>/update|apk`; the sync lists, `/v1/me`, the admin
+calls and the Gadgetbridge upload answer it 403. Made and removed one by one
+on the admin page ("Update keys") or with `add-update-key` /
+`remove-update-key`; shown once, with the link
+`gcupdates://add?url=…&key=…`. They are kept apart from the devices
+(`update_keys` in `devices.json`), so an older server doesn't know them at all.
 
 **Gadgetbridge data** (MN's own Gadgetbridge, built by the hub): the phone
 sends its whole database with `PUT /v1/gadgetbridge/db` (any sync key;
@@ -48,6 +57,11 @@ the project folder `tv-sync/anleitung-unraid.md`.
    `compose.yaml` with the Compose Manager plugin. The container runs as
    PUID:PGID (99:100); `start.sh` hands a root-owned data folder to them
    and drops root, for the server and console commands alike.
+   Template and compose file lock it down (0.3.0): read-only except `/data`
+   and a small `/tmp`, no Linux capabilities but the three `start.sh` needs
+   (the server itself has none), no way to gain any, at most 64 processes and
+   512 MB. A container made before needs the template's "Extra Parameters"
+   entered by hand (Docker → gc-tv-sync → Edit, Advanced View).
 2. Make the first key in the container's console, with the admin right:
 
    ```
@@ -85,7 +99,9 @@ gc-tv-sync add-device <profile> <name> [--url <address>] [--admin]
                                         address, or GC_TV_SYNC_PUBLIC_URL, a QR code)
 gc-tv-sync remove-device <profile> <name>
 gc-tv-sync admin <profile> <name> on|off
-gc-tv-sync devices                      profiles and their devices
+gc-tv-sync devices                      profiles and their devices, update keys
+gc-tv-sync add-update-key <name>        a key for app updates only (printed once)
+gc-tv-sync remove-update-key <name>
 gc-tv-sync add-profile <profile> [<display name>]
 gc-tv-sync rename-profile <profile> <display name>
 gc-tv-sync remove-profile <profile> --yes   (records kept in exports/ first)
