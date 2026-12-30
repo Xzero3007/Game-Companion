@@ -369,7 +369,7 @@ Column {
                     font.weight: Font.Bold
                     font.letterSpacing: 1.5
                 }
-                MouseArea {
+                PressArea {
                     id: saveMouse
                     anchors.fill: parent
                     hoverEnabled: true

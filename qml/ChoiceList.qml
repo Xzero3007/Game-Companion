@@ -76,7 +76,7 @@ Item {
                             font.family: Theme.body
                             font.pixelSize: 13
                         }
-                        MouseArea {
+                        PressArea {
                             id: rowMouse
                             anchors.fill: parent
                             hoverEnabled: true

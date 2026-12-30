@@ -184,7 +184,7 @@ Panel {
                 font.pixelSize: 11
                 font.weight: Font.Bold
                 font.letterSpacing: 1.5
-                MouseArea {
+                PressArea {
                     id: backMouse
                     anchors.fill: parent
                     anchors.margins: -6
@@ -443,7 +443,7 @@ Panel {
                                 font.family: Theme.body
                                 font.pixelSize: 10
                             }
-                            MouseArea {
+                            PressArea {
                                 id: rowMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
@@ -688,7 +688,7 @@ Panel {
                                 font.pixelSize: 15
                                 font.weight: Font.Bold
                             }
-                            MouseArea {
+                            PressArea {
                                 id: fightMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
@@ -708,7 +708,7 @@ Panel {
                                     lineWidth: 2.2
                                     color: removeMouse.containsMouse ? Theme.red : Theme.dim()
                                 }
-                                MouseArea {
+                                PressArea {
                                     id: removeMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
@@ -870,7 +870,7 @@ Panel {
                                 font.pixelSize: 11
                                 font.weight: Font.Bold
                             }
-                            MouseArea {
+                            PressArea {
                                 id: optMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
@@ -912,7 +912,7 @@ Panel {
             height: 2
             color: parent.current ? Theme.accent() : "transparent"
         }
-        MouseArea {
+        PressArea {
             id: tabMouse
             anchors.fill: parent
             hoverEnabled: true

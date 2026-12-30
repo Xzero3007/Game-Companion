@@ -245,7 +245,7 @@ Panel {
                 font.letterSpacing: 1
                 style: Theme.textStyle(); styleColor: Theme.shadow
             }
-            MouseArea {
+            PressArea {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 onClicked: { list.positionViewAtEnd(); panel.newCount = 0 }

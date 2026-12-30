@@ -73,7 +73,7 @@ Item {
         lineWidth: 2.2
         color: Theme.muted()
     }
-    MouseArea {
+    PressArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
         onClicked: dd.open = !dd.open

@@ -60,6 +60,6 @@ Item {
                 style: Theme.textStyle(); styleColor: Theme.shadow
             }
         }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: banner.shown = false }
+        PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: banner.shown = false }
     }
 }

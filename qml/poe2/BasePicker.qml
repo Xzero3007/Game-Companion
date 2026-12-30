@@ -421,7 +421,7 @@ Column {
                     style: Theme.textStyle(); styleColor: Theme.shadow
                 }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine }
-                MouseArea {
+                PressArea {
                     id: over
                     anchors.fill: parent
                     hoverEnabled: true

@@ -20,12 +20,14 @@ use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
 use crate::covers;
+use crate::game_updates;
 use crate::games::{self, Game, GameOptions, GamesSettings, Matcher, OwnGame};
 use crate::launch_check;
 use crate::launch_demo;
 use crate::launch_options::{self, Places};
 use crate::protondb;
 use crate::settings;
+use crate::shader_cache;
 use crate::start_with::{self, StartWith};
 use crate::system_info;
 
@@ -69,6 +71,17 @@ pub mod qobject {
         /// Missing covers are downloaded from Steam's, Epic's and GOG's
         /// image servers (settings `games.download_covers`).
         #[qproperty(bool, download_covers)]
+        /// The game that was asked to start and has not appeared yet ("" =
+        /// none): its PLAY says STARTING. Ends when detection sees it, or
+        /// with `stopWaiting`.
+        #[qproperty(QString, starting)]
+        /// Steam games with an update, from Steam's files: JSON `{id:
+        /// {"pending","loading","bytes","percent","updated","fresh",
+        /// "shaders"}}` (see `game_updates::json`); others are left out.
+        #[qproperty(QString, updates)]
+        /// The line about updates over the games was hidden then (unix
+        /// seconds, settings `games.updates_hidden`).
+        #[qproperty(f64, updates_hidden)]
         type Games = super::GamesRust;
 
         /// A missing cover was downloaded: the game's id and its picture
@@ -97,6 +110,29 @@ pub mod qobject {
         /// for it; false if it could not be started.
         #[qinvokable]
         fn launch(self: Pin<&mut Games>, id: &QString) -> bool;
+
+        /// A game was asked to start (or its install to open): `what` is
+        /// "start", "update" (Steam loads an update first), "install" or
+        /// "failed".
+        #[qsignal]
+        fn launching(self: Pin<&mut Games>, id: QString, name: QString, launcher: QString, what: QString);
+
+        /// Stops waiting for the game that was started (its PLAY is back).
+        #[qinvokable]
+        fn stop_waiting(self: Pin<&mut Games>);
+
+        /// Reads Steam's update state again (small files, on a worker).
+        #[qinvokable]
+        fn poll_updates(self: Pin<&mut Games>);
+
+        /// Opens Steam's downloads page, where a waiting update is loaded
+        /// without starting the game (Steam has no address that loads one).
+        #[qinvokable]
+        fn open_downloads(self: &Games) -> bool;
+
+        /// Hides the line about updates until there is a newer one.
+        #[qinvokable]
+        fn hide_updates(self: Pin<&mut Games>);
 
         /// Adds an own entry; `processes` separated by commas or new lines
         /// (guessed from the command when empty). Its id, or "" when the
@@ -243,6 +279,28 @@ pub mod qobject {
         #[qinvokable]
         fn set_proton(self: &Games, id: &QString, name: &QString) -> i32;
 
+        /// A Steam game's shader caches (`shader_cache`). Answer: JSON
+        /// `{"supported","items":[{"path","kind","bytes"}],"total",
+        /// "updated","cleared","busy","ownStore"}` (ownStore: the game
+        /// keeps a store of its own this knows, Path of Exile 1 and 2): kind "game" (its own store),
+        /// "steam" (shadercache/<appid>) or "translation" (vkd3d-proton,
+        /// DXVK); `updated` the game's last update and `cleared` the last
+        /// emptying here (unix seconds, 0 = unknown or never); `busy` why
+        /// they can't be emptied now ("" = they can).
+        #[qinvokable]
+        fn shader_cache(self: &Games, id: &QString) -> i32;
+
+        /// Empties a Steam game's shader caches of these kinds (a JSON
+        /// list, as `shader_cache`'s kinds). Answer: JSON `{"freed",
+        /// "failed":[..],"error"}`; refused while the game runs.
+        #[qinvokable]
+        fn clear_shader_cache(self: &Games, id: &QString, kinds: &QString) -> i32;
+
+        /// How far a clear of `clearShaderCache` is (0 to 1 of its bytes),
+        /// at most ten times a second while it runs.
+        #[qsignal]
+        fn shader_progress(self: Pin<&mut Games>, part: f64);
+
         /// Whether the game's launcher runs now (it writes its settings when
         /// it quits, undoing a change). Answer: JSON `{"running"}`.
         #[qinvokable]
@@ -319,6 +377,13 @@ pub struct GamesRust {
     installed_only: bool,
     scanning: bool,
     download_covers: bool,
+    starting: QString,
+    updates: QString,
+    updates_hidden: f64,
+    /// Steam's update state, as last read.
+    states: game_updates::States,
+    /// Whether it is being read.
+    polling: bool,
     /// The library as last put together (own entries, the launchers'
     /// games, installed or not).
     composed: Vec<Game>,
@@ -341,6 +406,11 @@ impl Default for GamesRust {
             installed_only: settings::read(|s| s.games.installed_only),
             scanning: false,
             download_covers: settings::read(|s| s.games.download_covers),
+            starting: QString::default(),
+            updates: QString::from("{}"),
+            updates_hidden: settings::read(|s| s.games.updates_hidden) as f64,
+            states: Default::default(),
+            polling: false,
             composed: Vec::new(),
             scanned: Vec::new(),
             watch: Arc::new(Matcher::default()),
@@ -695,6 +765,25 @@ impl qobject::Games {
         if std::env::var("GC_DEMO").is_ok_and(|d| d.contains("installedonly")) {
             self.as_mut().set_installed_only(true);
         }
+        let has = |word: &str| std::env::var("GC_DEMO").is_ok_and(|d| d.split(',').any(|w| w == word));
+        let now = now_seconds();
+        if has("updates") || has("updateloading") || has("updated") {
+            // GC_DEMO=games,updates | games,updateloading | games,updated
+            let gb = 2_250_000_000;
+            let state = |pending, loading, done, updated| game_updates::State { pending, loading, total: gb, done, updated };
+            let poe = if has("updated") { state(false, false, gb, now - 3600) } else { state(true, has("updateloading"), gb / 100 * 37, now - 9 * 86_400) };
+            let states = game_updates::States::from([
+                ("steam:2694490".to_string(), poe),
+                (launch_demo::RACER.to_string(), game_updates::State { updated: now - 86_400, ..Default::default() }),
+            ]);
+            self.as_mut().set_updates(q(&game_updates::json(&states, &settings)));
+        }
+        if has("starting") {
+            // GC_DEMO=games,starting: PLAY pressed on Path of Exile 2.
+            self.as_mut().show_running("");
+            self.as_mut().set_starting(q("steam:2694490"));
+            return;
+        }
         self.show_running("own:1");
     }
 
@@ -728,6 +817,11 @@ impl qobject::Games {
         }
         crate::log::write("games", &format!("running game: {} → {}", if before.is_empty() { "none" } else { &before }, if now.is_empty() { "none" } else { &now }));
         self.as_mut().show_running(&now);
+        // After `running` is set: the note under the bar tells "it runs" from
+        // "given up" by it (StartNote.qml).
+        if !now.is_empty() && self.starting().to_string() == now {
+            self.as_mut().set_starting(QString::default());
+        }
         if !demo_mode() {
             self.sync_tray();
         }
@@ -763,6 +857,50 @@ impl qobject::Games {
             self.as_mut().show_running(&running);
         }
         self.sync_tray();
+        self.show_updates();
+    }
+
+    /// The `updates` property from the states as last read (when a game
+    /// was played or its shaders cleared, some no longer count).
+    fn show_updates(self: Pin<&mut Self>) {
+        let settings = settings::read(|s| s.games.clone());
+        let json = game_updates::json(&self.rust().states, &settings);
+        self.set_updates(q(&json));
+    }
+
+    fn stop_waiting(self: Pin<&mut Self>) {
+        self.set_starting(QString::default());
+    }
+
+    fn poll_updates(mut self: Pin<&mut Self>) {
+        if self.rust().polling || demo_mode() {
+            return;
+        }
+        self.as_mut().rust_mut().polling = true;
+        let thread = self.qt_thread();
+        let spawned = std::thread::Builder::new().name("game-updates".into()).spawn(move || {
+            let states = home().map(|h| game_updates::read(&h)).unwrap_or_default();
+            let _ = thread.queue(move |mut obj: Pin<&mut qobject::Games>| {
+                obj.as_mut().rust_mut().polling = false;
+                obj.as_mut().rust_mut().states = states;
+                obj.show_updates();
+            });
+        });
+        if spawned.is_err() {
+            self.as_mut().rust_mut().polling = false;
+        }
+    }
+
+    fn open_downloads(&self) -> bool {
+        !demo_mode() && spawn_detached("xdg-open", &["steam://open/downloads".to_string()], &[])
+    }
+
+    fn hide_updates(self: Pin<&mut Self>) {
+        let now = now_seconds();
+        if !demo_mode() {
+            settings::change(|s| s.games.updates_hidden = now);
+        }
+        self.set_updates_hidden(now as f64);
     }
 
     fn refresh(mut self: Pin<&mut Self>) {
@@ -774,7 +912,9 @@ impl qobject::Games {
         std::thread::spawn(move || {
             let mut scanned = home().map(|h| games::read_library(&h)).unwrap_or_default();
             covers::fill_cached(&mut scanned, &covers::dir());
+            let states = home().map(|h| game_updates::read(&h)).unwrap_or_default();
             let _ = thread.queue(move |mut obj: Pin<&mut qobject::Games>| {
+                obj.as_mut().rust_mut().states = states;
                 obj.as_mut().rust_mut().scanned = scanned;
                 obj.as_mut().rebuild();
                 obj.as_mut().set_scanning(false);
@@ -785,6 +925,25 @@ impl qobject::Games {
 
     fn launch(mut self: Pin<&mut Self>, id: &QString) -> bool {
         let id = id.to_string();
+        let game = self.rust().composed.iter().find(|g| g.id == id).map(|g| (g.name.clone(), g.launcher.to_string(), g.installed));
+        let pending = self.rust().states.get(&id).is_some_and(|s| s.pending);
+        let started = self.as_mut().launch_game(id.clone());
+        // Built-in games no launcher lists can't be started from here.
+        let Some((name, launcher, installed)) = game else { return started };
+        let what = match (started, installed) {
+            (false, _) => "failed",
+            (true, false) => "install",
+            (true, true) if pending => "update",
+            _ => "start",
+        };
+        if started && installed && self.running().to_string() != id {
+            self.as_mut().set_starting(q(&id));
+        }
+        self.launching(q(&id), q(&name), q(&launcher), q(what));
+        started
+    }
+
+    fn launch_game(mut self: Pin<&mut Self>, id: String) -> bool {
         let watch = self.rust().watch.clone();
         let game = match watch.games.iter().find(|g| g.id == id) {
             Some(game) => game.clone(),
@@ -1118,6 +1277,74 @@ impl qobject::Games {
                 Ok(warning) => answer("", &warning),
                 Err(e) => answer(&e, ""),
             }
+        })
+    }
+
+    fn shader_cache(&self, id: &QString) -> i32 {
+        let id = id.to_string();
+        self.work(move || {
+            let none = || Answer::json(json!({"supported": false, "items": [], "total": 0, "updated": 0, "cleared": 0, "busy": ""}));
+            if demo_mode() {
+                // Screenshots: a game with its own store, updated since the
+                // last clear.
+                return Answer::json(json!({"supported": true, "items": [
+                    {"path": "/demo/game", "kind": "game", "bytes": 412_000_000u64},
+                    {"path": "/demo/steam", "kind": "steam", "bytes": 1_180_000_000u64},
+                    {"path": "/demo/vkd3d", "kind": "translation", "bytes": 96_000_000u64}],
+                    "total": 1_688_000_000u64, "updated": 1_767_052_800u64, "cleared": 1_766_448_000u64, "busy": "", "ownStore": true}));
+            }
+            let Some(appid) = launch_options::steam_appid(&id).and_then(|a| a.parse::<u32>().ok()) else { return none() };
+            let Some(places) = places() else { return none() };
+            let Some(install) = shader_cache::install(&places.home, appid) else { return none() };
+            let items = shader_cache::items(&install, appid);
+            let total: u64 = items.iter().map(|i| i.bytes).sum();
+            let list: Vec<Value> =
+                items.iter().map(|i| json!({"path": i.path.to_string_lossy(), "kind": i.kind, "bytes": i.bytes})).collect();
+            let cleared = settings::read(|s| s.games.shader_cleared.get(&id).copied().unwrap_or(0));
+            Answer::json(json!({
+                "supported": true,
+                "items": list,
+                "total": total,
+                "updated": install.updated,
+                "cleared": cleared,
+                "busy": shader_cache::busy(&places.proc_root, &install, appid),
+                "ownStore": shader_cache::has_own_store(appid),
+            }))
+        })
+    }
+
+    fn clear_shader_cache(&self, id: &QString, kinds: &QString) -> i32 {
+        let id = id.to_string();
+        let thread = self.qt_thread();
+        let kinds: Vec<String> = serde_json::from_str(&kinds.to_string()).unwrap_or_default();
+        self.work(move || {
+            let error = |e: &str| Answer::json(json!({"freed": 0, "failed": [], "error": e}));
+            if demo_mode() {
+                return error("Not in the demo");
+            }
+            let Some(appid) = launch_options::steam_appid(&id).and_then(|a| a.parse::<u32>().ok()) else { return error("Not a Steam game") };
+            let Some(places) = places() else { return error("No home folder") };
+            let Some(install) = shader_cache::install(&places.home, appid) else { return error("This game is not installed") };
+            let busy = shader_cache::busy(&places.proc_root, &install, appid);
+            if !busy.is_empty() {
+                return error(&busy);
+            }
+            let items: Vec<_> = shader_cache::items(&install, appid).into_iter().filter(|i| kinds.iter().any(|k| k == i.kind)).collect();
+            let total: u64 = items.iter().map(|i| i.bytes).sum::<u64>().max(1);
+            let mut last = std::time::Instant::now();
+            let (freed, failed) = shader_cache::clear(&items, &mut |done| {
+                if last.elapsed() >= Duration::from_millis(100) {
+                    last = std::time::Instant::now();
+                    let part = (done as f64 / total as f64).min(1.0);
+                    let _ = thread.queue(move |obj: Pin<&mut qobject::Games>| obj.shader_progress(part));
+                }
+            });
+            if failed.is_empty() {
+                settings::change(|s| s.games.shader_cleared.insert(id.clone(), now_seconds()));
+            }
+            crate::log::write("games", &format!("shader cache of {id}: {} emptied, {freed} bytes freed, {} failed", items.len(), failed.len()));
+            // Its CLEAR SHADERS badge goes.
+            Answer { json: json!({"freed": freed, "failed": failed, "error": ""}).to_string(), rebuild: true, stale: false }
         })
     }
 

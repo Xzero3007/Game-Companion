@@ -180,7 +180,7 @@ Item {
             border.width: 1
             border.color: tip.held ? "#8a7a55" : Theme.accent()
             HudIcon { anchors.centerIn: parent; name: tip.held ? "close" : "pin"; size: 17; color: tip.held ? "#ffffff" : Theme.accent() }
-            MouseArea { id: sign; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (tip.held) tip.letGo(); else tip.pin() } }
+            PressArea { id: sign; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (tip.held) tip.letGo(); else tip.pin() } }
             Accessible.role: Accessible.Button
             Accessible.name: tip.held ? "Close this window" : "Pin this window"
         }

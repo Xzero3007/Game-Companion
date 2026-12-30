@@ -241,8 +241,9 @@ Column {
                 anchors.fill: parent
                 color: r.farming ? Theme.tint(0.10) : rowMouse.containsMouse ? "#222128" : "#1b1a20"
             }
-            MouseArea {
+            PressArea {
                 id: rowMouse
+                target: null
                 width: parent.width
                 height: tab.rowH
                 hoverEnabled: true
@@ -357,7 +358,7 @@ Column {
                     font.pixelSize: 17
                     style: Theme.textStyle(); styleColor: Theme.shadow
                 }
-                MouseArea { id: starMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tab.map.toggleFav(r.id) }
+                PressArea { id: starMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tab.map.toggleFav(r.id) }
                 Accessible.role: Accessible.Button
                 Accessible.name: r.fav ? "Remove " + r.name + " from the favourites" : "Make " + r.name + " a favourite"
             }

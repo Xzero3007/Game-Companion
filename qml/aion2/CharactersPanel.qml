@@ -224,7 +224,7 @@ Panel {
         height: 22
         Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.45); border.color: parent.on ? Theme.accent() : Theme.track }
         HudIcon { anchors.centerIn: parent; name: parent.on ? "eye" : "hide"; size: 12; color: parent.on ? Theme.accent() : Theme.dim() }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.toggleShown(parent.entry) }
+        PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.toggleShown(parent.entry) }
         Accessible.role: Accessible.CheckBox
         Accessible.checked: on
         Accessible.name: "Track this"
@@ -484,7 +484,7 @@ Panel {
                             color: r.playing ? Theme.tint(0.10) : rowMouse.containsMouse ? "#222128" : "#1b1a20"
                         }
                         Rectangle { visible: rowItem.picked; width: 2; height: parent.height; color: Theme.accent() }
-                        MouseArea {
+                        PressArea {
                             id: rowMouse
                             anchors.fill: parent
                             hoverEnabled: true
@@ -594,7 +594,7 @@ Panel {
                                     color: capMouse.containsMouse ? Theme.accent() : Theme.muted()
                                     text: String(r.cap)
                                     font.underline: capMouse.containsMouse
-                                    MouseArea {
+                                    PressArea {
                                         id: capMouse
                                         anchors.fill: parent
                                         anchors.margins: -3

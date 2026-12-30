@@ -88,7 +88,7 @@ Item {
         color: "transparent"
         border.color: r.frame !== "" ? r.frame : "transparent"
     }
-    MouseArea {
+    PressArea {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true
@@ -190,7 +190,7 @@ Item {
                     font.weight: Font.Bold
                     font.letterSpacing: 1.3
                 }
-                MouseArea {
+                PressArea {
                     anchors.fill: parent
                     anchors.margins: -3
                     cursorShape: Qt.PointingHandCursor
@@ -252,7 +252,7 @@ Item {
                 color: filled ? (r.has ? r.red : Theme.accent())
                      : barMouse.containsMouse && !r.has && reached ? Theme.tint(0.55)
                      : reached ? Qt.rgba(1, 1, 1, 0.33) : Qt.rgba(1, 1, 1, 0.1)
-                MouseArea {
+                PressArea {
                     id: barMouse
                     anchors.fill: parent
                     anchors.margins: -2

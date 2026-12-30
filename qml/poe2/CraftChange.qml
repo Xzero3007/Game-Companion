@@ -85,7 +85,7 @@ Item {
                                 color: sel ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.10) : kept ? Qt.rgba(127 / 255, 220 / 255, 154 / 255, 0.07) : "transparent"
                                 border.color: sel ? Theme.accent() : kept ? "#7fdc9a" : m.desecrated ? Qt.rgba(155 / 255, 107 / 255, 232 / 255, 0.6) : m.fractured ? "#4fa8ff" : Qt.rgba(1, 1, 1, 0.12)
                                 Rectangle { visible: modRow.sel; width: 3; height: parent.height; color: Theme.accent() }
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.store.tapMod(modRow.index) }
+                                PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.store.tapMod(modRow.index) }
                                 Text {
                                     anchors.left: parent.left; anchors.leftMargin: 10
                                     anchors.right: kindTag.left; anchors.rightMargin: 6
@@ -119,7 +119,7 @@ Item {
                                     color: modRow.kept ? Qt.rgba(127 / 255, 220 / 255, 154 / 255, 0.18) : "transparent"
                                     border.color: modRow.kept ? "#7fdc9a" : Qt.rgba(1, 1, 1, 0.16)
                                     Text { anchors.centerIn: parent; text: "KEEP"; color: modRow.kept ? "#7fdc9a" : Theme.muted(); font.family: Theme.display; font.pixelSize: 9; font.weight: Font.Bold; font.letterSpacing: 1.2 }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.store.keepMod(modRow.index) }
+                                    PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.store.keepMod(modRow.index) }
                                 }
                             }
                         }
@@ -194,7 +194,7 @@ Item {
                         color: shown ? Qt.rgba(224 / 255, 165 / 255, 38 / 255, 0.05) : Theme.tint(0.025)
                         border.color: shown ? Theme.accent() : Qt.rgba(1, 1, 1, 0.08)
                         opacity: works ? 1 : 0.6
-                        MouseArea { anchors.fill: parent; onClicked: view.store.modWay = wayRow.modelData.id }
+                        PressArea { anchors.fill: parent; onClicked: view.store.modWay = wayRow.modelData.id }
                         Column {
                             id: useCol
                             x: 10; width: 230

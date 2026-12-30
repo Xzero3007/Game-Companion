@@ -33,8 +33,9 @@ Item {
         font.weight: Font.Bold
         font.letterSpacing: 1.5
     }
-    MouseArea {
+    PressArea {
         id: mouse
+        glow: button.tint
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor

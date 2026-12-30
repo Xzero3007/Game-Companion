@@ -269,7 +269,7 @@ Panel {
             lineWidth: 2
             color: closeMouse.containsMouse ? Theme.text() : "#ffffff"
         }
-        MouseArea {
+        PressArea {
             id: closeMouse
             anchors.fill: parent
             hoverEnabled: true

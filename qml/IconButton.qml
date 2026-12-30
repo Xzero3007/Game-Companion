@@ -30,7 +30,7 @@ Item {
         filled: b.filled
         color: m.containsMouse ? b.hoverColor : b.color
     }
-    MouseArea {
+    PressArea {
         id: m
         anchors.fill: parent
         hoverEnabled: true

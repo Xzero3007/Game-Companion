@@ -159,7 +159,7 @@ Panel {
                         font.pixelSize: 18
                         font.weight: Font.Bold
                         style: Theme.textStyle(); styleColor: Theme.shadow
-                        MouseArea { id: nameMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.picking = !panel.picking }
+                        PressArea { id: nameMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.picking = !panel.picking }
                         Accessible.role: Accessible.Button
                         Accessible.name: "Pick a character"
                     }
@@ -200,7 +200,7 @@ Panel {
                         font.pixelSize: 11
                         font.weight: Font.Bold
                         font.letterSpacing: 1.2
-                        MouseArea {
+                        PressArea {
                             id: updMouse
                             anchors.fill: parent
                             hoverEnabled: true
@@ -384,7 +384,7 @@ Panel {
                             style: Theme.textStyle(); styleColor: Theme.shadow
                         }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
-                        MouseArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.setTab(modelData[0]) }
+                        PressArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.setTab(modelData[0]) }
                         Accessible.role: Accessible.PageTab
                         Accessible.name: modelData[1]
                     }

@@ -112,7 +112,7 @@ Item {
             lineWidth: 2.4
             color: sbMouse.containsMouse ? Theme.accentFor(vol.hud) : Theme.muted(vol.hud)
         }
-        MouseArea {
+        PressArea {
             id: sbMouse
             anchors.fill: parent
             hoverEnabled: true

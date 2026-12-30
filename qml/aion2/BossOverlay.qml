@@ -154,7 +154,7 @@ Item {
                     height: 28
                     Caps { id: tabText; anchors.verticalCenter: parent.verticalCenter; text: modelData.name.toUpperCase(); font.pixelSize: 11; color: parent.current ? Theme.accent() : Theme.muted() }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
-                    MouseArea { anchors.fill: parent; enabled: !Companion.locked; cursorShape: Qt.PointingHandCursor; onClicked: { if (ov.previewing) { ov.brain.previewKey = modelData.key; ov.brain.previewPhase = "" } else ov.picked = modelData.key } }
+                    PressArea { anchors.fill: parent; enabled: !Companion.locked; cursorShape: Qt.PointingHandCursor; onClicked: { if (ov.previewing) { ov.brain.previewKey = modelData.key; ov.brain.previewPhase = "" } else ov.picked = modelData.key } }
                 }
             }
         }
@@ -208,7 +208,7 @@ Item {
                     color: modelData.current ? Theme.tint(0.10) : "#1b1a20"
                     Rectangle { visible: modelData.current; width: 3; height: parent.height; color: Theme.accent() }
                 }
-                MouseArea {
+                PressArea {
                     anchors.fill: parent
                     enabled: ov.previewing && !Companion.locked
                     cursorShape: Qt.PointingHandCursor

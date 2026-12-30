@@ -60,7 +60,7 @@ Rectangle {
                         font.weight: Font.Bold
                         font.letterSpacing: 1
                     }
-                    MouseArea {
+                    PressArea {
                         id: optionMouse
                         anchors.fill: parent
                         hoverEnabled: true

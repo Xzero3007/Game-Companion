@@ -126,7 +126,7 @@ Panel {
                                         NoteText { width: parent.width; color: task.modelData.done ? Theme.muted() : Theme.text(); text: task.modelData.what + " (" + task.modelData.zone + ")" }
                                         NoteText { width: parent.width; visible: task.modelData.gives !== ""; color: task.modelData.done ? Theme.dim() : Theme.accentLight(); text: task.modelData.gives }
                                     }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.store.tick(task.modelData.id, !task.modelData.done) }
+                                    PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.store.tick(task.modelData.id, !task.modelData.done) }
                                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine }
                                     Accessible.role: Accessible.CheckBox
                                     Accessible.name: modelData.what

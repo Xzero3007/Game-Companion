@@ -285,7 +285,7 @@ Item {
                             text: modelData.name + (shared ? "  ✓" : "")
                             color: shared ? Theme.textSoft() : "#fbe9a9"
                             font.family: Theme.body; font.pixelSize: 12
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.showPoint(modelData.id) }
+                            PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.showPoint(modelData.id) }
                         }
                     }
                 }
@@ -305,7 +305,7 @@ Item {
                                 text: modelData.name + (shared ? "  ✓" : "")
                                 color: shared ? Theme.textSoft() : notes.modelData.tint
                                 font.family: Theme.body; font.pixelSize: 12
-                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.showPoint(modelData.id) }
+                                PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.showPoint(modelData.id) }
                             }
                         }
                     }

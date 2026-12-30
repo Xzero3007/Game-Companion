@@ -17,6 +17,11 @@ Column {
     readonly property bool own: game.own === true
     signal ownTextEdited(string text)
     signal showSuggestions()
+    /// Opened for the SHADER CACHE part (the CLEAR SHADERS badge), and the
+    /// ways on from there.
+    property bool toShaders: false
+    signal backToGames
+    signal playClicked
 
     /// Games.launchOptions's answer (null while it loads).
     property var info: null
@@ -66,6 +71,11 @@ Column {
         i.proton = Object.assign({}, info.proton)
         i.proton.name = name
         info = i
+    }
+
+    /// Screenshots: the SHADER CACHE part in a state (ask, run, done, fail).
+    function demoShaders(state) {
+        shaders.demo(state)
     }
 
     function setText(t) {
@@ -600,6 +610,16 @@ Column {
         }
     }
 
+    // The game's shader caches (Steam games only; hidden otherwise).
+    ShaderCacheSection {
+        id: shaders
+        game: tab.game
+        jump: tab.toShaders
+        onBackToGames: tab.backToGames()
+        onPlayClicked: tab.playClicked()
+        width: parent.width
+    }
+
     component Info: Text {
         property real size: 11
         style: Theme.textStyle(); styleColor: Theme.shadow
@@ -665,7 +685,7 @@ Column {
                 StatusMark { status: chip.c.status; anchors.verticalCenter: parent.verticalCenter }
             }
         }
-        MouseArea {
+        PressArea {
             id: chipMouse
             anchors.fill: parent
             enabled: chip.c.token !== null

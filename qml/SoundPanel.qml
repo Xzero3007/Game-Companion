@@ -773,7 +773,7 @@ Panel {
             font.letterSpacing: 1.5
         }
         Rectangle { visible: parent.current; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent() }
-        MouseArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.tab = parent.name }
+        PressArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.tab = parent.name }
         Accessible.role: Accessible.PageTab
         Accessible.name: label
     }
@@ -788,7 +788,7 @@ Panel {
         color: "transparent"
         border.color: checked ? Theme.accent() : Theme.track
         Rectangle { width: 12; height: 12; y: 3; x: sw.checked ? sw.width - width - 3 : 3; color: sw.checked ? Theme.accent() : Theme.muted() }
-        MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: sw.toggled(!sw.checked) }
+        PressArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: sw.toggled(!sw.checked) }
         Accessible.role: Accessible.CheckBox
         Accessible.checked: checked
     }
@@ -859,7 +859,7 @@ Panel {
         border.color: open ? Theme.accent() : Theme.edge
         Line { id: pickText; x: 10; width: parent.width - 34; anchors.verticalCenter: parent.verticalCenter }
         HudIcon { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; name: "chevron"; size: 12; color: Theme.muted() }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.pressed() }
+        PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.pressed() }
         Accessible.role: Accessible.ComboBox
         Accessible.name: pickText.text
     }
@@ -870,7 +870,7 @@ Panel {
         height: 26
         color: pickRowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "#1b1a20"
         Line { id: pickRowText; x: 10; width: parent.width - 20; anchors.verticalCenter: parent.verticalCenter; color: parent.current ? Theme.accent() : Theme.textSoft() }
-        MouseArea { id: pickRowMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: parent.pressed() }
+        PressArea { id: pickRowMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: parent.pressed() }
         Accessible.role: Accessible.ListItem
         Accessible.name: pickRowText.text
     }

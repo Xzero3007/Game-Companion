@@ -66,7 +66,7 @@ Panel {
                 color: modelData
                 border.color: swatches.value === modelData ? Theme.accent() : "#55525e"
                 border.width: swatches.value === modelData ? 3 : 1
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: swatches.chosen(swatch.modelData) }
+                PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: swatches.chosen(swatch.modelData) }
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: swatches.what + " " + modelData
                 Accessible.checked: swatches.value === modelData

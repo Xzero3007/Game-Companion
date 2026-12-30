@@ -177,7 +177,7 @@ Panel {
                             style: Theme.textStyle(); styleColor: Theme.shadow
                         }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
-                        MouseArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.setView("tab", modelData[0]) }
+                        PressArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.setView("tab", modelData[0]) }
                         Accessible.role: Accessible.PageTab
                         Accessible.name: modelData[1]
                     }

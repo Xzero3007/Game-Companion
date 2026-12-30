@@ -279,7 +279,7 @@ Column {
                 text: (tab.versionsOf === card.b.id ? "▾ " : "▸ ") + "Versions: " + card.b.versions[card.b.versions.length - 1].what + " · " + tab.store.when(card.b.versions[card.b.versions.length - 1].at)
                 color: Theme.dim()
                 font.pixelSize: 11
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tab.versionsOf = tab.versionsOf === card.b.id ? "" : card.b.id }
+                PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tab.versionsOf = tab.versionsOf === card.b.id ? "" : card.b.id }
             }
             Repeater {
                 model: tab.versionsOf === card.b.id ? card.b.versions.slice().reverse() : []

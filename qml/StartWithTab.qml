@@ -125,7 +125,7 @@ Column {
                     font.pixelSize: 11
                     font.weight: Font.Bold
                     font.letterSpacing: 1
-                    MouseArea {
+                    PressArea {
                         id: fileMouse
                         anchors.fill: parent
                         hoverEnabled: true
@@ -373,7 +373,7 @@ Column {
                     font.pixelSize: 11
                     font.weight: Font.Bold
                     font.letterSpacing: 1
-                    MouseArea {
+                    PressArea {
                         id: pickMouse
                         anchors.fill: parent
                         hoverEnabled: true
@@ -424,7 +424,7 @@ Column {
                                     font.family: "monospace"
                                     font.pixelSize: 11
                                 }
-                                MouseArea {
+                                PressArea {
                                     id: itemMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
@@ -631,7 +631,7 @@ Column {
             font.family: Theme.body
             font.pixelSize: 13
         }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: check.checked = !check.checked }
+        PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: check.checked = !check.checked }
         Accessible.role: Accessible.CheckBox
         Accessible.name: text
         Accessible.checked: checked
@@ -654,7 +654,7 @@ Column {
             x: sw.checked ? sw.width - width - 3 : 3
             color: sw.checked ? "#121116" : Theme.muted()
         }
-        MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: sw.toggled(!sw.checked) }
+        PressArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: sw.toggled(!sw.checked) }
         Accessible.role: Accessible.CheckBox
         Accessible.checked: checked
     }

@@ -1,4 +1,5 @@
 import QtQuick
+import ".."
 import "../theme.js" as Theme
 
 // A skill with its supports as pictures: { name, mark }, mark "out" crossed
@@ -48,7 +49,7 @@ Flow {
                     color: gem.out ? "#d12f24" : "#1f9a4d"
                     Text { anchors.centerIn: parent; text: gem.out ? "×" : "+"; color: "#ffffff"; font.family: Theme.body; font.pixelSize: 14; font.weight: Font.Bold }
                 }
-                MouseArea {
+                PressArea {
                     anchors.fill: parent
                     enabled: gems.takes && gem.fresh
                     hoverEnabled: enabled

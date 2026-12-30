@@ -22,7 +22,7 @@ Item {
         font.family: Theme.body
         font.pixelSize: byline.pixelSize
         font.underline: nameMouse.containsMouse
-        MouseArea {
+        PressArea {
             id: nameMouse
             anchors.fill: parent
             enabled: byline.linked

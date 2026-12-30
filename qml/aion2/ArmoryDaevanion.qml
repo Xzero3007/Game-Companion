@@ -177,7 +177,7 @@ Column {
                             font.weight: Font.Bold
                         }
                         Rectangle { visible: tab.isRef(parent.n); x: parent.width - 6; y: 1; width: 5; height: 5; radius: 2.5; color: "#ffffff"; border.color: Qt.rgba(0, 0, 0, 0.6) }
-                        MouseArea { id: nodeMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tab.pick = parent.n.id }
+                        PressArea { id: nodeMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tab.pick = parent.n.id }
                     }
                 }
             }
@@ -268,7 +268,7 @@ Column {
             width: parent.width
             height: 22
             AUi.Head { anchors.verticalCenter: parent.verticalCenter; width: parent.width; text: (nl.folded ? "▸ " : "") + nl.title.toUpperCase() }
-            MouseArea { anchors.fill: parent; enabled: nl.nodes.length > 0; cursorShape: Qt.PointingHandCursor; onClicked: nl.folded = !nl.folded }
+            PressArea { anchors.fill: parent; enabled: nl.nodes.length > 0; cursorShape: Qt.PointingHandCursor; onClicked: nl.folded = !nl.folded }
         }
         Repeater {
             model: nl.folded ? [] : nl.nodes
@@ -290,7 +290,7 @@ Column {
                     color: parent.t ? Theme.accentLight() : Theme.dim()
                     font.pixelSize: 10
                 }
-                MouseArea { id: m; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tab.pick = parent.n.id }
+                PressArea { id: m; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tab.pick = parent.n.id }
             }
         }
         AUi.Line {
@@ -298,7 +298,7 @@ Column {
             text: nl.more
             color: Theme.accent()
             font.pixelSize: 11
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: nl.moreClicked() }
+            PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: nl.moreClicked() }
         }
     }
 }

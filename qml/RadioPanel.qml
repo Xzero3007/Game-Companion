@@ -211,8 +211,9 @@ Panel {
                 Accessible.name: "Hide stations that don't play"
                 Accessible.checked: Radio.hideDead
             }
-            MouseArea {
+            PressArea {
                 id: hideMouse
+                target: hideDead
                 visible: hideDead.visible
                 anchors.fill: hideDead
                 anchors.margins: -6
@@ -339,7 +340,7 @@ Panel {
             height: 2
             color: Theme.accent()
         }
-        MouseArea {
+        PressArea {
             id: tabMouse
             anchors.fill: parent
             hoverEnabled: true
@@ -377,7 +378,7 @@ Panel {
                 font.letterSpacing: 1.2
             }
         }
-        MouseArea {
+        PressArea {
             id: choiceMouse
             anchors.fill: parent
             hoverEnabled: true
@@ -414,7 +415,7 @@ Panel {
             font.weight: Font.Bold
             font.letterSpacing: 1.2
         }
-        MouseArea {
+        PressArea {
             id: tbMouse
             anchors.fill: parent
             enabled: tb.enabled
@@ -444,7 +445,7 @@ Panel {
         Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
         Rectangle { visible: !row.current; anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
 
-        MouseArea {
+        PressArea {
             id: rowMouse
             anchors.fill: parent
             hoverEnabled: true
