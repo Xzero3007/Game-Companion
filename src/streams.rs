@@ -86,6 +86,21 @@ pub fn stream_url(kind: &str, id: &str) -> Result<String, String> {
     }
 }
 
+/// A link to share (MN, 2026-12-30: "einen link zum teilen"): the video's
+/// or channel's own page, put on the clipboard only, never fetched here.
+/// `at` (seconds, 0 for none) starts it there where the site allows it:
+/// YouTube and Twitch recordings, not a live channel or a clip. Empty for
+/// anything else (Jellyfin is home network only, a file is local).
+pub fn share_link(kind: &str, id: &str, at: f64) -> String {
+    let Ok(url) = stream_url(kind, id) else { return String::new() };
+    let secs = if at.is_finite() && at >= 1.0 { at.floor() as u64 } else { 0 };
+    match kind {
+        "youtube" if secs > 0 => format!("{url}&t={secs}s"),
+        "twitchvod" if secs > 0 => format!("{url}?t={}h{}m{}s", secs / 3600, secs / 60 % 60, secs % 60),
+        _ => url,
+    }
+}
+
 /// yt-dlp's format for a quality: the best up to that height, or sound only.
 pub fn ytdl_format(quality: &str) -> String {
     match quality {
@@ -1643,6 +1658,21 @@ pub fn indian_script(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::share_link;
+
+    #[test]
+    fn share_links() {
+        assert_eq!(share_link("youtube", "dQw4w9WgXcQ", 0.0), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+        assert_eq!(share_link("youtube", "dQw4w9WgXcQ", 332.7), "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=332s");
+        assert_eq!(share_link("twitch", "SomeOne", 90.0), "https://www.twitch.tv/someone");
+        assert_eq!(share_link("twitchvod", "123", 3725.0), "https://www.twitch.tv/videos/123?t=1h2m5s");
+        assert_eq!(share_link("twitchclip", "Funny-Clip_1", 30.0), "https://clips.twitch.tv/Funny-Clip_1");
+        for (kind, id) in [("youtube", "x&y=1"), ("twitch", "a/b"), ("jellyfin", "abc"), ("file", "/tmp/a.mkv")] {
+            assert_eq!(share_link(kind, id, 10.0), "", "{kind} {id}");
+        }
+        assert_eq!(share_link("youtube", "dQw4w9WgXcQ", f64::NAN), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    }
+
     #[test]
     fn public_ipv6_found_offline() {
         let line = |addr: &str, scope: &str, dev: &str| format!("{addr} 02 40 {scope} 00 {dev}\n");

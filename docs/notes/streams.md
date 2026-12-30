@@ -507,3 +507,32 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   in the app (`Streams.videoId`); every other link opens in the person's
   browser through xdg-open, only on the click (`open_link`). Text can be
   selected; "Copy" takes all of it. `GC_DEMO=streams,description`.
+
+## Video window: picture clicks, grab frame, share links (MN, 2026-12-30)
+
+- The PLAYLIST menu added nothing since 0.8.156: `Picker` closed before it
+  emitted `chosen`, and playlistPicker's options exist only while open, so
+  the clicked row (and its `modelData`) was gone. Picker now takes the id
+  first. Rule test `a_list_takes_the_choice_before_it_closes` checks every
+  QML file for `modelData` read after `open = false` (Up Next had the same
+  fault in 0.8.51).
+- The picture (MouseArea `picture` in VideoWindow, MN's sketch "Videofenster:
+  Bedienung"): a click pauses after `Qt.styleHints.mouseDoubleClickInterval`
+  (so a double click never stops the picture), a double click jumps by the
+  seek step (Settings, `seek_step`) on the left/right third and toggles full
+  screen in the middle; quick further clicks on the same side add a step
+  (`streakTimer`, 700 ms). Round it a frame of `grabFrame` (34 px) left and
+  right plus the bars (top 36, bottom 38 + 28) is left to `MoveArea`, so
+  dragging there moves the window, also with the bars hidden. Full screen:
+  no side frame. Locked or the sound-only strip: disabled.
+- Seek bar 10 px (14 hovered); its MouseArea reaches 12 px higher (28 px),
+  not in the strip, where the top bar sits right above.
+- Share links go on the clipboard only (`nativeWindow.copyText`), built by
+  `streams::share_link` (YouTube `&t=Ns`, Twitch VOD `?t=XhYmZs`, channels
+  and clips without time; none for Jellyfin or files). SHARE in the video
+  window, "Copy link" / "Copy link where I stopped" in a video's ⋯ menu,
+  "Copy link" for Twitch channels, "Copy all links" for a playlist; a right
+  click on a row or tile opens its ⋯ menu (recordings and playlists copy at
+  once), on an Up Next tile copies its link; a radio station's right click
+  copies its first allowed stream address (`Radio.streamLink`).
+  `CopiedNote` says "LINK COPIED" for 1.5 s.

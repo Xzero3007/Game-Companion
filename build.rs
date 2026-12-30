@@ -27,6 +27,7 @@ fn main() {
         QmlFile::from("qml/StreamsPanel.qml"),
         QmlFile::from("qml/VideoWindow.qml"),
         QmlFile::from("qml/Picker.qml"),
+        QmlFile::from("qml/CopiedNote.qml"),
         QmlFile::from("qml/Chip.qml"),
         QmlFile::from("qml/ChatPanel.qml"),
         QmlFile::from("qml/WheelScroll.qml"),

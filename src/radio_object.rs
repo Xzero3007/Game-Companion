@@ -101,6 +101,10 @@ pub mod qobject {
         /// Takes an own station out again (and out of the favourites).
         #[qinvokable]
         fn remove_own(self: Pin<&mut Radio>, id: &QString);
+        /// A station's stream address, to share (MN, 2026-12-30): the
+        /// first of its own addresses, empty for an unknown station.
+        #[qinvokable]
+        fn stream_link(self: &Radio, id: &QString) -> QString;
     }
 
     impl cxx_qt::Threading for Radio {}
@@ -408,6 +412,11 @@ impl qobject::Radio {
         let saved = own.clone();
         settings::change(|s| s.radio.own = saved);
         self.set_own(stations_json(&own));
+    }
+
+    fn stream_link(&self, id: &QString) -> QString {
+        let link = radio::station(&id.to_string()).and_then(|s| s.streams.into_iter().find(|u| radio::is_allowed(u)));
+        QString::from(&link.unwrap_or_default())
     }
 
     fn remove_own(mut self: Pin<&mut Self>, id: &QString) {

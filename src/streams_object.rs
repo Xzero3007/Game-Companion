@@ -252,6 +252,11 @@ pub mod qobject {
         #[qinvokable]
         fn learn_length(self: Pin<&mut Streams>, id: &QString, seconds: f64);
 
+        /// A link to share, on the clipboard (`streams::share_link`): empty
+        /// for what has none. `at` in seconds, 0 for the start.
+        #[qinvokable]
+        fn share_link(self: &Streams, kind: &QString, id: &QString, at: f64) -> QString;
+
         /// What a player plays: JSON `{"url","format","via"}` or `{"error"}`.
         /// Twitch goes through Streamlink when it is installed.
         #[qinvokable]
@@ -2311,6 +2316,10 @@ impl qobject::Streams {
             let note = streams::ytdlp_note();
             let _ = thread.queue(move |obj: Pin<&mut qobject::Streams>| obj.set_ytdlp_note(q(&note)));
         });
+    }
+
+    fn share_link(&self, kind: &QString, id: &QString, at: f64) -> QString {
+        QString::from(&streams::share_link(&kind.to_string(), &id.to_string(), at))
     }
 
     fn learn_length(self: Pin<&mut Self>, id: &QString, seconds: f64) {
