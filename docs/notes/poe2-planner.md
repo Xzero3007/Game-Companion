@@ -188,6 +188,20 @@ alone told him to take that out. Since then:
 
 ## GEAR MATH (MN, 2026-12-27)
 
+Checked in the game (MN, 2026-12-30; his pictures in the project folder,
+"image 2026-12-30 23.08.43 UTC.png" and the ones before it): MN took off
+one piece at a time and watched the cold skills' levels (Greater Glacial
+step 7 is +1 to Level of all Cold Skills). Exactly seven pieces counted:
+helmet, gloves, boots, belt, both rings and the old amulet (+33% Cold
+Resistance). Taking off the staff changed no cold level: neither its
+Alloy line ("Gain #% of Elemental Damage as Extra Cold Damage", no tags in
+the game's data) nor its socketed "Gain 18% of Damage as Extra Cold
+Damage" counts. So rune and socket lines do not count either, as in PoB
+(implicit and explicit lines only). The body armour (no Cold mod) changed
+nothing. The app had shown "8 of 7": the Alloy line had borrowed a unique
+mod's Cold tag (fixed in PR 359). The way to check a count against the
+game: take one counted piece off and see whether a cold skill loses a level.
+
 MN: "wo siehst du denn die cold tags? bau mir auch einen rechner für so
 außergewöhnliche dinge ein", then "eine übersicht welche catalysten was
 bringen ... anhand von einem gescannten ring oder amulet durchrechnen".
