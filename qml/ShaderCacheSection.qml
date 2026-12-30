@@ -269,20 +269,21 @@ Column {
             }
         }
     }
-    // Whether it worked.
-    Row {
+    // Whether it worked: framed gold, or red when something failed.
+    Rectangle {
         visible: section.result.length > 0 && !section.clearing
         width: parent.width
-        spacing: 8
-        Rectangle {
-            anchors.top: parent.top
-            anchors.topMargin: 5
-            width: 6
-            height: 6
-            color: section.failed ? Theme.red : Theme.accent()
-        }
+        height: resultText.implicitHeight + 16
+        color: "#121116"
+        border.width: 1
+        border.color: section.failed ? Theme.red : Theme.accent()
         Text { style: Theme.textStyle(); styleColor: Theme.shadow
-            width: parent.width - 14
+            id: resultText
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
             wrapMode: Text.WordWrap
             text: section.result
             color: section.failed ? Theme.red : Theme.text()
