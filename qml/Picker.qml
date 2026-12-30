@@ -65,9 +65,14 @@ Rectangle {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
+                        // The choice first: closing can empty a list built
+                        // only while open (PLAYLIST), and this row with it
+                        // (MN, 2026-12-30: nothing went into the playlist).
                         onClicked: {
-                            picker.open = false
-                            picker.chosen(modelData.id)
+                            const id = modelData.id
+                            const list = picker
+                            list.open = false
+                            list.chosen(id)
                         }
                     }
                     Accessible.role: Accessible.ListItem
