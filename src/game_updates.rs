@@ -93,18 +93,21 @@ pub fn read(home: &Path) -> States {
 /// What the Games tab shows, by id; games without news are left out:
 /// `pending`, `loading`, `bytes` still to load (0 = unknown), `percent`
 /// (-1 = unknown), `updated`, `fresh` (updated since it was last played;
-/// never for a game not played yet) and `shaders` (fresh, and the game's
-/// own shader store was not cleared since).
+/// never for a game not played yet) and `shaders` (CLEAR SHADERS: the game
+/// was updated since its shaders were last cleared, and has been played;
+/// it stays until a clear, also after playing, for the games `shader_hint`
+/// is on for).
 pub fn json(states: &States, settings: &GamesSettings) -> String {
     let mut out = Map::new();
     for (id, s) in states {
         let played = settings.last_played.get(id).copied().unwrap_or(0).max(s.played);
         let fresh = !s.pending && played > 0 && s.updated > played;
-        if !s.pending && !fresh {
-            continue;
-        }
         let own_store = id.strip_prefix("steam:").and_then(|a| a.parse().ok()).is_some_and(shader_cache::has_own_store);
         let cleared = settings.shader_cleared.get(id).copied().unwrap_or(0);
+        let shaders = !s.pending && played > 0 && s.updated > cleared && shader_hint(settings, id);
+        if !s.pending && !fresh && !shaders {
+            continue;
+        }
         let percent = if s.loading && s.total > 0 && s.done > 0 { (s.done.min(s.total) * 100 / s.total) as i64 } else { -1 };
         out.insert(
             id.clone(),
@@ -116,11 +119,20 @@ pub fn json(states: &States, settings: &GamesSettings) -> String {
                 "updated": s.updated,
                 "fresh": fresh,
                 "ownStore": own_store,
-                "shaders": fresh && own_store && cleared < s.updated,
+                "shaders": shaders,
             }),
         );
     }
     Value::Object(out).to_string()
+}
+
+/// Whether CLEAR SHADERS stays after an update until the shaders are
+/// cleared: as the person set it, else on for games with a store of their
+/// own (Path of Exile 1 and 2).
+pub fn shader_hint(settings: &GamesSettings, id: &str) -> bool {
+    settings.shader_hint.get(id).copied().unwrap_or_else(|| {
+        id.strip_prefix("steam:").and_then(|a| a.parse().ok()).is_some_and(shader_cache::has_own_store)
+    })
 }
 
 #[cfg(test)]
@@ -152,7 +164,7 @@ mod tests {
     }
 
     #[test]
-    fn the_shader_hint_ends_with_a_clear_or_a_start() {
+    fn the_shader_hint_stays_until_a_clear() {
         let id = "steam:2694490".to_string();
         let mut states = States::from([(id.clone(), of(4, 1000, 0, 0)), ("steam:10".into(), of(4, 1000, 0, 0))]);
         let mut settings = GamesSettings::default();
@@ -163,13 +175,29 @@ mod tests {
         let now = read(&states, &settings);
         assert_eq!(now[&id]["shaders"], true);
         assert_eq!(now["steam:10"]["fresh"], true);
-        assert_eq!(now["steam:10"]["shaders"], false, "no store of its own");
+        assert_eq!(now["steam:10"]["shaders"], false, "no store of its own, not switched on");
         settings.shader_cleared.insert(id.clone(), 1100);
         let now = read(&states, &settings);
         assert_eq!(now[&id]["shaders"], false);
         assert_eq!(now[&id]["fresh"], true);
+        // Played after the update: no longer fresh, CLEAR SHADERS stays
+        // until a clear (MN, 2026-12-30).
+        settings.shader_cleared.remove(&id);
         settings.last_played.insert(id.clone(), 1200);
+        let now = read(&states, &settings);
+        assert_eq!(now[&id]["fresh"], false);
+        assert_eq!(now[&id]["shaders"], true);
+        settings.shader_cleared.insert(id.clone(), 1300);
         assert!(read(&states, &settings).get(&id).is_none());
+        // Switched off for PoE 2, on for another game.
+        settings.shader_cleared.remove(&id);
+        settings.shader_hint.insert(id.clone(), false);
+        assert!(read(&states, &settings).get(&id).is_none());
+        settings.shader_hint.insert("steam:10".into(), true);
+        settings.last_played.insert("steam:10".into(), 1200);
+        assert_eq!(read(&states, &settings)["steam:10"]["shaders"], true);
+        settings.shader_hint.clear();
+        settings.last_played.insert(id.clone(), 1200);
         // Played, but never while the companion ran: Steam's own time counts.
         let steams = States::from([(id.clone(), State { played: 500, ..of(4, 1000, 0, 0) })]);
         assert_eq!(read(&steams, &GamesSettings::default())[&id]["shaders"], true);

@@ -69,6 +69,23 @@ written up here; their steps are in `docs/history.md` ("step 4", "games-launch")
   (`Local/.../Shaders`, `Pipelines`) fail with "Access denied" under Proton
   since July 2026 (Wine refuses their 100 GiB mapping; freeze thread), so it
   falls back to its ShaderCache* folders. `GC_DEMO=games,shaders[,ask|,run|,done|,fail]`.
+- NVIDIA's part (MN, 2026-12-30, after the first real numbers: 436 MB of
+  which 419 the game's own, while `~/.cache/nvidia/GLCache` held 9.8 GB):
+  without PROTON_LOCAL_SHADER_CACHE=1 (or Steam's pre-caching) the driver
+  keeps the game's finished shaders in its shared cache, mixed with all
+  games under hash names, so nothing can pick PoE 2's out. The row says so
+  with the shared size (`shared_nvidia`, `$XDG_CACHE_HOME` first) and offers
+  "Keep this game's shaders separate": it puts PROTON_LOCAL_SHADER_CACHE=1
+  into the options field (suggestions with the field's text, then
+  combineOptions; SAVE writes it). With it proton-cachyos and GE set
+  `__GL_SHADER_DISK_CACHE_PATH` to `shadercache/<appid>/nvidiav1` and vkd3d's
+  to `.../VKD3D_shader_cache` (umu-protonfixes `setup_local_shader_cache`; a
+  variable the user set wins, e.g. MN's global
+  `__GL_SHADER_DISK_CACHE_SIZE=12000000000`), which "Clear all" counts.
+  `ownDriverCache`: `shadercache/<appid>/nvidiav1` holds something. MN's
+  shared cache was not full (9.8 GiB of 12 GB): never claim it evicts.
+  `GC_DEMO=games,shaders,sep` / `,separate`.
+
 
 - Game start shown (MN, 2026-12-30: "weiß ich nicht ob die app was gemacht
   hat"): `Games.launch` sets `starting` and emits `launching(id, name,
@@ -97,3 +114,10 @@ written up here; their steps are in `docs/history.md` ("step 4", "games-launch")
   `LastPlayed` in the manifest counts too. If `shadercache/<appid>` is
   itself a link, clearing removes the link and leaves what it points to
   (never followed, on purpose).
+- CLEAR SHADERS stays (MN, 2026-12-30): `game_updates::json` "shaders" no
+  longer needs "fresh": updated after the last clear and played at all,
+  for games where `game_updates::shader_hint` is on (settings
+  `games.shader_hint[id]`, unset = on for PoE 1/2's own store). The check
+  "After an update, show CLEAR SHADERS in Games until the shaders are
+  cleared" in the shader row switches it per game (`Games.setShaderHint`,
+  which shows the updates again at once).

@@ -184,6 +184,10 @@ pub struct GamesSettings {
     pub shader_cleared: BTreeMap<String, u64>,
     /// When the line about updates over the games was hidden (unix seconds).
     pub updates_hidden: u64,
+    /// CLEAR SHADERS in the Games tab stays after an update until the
+    /// shaders are cleared, by id: on or off as the person set it (MN,
+    /// 2026-12-30; unset = on for games with a store of their own, PoE 2).
+    pub shader_hint: BTreeMap<String, bool>,
 }
 
 impl Default for GamesSettings {
@@ -200,6 +204,7 @@ impl Default for GamesSettings {
             start_with: BTreeMap::new(),
             shader_cleared: BTreeMap::new(),
             updates_hidden: 0,
+            shader_hint: BTreeMap::new(),
         }
     }
 }

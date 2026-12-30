@@ -23,6 +23,26 @@ use crate::games::{self, parse_vdf};
 /// name under the prefix's AppData.
 const OWN_STORES: [(u32, &str); 2] = [(2_694_490, "Path of Exile 2"), (238_960, "Path of Exile")];
 
+/// NVIDIA's shared shader cache, used by every game that has no cache of
+/// its own (`$XDG_CACHE_HOME/nvidia/GLCache`, else `~/.cache/...`).
+pub fn shared_nvidia(home: &Path, xdg_cache: Option<&str>) -> PathBuf {
+    let base = xdg_cache.filter(|p| p.starts_with('/')).map(PathBuf::from).unwrap_or_else(|| home.join(".cache"));
+    base.join("nvidia/GLCache")
+}
+
+/// What NVIDIA's shared cache takes (0 when there is none).
+pub fn shared_nvidia_bytes(path: &Path) -> u64 {
+    size_of(path)
+}
+
+/// Whether the driver already keeps this game's shaders apart, in Steam's
+/// `shadercache/<appid>/nvidiav1` (Steam's pre-caching, or
+/// PROTON_LOCAL_SHADER_CACHE=1 having run once).
+pub fn has_own_driver_cache(install: &Install, appid: u32) -> bool {
+    let dir = install.library.join("steamapps/shadercache").join(appid.to_string()).join("nvidiav1");
+    std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_some())
+}
+
 /// Whether the game keeps a shader store of its own that this knows.
 pub fn has_own_store(appid: u32) -> bool {
     OWN_STORES.iter().any(|(id, _)| *id == appid)
@@ -384,6 +404,24 @@ mod tests {
         let install = install(&home, 10).unwrap();
         assert!(items(&install, 10).is_empty());
         assert!(super::install(&home, 11).is_none());
+    }
+
+    #[test]
+    fn finds_nvidias_shared_cache_and_the_games_own() {
+        let home = temp("nv");
+        steam(&home);
+        assert_eq!(shared_nvidia(&home, None), home.join(".cache/nvidia/GLCache"));
+        assert_eq!(shared_nvidia(&home, Some("/x/cache")), PathBuf::from("/x/cache/nvidia/GLCache"));
+        assert_eq!(shared_nvidia(&home, Some("rel")), home.join(".cache/nvidia/GLCache"));
+        assert_eq!(shared_nvidia_bytes(&shared_nvidia(&home, None)), 0);
+        write(&home.join(".cache/nvidia/GLCache/a1/b2/x.bin"), 40);
+        write(&home.join(".cache/nvidia/GLCache/c3/d4/y.toc"), 2);
+        assert_eq!(shared_nvidia_bytes(&shared_nvidia(&home, None)), 42);
+        let install = install(&home, 2_694_490).unwrap();
+        // The test library's shadercache has nvidiav1/GLCache with a file.
+        assert!(has_own_driver_cache(&install, 2_694_490));
+        fs::remove_dir_all(install.library.join("steamapps/shadercache/2694490/nvidiav1")).unwrap();
+        assert!(!has_own_driver_cache(&install, 2_694_490));
     }
 
     fn process(proc_root: &Path, pid: u32, cmdline: &str, environ: &str) {
