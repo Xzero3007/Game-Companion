@@ -5,6 +5,16 @@ services:
     image: ghcr.io/xzero3007/gc-tv-sync:beta
     container_name: gc-tv-sync
     restart: unless-stopped
+    # Only what it needs: start.sh hands /data over and drops root (CHOWN,
+    # SETUID, SETGID); nothing outside /data can be written.
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 512m
     ports:
       - "8765:8765"
     environment:
