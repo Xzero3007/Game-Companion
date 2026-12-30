@@ -213,7 +213,8 @@ Panel {
                         required property int index
                         text: modelData.name + (index >= win.store.starters.length ? "  ×" : "")
                         onClicked: win.store.usePreset(modelData)
-                        MouseArea {
+                        PressArea {
+                            target: null
                             visible: index >= win.store.starters.length
                             anchors.right: parent.right
                             width: 18
@@ -453,7 +454,7 @@ Panel {
                                                             font.weight: Font.Bold
                                                             font.letterSpacing: 1
                                                         }
-                                                        MouseArea {
+                                                        PressArea {
                                                             id: pickMouse
                                                             anchors.fill: parent
                                                             hoverEnabled: true

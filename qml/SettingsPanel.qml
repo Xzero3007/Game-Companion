@@ -154,7 +154,7 @@ Panel {
                                     }
                                 }
                                 Rectangle { visible: parent.chosen; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent() }
-                                MouseArea {
+                                PressArea {
                                     id: packMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
@@ -785,7 +785,7 @@ Panel {
                                     border.color: Theme.divider
                                     Text { x: 8; anchors.verticalCenter: parent.verticalCenter; text: "Text"; color: Theme.textSoft(); font.family: Theme.body; font.pixelSize: 12 }
                                 }
-                                MouseArea { id: lookMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Companion.saveTone(look.modelData.id) }
+                                PressArea { id: lookMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Companion.saveTone(look.modelData.id) }
                                 Accessible.role: Accessible.RadioButton
                                 Accessible.name: look.modelData.name
                                 Accessible.checked: look.on
@@ -1033,7 +1033,7 @@ Panel {
                                         font.family: Theme.body
                                         font.pixelSize: 12
                                     }
-                                    MouseArea {
+                                    PressArea {
                                         id: gameMouse
                                         anchors.fill: parent
                                         hoverEnabled: true
@@ -1105,7 +1105,7 @@ Panel {
                                     font.letterSpacing: 1.5
                                 }
                                 Rectangle { visible: parent.chosen; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent() }
-                                MouseArea {
+                                PressArea {
                                     id: partMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
@@ -1493,7 +1493,7 @@ Panel {
                                                 font.letterSpacing: 1
                                             }
                                             Rectangle { visible: parent.chosen; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent() }
-                                            MouseArea {
+                                            PressArea {
                                                 id: choiceMouse
                                                 anchors.fill: parent
                                                 hoverEnabled: true
@@ -1828,7 +1828,7 @@ Panel {
                                         font.weight: Font.Bold
                                         font.letterSpacing: 1
                                     }
-                                    MouseArea {
+                                    PressArea {
                                         id: keyMouse
                                         anchors.fill: parent
                                         hoverEnabled: true
@@ -2236,7 +2236,7 @@ Panel {
                         font.weight: Font.Bold
                     }
                     Timer { id: slotKeptTimer; interval: 900; onTriggered: slotBox.justKept = false }
-                    MouseArea {
+                    PressArea {
                         id: slotMouse
                         anchors.fill: parent
                         hoverEnabled: true
@@ -2309,7 +2309,7 @@ Panel {
             font.weight: Font.Bold
             font.letterSpacing: 1.5
         }
-        MouseArea {
+        PressArea {
             id: smallMouse
             anchors.fill: parent
             enabled: smallToggle.enabled
@@ -2345,7 +2345,7 @@ Panel {
             height: 2
             color: Theme.accent()
         }
-        MouseArea {
+        PressArea {
             id: tabMouse
             anchors.fill: parent
             hoverEnabled: true
@@ -2435,7 +2435,7 @@ Panel {
                 font.letterSpacing: 1.5
             }
         }
-        MouseArea {
+        PressArea {
             id: onOffMouse
             anchors.fill: parent
             hoverEnabled: true
@@ -2502,7 +2502,7 @@ Panel {
                     font.letterSpacing: 1
                 }
                 Timer { id: keptTimer; interval: 900; onTriggered: preset.kept = false }
-                MouseArea {
+                PressArea {
                     id: presetMouse
                     anchors.fill: parent
                     hoverEnabled: true

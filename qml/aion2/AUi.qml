@@ -114,7 +114,7 @@ QtObject {
             opacity: parent.enabled ? 1 : 0.4
             Text { anchors.centerIn: parent; text: parent.parent.on ? "✓" : ""; color: "#0c0c0f"; font.pixelSize: 11; font.weight: Font.Bold }
         }
-        MouseArea { anchors.fill: parent; enabled: parent.enabled; cursorShape: Qt.PointingHandCursor; onClicked: parent.toggled() }
+        PressArea { anchors.fill: parent; enabled: parent.enabled; cursorShape: Qt.PointingHandCursor; onClicked: parent.toggled() }
         Accessible.role: Accessible.CheckBox
         Accessible.checked: on
     }
@@ -161,7 +161,7 @@ QtObject {
         height: 20
         Rectangle { anchors.fill: parent; color: sm.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent"; border.color: Theme.edge }
         Text { anchors.centerIn: parent; text: parent.sign; color: Theme.text(); font.family: Theme.display; font.pixelSize: 13; font.weight: Font.Bold }
-        MouseArea { id: sm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: parent.hit() }
+        PressArea { id: sm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: parent.hit() }
     }
     component Stepper: Row {
         id: st

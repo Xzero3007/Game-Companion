@@ -169,3 +169,10 @@ To check QML input on the person's Qt version without the Arch bench:
   locked). `CompanionRust::default` sets `locked: !start_unlocked`; the
   switch applies from the next start on. Check: offscreen demo `settings`
   with `{"start_unlocked":true}` shows the gold open lock.
+
+- Press feedback (MN, 2026-12-30, "Press in"): everything clicked uses
+  `qml/PressArea.qml` instead of a bare `MouseArea`: the parent (or
+  `target`) goes in by at most 8 px for at least 130 ms with an accent
+  sheen; the hit area keeps its size. `target: null` for areas without a
+  button of their own. Draws only on a press. The test
+  `what_is_clicked_shows_the_press` (src/qml_rules.rs) lists the exceptions.

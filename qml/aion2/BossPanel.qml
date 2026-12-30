@@ -105,7 +105,7 @@ Panel {
         color: "transparent"
         border.color: on ? Theme.accent() : Theme.track
         Rectangle { anchors.centerIn: parent; width: 8; height: 8; color: Theme.accent(); visible: parent.on }
-        MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: parent.toggled() }
+        PressArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: parent.toggled() }
         Accessible.role: Accessible.CheckBox
         Accessible.checked: on
     }
@@ -164,7 +164,7 @@ Panel {
                             color: parent.current ? Theme.accent() : (tabMouse.containsMouse ? Theme.text() : Theme.muted())
                         }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
-                        MouseArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.tab = modelData[0] }
+                        PressArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.tab = modelData[0] }
                         Accessible.role: Accessible.PageTab
                         Accessible.name: modelData[1]
                     }
@@ -177,7 +177,7 @@ Panel {
                 text: "Callouts <b><font color='" + (panel.p.enabled !== false ? Theme.accent() : Theme.dim()) + "'>" + (panel.p.enabled !== false ? "ON" : "OFF") + "</font></b>"
                 color: Theme.muted()
                 font.pixelSize: 11
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.brain.change("enabled", panel.p.enabled === false) }
+                PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.brain.change("enabled", panel.p.enabled === false) }
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.divider }
         }
@@ -311,7 +311,7 @@ Panel {
                                             anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter
                                             width: 6; height: 6; color: Theme.accent()
                                         }
-                                        MouseArea { id: bm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { panel.bossKey = modelData; panel.editing = "" } }
+                                        PressArea { id: bm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { panel.bossKey = modelData; panel.editing = "" } }
                                     }
                                 }
                             }
@@ -638,7 +638,7 @@ Panel {
                                 text: new Date(modelData.start).toLocaleTimeString(Qt.locale(), "HH:mm") + " · " + BN.fmtTime(modelData.end - modelData.start) + " · " + (modelData.low !== null && modelData.low <= 0.5 ? "killed" : modelData.low !== null ? "ended at " + Math.round(modelData.low) + " %" : "")
                             }
                         }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.fightId = modelData.id }
+                        PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: panel.fightId = modelData.id }
                     }
                 }
             }

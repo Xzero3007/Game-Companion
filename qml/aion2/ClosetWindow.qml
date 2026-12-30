@@ -84,7 +84,7 @@ Panel {
                             style: Theme.textStyle(); styleColor: Theme.shadow
                         }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
-                        MouseArea { id: m; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.store.set("windowView", modelData[0]) }
+                        PressArea { id: m; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.store.set("windowView", modelData[0]) }
                     }
                 }
             }

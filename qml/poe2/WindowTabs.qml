@@ -1,4 +1,5 @@
 import QtQuick
+import ".."
 import "../theme.js" as Theme
 
 // The underlined tabs at the top of a PoE 2 window: `tabs` is
@@ -32,7 +33,7 @@ Item {
                     style: Theme.textStyle(); styleColor: Theme.shadow
                 }
                 Rectangle { visible: tab.on; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent() }
-                MouseArea { id: mouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tabs.picked(tab.modelData[0]) }
+                PressArea { id: mouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tabs.picked(tab.modelData[0]) }
                 Accessible.role: Accessible.PageTab
                 Accessible.name: String(modelData[1])
             }

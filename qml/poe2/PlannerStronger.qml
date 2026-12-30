@@ -190,7 +190,7 @@ Item {
             Rectangle { visible: tick.on; anchors.centerIn: parent; width: 8; height: 8; color: Theme.accent() }
         }
         Text { x: 25; anchors.verticalCenter: parent.verticalCenter; text: tick.text; color: tick.on ? Theme.text() : Theme.textSoft(); font.family: Theme.body; font.pixelSize: 13 }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tick.clicked() }
+        PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tick.clicked() }
         Accessible.role: Accessible.CheckBox
         Accessible.checked: on
         Accessible.name: text
@@ -588,7 +588,7 @@ Item {
                                                     Say { textFormat: Text.StyledText; text: "<font color=\"#5ee6ff\"><b>+</b></font> " + page.names(stepLine.modelData.into); color: Theme.text() }
                                                 }
                                                 Text { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: page.pct(stepLine.modelData.worth); color: "#7fdc9a"; font.family: Theme.body; font.pixelSize: 13; font.weight: Font.DemiBold }
-                                                MouseArea { id: stepArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.treeStep = stepLine.now ? 0 : stepLine.index + 1; Accessible.role: Accessible.Button; Accessible.name: "Show step " + (stepLine.index + 1) }
+                                                PressArea { id: stepArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.treeStep = stepLine.now ? 0 : stepLine.index + 1; Accessible.role: Accessible.Button; Accessible.name: "Show step " + (stepLine.index + 1) }
                                             }
                                         }
                                     }

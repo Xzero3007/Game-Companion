@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.156 beta (2026-12-30): #346 Press feedback, game start shown, update hints and shader cache.
 - 0.8.155 beta (2026-12-29): #344 PoE 2: a clipboard given back by the clipboard manager is not a copy.
 - 0.8.154 beta (2026-12-29): #340 Sound log: the game's own PipeWire stream is followed too.
 - 0.8.153 beta (2026-12-29): #341 Settings: Start unlocked.

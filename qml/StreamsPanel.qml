@@ -813,7 +813,7 @@ Panel {
                         font.weight: Font.Bold
                         font.letterSpacing: 1.5
                     }
-                    MouseArea {
+                    PressArea {
                         id: changeMouse
                         anchors.fill: parent
                         hoverEnabled: true
@@ -1176,7 +1176,7 @@ Panel {
                             anchors.verticalCenter: parent.verticalCenter
                             text: "WATCH"; color: Theme.accent(); font.family: Theme.display; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1.2 }
                     }
-                    MouseArea { id: newsMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    PressArea { id: newsMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: panel.playTwitch({ login: modelData.login, name: modelData.name, game: modelData.game, title: modelData.title }) }
                 }
             }
@@ -1236,7 +1236,7 @@ Panel {
                     font.family: Theme.body
                     font.pixelSize: 13
                     font.weight: last ? Font.DemiBold : Font.Normal
-                    MouseArea {
+                    PressArea {
                         id: crumbMouse
                         anchors.fill: parent
                         enabled: !parent.last
@@ -1500,7 +1500,7 @@ Panel {
             }
             Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
             Rectangle { visible: !row.current; anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
-            MouseArea {
+            PressArea {
                 id: rowMouse
                 anchors.fill: parent
                 hoverEnabled: true
@@ -1611,7 +1611,7 @@ Panel {
             }
             Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
             Rectangle { visible: !row.current; anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
-            MouseArea {
+            PressArea {
                 id: rowMouse
                 anchors.fill: parent
                 hoverEnabled: true
@@ -1707,7 +1707,7 @@ Panel {
             height: 58
             Rectangle { anchors.fill: parent; color: rowMouse.containsMouse ? Theme.card() : "transparent" }
             Rectangle { anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
-            MouseArea {
+            PressArea {
                 id: rowMouse
                 anchors.fill: parent
                 hoverEnabled: true
@@ -1789,7 +1789,7 @@ Panel {
             color: tile.current ? Theme.tint(0.10) : (tile.hovered ? Qt.rgba(1, 1, 1, 0.04) : "transparent")
             Rectangle { visible: tile.current; width: parent.width; height: 2; color: Theme.accent() }
         }
-        MouseArea {
+        PressArea {
             id: tileMouse
             anchors.fill: parent
             hoverEnabled: true
@@ -2043,7 +2043,7 @@ Panel {
                 color: tileMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.025)
                 Rectangle { width: 2; height: parent.height; color: tile.modelData.freetube ? Theme.track : Theme.accent() }
             }
-            MouseArea {
+            PressArea {
                 id: tileMouse
                 anchors.fill: parent
                 hoverEnabled: true
@@ -2115,7 +2115,7 @@ Panel {
             }
             Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accent() }
             Rectangle { visible: !row.current; anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
-            MouseArea {
+            PressArea {
                 id: rowMouse
                 anchors.fill: parent
                 hoverEnabled: true
@@ -2253,7 +2253,7 @@ Panel {
                     text: panel.viewers(tile.modelData.viewers) + " viewers"
                     color: Theme.dim(); font.family: Theme.body; font.pixelSize: 11 }
             }
-            MouseArea { id: catMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+            PressArea { id: catMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                 onClicked: panel.go({ tab: "twitch", view: "category", text: "", channel: null, arg: { name: tile.modelData.name, title: tile.modelData.title } }) }
         }
     }
@@ -2279,7 +2279,7 @@ Panel {
                     text: panel.viewers(row.modelData.viewers) + " viewers"
                     color: Theme.dim(); font.family: Theme.body; font.pixelSize: 11 }
             }
-            MouseArea { id: catRowMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+            PressArea { id: catRowMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                 onClicked: panel.go({ tab: "twitch", view: "category", text: "", channel: null, arg: { name: row.modelData.name, title: row.modelData.title } }) }
         }
     }
@@ -2315,7 +2315,7 @@ Panel {
                     text: [panel.viewers(row.modelData.views) + " views", row.modelData.game, panel.ago(row.modelData.published)].filter((t) => t).join(" · ")
                     color: Theme.dim(); font.family: Theme.body; font.pixelSize: 11 }
             }
-            MouseArea { id: recMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.playRecording(row.modelData) }
+            PressArea { id: recMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.playRecording(row.modelData) }
         }
     }
     Component {
@@ -2401,7 +2401,7 @@ Panel {
             height: 79
             Rectangle { anchors.fill: parent; color: plMouse.containsMouse ? Theme.card() : "transparent" }
             Rectangle { anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
-            MouseArea { id: plMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.openPlaylist(row.modelData) }
+            PressArea { id: plMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.openPlaylist(row.modelData) }
             Thumb { id: thumb; x: 14; anchors.verticalCenter: parent.verticalCenter; source: row.modelData.picture; PlaylistCount { item: row.modelData } }
             Column {
                 anchors.left: thumb.right; anchors.leftMargin: 12; anchors.right: rowMark.left
@@ -2639,7 +2639,7 @@ Panel {
             height: 2
             color: Theme.accent()
         }
-        MouseArea {
+        PressArea {
             id: siteMouse
             anchors.fill: parent
             enabled: parent.enabled
@@ -2712,7 +2712,7 @@ Panel {
             height: 2
             color: Theme.accent()
         }
-        MouseArea {
+        PressArea {
             id: tabMouse
             anchors.fill: parent
             hoverEnabled: true

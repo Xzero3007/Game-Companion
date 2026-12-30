@@ -546,7 +546,7 @@ Item {
                             font.letterSpacing: 1.5
                         }
                         Rectangle { visible: pick.current; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent() }
-                        MouseArea { id: pickMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.pickedKey = pick.modelData.key }
+                        PressArea { id: pickMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.pickedKey = pick.modelData.key }
                     }
                 }
             }

@@ -76,7 +76,7 @@ Column {
                         AUi.Line {
                             text: modelData.name
                             width: parent.width - pct.width - 8
-                            MouseArea {
+                            PressArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: tab.ui.setTab(modelData.id === "goal" ? "goals" : modelData.id)
@@ -131,7 +131,7 @@ Column {
                             font.pixelSize: 11
                         }
                     }
-                    MouseArea {
+                    PressArea {
                         id: stepMouse
                         anchors.fill: parent
                         hoverEnabled: true

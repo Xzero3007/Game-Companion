@@ -37,7 +37,7 @@ Flow {
             color: modelData.open ? Qt.rgba(1, 1, 1, 0.1) : area.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : Theme.card()
             border.color: modelData.open || modelData.tint ? tint : Theme.divider
             Rectangle { width: parent.width; height: 2; color: tab.tint; visible: tab.modelData.open || !!tab.modelData.tint }
-            MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (!tab.modelData.open) tabs.picked(tab.modelData.file) }
+            PressArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (!tab.modelData.open) tabs.picked(tab.modelData.file) }
             Accessible.role: Accessible.PageTab
             Accessible.name: modelData.name + (modelData.mine ? ", my character" : modelData.followed ? ", the build I follow" : "")
             Rectangle {
@@ -50,7 +50,7 @@ Flow {
                 border.width: 2
                 border.color: tab.modelData.tint ? tab.tint : boxArea.containsMouse ? Theme.text() : "#6a6772"
                 Rectangle { visible: !!tab.modelData.tint; anchors.centerIn: parent; width: 8; height: 8; color: tab.tint }
-                MouseArea { id: boxArea; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tabs.store.toggle(tab.modelData.file) }
+                PressArea { id: boxArea; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tabs.store.toggle(tab.modelData.file) }
                 Accessible.role: Accessible.CheckBox
                 Accessible.checked: !!tab.modelData.tint
                 Accessible.name: "Lay " + tab.modelData.name + " over the open build"

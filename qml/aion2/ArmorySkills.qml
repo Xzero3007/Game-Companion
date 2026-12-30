@@ -139,7 +139,7 @@ Column {
                     color: Theme.accent()
                     font.pixelSize: 11
                 }
-                MouseArea {
+                PressArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: { const u = Object.assign({}, tab.unfolded); u[grp.cat] = !grp.openOff; tab.unfolded = u }

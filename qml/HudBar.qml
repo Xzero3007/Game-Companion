@@ -366,7 +366,7 @@ Item {
             font.weight: Font.Bold
             font.letterSpacing: 1
         }
-        MouseArea {
+        PressArea {
             id: rowMouse
             anchors.fill: parent
             hoverEnabled: true

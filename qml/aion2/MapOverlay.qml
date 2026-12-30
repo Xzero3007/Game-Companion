@@ -170,7 +170,7 @@ Item {
                         font.pixelSize: 10
                         font.weight: Font.Bold
                     }
-                    MouseArea {
+                    PressArea {
                         id: sizeMouse
                         anchors.fill: parent
                         hoverEnabled: true

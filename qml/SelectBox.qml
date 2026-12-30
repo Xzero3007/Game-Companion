@@ -49,7 +49,7 @@ Rectangle {
         lineWidth: 2
         color: Theme.muted()
     }
-    MouseArea {
+    PressArea {
         id: selectMouse
         anchors.fill: parent
         hoverEnabled: true

@@ -171,7 +171,7 @@ Column {
                 text: modelData
                 lit: picker.only === modelData
                 opacity: picker.only === "" || lit ? 1 : 0.55
-                MouseArea {
+                PressArea {
                     anchors.fill: parent
                     anchors.margins: -2
                     cursorShape: Qt.PointingHandCursor

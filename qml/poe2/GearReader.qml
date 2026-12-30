@@ -55,7 +55,7 @@ Panel {
                     NoteText { x: 24; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 13; color: row.next ? Theme.text() : Theme.textSoft(); text: row.modelData.label }
                     NoteText { x: 140; width: parent.width - 140; anchors.verticalCenter: parent.verticalCenter; wrapMode: Text.NoWrap; elide: Text.ElideRight; font.pixelSize: 13; color: row.name ? "#ffff77" : row.next ? Theme.accent() : Theme.dim(); text: row.name || (row.next ? "hover it, press Ctrl+C" : row.skipped ? "left as it is" : "still missing") }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.store.gearWant = row.next && win.store.gearWant ? "" : row.modelData.slot }
+                    PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.store.gearWant = row.next && win.store.gearWant ? "" : row.modelData.slot }
                 }
             }
         }

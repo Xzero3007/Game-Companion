@@ -531,6 +531,21 @@ Overlay {
         }
     }
 
+    // What became of PLAY, under the bar and its rows.
+    Surface {
+        wanted: startNote.shown
+        clickable: false
+        stack: 6
+        part: StartNote {
+            id: startNote
+            // Follows the bar sideways, like the rows under it.
+            x: Math.round(Companion.shown ? Math.max(0, Math.min(root.width - width, bar.x + (bar.shownWidth - width) / 2)) : (root.width - width) / 2)
+            // hubHint's own place knows the rows, not the bar alone: it shows with the hub hidden.
+            y: Math.max(hubHint.y + (hubHint.opacity > 0 ? hubHint.height + 6 : 0),
+                        Companion.shown ? bar.height * bar.scale + 6 : 0, alertBanner.shown ? alertBanner.y + alertBanner.height + 6 : 0)
+        }
+    }
+
     Surface {
         wanted: Companion.welcome && Companion.shown
         stack: 3
@@ -546,6 +561,7 @@ Overlay {
         stack: 3
         part: GamesPanel {
             id: games
+            onScreen: root.gamesOpen && root.onScreen("games")
             defaultX: Math.max(24, (root.width - width) / 2)
             defaultY: 120
             onCloseClicked: root.gamesOpen = false

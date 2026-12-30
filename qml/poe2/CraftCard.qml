@@ -28,7 +28,7 @@ Rectangle {
     border.color: selected ? Theme.accent() : now ? Theme.accent() : Qt.rgba(1, 1, 1, 0.08)
     border.width: selected && !now ? 2 : 1
     opacity: skipped || start ? 0.62 : 1
-    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: card.picked() }
+    PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: card.picked() }
     Column {
         id: column
         x: 10; y: 10

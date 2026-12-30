@@ -381,7 +381,7 @@ Panel {
                             color: Theme.accent()
                         }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
-                        MouseArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.change("tab", modelData[0]) }
+                        PressArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.change("tab", modelData[0]) }
                         Accessible.role: Accessible.PageTab
                         Accessible.name: modelData[1]
                     }
@@ -678,7 +678,7 @@ Panel {
                         font.pixelSize: 12
                         style: Theme.textStyle(); styleColor: Theme.shadow
                     }
-                    MouseArea {
+                    PressArea {
                         id: kindMouse
                         anchors.fill: parent
                         hoverEnabled: true

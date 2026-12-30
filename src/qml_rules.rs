@@ -119,3 +119,42 @@ fn a_windows_height_does_not_follow_its_place() {
         assert!(qml(path).contains("bodyRoom"), "{path} doesn't use Panel.bodyRoom");
     }
 }
+
+/// Everything that is clicked shows that it was pressed (MN, 2026-12-30):
+/// a `PressArea`, not a bare `MouseArea`, unless it is none of a button.
+#[test]
+fn what_is_clicked_shows_the_press() {
+    // Closing by a click beside a list, the ring (it closes at once), a
+    // card's right click.
+    let allowed = [("ChoiceList.qml", "host.close()"), ("StreamsPanel.qml", "menu.open = false"), ("HudRing.qml", ""), ("GamesPanel.qml", "Qt.RightButton"), ("poe2/NodeTip.qml", "tip.full")];
+    let root = format!("{}/qml", env!("CARGO_MANIFEST_DIR"));
+    let mut found = 0;
+    for dir in ["", "aion2/", "poe2/"] {
+        for entry in fs::read_dir(format!("{root}/{dir}")).expect("qml folder").flatten() {
+            let name = format!("{dir}{}", entry.file_name().to_string_lossy());
+            if !name.ends_with(".qml") || name == "PressArea.qml" {
+                continue;
+            }
+            let src = qml(&name);
+            found += src.matches("PressArea {").count();
+            for (at, _) in src.match_indices("MouseArea {") {
+                let mut depth = 0;
+                let len = src[at..]
+                    .char_indices()
+                    .find_map(|(i, c)| {
+                        depth += match c {
+                            '{' => 1,
+                            '}' => -1,
+                            _ => 0,
+                        };
+                        (c == '}' && depth == 0).then_some(i)
+                    })
+                    .unwrap_or(0);
+                let block = &src[at..at + len];
+                let fine = !block.contains("onClicked") || allowed.iter().any(|(f, word)| *f == name && block.contains(word));
+                assert!(fine, "{name}: a clicked MouseArea shows no press, use PressArea:\n{block}");
+            }
+        }
+    }
+    assert!(found > 150, "only {found} PressAreas");
+}

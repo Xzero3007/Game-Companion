@@ -500,7 +500,7 @@ Column {
                     font.weight: Font.Bold
                     font.letterSpacing: 1.5
                 }
-                MouseArea {
+                PressArea {
                     id: applyMouse
                     anchors.fill: parent
                     hoverEnabled: true
@@ -562,7 +562,7 @@ Column {
         height: Math.max(rowColumn.implicitHeight, code.height) + 20
         color: on ? Theme.tint(0.05) : rowMouse.containsMouse ? Theme.card() : "transparent"
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.05) }
-        MouseArea {
+        PressArea {
             id: rowMouse
             anchors.fill: parent
             enabled: row.usable || row.s.applied
@@ -710,7 +710,7 @@ Column {
             anchors.fill: parent
             color: radio.on && radio.label !== "Off" ? Theme.tint(0.05) : radioMouse.containsMouse ? Theme.card() : "transparent"
         }
-        MouseArea {
+        PressArea {
             id: radioMouse
             anchors.fill: parent
             enabled: radio.usable || radio.applied
@@ -818,7 +818,7 @@ Column {
                 width: others.width
                 height: Math.max(30, optionText.height + 14) + (open && about.length > 0 ? aboutText.implicitHeight + 8 : 0)
                 Rectangle { anchors.bottom: parent.bottom; x: 16; width: parent.width - 32; height: 1; color: Qt.rgba(1, 1, 1, 0.05) }
-                MouseArea {
+                PressArea {
                     anchors.fill: parent
                     enabled: otherRow.about.length > 0
                     cursorShape: Qt.PointingHandCursor
