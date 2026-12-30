@@ -146,7 +146,10 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   from the same place at the pinned PoB commit, fetched once when TREE or
   STRONGER first shows them (`src/tree_art.rs`; MN, 2026-12-23: the tree
   "wie im Spiel"). The loot filter helper writes the person's own filter
-  file, a copy kept first (the one exception to "game modules only read").
+  file, a copy kept first (the one exception to "game modules only read",
+  with the shader cache: MN, 2026-12-30, a Steam game's shader caches in
+  Steam's folder, the game's folder and its prefix are removed, only on a
+  click and a yes, never while the game runs; `src/shader_cache.rs`).
   A build's own page (MN, 2026-12-24; 2026-12-27: the Brave extension
   reads and presses nothing for builds, the person copies the code there):
   the planner opens it in the browser only on a click ("Open its page",

@@ -770,7 +770,7 @@ impl qobject::Games {
         if has("updates") || has("updateloading") || has("updated") {
             // GC_DEMO=games,updates | games,updateloading | games,updated
             let gb = 2_250_000_000;
-            let state = |pending, loading, done, updated| game_updates::State { pending, loading, total: gb, done, updated };
+            let state = |pending, loading, done, updated| game_updates::State { pending, loading, total: gb, done, updated, played: 0 };
             let poe = if has("updated") { state(false, false, gb, now - 3600) } else { state(true, has("updateloading"), gb / 100 * 37, now - 9 * 86_400) };
             let states = game_updates::States::from([
                 ("steam:2694490".to_string(), poe),
@@ -966,7 +966,10 @@ impl qobject::Games {
             // The launcher's own address (steam://, lutris:, heroic://).
             spawn_detached("xdg-open", std::slice::from_ref(&game.launch), &[])
         };
-        if started && game.installed && !demo_mode() {
+        // A Steam game counts as played once it runs (`detected`): a start
+        // that comes to nothing must not end the hint on old shaders.
+        // Other launchers' games are not all recognised, so PLAY counts.
+        if started && game.installed && game.launcher != "steam" && !demo_mode() {
             settings::change(|s| s.games.last_played.insert(id, now_seconds()));
             self.as_mut().rebuild();
         }

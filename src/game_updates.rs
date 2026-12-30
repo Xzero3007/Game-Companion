@@ -34,6 +34,9 @@ pub struct State {
     pub done: u64,
     /// The last update (unix seconds; 0 = unknown).
     pub updated: u64,
+    /// When Steam itself last started it (0 = never or not said): counts
+    /// for games never started while the companion ran.
+    pub played: u64,
 }
 
 /// By the game's id ("steam:<appid>").
@@ -53,6 +56,7 @@ fn state(app: &Vdf) -> State {
         total: number("BytesToDownload"),
         done: number("BytesDownloaded"),
         updated,
+        played: number("LastPlayed"),
     }
 }
 
@@ -94,7 +98,7 @@ pub fn read(home: &Path) -> States {
 pub fn json(states: &States, settings: &GamesSettings) -> String {
     let mut out = Map::new();
     for (id, s) in states {
-        let played = settings.last_played.get(id).copied().unwrap_or(0);
+        let played = settings.last_played.get(id).copied().unwrap_or(0).max(s.played);
         let fresh = !s.pending && played > 0 && s.updated > played;
         if !s.pending && !fresh {
             continue;
@@ -166,6 +170,9 @@ mod tests {
         assert_eq!(now[&id]["fresh"], true);
         settings.last_played.insert(id.clone(), 1200);
         assert!(read(&states, &settings).get(&id).is_none());
+        // Played, but never while the companion ran: Steam's own time counts.
+        let steams = States::from([(id.clone(), State { played: 500, ..of(4, 1000, 0, 0) })]);
+        assert_eq!(read(&steams, &GamesSettings::default())[&id]["shaders"], true);
         states.insert(id.clone(), of(1_048_576 + 6, 1000, 200, 50));
         let now = read(&states, &settings);
         assert_eq!(now[&id]["percent"], 25);
