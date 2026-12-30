@@ -281,8 +281,11 @@ pub mod qobject {
 
         /// A Steam game's shader caches (`shader_cache`). Answer: JSON
         /// `{"supported","items":[{"path","kind","bytes"}],"total",
-        /// "updated","cleared","busy","ownStore"}` (ownStore: the game
-        /// keeps a store of its own this knows, Path of Exile 1 and 2): kind "game" (its own store),
+        /// "updated","cleared","busy","ownStore","shared","ownDriverCache"}`
+        /// (ownStore: the game keeps a store of its own this knows, Path of
+        /// Exile 1 and 2; shared: bytes in NVIDIA's cache shared by all
+        /// games; ownDriverCache: the driver keeps this game's shaders in
+        /// shadercache/<appid>/nvidiav1 already): kind "game" (its own store),
         /// "steam" (shadercache/<appid>) or "translation" (vkd3d-proton,
         /// DXVK); `updated` the game's last update and `cleared` the last
         /// emptying here (unix seconds, 0 = unknown or never); `busy` why
@@ -295,6 +298,15 @@ pub mod qobject {
         /// "failed":[..],"error"}`; refused while the game runs.
         #[qinvokable]
         fn clear_shader_cache(self: &Games, id: &QString, kinds: &QString) -> i32;
+
+        /// Whether CLEAR SHADERS stays in the Games tab after an update
+        /// until the game's shaders are cleared (`game_updates::shader_hint`).
+        #[qinvokable]
+        fn shader_hint(self: &Games, id: &QString) -> bool;
+
+        /// Switches that for a game.
+        #[qinvokable]
+        fn set_shader_hint(self: Pin<&mut Games>, id: &QString, on: bool);
 
         /// How far a clear of `clearShaderCache` is (0 to 1 of its bytes),
         /// at most ten times a second while it runs.
@@ -1294,7 +1306,8 @@ impl qobject::Games {
                     {"path": "/demo/game", "kind": "game", "bytes": 412_000_000u64},
                     {"path": "/demo/steam", "kind": "steam", "bytes": 1_180_000_000u64},
                     {"path": "/demo/vkd3d", "kind": "translation", "bytes": 96_000_000u64}],
-                    "total": 1_688_000_000u64, "updated": 1_767_052_800u64, "cleared": 1_766_448_000u64, "busy": "", "ownStore": true}));
+                    "total": 1_688_000_000u64, "updated": 1_767_052_800u64, "cleared": 1_766_448_000u64, "busy": "", "ownStore": true,
+                    "shared": 9_870_000_000u64, "ownDriverCache": std::env::var("GC_DEMO").is_ok_and(|d| d.contains("separate"))}));
             }
             let Some(appid) = launch_options::steam_appid(&id).and_then(|a| a.parse::<u32>().ok()) else { return none() };
             let Some(places) = places() else { return none() };
@@ -1312,8 +1325,21 @@ impl qobject::Games {
                 "cleared": cleared,
                 "busy": shader_cache::busy(&places.proc_root, &install, appid),
                 "ownStore": shader_cache::has_own_store(appid),
+                "shared": shader_cache::shared_nvidia_bytes(&shader_cache::shared_nvidia(&places.home, std::env::var("XDG_CACHE_HOME").ok().as_deref())),
+                "ownDriverCache": shader_cache::has_own_driver_cache(&install, appid),
             }))
         })
+    }
+
+    fn shader_hint(&self, id: &QString) -> bool {
+        let id = id.to_string();
+        settings::read(|s| game_updates::shader_hint(&s.games, &id))
+    }
+
+    fn set_shader_hint(self: Pin<&mut Self>, id: &QString, on: bool) {
+        let id = id.to_string();
+        settings::change(|s| s.games.shader_hint.insert(id, on));
+        self.show_updates();
     }
 
     fn clear_shader_cache(&self, id: &QString, kinds: &QString) -> i32 {

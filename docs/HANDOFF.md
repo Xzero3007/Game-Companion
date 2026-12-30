@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.158 beta (2026-12-30): #350 Shader row: NVIDIA cache size, separate shaders option, badge stays until cleared.
 - 0.8.157 beta (2026-12-30): #348 Game start and update hints: findings of the bench.
 - 0.8.156 beta (2026-12-30): #346 Press feedback, game start shown, update hints and shader cache.
 - 0.8.155 beta (2026-12-29): #344 PoE 2: a clipboard given back by the clipboard manager is not a copy.
