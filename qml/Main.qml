@@ -541,8 +541,12 @@ Overlay {
             // Follows the bar sideways, like the rows under it.
             x: Math.round(Companion.shown ? Math.max(0, Math.min(root.width - width, bar.x + (bar.shownWidth - width) / 2)) : (root.width - width) / 2)
             // hubHint's own place knows the rows, not the bar alone: it shows with the hub hidden.
-            y: Math.max(hubHint.y + (hubHint.opacity > 0 ? hubHint.height + 6 : 0),
+            readonly property real underBar: Math.max(hubHint.y + (hubHint.opacity > 0 ? hubHint.height + 6 : 0),
                         Companion.shown ? bar.height * bar.scale + 6 : 0, alertBanner.shown ? alertBanner.y + alertBanner.height + 6 : 0)
+            // PoE 2's session strip lies there as long as nobody moved it: under it then.
+            readonly property bool onSession: sessionStore.windowWanted && sessionWindow.y < underBar + height && sessionWindow.y + sessionWindow.height * sessionWindow.scale > underBar
+                && sessionWindow.x < x + width && sessionWindow.x + sessionWindow.width * sessionWindow.scale > x
+            y: onSession ? sessionWindow.y + sessionWindow.height * sessionWindow.scale + 6 : underBar
         }
     }
 
@@ -1017,6 +1021,7 @@ Overlay {
         wanted: sessionStore.windowWanted
         stack: 4
         part: SessionWindow {
+            id: sessionWindow
             store: sessionStore
             defaultX: Math.max(24, (root.width - width) / 2)
             defaultY: 96
