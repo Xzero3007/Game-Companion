@@ -83,7 +83,7 @@ Item {
         color: boxMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
         border.color: on ? Theme.accent() : "#6a6772"
         Rectangle { visible: box.on; anchors.centerIn: parent; width: 10; height: 10; color: Theme.accent() }
-        MouseArea {
+        PressArea {
             id: boxMouse
             anchors.fill: parent
             anchors.margins: -4
@@ -147,7 +147,7 @@ Item {
                 color: labelMouse.containsMouse ? Theme.text() : row.entry && row.entry.changed ? Theme.text() : Theme.textSoft()
                 font.family: Theme.body
                 font.pixelSize: 12
-                MouseArea {
+                PressArea {
                     id: labelMouse
                     anchors.fill: parent
                     hoverEnabled: true
@@ -173,7 +173,7 @@ Item {
                 font.family: Theme.display
                 font.pixelSize: 12
                 font.weight: Font.Bold
-                MouseArea {
+                PressArea {
                     id: tipMouse
                     anchors.fill: parent
                     anchors.margins: -5
@@ -411,7 +411,7 @@ Item {
                         font.family: Theme.body
                         font.pixelSize: 11
                     }
-                    MouseArea {
+                    PressArea {
                         id: pickMouse
                         anchors.fill: parent
                         hoverEnabled: true

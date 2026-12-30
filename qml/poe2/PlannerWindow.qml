@@ -397,7 +397,7 @@ Panel {
             style: Theme.textStyle(); styleColor: Theme.shadow
         }
         Rectangle { visible: tabItem.current; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent() }
-        MouseArea {
+        PressArea {
             id: tabMouse
             anchors.fill: parent
             hoverEnabled: true
@@ -825,7 +825,7 @@ Panel {
                                         color: closeCopy.containsMouse ? Theme.text() : Theme.muted()
                                         font.family: Theme.body
                                         font.pixelSize: 11
-                                        MouseArea {
+                                        PressArea {
                                             id: closeCopy
                                             anchors.fill: parent
                                             anchors.margins: -4
@@ -1067,7 +1067,7 @@ Panel {
                                         font.pixelSize: 12
                                         font.weight: Font.Medium
                                     }
-                                    MouseArea {
+                                    PressArea {
                                         id: pickMouse
                                         anchors.fill: parent
                                         hoverEnabled: true
@@ -1247,7 +1247,7 @@ Panel {
                                     color: modelData.main ? Theme.tint(0.07) : (groupMouse.containsMouse && pickable ? Qt.rgba(1, 1, 1, 0.06) : Theme.card())
                                     border.color: Theme.divider
                                     Rectangle { visible: group.modelData.main; width: 2; height: parent.height; color: Theme.accent() }
-                                    MouseArea {
+                                    PressArea {
                                         id: groupMouse
                                         anchors.fill: parent
                                         hoverEnabled: true
@@ -1794,7 +1794,7 @@ Panel {
                                             color: Theme.text(); font.family: Theme.body; font.pixelSize: 12
                                         }
                                         Text { id: wayCost; anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: wayStep.modelData.ids.length + (wayStep.modelData.ids.length === 1 ? " pt" : " pts"); color: Theme.muted(); font.family: Theme.body; font.pixelSize: 11 }
-                                        MouseArea {
+                                        PressArea {
                                             id: wayArea
                                             anchors.fill: parent
                                             hoverEnabled: true
@@ -1820,7 +1820,7 @@ Panel {
                                     height: pinText.implicitHeight + 12
                                     color: pinArea.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : Theme.card()
                                     Rectangle { width: 3; height: parent.height; color: "#8b5bd6" }
-                                    MouseArea { id: pinArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: treeView.goTo(pin.modelData); Accessible.role: Accessible.Button; Accessible.name: "Show " + (pin.node ? pin.node.name : "the point") }
+                                    PressArea { id: pinArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: treeView.goTo(pin.modelData); Accessible.role: Accessible.Button; Accessible.name: "Show " + (pin.node ? pin.node.name : "the point") }
                                     Column {
                                         id: pinText
                                         x: 11; y: 6
@@ -1920,7 +1920,7 @@ Panel {
                                             font.pixelSize: 11
                                         }
                                     }
-                                    MouseArea {
+                                    PressArea {
                                         id: hitArea
                                         anchors.fill: parent
                                         hoverEnabled: true
@@ -1966,7 +1966,7 @@ Panel {
                                         Text { width: parent.width; elide: Text.ElideRight; text: over.modelData.name; color: over.modelData.tint || Theme.textSoft(); font.family: Theme.body; font.pixelSize: 13; font.weight: over.modelData.tint ? Font.DemiBold : Font.Normal }
                                         Text { visible: !!over.n; width: parent.width; wrapMode: Text.WordWrap; text: over.n ? over.n.both + " the same · " + over.n.mine + " only here · " + over.n.theirs + " only there" : ""; color: Theme.muted(); font.family: Theme.body; font.pixelSize: 11 }
                                     }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: compareStore.toggle(over.modelData.file); Accessible.role: Accessible.CheckBox; Accessible.checked: !!over.modelData.tint; Accessible.name: over.modelData.name }
+                                    PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: compareStore.toggle(over.modelData.file); Accessible.role: Accessible.CheckBox; Accessible.checked: !!over.modelData.tint; Accessible.name: over.modelData.name }
                                 }
                             }
                             Flow {
@@ -2230,7 +2230,7 @@ Panel {
                                     required property int index
                                     width: sideColumn.width
                                     height: 22
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: treeView.goTo(modelData.id); Accessible.role: Accessible.Button; Accessible.name: "Show " + modelData.name }
+                                    PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: treeView.goTo(modelData.id); Accessible.role: Accessible.Button; Accessible.name: "Show " + modelData.name }
                                     Rectangle {
                                         id: rankDot
                                         width: 18; height: 18; radius: 9
@@ -2407,7 +2407,7 @@ Panel {
                                     font.family: Theme.body
                                     font.pixelSize: 11
                                 }
-                                MouseArea {
+                                PressArea {
                                     id: rowMouse
                                     anchors.fill: parent
                                     hoverEnabled: true

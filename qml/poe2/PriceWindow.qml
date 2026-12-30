@@ -133,7 +133,7 @@ Panel {
                 style: Theme.textStyle(); styleColor: Theme.shadow
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rowLine; visible: !listing.open && convLine.text === "" }
-            MouseArea {
+            PressArea {
                 id: rowMouse
                 anchors.fill: parent
                 hoverEnabled: true
@@ -519,7 +519,7 @@ Panel {
                                 style: Theme.textStyle(); styleColor: Theme.shadow
                             }
                         }
-                        MouseArea { id: choiceMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.store.identify(choice.modelData.refName) }
+                        PressArea { id: choiceMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.store.identify(choice.modelData.refName) }
                     }
                 }
             }
@@ -938,7 +938,7 @@ Panel {
                             font.letterSpacing: 1.5
                             style: Theme.textStyle(); styleColor: Theme.shadow
                         }
-                        MouseArea { id: foldMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.linesOpen = !win.linesOpen }
+                        PressArea { id: foldMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.linesOpen = !win.linesOpen }
                     }
 
                     // The lines as the game's tooltip orders them: the
@@ -1008,7 +1008,7 @@ Panel {
                                     readonly property var tags: win.store ? win.store.tagsOf(st, md) : []
                                     readonly property bool hasRange: !!st && (st.value !== null && st.group !== "totals" || st.min !== null)
                                     Rectangle { anchors.fill: parent; color: statMouse.containsMouse && row.st ? Qt.rgba(1, 1, 1, 0.04) : "transparent" }
-                                    MouseArea { id: statMouse; anchors.fill: parent; hoverEnabled: true; enabled: !!row.st; cursorShape: Qt.PointingHandCursor; onClicked: win.store.toggleStat(row.st.index) }
+                                    PressArea { id: statMouse; anchors.fill: parent; hoverEnabled: true; enabled: !!row.st; cursorShape: Qt.PointingHandCursor; onClicked: win.store.toggleStat(row.st.index) }
                                     Rectangle {
                                         id: box
                                         x: 2

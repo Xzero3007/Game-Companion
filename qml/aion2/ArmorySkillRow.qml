@@ -52,7 +52,7 @@ Rectangle {
                             to: row.s.category === "Dp" ? 20 : 30
                             onChanged: (v) => tab.setTarget(row.s.name, v)
                         }
-                        AUi.Line { anchors.verticalCenter: parent.verticalCenter; text: "×"; color: Theme.dim(); MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: tab.setTarget(row.s.name, 0) } }
+                        AUi.Line { anchors.verticalCenter: parent.verticalCenter; text: "×"; color: Theme.dim(); PressArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: tab.setTarget(row.s.name, 0) } }
                     }
                     Chip { visible: row.target == null && !!tab.build; text: "Aim"; onClicked: tab.setTarget(row.s.name, tab.startFor(row.s)) }
                     AUi.Line {

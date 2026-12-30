@@ -1198,7 +1198,7 @@ Item {
                         font.letterSpacing: 1.5
                     }
                 }
-                MouseArea {
+                PressArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: Companion.togglePin(win.panelId)
@@ -1220,7 +1220,7 @@ Item {
                     font.weight: Font.Bold
                     font.letterSpacing: 1
                 }
-                MouseArea {
+                PressArea {
                     id: qualityMouse
                     anchors.fill: parent
                     hoverEnabled: true
@@ -1396,7 +1396,7 @@ Item {
                         font.letterSpacing: 1
                     }
                 }
-                MouseArea {
+                PressArea {
                     id: autoMouse
                     anchors.fill: parent
                     hoverEnabled: true
@@ -1433,7 +1433,7 @@ Item {
                 font.pixelSize: 12
                 font.weight: Font.Bold
             }
-            MouseArea {
+            PressArea {
                 id: speedMouse
                 anchors.fill: parent
                 hoverEnabled: true
@@ -1459,7 +1459,7 @@ Item {
                 font.pixelSize: 12
                 font.weight: Font.Bold
             }
-            MouseArea {
+            PressArea {
                 id: opacityMouse
                 anchors.fill: parent
                 hoverEnabled: true
@@ -1575,7 +1575,7 @@ Item {
             font.weight: Font.Bold
             font.letterSpacing: 1
         }
-        MouseArea {
+        PressArea {
             id: trackMouse
             anchors.fill: parent
             hoverEnabled: true
@@ -1622,7 +1622,7 @@ Item {
                 color: seekButtonMouse.containsMouse ? Theme.accent() : Theme.text()
             }
         }
-        MouseArea {
+        PressArea {
             id: seekButtonMouse
             anchors.fill: parent
             hoverEnabled: true
@@ -1666,7 +1666,7 @@ Item {
                 font.pixelSize: 12
                 font.weight: Font.Bold
                 font.letterSpacing: 1
-                MouseArea {
+                PressArea {
                     id: undoMouse
                     anchors.fill: parent
                     anchors.margins: -6
@@ -1814,7 +1814,7 @@ Item {
                         font.letterSpacing: 1
                     }
                 }
-                MouseArea {
+                PressArea {
                     id: headAutoMouse
                     anchors.fill: parent
                     hoverEnabled: true
@@ -1929,7 +1929,7 @@ Item {
                         elide: Text.ElideRight
                     }
                 }
-                MouseArea {
+                PressArea {
                     id: nextMouse
                     anchors.fill: parent
                     hoverEnabled: true
@@ -2009,7 +2009,7 @@ Item {
             font.weight: Font.Bold
             font.letterSpacing: 1.5
         }
-        MouseArea {
+        PressArea {
             id: skipMouse
             anchors.fill: parent
             hoverEnabled: true

@@ -314,7 +314,7 @@ Item {
             height: 2
             color: Theme.accentFor(true)
         }
-        MouseArea {
+        PressArea {
             id: mouse
             anchors.fill: parent
             hoverEnabled: true

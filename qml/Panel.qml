@@ -217,7 +217,7 @@ Item {
                 filled: panel.pinned
                 color: panel.pinned ? Theme.accent() : (pinMouse.containsMouse ? Theme.text() : Theme.dim())
             }
-            MouseArea {
+            PressArea {
                 id: pinMouse
                 anchors.fill: parent
                 hoverEnabled: true
@@ -267,7 +267,7 @@ Item {
                 lineWidth: 2
                 color: closeMouse.containsMouse ? Theme.text() : Theme.dim()
             }
-            MouseArea {
+            PressArea {
                 id: closeMouse
                 anchors.fill: parent
                 hoverEnabled: true

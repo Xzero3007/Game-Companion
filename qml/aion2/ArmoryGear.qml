@@ -129,7 +129,7 @@ Column {
                         height: 44
                         color: slotRow.expanded ? "#24222a" : (rowMouse.containsMouse ? "#201f25" : "#1b1a20")
                         opacity: slotRow.r.skipped ? 0.55 : 1
-                        MouseArea { id: rowMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tab.toggle(slotRow.r.slot) }
+                        PressArea { id: rowMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tab.toggle(slotRow.r.slot) }
                         AUi.Tick {
                             x: 8
                             anchors.verticalCenter: parent.verticalCenter

@@ -13,6 +13,7 @@ mod companion;
 mod covers;
 mod ending;
 mod emotes;
+mod game_updates;
 mod games;
 mod games_object;
 mod instance;

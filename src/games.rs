@@ -182,6 +182,8 @@ pub struct GamesSettings {
     /// When each game's shader caches were last emptied here (unix
     /// seconds), by id (`shader_cache`).
     pub shader_cleared: BTreeMap<String, u64>,
+    /// When the line about updates over the games was hidden (unix seconds).
+    pub updates_hidden: u64,
 }
 
 impl Default for GamesSettings {
@@ -197,6 +199,7 @@ impl Default for GamesSettings {
             download_covers: true,
             start_with: BTreeMap::new(),
             shader_cleared: BTreeMap::new(),
+            updates_hidden: 0,
         }
     }
 }

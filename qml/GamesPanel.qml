@@ -63,7 +63,63 @@ Panel {
     property string notice: ""
     /// The form's LAUNCH tab while it exists (the suggestions fill it).
     property var launchTab: null
-    onEditingChanged: { formPage = "general"; suggesting = false }
+    onEditingChanged: { formPage = "general"; suggesting = false; toShaders = false }
+
+    /// The panel shows (it is made once and kept).
+    property bool onScreen: false
+    /// Steam games with an update (Games.updates, by id).
+    readonly property var updates: JSON.parse(Games.updates)
+    readonly property bool anyPending: Object.keys(updates).some((id) => updates[id].pending)
+    // Steam finds and loads updates on its own: its files are looked at
+    // when the panel opens and while it shows, more often while one waits;
+    // never while a game runs.
+    onOnScreenChanged: if (onScreen) Games.pollUpdates(); else asking = null
+    Timer {
+        interval: panel.anyPending ? 2000 : 20000
+        repeat: true
+        running: panel.onScreen && Games.running === ""
+        onTriggered: Games.pollUpdates()
+    }
+    /// The game whose waiting update is asked about (null = none).
+    property var asking: null
+    readonly property var askingNews: asking ? updates[asking.id] || null : null
+    /// The form opens at its SHADER CACHE part (the CLEAR SHADERS badge).
+    property bool toShaders: false
+    function showShaders(g) {
+        asking = null
+        editing = g
+        formPage = "launch"
+        toShaders = true
+    }
+    /// PLAY: a game that keeps old shaders (Path of Exile 2) asks first
+    /// when an update waits, as Steam would load it and start at once.
+    function play(g) {
+        if (Games.starting === g.id) { Games.stopWaiting(); return }
+        const news = updates[g.id]
+        if (news && news.pending && news.ownStore) { asking = g; return }
+        asking = null
+        Games.launch(g.id)
+    }
+    /// Shows a game's card in the list.
+    function jumpTo(id) {
+        tab = "recent"
+        search.text = ""
+        const at = shown.findIndex((g) => g.id === id)
+        if (at >= 0) grid.positionViewAtIndex(at, GridView.Contain)
+    }
+    /// What the line over the games names: waiting updates, and those of
+    /// the last two weeks since the game was played, until hidden.
+    readonly property var news: visibleGames.filter((g) => {
+        const u = updates[g.id]
+        return u && (u.pending || Date.now() / 1000 - u.updated < 14 * 86400) && (u.pending ? !hidPending : u.updated > Games.updatesHidden)
+    }).sort((a, b) => (updates[b.id].pending - updates[a.id].pending) || (updates[b.id].updated - updates[a.id].updated))
+    property bool hidPending: false
+    function size(n) {
+        return n >= 1e9 ? (n / 1073741824).toFixed(1) + " GB" : n >= 1e6 ? Math.max(1, Math.round(n / 1048576)) + " MB" : ""
+    }
+    function newsWord(u) {
+        return u.loading ? "loading" + (u.percent >= 0 ? " " + u.percent + " %" : "") : u.pending ? "update waiting" : u.shaders ? "updated, shaders not cleared" : "updated " + ago(u.updated)
+    }
 
     /// "installed/all" for a launcher's tab ("n" when all are installed).
     function count(launcher) {
@@ -112,7 +168,8 @@ Panel {
     // Screenshots: GC_DEMO=games,launch (the LAUNCH tab of the demo's
     // racing game; ,detail opens its first flagged part, ,launcherrunning
     // shows Steam running), games,suggestions, games,proton, games,launchown,
-    // games,shaders[,ask|,run|,done|,fail] (the LAUNCH tab scrolled to its
+    // games,updates | games,updateloading | games,updated (,ask: PLAY pressed),
+    // games,starting, games,shaders[,ask|,run|,done|,fail] (the LAUNCH tab scrolled to its
     // SHADER CACHE, in that state).
     property bool demoDetail: false
     property string demoShaders: ""
@@ -134,6 +191,7 @@ Panel {
     function demo(words) {
         const has = (w) => words.indexOf(w) >= 0
         const find = (id) => library.find((g) => g.id === id)
+        if (has("ask") && !has("shaders")) asking = find("steam:2694490") || null
         if (has("shaders")) {
             editing = find("steam:2483190") || null
             formPage = "launch"
@@ -255,7 +313,7 @@ Panel {
                         font.letterSpacing: 1.5
                     }
                 }
-                MouseArea {
+                PressArea {
                     id: switchMouse
                     anchors.fill: parent
                     hoverEnabled: true
@@ -348,6 +406,133 @@ Panel {
             }
         }
         Item { visible: panel.notice.length > 0; width: 1; height: 14 }
+
+        // Games with an update; a name shows its card.
+        Rectangle {
+            visible: panel.news.length > 0
+            width: parent.width
+            height: visible ? 34 : 0
+            color: Theme.card()
+            border.color: Theme.edge
+            Rectangle { id: newsDot; x: 12; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; color: Theme.accent() }
+            Row {
+                anchors.left: newsDot.right
+                anchors.leftMargin: 10
+                anchors.right: newsClose.left
+                anchors.verticalCenter: parent.verticalCenter
+                clip: true
+                spacing: 14
+                Text { style: Theme.textStyle(); styleColor: Theme.shadow
+                    text: "Updates:"
+                    color: Theme.text()
+                    font.family: Theme.body
+                    font.pixelSize: 12
+                }
+                Repeater {
+                    // By id: a new percent changes the text, not the row.
+                    model: panel.news.slice(0, 3).map((g) => g.id)
+                    delegate: Text { style: Theme.textStyle(); styleColor: Theme.shadow
+                        required property string modelData
+                        readonly property var game: panel.library.find((g) => g.id === modelData)
+                        text: "<font color=\"" + Theme.accentLight() + "\">" + (game ? game.name.replace(/&/g, "&amp;").replace(/</g, "&lt;") : "") + "</font> · " + (panel.updates[modelData] ? panel.newsWord(panel.updates[modelData]) : "")
+                        textFormat: Text.StyledText
+                        color: newsMouse.containsMouse ? Theme.text() : Theme.textSoft()
+                        font.family: Theme.body
+                        font.pixelSize: 12
+                        PressArea {
+                            id: newsMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: panel.jumpTo(parent.modelData)
+                        }
+                        Accessible.role: Accessible.Button
+                        Accessible.name: game ? game.name : ""
+                    }
+                }
+                Text { style: Theme.textStyle(); styleColor: Theme.shadow
+                    visible: panel.news.length > 3
+                    text: "and " + (panel.news.length - 3) + " more"
+                    color: Theme.dim()
+                    font.family: Theme.body
+                    font.pixelSize: 12
+                }
+            }
+            IconButton {
+                id: newsClose
+                anchors.right: parent.right
+                anchors.rightMargin: 4
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "close"
+                tip: "Hide until there is a new update"
+                color: Theme.muted()
+                onClicked: { panel.hidPending = true; Games.hideUpdates() }
+            }
+        }
+        Item { visible: panel.news.length > 0; width: 1; height: 14 }
+
+        // A waiting update: load it without starting the game, or play.
+        Rectangle {
+            visible: panel.asking !== null
+            width: parent.width
+            height: visible ? askColumn.implicitHeight + 24 : 0
+            color: Theme.card()
+            border.color: Theme.accent()
+            Column {
+                id: askColumn
+                x: 12
+                y: 12
+                width: parent.width - 24
+                spacing: 10
+                readonly property var u: panel.askingNews
+                readonly property bool done: u === null || !u.pending
+                Text { style: Theme.textStyle(); styleColor: Theme.shadow
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: (panel.asking ? panel.asking.name.toUpperCase() : "") + " · "
+                        + (askColumn.done ? "UPDATE INSTALLED" : askColumn.u.loading ? "UPDATE LOADING" + (askColumn.u.percent >= 0 ? " " + askColumn.u.percent + " %" : "")
+                            : "UPDATE WAITING" + (panel.size(askColumn.u.bytes) ? " " + panel.size(askColumn.u.bytes) : ""))
+                    color: Theme.accent()
+                    font.family: Theme.display
+                    font.pixelSize: 13
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1.5
+                }
+                Text { style: Theme.textStyle(); styleColor: Theme.shadow
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: askColumn.done ? (askColumn.u && askColumn.u.shaders ? "Clear the old shaders now, then play." : "Ready to play.")
+                        : askColumn.u.loading ? "Steam loads it, the game does not start. This changes by itself when it is done."
+                        : "PLAY would load it and start the game at once" + (askColumn.u.ownStore ? ", with the old shaders" : "")
+                            + ". To load it only, press the update button on Steam's downloads page; this changes by itself when it is done."
+                    color: Theme.textSoft()
+                    font.family: Theme.body
+                    font.pixelSize: 12
+                }
+                Row {
+                    spacing: 10
+                    TextButton {
+                        visible: !askColumn.done
+                        height: 30
+                        text: "Open Steam's downloads"
+                        onClicked: Games.openDownloads()
+                    }
+                    TextButton {
+                        visible: askColumn.done && askColumn.u !== null && askColumn.u.shaders
+                        height: 30
+                        text: "Clear shaders"
+                        onClicked: panel.showShaders(panel.asking)
+                    }
+                    TextButton {
+                        height: 30
+                        text: askColumn.done ? "Play" : "Play anyway"
+                        onClicked: { const id = panel.asking.id; panel.asking = null; Games.launch(id) }
+                    }
+                    TextButton { height: 30; text: "Close"; onClicked: panel.asking = null }
+                }
+            }
+        }
+        Item { visible: panel.asking !== null; width: 1; height: 14 }
 
         // The games
         Item {
@@ -485,7 +670,7 @@ Panel {
             height: 2
             color: Theme.accent()
         }
-        MouseArea {
+        PressArea {
             id: tabMouse
             anchors.fill: parent
             hoverEnabled: true
@@ -503,6 +688,9 @@ Panel {
         readonly property bool running: Games.running === g.id
         readonly property bool module: g.known.length > 0
         readonly property bool installed: g.installed !== false
+        readonly property bool starting: Games.starting === g.id && !running
+        /// Its update (null = none, or the game runs).
+        readonly property var news: running ? null : panel.updates[g.id] || null
         width: GridView.view.cellWidth
         height: GridView.view.cellHeight
 
@@ -582,6 +770,45 @@ Panel {
                         font.letterSpacing: 1.5
                     }
                 }
+                // An update: waiting, loading, or come since the last play.
+                // Bottom left: MODULE and the star have the top.
+                Rectangle {
+                    visible: card.news !== null
+                    readonly property bool clicks: card.news !== null && (card.news.pending || card.news.shaders)
+                    x: 6
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 6
+                    width: newsText.implicitWidth + 14
+                    height: 20
+                    color: clicks ? (badgeMouse.containsMouse ? Theme.accentLight() : Theme.accent()) : Qt.rgba(0, 0, 0, 0.75)
+                    border.color: Theme.accent()
+                    Text {
+                        id: newsText
+                        anchors.centerIn: parent
+                        text: {
+                            const u = card.news
+                            if (!u) return ""
+                            if (u.loading) return "LOADING" + (u.percent >= 0 ? " " + u.percent + " %" : "")
+                            if (u.pending) return "UPDATE" + (panel.size(u.bytes) ? " " + panel.size(u.bytes) : "")
+                            return u.shaders ? "CLEAR SHADERS" : "UPDATED"
+                        }
+                        color: parent.clicks ? "#121116" : Theme.accent()
+                        font.family: Theme.display
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                        font.letterSpacing: 1.2
+                    }
+                    PressArea {
+                        id: badgeMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: parent.clicks
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: if (card.news.pending) panel.asking = card.g; else panel.showShaders(card.g)
+                    }
+                    Accessible.role: clicks ? Accessible.Button : Accessible.StaticText
+                    Accessible.name: card.g.name + ": " + newsText.text
+                }
                 IconButton {
                     anchors.right: parent.right
                     anchors.top: parent.top
@@ -624,10 +851,11 @@ Panel {
                         width: parent.width
                         elide: Text.ElideRight
                         text: card.running ? panel.launcherName(card.g.launcher) + " · running"
+                            : card.starting ? panel.launcherName(card.g.launcher) + " · starting"
                             : !card.installed && faceHover.hovered && card.g.note ? card.g.note
                             : !card.installed ? "Not installed"
                             : panel.launcherName(card.g.launcher) + " · " + panel.ago(card.g.lastPlayed)
-                        color: card.running ? Theme.accent() : Theme.dim()
+                        color: card.running || card.starting ? Theme.accent() : Theme.dim()
                         font.family: Theme.body
                         font.pixelSize: 11
                     }
@@ -639,7 +867,7 @@ Panel {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 24
                     height: 24
-                    visible: faceHover.hovered
+                    visible: faceHover.hovered && !card.starting
                     icon: "edit"
                     color: Theme.muted()
                     tip: card.g.own ? "Edit this game" : "Preset search and start options"
@@ -659,7 +887,7 @@ Panel {
                     Text {
                         id: playText
                         anchors.centerIn: parent
-                        text: card.running ? "RUNNING" : card.installed ? "PLAY" : "INSTALL"
+                        text: card.running ? "RUNNING" : card.starting ? "STARTING" : card.installed ? "PLAY" : "INSTALL"
                         color: card.running ? "#121116" : play.tint
                         style: card.running ? Text.Normal : Theme.textStyle()
                         styleColor: Theme.shadow
@@ -668,16 +896,34 @@ Panel {
                         font.weight: Font.Bold
                         font.letterSpacing: 1.5
                     }
-                    MouseArea {
+                    // The gold line that runs while the game is on its way
+                    // (30 steps a second, only then).
+                    Rectangle {
+                        id: runner
+                        visible: card.starting
+                        property real at: 0
+                        x: (play.width - width) * at
+                        anchors.bottom: parent.bottom
+                        width: play.width * 0.3
+                        height: 3
+                        color: Theme.accent()
+                        Timer {
+                            interval: 33
+                            repeat: true
+                            running: card.starting && panel.onScreen && grid.visible
+                            onTriggered: runner.at = runner.at >= 1 ? 0 : Math.min(1, runner.at + 0.035)
+                        }
+                    }
+                    PressArea {
                         id: playMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         enabled: !card.running
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: Games.launch(card.g.id)
+                        onClicked: panel.play(card.g)
                     }
                     Accessible.role: Accessible.Button
-                    Accessible.name: (card.installed ? "Play " : "Install ") + card.g.name
+                    Accessible.name: (card.starting ? "Starting, stop waiting for " : card.installed ? "Play " : "Install ") + card.g.name
                 }
             }
         }
@@ -864,7 +1110,7 @@ Panel {
                             font.family: Theme.body
                             font.pixelSize: 12
                         }
-                        MouseArea {
+                        PressArea {
                             id: chipMouse
                             anchors.fill: parent
                             hoverEnabled: true
@@ -946,6 +1192,9 @@ Panel {
                         ownText: commandField.text
                         onOwnTextEdited: (text) => commandField.text = text
                         onShowSuggestions: panel.suggesting = true
+                        toShaders: panel.toShaders
+                        onBackToGames: form.cancel()
+                        onPlayClicked: { const g = form.g; form.cancel(); panel.play(g) }
                         demoDetail: panel.demoDetail
                         demoPicker: panel.demoPicker
                     }
@@ -1083,7 +1332,7 @@ Panel {
                         font.weight: Font.Bold
                         font.letterSpacing: 1.5
                     }
-                    MouseArea {
+                    PressArea {
                         id: saveMouse
                         anchors.fill: parent
                         hoverEnabled: true
@@ -1215,7 +1464,7 @@ Panel {
             height: 2
             color: Theme.accent()
         }
-        MouseArea {
+        PressArea {
             id: formTabMouse
             anchors.fill: parent
             hoverEnabled: true
@@ -1288,7 +1537,7 @@ Panel {
             font.family: Theme.body
             font.pixelSize: 13
         }
-        MouseArea {
+        PressArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
             onClicked: check.checked = !check.checked

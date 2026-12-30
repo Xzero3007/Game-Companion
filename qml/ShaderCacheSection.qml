@@ -23,6 +23,12 @@ Column {
     property string result: ""
     property bool failed: false
 
+    /// Opened from the game's CLEAR SHADERS badge: scrolled here.
+    property bool jump: false
+    /// After a clear: back to the list, or start the game.
+    signal backToGames
+    signal playClicked
+
     readonly property var allKinds: ["game", "steam", "translation"]
     function bytesOf(kinds) {
         return info ? info.items.filter((i) => kinds.indexOf(i.kind) >= 0).reduce((sum, i) => sum + i.bytes, 0) : 0
@@ -72,6 +78,15 @@ Column {
         if (bottom > f.contentY + f.height) f.contentY = Math.min(bottom - f.height, Math.max(0, f.contentHeight - f.height))
     }
     onRunningChanged: if (!running) load()
+    // The parts above fill in one after another as their answers come: it
+    // keeps coming into view for the first two seconds.
+    Timer {
+        property int left: 14
+        interval: 150
+        repeat: true
+        running: section.jump && left > 0
+        onTriggered: { left -= 1; section.reveal() }
+    }
 
     function size(n) {
         if (n >= 1073741824) return (n / 1073741824).toFixed(1) + " GB"
@@ -290,5 +305,13 @@ Column {
             font.family: Theme.body
             font.pixelSize: 12
         }
+    }
+    // The way on: the list of games again, or straight into the game.
+    Row {
+        visible: section.result.length > 0 && !section.clearing && !section.asking
+        topPadding: 4
+        spacing: 8
+        TextButton { visible: !section.failed && !section.running; text: "Play"; onClicked: section.playClicked() }
+        TextButton { text: "Back to games"; onClicked: section.backToGames() }
     }
 }

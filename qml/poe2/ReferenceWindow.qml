@@ -209,7 +209,7 @@ Panel {
                             ItemPicture { anchors.verticalCenter: parent.verticalCenter; store: win.pictures; url: win.store.icon(emotion.modelData); box: 20 }
                             HeadText { anchors.verticalCenter: parent.verticalCenter; text: RK.emotionShort(emotion.modelData).toUpperCase(); font.pixelSize: 11; font.letterSpacing: 1; color: emotion.on ? Theme.accent() : Theme.muted() }
                         }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.store.toggleOwn(emotion.index) }
+                        PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.store.toggleOwn(emotion.index) }
                         Accessible.role: Accessible.CheckBox
                         Accessible.name: modelData
                         Accessible.checked: on
@@ -266,14 +266,14 @@ Panel {
                                 Money { anchors.right: parent.right; visible: !!notable.shownCost; store: win.pictures; amount: notable.shownCost ? win.amount(notable.shownCost.amount) : ""; currency: notable.shownCost ? notable.shownCost.currency : "" }
                                 NumberText { width: parent.width; visible: notable.modelData.gain > 0; horizontalAlignment: Text.AlignRight; wrapMode: Text.WordWrap; font.pixelSize: 13; color: Theme.accentLight(); text: notable.modelData.gain > 0 ? win.gains(win.store.bestDelta[notable.modelData.n]) : "" }
                             }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.store.chosen = notable.modelData.n }
+                            PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.store.chosen = notable.modelData.n }
                             Item {
                                 id: starBox
                                 readonly property bool on: win.store.kept.indexOf(notable.modelData.n) >= 0
                                 width: 40
                                 height: parent.height
                                 HudIcon { anchors.centerIn: parent; name: "star"; size: 18; lineWidth: starBox.on ? 3 : 2; color: starBox.on ? "#f2c46b" : starArea.containsMouse ? Theme.text() : Theme.dim() }
-                                MouseArea { id: starArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.store.keep(notable.modelData.n) }
+                                PressArea { id: starArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.store.keep(notable.modelData.n) }
                                 Accessible.role: Accessible.CheckBox
                                 Accessible.checked: starBox.on
                                 Accessible.name: "Remember " + notable.modelData.n
@@ -333,7 +333,7 @@ Panel {
                                     width: 320
                                     height: 52
                                     color: keptArea.containsMouse || win.store.chosen === modelData.n ? Qt.rgba(1, 1, 1, 0.1) : Theme.card()
-                                    MouseArea { id: keptArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { win.store.query = ""; win.store.own = []; win.store.chosen = keptRow.modelData.n } }
+                                    PressArea { id: keptArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { win.store.query = ""; win.store.own = []; win.store.chosen = keptRow.modelData.n } }
                                     NoteText { x: 10; y: 5; width: parent.width - 130; elide: Text.ElideRight; wrapMode: Text.NoWrap; text: keptRow.modelData.n; color: Theme.text(); font.weight: Font.DemiBold }
                                     Row {
                                         x: 10; y: 25
@@ -345,7 +345,7 @@ Panel {
                                         anchors.right: parent.right
                                         width: 30; height: parent.height
                                         HudIcon { anchors.centerIn: parent; name: "close"; size: 12; color: Theme.muted() }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.store.keep(keptRow.modelData.n) }
+                                        PressArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.store.keep(keptRow.modelData.n) }
                                         Accessible.role: Accessible.Button
                                         Accessible.name: "Forget " + keptRow.modelData.n
                                     }

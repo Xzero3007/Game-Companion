@@ -118,7 +118,7 @@ Column {
                         font.weight: Font.Bold
                         font.letterSpacing: 1.2
                     }
-                    MouseArea {
+                    PressArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         enabled: !box.running
@@ -192,7 +192,7 @@ Column {
             font.family: Theme.body
             font.pixelSize: 12
         }
-        MouseArea {
+        PressArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
             onClicked: ProtonGet.setRestart(!ProtonGet.restartAfter)

@@ -17,6 +17,11 @@ Column {
     readonly property bool own: game.own === true
     signal ownTextEdited(string text)
     signal showSuggestions()
+    /// Opened for the SHADER CACHE part (the CLEAR SHADERS badge), and the
+    /// ways on from there.
+    property bool toShaders: false
+    signal backToGames
+    signal playClicked
 
     /// Games.launchOptions's answer (null while it loads).
     property var info: null
@@ -609,6 +614,9 @@ Column {
     ShaderCacheSection {
         id: shaders
         game: tab.game
+        jump: tab.toShaders
+        onBackToGames: tab.backToGames()
+        onPlayClicked: tab.playClicked()
         width: parent.width
     }
 
@@ -677,7 +685,7 @@ Column {
                 StatusMark { status: chip.c.status; anchors.verticalCenter: parent.verticalCenter }
             }
         }
-        MouseArea {
+        PressArea {
             id: chipMouse
             anchors.fill: parent
             enabled: chip.c.token !== null

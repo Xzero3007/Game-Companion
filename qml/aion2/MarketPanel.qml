@@ -622,7 +622,7 @@ Panel {
                             style: Theme.textStyle(); styleColor: Theme.shadow
                         }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: parent.current ? Theme.accent() : "transparent" }
-                        MouseArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.change("tab", modelData[0]) }
+                        PressArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.change("tab", modelData[0]) }
                         Accessible.role: Accessible.PageTab
                         Accessible.name: modelData[1]
                     }
@@ -948,7 +948,7 @@ Panel {
                         lineWidth: 1.6
                         filled: r.kind === "item" && panel.isFav(r.id)
                         color: r.kind === "item" && panel.isFav(r.id) ? Theme.accent() : (starMouse.containsMouse ? Theme.text() : Theme.dim())
-                        MouseArea { id: starMouse; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.toggleFav(r.id) }
+                        PressArea { id: starMouse; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.toggleFav(r.id) }
                     }
                     Rectangle {
                         id: iconBox
@@ -987,7 +987,7 @@ Panel {
                         size: 13
                         lineWidth: 1.6
                         color: mapMouse.containsMouse ? Theme.accent() : Theme.dim()
-                        MouseArea {
+                        PressArea {
                             id: mapMouse
                             anchors.fill: parent
                             anchors.margins: -4
@@ -1110,7 +1110,7 @@ Panel {
                 Component.onCompleted: if (visible) requestPaint()
             }
 
-            MouseArea {
+            PressArea {
                 id: rowMouse
                 visible: r.kind === "item"
                 // Under the star and the map button, which take their own clicks.

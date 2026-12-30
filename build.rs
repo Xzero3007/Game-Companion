@@ -10,6 +10,8 @@ fn main() {
         QmlFile::from("qml/WelcomePanel.qml"),
         QmlFile::from("qml/SettingsPanel.qml"),
         QmlFile::from("qml/TextButton.qml"),
+        QmlFile::from("qml/PressArea.qml"),
+        QmlFile::from("qml/StartNote.qml"),
         QmlFile::from("qml/HudSlider.qml"),
         QmlFile::from("qml/IconButton.qml"),
         QmlFile::from("qml/VolumeBar.qml"),

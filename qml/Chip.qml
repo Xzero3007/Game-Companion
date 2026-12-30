@@ -45,7 +45,7 @@ Item {
             font.letterSpacing: 1.2
         }
     }
-    MouseArea {
+    PressArea {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true

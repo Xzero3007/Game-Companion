@@ -69,3 +69,27 @@ written up here; their steps are in `docs/history.md` ("step 4", "games-launch")
   (`Local/.../Shaders`, `Pipelines`) fail with "Access denied" under Proton
   since July 2026 (Wine refuses their 100 GiB mapping; freeze thread), so it
   falls back to its ShaderCache* folders. `GC_DEMO=games,shaders[,ask|,run|,done|,fail]`.
+
+- Game start shown (MN, 2026-12-30: "weiß ich nicht ob die app was gemacht
+  hat"): `Games.launch` sets `starting` and emits `launching(id, name,
+  launcher, what)`; the card's button says STARTING with a running gold line
+  (33 ms timer, only then and only while GAMES shows; a click stops waiting,
+  not the launcher), and `qml/StartNote.qml` says it in a line under the bar
+  (own surface, never takes clicks): asked, waiting, runs, or after two
+  minutes not started. `detected` clears `starting` after `running` is set:
+  the note tells "it runs" from "given up" by that. On X11 the click-through
+  mask also clips the drawing, so the note (like `HubHint`) is invisible
+  under Xvfb; it shows on Wayland.
+- Update hint (MN, 2026-12-30, C + D): `src/game_updates.rs` reads
+  `StateFlags`, `LastUpdated` and the byte counts from Steam's appmanifests.
+  Badge on the cover (UPDATE x GB, LOADING n %, UPDATED, CLEAR SHADERS) and a
+  line above the list (14 days, × hides it: `games.updates_hidden`). Read
+  again every 20 s, 2 s while an update waits; only while GAMES shows and no
+  game runs. An update Steam itself has not noticed yet cannot be seen.
+  PLAY on a game with its own shader store and a waiting update asks first:
+  Steam has no known address that loads an update without starting the game,
+  so `steam://open/downloads` (from Steam's own client files, undocumented)
+  opens its downloads page, where the person presses the update button. When
+  it is in: CLEAR SHADERS leads to the LAUNCH tab, after clearing PLAY and
+  BACK TO GAMES. `GC_DEMO=games,updates|updateloading|updated[,ask]`,
+  `games,starting`.

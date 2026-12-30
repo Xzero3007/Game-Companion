@@ -162,7 +162,7 @@ Item {
                                 }
                             }
                         }
-                        MouseArea {
+                        PressArea {
                             anchors.fill: parent
                             enabled: !skill.modelData.main
                             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -280,7 +280,7 @@ Item {
                         Text { width: parent.width; elide: Text.ElideRight; text: (point.modelData.count > 1 ? point.modelData.count + "× " : "") + point.modelData.name; color: Theme.text(); font.family: Theme.body; font.pixelSize: 13; font.weight: point.modelData.notable ? Font.DemiBold : Font.Normal }
                         Say { text: point.modelData.why }
                     }
-                    MouseArea { id: pointArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.showPoint(point.modelData.id); Accessible.role: Accessible.Button; Accessible.name: "Show " + point.modelData.name + " in the tree" }
+                    PressArea { id: pointArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.showPoint(point.modelData.id); Accessible.role: Accessible.Button; Accessible.name: "Show " + point.modelData.name + " in the tree" }
                 }
             }
         }
