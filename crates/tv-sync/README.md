@@ -10,7 +10,8 @@ YouTube or Twitch, so they can't block it.
 with `GC_TV_SYNC_GITHUB_TOKEN` (or `GC_TV_SYNC_GITHUB_TOKEN_FILE`, a 0600
 file) set to a fine-grained token for that repo only, "Contents: Read", the
 server looks at the releases `tv-latest`, `micik-latest`, `kartal-latest`,
-`gadgetbridge-latest` and `aufgaben-latest` on
+`gadgetbridge-latest`, `aufgaben-latest`, `hub-latest`, `ki-latest` and
+`uebersetzer-latest` on
 api.github.com at the start, every 30 minutes and on "Fetch now" on the
 admin page. It downloads `update.json`, and the APK only when its
 `versionCode` is higher (GitHub's redirect only to
