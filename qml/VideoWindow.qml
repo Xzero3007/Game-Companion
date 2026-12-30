@@ -104,6 +104,8 @@ Item {
     /// Seekable: YouTube, Jellyfin, Twitch's past broadcasts and clips.
     readonly property bool seekable: !!item && (item.kind === "file" || item.kind === "youtube" || item.kind === "twitchvod" || item.kind === "twitchclip" || jelly)
     /// The YouTube video's details as the lists have them.
+    /// The playing item's link to share (empty: none, as for Jellyfin).
+    function shareLink(at) { return item ? Streams.shareLink(item.kind || "", item.id || "", at || 0) : "" }
     function videoJson() {
         if (!item) return ""
         const v = item.video || {}
@@ -1063,7 +1065,7 @@ Item {
         onPointChanged: win.pointerMoved(point.scenePosition)
     }
     readonly property bool anyPicker: qualityPicker.open || opacityPicker.open || audioPicker.open || subtitlePicker.open
-        || speedPicker.open || chapterPicker.open || playlistPicker.open || upNextPicker.open
+        || speedPicker.open || chapterPicker.open || playlistPicker.open || sharePicker.open || upNextPicker.open
     readonly property bool barsWanted: (pointerOn.hovered && !pointerIdle) || anyPicker || peekTimer.running
     onBarsWantedChanged: if (!barsWanted) barsLinger.restart()
     Timer { id: barsLinger; interval: 700 }
@@ -1094,12 +1096,90 @@ Item {
             win.say("VOLUME " + win.volume + " %")
         }
     }
+    // The picture inside the grab frame (MN, 2026-12-30): a click pauses or
+    // plays on, a double click on the left third goes back, on the right
+    // third on (each further quick click adds a step), in the middle full
+    // screen. The pause waits for the double click time, so a double click
+    // never stops the picture for a moment. Round it a frame as wide as the
+    // top bar moves the window (the bars' free spots too); full screen has
+    // no frame. Locked, nothing here takes the pointer.
+    readonly property int grabFrame: 34
+    readonly property bool tightTop: width < 600
+    MouseArea {
+        id: picture
+        enabled: !Companion.locked && !win.compact
+        anchors.fill: parent
+        anchors.leftMargin: win.fullScreen ? 0 : win.grabFrame
+        anchors.rightMargin: win.fullScreen ? 0 : win.grabFrame
+        anchors.topMargin: win.fullScreen && !win.showBars ? 0 : 36
+        anchors.bottomMargin: win.fullScreen && !win.showBars ? 0 : 38 + 28
+        cursorShape: win.pointerIdle ? Qt.BlankCursor : Qt.ArrowCursor
+        property string streak: ""
+        property int streakSum: 0
+        readonly property int step: Math.max(1, win.keyPrefs.seek_step || 10)
+        function third(x) { return x < width / 3 ? "back" : x > width * 2 / 3 ? "on" : "middle" }
+        function jump(side) {
+            if (!win.seekable || video.duration <= 0) return
+            if (streak !== side) streakSum = 0
+            streak = side
+            streakSum += step
+            video.seek(side === "back" ? -step : step, true)
+            jumpNote.text = side === "back" ? "« " + streakSum + " s" : streakSum + " s »"
+            jumpNote.side = side
+            streakTimer.restart()
+        }
+        onClicked: (m) => {
+            const side = third(m.x)
+            // Within a run of jumps a single click jumps again.
+            if (streakTimer.running && side === streak) { tapTimer.stop(); jump(side); return }
+            tapTimer.restart()
+        }
+        onDoubleClicked: (m) => {
+            tapTimer.stop()
+            const side = third(m.x)
+            if (side === "middle") win.toggleFullScreen()
+            else jump(side)
+        }
+        Timer {
+            id: tapTimer
+            interval: Qt.styleHints.mouseDoubleClickInterval
+            onTriggered: {
+                const wasPlaying = win.playing && !video.paused
+                win.togglePause()
+                win.say(wasPlaying ? "PAUSED" : "PLAY")
+            }
+        }
+        Timer { id: streakTimer; interval: 700; onTriggered: { picture.streak = ""; picture.streakSum = 0 } }
+    }
+    // How far a run of double clicks went, on its side.
+    Rectangle {
+        id: jumpBox
+        visible: streakTimer.running && jumpNote.text.length > 0 && !win.compact
+        z: 40
+        anchors.verticalCenter: parent.verticalCenter
+        x: jumpNote.side === "back" ? parent.width * 0.14 : parent.width * 0.86 - width
+        width: jumpNote.implicitWidth + 36
+        height: 48
+        radius: 24
+        color: Qt.rgba(0, 0, 0, 0.55)
+        Text {
+            id: jumpNote
+            property string side: ""
+            style: Theme.textStyle(); styleColor: Theme.shadow
+            anchors.centerIn: parent
+            color: Theme.text()
+            font.family: Theme.display
+            font.pixelSize: 20
+            font.weight: Font.Bold
+        }
+    }
     readonly property bool showBars: compact || (!Companion.locked && (barsWanted || barsLinger.running || nativeWindow.demo.indexOf("video") >= 0))
     onShowBarsChanged: if (!showBars) closePickers()
     function openUpNext() { closePickers(); upNextPicker.open = true }
+    function openShare() { closePickers(); sharePicker.open = true }
     function closePickers() {
         qualityPicker.open = false; opacityPicker.open = false; audioPicker.open = false; subtitlePicker.open = false
-        speedPicker.open = false; chapterPicker.open = false; playlistPicker.open = false; upNextPicker.open = false
+        speedPicker.open = false; chapterPicker.open = false; playlistPicker.open = false; sharePicker.open = false; upNextPicker.open = false
     }
     /// The chapter at a time ("" none).
     function chapterAt(t) {
@@ -1190,6 +1270,7 @@ Item {
                     HudIcon { anchors.verticalCenter: parent.verticalCenter; name: "pin"; size: 12; filled: win.pinned; color: win.pinned ? Theme.accent() : Theme.muted() }
                     Text { style: Theme.textStyle(); styleColor: Theme.shadow;
                         anchors.verticalCenter: parent.verticalCenter
+                        visible: !win.tightTop || win.shareLink(0).length === 0
                         text: win.pinned ? "PINNED" : "PIN"
                         color: win.pinned ? Theme.accent() : Theme.muted()
                         font.family: Theme.display
@@ -1260,6 +1341,12 @@ Item {
                 visible: !!win.item && win.item.kind === "youtube"
                 text: "PLAYLIST"
                 picker: playlistPicker
+            }
+            TrackButton {
+                visible: win.shareLink(0).length > 0
+                // Narrow, an arrow and no PIN word leave the title its room.
+                text: win.tightTop ? "↗" : "SHARE"
+                picker: sharePicker
             }
             TrackButton {
                 visible: win.jelly && !!win.jf.tracks && win.jf.tracks.audio.length > 1
@@ -1487,7 +1574,8 @@ Item {
         Rectangle {
             anchors.bottom: parent.bottom
             width: parent.width
-            height: timeLine.hot ? 8 : 5
+            // Taller to hit (MN, 2026-12-30): 10 px, 14 under the pointer.
+            height: timeLine.hot ? 14 : 10
             color: Qt.rgba(58 / 255, 56 / 255, 66 / 255, 0.9)
             Rectangle {
                 width: video.duration > 0 ? parent.width * (timeLine.dragging ? timeLine.at : video.position) / video.duration : 0
@@ -1548,6 +1636,8 @@ Item {
         MouseArea {
             id: seekMouse
             anchors.fill: parent
+            // Hit 28 px high; in the strip the top bar sits right above.
+            anchors.topMargin: win.compact ? 0 : -12
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             preventStealing: true
@@ -1583,7 +1673,7 @@ Item {
             onClicked: { const o = !parent.picker.open; win.closePickers(); parent.picker.open = o }
         }
         Accessible.role: Accessible.ComboBox
-        Accessible.name: text === "SOUND" ? "Sound track" : text === "PLAYLIST" ? "Add to playlist" : text === "SUBS" ? "Subtitles"
+        Accessible.name: text === "SOUND" ? "Sound track" : text === "PLAYLIST" ? "Add to playlist" : text === "SHARE" ? "Share link" : text === "SUBS" ? "Subtitles"
             : picker === upNextPicker ? "Up next" : text
     }
 
@@ -1730,6 +1820,35 @@ Item {
                 if (JSON.parse(Library.mark(win.item.id)).lists.indexOf(pid) >= 0) Library.removeFrom(pid, win.item.id)
                 else Library.addTo(pid, json)
             }
+        }
+    }
+    // SHARE: the link on the clipboard, nothing sent (MN, 2026-12-30).
+    // At this point: YouTube and Twitch recordings only.
+    Picker {
+        id: sharePicker
+        anchors.right: parent.right
+        anchors.rightMargin: 36
+        y: win.compact ? win.overY(height) : 36
+        width: Math.min(260, win.width - 48)
+        maxHeight: win.compact ? win.overRoom - 8 : win.height - 80
+        options: {
+            if (!open) return []
+            let o = [{ id: "link", name: "Copy link" }]
+            const at = Math.floor(video.position)
+            if (at >= 1 && win.shareLink(at) !== win.shareLink(0)) o.push({ id: "at", name: "Copy link at " + win.clock(at) })
+            o.push({ id: "title", name: "Copy title and link" })
+            return o
+        }
+        onChosen: (id) => {
+            const link = win.shareLink(id === "at" ? video.position : 0)
+            if (!link) return
+            if (id === "title") {
+                const v = (win.item && win.item.video) || {}
+                const title = v.title || (win.item && win.item.title) || video.title || ""
+                const who = v.channel || (win.item && win.item.name) || ""
+                nativeWindow.copyText((title ? title + (who && who !== title ? " – " + who : "") + "\n" : "") + link)
+            } else nativeWindow.copyText(link)
+            win.say("LINK COPIED")
         }
     }
     // UP NEXT: the videos that follow as tiles (picture, length, title,
@@ -1934,7 +2053,14 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: (m) => {
+                        // Right: its link on the clipboard (MN, 2026-12-30).
+                        if (m.button === Qt.RightButton) {
+                            const link = Streams.shareLink("youtube", nextRow.v.id || "", 0)
+                            if (link) { nativeWindow.copyText(link); win.say("LINK COPIED") }
+                            return
+                        }
                         // Taken first: playing replaces the list, and this
                         // row with it (0.8.51's list lost the click so).
                         const at = nextRow.modelData.at

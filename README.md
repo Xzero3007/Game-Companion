@@ -350,6 +350,7 @@ GC_DEMO=backdrop,unlocked,settings GC_SCREENSHOT=shot.png cargo run --no-default
 `GC_DEMO` takes `backdrop`, `unlocked`, `settings`, `shortcuts`, `about`,
 `games,shaders` (a game's SHADER CACHE, with `ask`, `run`, `done`, `fail`, `sep` (Keep separate pressed), `separate` (the game keeps its own driver cache)), `radio`, `radio-playing`, `radio-find` (the station search with made-up results), `hidden`, `streams` (with `yt-playlists`,
 `yt-history`, `yt-trending`, `tw-categories`, `news`, `groups`, `description`), `video`,
+`upnext` (with `upnextlist`, `nextnote`, `sharemenu`),
 `chat`, `ytsettings`, `startmenu` (the start choice open), `dps`, `boss`
 (with `bossfight`, `ludra`, `sheets`, `fights`, `voice`, `preview`).
 `craft` (the PoE 2 crafting helper; `craft,step`: the item copied again after a hit;

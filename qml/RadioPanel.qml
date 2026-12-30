@@ -28,6 +28,14 @@ Panel {
     property bool byGenre: false
     property string query: ""
     badge: allStations.length + " STATIONS"
+    // A station's stream link copied (right-click on it).
+    CopiedNote {
+        id: copied
+        parent: panel
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 16
+    }
 
     readonly property var countryOptions: [{ id: "", name: "All" }].concat(cat.countries)
     readonly property var genreOptions: {
@@ -450,7 +458,14 @@ Panel {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: row.current ? Radio.togglePause() : Radio.play(row.modelData.id)
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            // Right: the station's stream address on the clipboard, for
+            // another player (MN, 2026-12-30). Nothing is sent.
+            onClicked: (m) => {
+                if (m.button === Qt.RightButton) copied.copy(Radio.streamLink(row.modelData.id), "STREAM LINK")
+                else if (row.current) Radio.togglePause()
+                else Radio.play(row.modelData.id)
+            }
         }
 
         Rectangle {

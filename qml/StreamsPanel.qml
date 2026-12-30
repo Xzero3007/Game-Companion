@@ -455,6 +455,9 @@ Panel {
             if (w.channelId && !(ytView === "channel" && channel && channel.id === chanId(w))) o.push({ id: "channel", name: "Go to channel" })
             if (w.channelId) o.push({ id: "groups", name: "Channel into group ▸" })
             if (w.channelId || w.channel) o.push({ id: "hide", name: "Hide this channel" })
+            // Links to share, on the clipboard (MN, 2026-12-30).
+            o.push({ id: "copy", name: "Copy link" })
+            if (Library.resumeAt(w.id) >= 1) o.push({ id: "copyAt", name: "Copy link where I stopped" })
             return o
         }
         if (kind === "add") {
@@ -471,6 +474,7 @@ Panel {
         if (kind === "twitch") {
             let o = [{ id: "recordings", name: "Past broadcasts & clips" }]
             if (Streams.alerts) o.push({ id: "alert", name: alertsOff.indexOf(w.login.toLowerCase()) >= 0 ? "Live notes on" : "No live notes" })
+            o.push({ id: "copy", name: "Copy link" })
             return o
         }
         if (kind === "channel") {
@@ -481,7 +485,7 @@ Panel {
             return o
         }
         if (kind === "playlist") {
-            return [{ id: "rename", name: "Rename" }, { id: "quick", name: w.quick ? "✓ Bookmark list" : "Make bookmark list" }, { id: "delete", name: "Delete…" }]
+            return [{ id: "rename", name: "Rename" }, { id: "quick", name: w.quick ? "✓ Bookmark list" : "Make bookmark list" }, { id: "copyAll", name: "Copy all links" }, { id: "delete", name: "Delete…" }]
         }
         if (kind === "unsub") return [{ id: "unsub", name: "Unsubscribe from " + (w.name || "this channel") }, { id: "keep", name: "Keep subscription" }]
         if (kind === "filter") return w.options
@@ -502,6 +506,8 @@ Panel {
             else if (id === "forget") { Library.forget(w.id); Streams.loadYoutube("history", search.text) }
             else if (id === "hide") { Streams.toggleHiddenChannel(chanId(w), w.channel || ""); reload() }
             else if (id === "channel") openChannelOf(w)
+            else if (id === "copy") copied.copy(Streams.shareLink("youtube", w.id, 0))
+            else if (id === "copyAt") copied.copy(Streams.shareLink("youtube", w.id, Library.resumeAt(w.id)))
             else if (id === "groups") {
                 // No group yet: straight to naming the first one.
                 if (groups.length === 0) startGroup(w)
@@ -525,6 +531,7 @@ Panel {
         } else if (menuKind === "twitch") {
             if (id === "recordings") openRecordings(w)
             else if (id === "alert") Streams.toggleAlert(w.login)
+            else if (id === "copy") copied.copy(Streams.shareLink("twitch", w.login, 0))
         } else if (menuKind === "channel") {
             if (id === "sub") Streams.toggleChannel(w.id, w.name)
             else if (id.indexOf("group:") === 0) Streams.toggleChannelGroup(w.id, id.slice(6))
@@ -533,6 +540,7 @@ Panel {
         } else if (menuKind === "playlist") {
             if (id === "rename") { renaming = true; renameField.text = w.name; renameField.focusInput() }
             else if (id === "quick") Library.makeQuick(w.id)
+            else if (id === "copyAll") copyPlaylist(w)
             else if (id === "delete") deleting = true
         } else if (menuKind === "unsub") {
             if (id === "unsub") Streams.toggleChannel(w.id, w.name)
@@ -541,6 +549,22 @@ Panel {
         }
     }
     property Item menuButton: null
+    /// Right-click on a row or tile: its ⋯ menu, as if pressed.
+    function rightMenu(button, kind, what) { openMenu(button, kind, what) }
+    /// A recording's link, at once (right-click).
+    function copyRecording(r) { copied.copy(Streams.shareLink(r.kind === "clip" ? "twitchclip" : "twitchvod", r.id, 0)) }
+    /// Every video's link in a playlist, one a line (right-click, or ⋯).
+    function copyPlaylist(p) {
+        const links = JSON.parse(Library.videos(p.id)).map((v) => Streams.shareLink("youtube", v.id, 0)).filter((l) => l)
+        copied.copy(links.join("\n"), links.length + (links.length === 1 ? " LINK" : " LINKS"))
+    }
+    CopiedNote {
+        id: copied
+        parent: panel
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 16
+    }
     /// The star beside a video or channel: subscribes at once, asks before
     /// unsubscribing (MN: one click took a channel off every tile).
     function starChannel(button, id, name) {
@@ -1107,7 +1131,7 @@ Panel {
                 IconButton { icon: "play"; iconSize: 14; color: Theme.accent(); tip: "Play all"; onClicked: panel.playAll(false) }
                 IconButton { icon: "shuffle"; iconSize: 15; color: Theme.muted(); tip: "Play all, shuffled"; onClicked: panel.playAll(true) }
                 IconButton { icon: "loop"; iconSize: 15; color: panel.loopList ? Theme.accent() : Theme.muted(); tip: panel.loopList ? "Loop: on" : "Loop: off"; onClicked: panel.loopList = !panel.loopList }
-                IconButton { id: listMore; icon: "more"; iconSize: 15; color: Theme.muted(); tip: "Rename, bookmark list, delete"; onClicked: if (panel.openList) panel.openMenu(listMore, "playlist", panel.openList) }
+                IconButton { id: listMore; icon: "more"; iconSize: 15; color: Theme.muted(); tip: "Rename, bookmark list, copy links, delete"; onClicked: if (panel.openList) panel.openMenu(listMore, "playlist", panel.openList) }
             }
             Row {
                 visible: panel.renaming
@@ -1505,7 +1529,12 @@ Panel {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: row.modelData.live ? panel.playTwitch(row.modelData) : panel.openRecordings(row.modelData)
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: (m) => {
+                    if (m.button === Qt.RightButton) panel.rightMenu(twMore, "twitch", row.modelData)
+                    else if (row.modelData.live) panel.playTwitch(row.modelData)
+                    else panel.openRecordings(row.modelData)
+                }
             }
             Thumb {
                 id: thumb
@@ -1616,7 +1645,12 @@ Panel {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: panel.ytView === "playlist" ? panel.playVideo(row.modelData, panel.youtubeShown, row.index) : panel.playVideo(row.modelData)
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: (m) => {
+                    if (m.button === Qt.RightButton) panel.rightMenu(rowMore, "video", row.modelData)
+                    else if (panel.ytView === "playlist") panel.playVideo(row.modelData, panel.youtubeShown, row.index)
+                    else panel.playVideo(row.modelData)
+                }
             }
             Thumb {
                 id: thumb
@@ -1781,6 +1815,7 @@ Panel {
         property bool dimmed: false
         default property alias extra: info.data
         signal clicked
+        signal rightClicked
         width: GridView.view.cellWidth
         height: GridView.view.cellHeight
         Rectangle {
@@ -1794,7 +1829,8 @@ Panel {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: tile.clicked()
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: (m) => m.button === Qt.RightButton ? tile.rightClicked() : tile.clicked()
         }
         Thumb {
             id: tileThumb
@@ -1825,6 +1861,7 @@ Panel {
             picture: (modelData.live ? modelData.picture : modelData.avatar) || ""
             dimmed: !modelData.live
             onClicked: modelData.live ? panel.playTwitch(modelData) : panel.openRecordings(modelData)
+            onRightClicked: panel.rightMenu(twTileMore, "twitch", modelData)
             Rectangle {
                 parent: tile.thumb
                 visible: tile.modelData.live
@@ -1936,6 +1973,7 @@ Panel {
             readonly property var mark: Library.revision >= 0 ? JSON.parse(Library.mark(modelData.id)) : null
             picture: modelData.picture
             onClicked: panel.ytView === "playlist" ? panel.playVideo(modelData, panel.youtubeShown, index) : panel.playVideo(modelData)
+            onRightClicked: panel.rightMenu(tileMore, "video", modelData)
             YtProgress { parent: tile.thumb; mark: tile.mark }
             HdrBadge { parent: tile.thumb; label: panel.ytHdr(tile.modelData) }
             BookmarkButton {
@@ -2315,7 +2353,8 @@ Panel {
                     text: [panel.viewers(row.modelData.views) + " views", row.modelData.game, panel.ago(row.modelData.published)].filter((t) => t).join(" · ")
                     color: Theme.dim(); font.family: Theme.body; font.pixelSize: 11 }
             }
-            PressArea { id: recMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.playRecording(row.modelData) }
+            PressArea { id: recMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: (m) => m.button === Qt.RightButton ? panel.copyRecording(row.modelData) : panel.playRecording(row.modelData) }
         }
     }
     Component {
@@ -2326,6 +2365,7 @@ Panel {
             current: panel.playingTwitch === modelData.id
             picture: modelData.picture
             onClicked: panel.playRecording(modelData)
+            onRightClicked: panel.copyRecording(modelData)
             RecordingBadges { parent: tile.thumb; item: tile.modelData }
             Column {
                 anchors.left: parent.left
@@ -2372,6 +2412,7 @@ Panel {
             required property var modelData
             picture: modelData.picture
             onClicked: panel.openPlaylist(modelData)
+            onRightClicked: panel.copyPlaylist(modelData)
             PlaylistCount { parent: tile.thumb; item: tile.modelData }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow
                 anchors.left: parent.left
@@ -2401,7 +2442,8 @@ Panel {
             height: 79
             Rectangle { anchors.fill: parent; color: plMouse.containsMouse ? Theme.card() : "transparent" }
             Rectangle { anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
-            PressArea { id: plMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.openPlaylist(row.modelData) }
+            PressArea { id: plMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: (m) => m.button === Qt.RightButton ? panel.copyPlaylist(row.modelData) : panel.openPlaylist(row.modelData) }
             Thumb { id: thumb; x: 14; anchors.verticalCenter: parent.verticalCenter; source: row.modelData.picture; PlaylistCount { item: row.modelData } }
             Column {
                 anchors.left: thumb.right; anchors.leftMargin: 12; anchors.right: rowMark.left

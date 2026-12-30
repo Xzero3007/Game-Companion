@@ -125,8 +125,9 @@ fn a_windows_height_does_not_follow_its_place() {
 #[test]
 fn what_is_clicked_shows_the_press() {
     // Closing by a click beside a list, the ring (it closes at once), a
-    // card's right click.
-    let allowed = [("ChoiceList.qml", "host.close()"), ("StreamsPanel.qml", "menu.open = false"), ("HudRing.qml", ""), ("GamesPanel.qml", "Qt.RightButton"), ("poe2/NodeTip.qml", "tip.full")];
+    // card's right click, the video's picture (it says PAUSED, PLAY or how
+    // far it jumped instead).
+    let allowed = [("VideoWindow.qml", "tapTimer.restart()"), ("ChoiceList.qml", "host.close()"), ("StreamsPanel.qml", "menu.open = false"), ("HudRing.qml", ""), ("GamesPanel.qml", "Qt.RightButton"), ("poe2/NodeTip.qml", "tip.full")];
     let root = format!("{}/qml", env!("CARGO_MANIFEST_DIR"));
     let mut found = 0;
     for dir in ["", "aion2/", "poe2/"] {
@@ -157,4 +158,59 @@ fn what_is_clicked_shows_the_press() {
         }
     }
     assert!(found > 150, "only {found} PressAreas");
+}
+
+/// A list closed by a click is closed only after the choice is taken: a list
+/// built only while open (PLAYLIST in the video window) loses the clicked
+/// row on closing, and its choice with it (MN, 2026-12-30: "wieso kann ich
+/// ... ein video nicht der playliste hinzufügen"; Up Next lost it in 0.8.51).
+#[test]
+fn a_list_takes_the_choice_before_it_closes() {
+    let picker = qml("Picker.qml");
+    let take = picker.find("const id = modelData.id").expect("Picker takes the id first");
+    let close = picker[take..].find(".open = false").expect("Picker closes after taking it");
+    assert!(picker[take + close..].contains(".chosen(id)"), "Picker must say the id it took");
+    let root = format!("{}/qml", env!("CARGO_MANIFEST_DIR"));
+    for dir in ["", "aion2/", "poe2/"] {
+        for entry in fs::read_dir(format!("{root}/{dir}")).expect("qml folder").flatten() {
+            let name = format!("{dir}{}", entry.file_name().to_string_lossy());
+            if !name.ends_with(".qml") {
+                continue;
+            }
+            let src = qml(&name);
+            let lines: Vec<&str> = src.lines().collect();
+            for (i, line) in lines.iter().enumerate() {
+                if !line.contains("open = false") {
+                    continue;
+                }
+                // The rest of this handler: up to three lines or its end.
+                let rest: Vec<&str> = std::iter::once(&line[line.find("open = false").unwrap_or(0)..])
+                    .chain(lines.iter().skip(i + 1).take(3).copied().take_while(|l| !l.trim_start().starts_with('}')))
+                    .collect();
+                assert!(
+                    !rest.iter().any(|l| l.contains("modelData")),
+                    "{name}:{}: modelData read after the list closed; take it first:\n{}",
+                    i + 1,
+                    rest.join("\n")
+                );
+            }
+        }
+    }
+}
+
+/// The video's picture: a click pauses only once no second click follows
+/// (a double click jumps and must not stop the picture for a moment), and
+/// the seek bar is hit on 28 px (MN, 2026-12-30, sketch "Videofenster:
+/// Bedienung").
+#[test]
+fn the_video_picture_pauses_on_a_click_and_jumps_on_a_double_click() {
+    let src = qml("VideoWindow.qml");
+    let at = src.find("id: picture").expect("the picture's MouseArea");
+    let block = &src[at..at + src[at..].find("// How far a run of double clicks").expect("end of the picture")];
+    assert!(block.contains("interval: Qt.styleHints.mouseDoubleClickInterval"), "the pause waits for the double click time");
+    assert!(block.contains("onDoubleClicked") && block.contains("tapTimer.stop()"), "a double click cancels the pause");
+    assert!(block.contains("win.toggleFullScreen()") && block.contains("jump(side)"), "middle: full screen, sides: jump");
+    assert!(block.contains("enabled: !Companion.locked"), "locked, clicks go through");
+    assert!(src.contains("anchors.topMargin: win.compact ? 0 : -12"), "the seek bar's hit area is 28 px");
+    assert!(src.contains("height: timeLine.hot ? 14 : 10"), "the seek bar is 10 px, 14 under the pointer");
 }
