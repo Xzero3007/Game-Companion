@@ -179,6 +179,9 @@ pub struct GamesSettings {
     pub download_covers: bool,
     /// The programs that start with each game, by id (`start_with`).
     pub start_with: BTreeMap<String, Vec<crate::start_with::StartWith>>,
+    /// When each game's shader caches were last emptied here (unix
+    /// seconds), by id (`shader_cache`).
+    pub shader_cleared: BTreeMap<String, u64>,
 }
 
 impl Default for GamesSettings {
@@ -193,6 +196,7 @@ impl Default for GamesSettings {
             installed_only: false,
             download_covers: true,
             start_with: BTreeMap::new(),
+            shader_cleared: BTreeMap::new(),
         }
     }
 }

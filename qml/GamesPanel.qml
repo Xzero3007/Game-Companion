@@ -111,14 +111,35 @@ Panel {
 
     // Screenshots: GC_DEMO=games,launch (the LAUNCH tab of the demo's
     // racing game; ,detail opens its first flagged part, ,launcherrunning
-    // shows Steam running), games,suggestions, games,proton, games,launchown.
+    // shows Steam running), games,suggestions, games,proton, games,launchown,
+    // games,shaders[,ask|,run|,done|,fail] (the LAUNCH tab scrolled to its
+    // SHADER CACHE, in that state).
     property bool demoDetail: false
+    property string demoShaders: ""
     property real demoScroll: -1
     property bool demoPicker: false
+    Timer {
+        id: demoShadersTimer
+        interval: 1500
+        onTriggered: {
+            const tab = panel.launchTab
+            if (!tab) return
+            tab.demoShaders(panel.demoShaders)
+            // The Flickable the tab sits in, scrolled to the end.
+            let f = tab.parent
+            while (f && f.contentHeight === undefined) f = f.parent
+            if (f) f.contentY = Math.max(0, f.contentHeight - f.height)
+        }
+    }
     function demo(words) {
         const has = (w) => words.indexOf(w) >= 0
         const find = (id) => library.find((g) => g.id === id)
-        if (has("launch") || has("suggestions")) {
+        if (has("shaders")) {
+            editing = find("steam:2483190") || null
+            formPage = "launch"
+            demoShaders = has("ask") ? "ask" : has("run") ? "run" : has("done") ? "done" : has("fail") ? "fail" : "plain"
+            demoShadersTimer.start()
+        } else if (has("launch") || has("suggestions")) {
             demoDetail = has("detail")
             demoPicker = has("picker")
             editing = find("steam:2483190") || null

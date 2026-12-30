@@ -68,6 +68,11 @@ Column {
         info = i
     }
 
+    /// Screenshots: the SHADER CACHE part in a state (ask, run, done, fail).
+    function demoShaders(state) {
+        shaders.demo(state)
+    }
+
     function setText(t) {
         field.text = t
         checkTimer.restart()
@@ -598,6 +603,13 @@ Column {
             font.family: Theme.body
             font.pixelSize: 11
         }
+    }
+
+    // The game's shader caches (Steam games only; hidden otherwise).
+    ShaderCacheSection {
+        id: shaders
+        game: tab.game
+        width: parent.width
     }
 
     component Info: Text {

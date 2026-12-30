@@ -26,6 +26,7 @@ use crate::launch_demo;
 use crate::launch_options::{self, Places};
 use crate::protondb;
 use crate::settings;
+use crate::shader_cache;
 use crate::start_with::{self, StartWith};
 use crate::system_info;
 
@@ -242,6 +243,28 @@ pub mod qobject {
         /// changes the game's prefix), else "".
         #[qinvokable]
         fn set_proton(self: &Games, id: &QString, name: &QString) -> i32;
+
+        /// A Steam game's shader caches (`shader_cache`). Answer: JSON
+        /// `{"supported","items":[{"path","kind","bytes"}],"total",
+        /// "updated","cleared","busy","ownStore"}` (ownStore: the game
+        /// keeps a store of its own this knows, Path of Exile 1 and 2): kind "game" (its own store),
+        /// "steam" (shadercache/<appid>) or "translation" (vkd3d-proton,
+        /// DXVK); `updated` the game's last update and `cleared` the last
+        /// emptying here (unix seconds, 0 = unknown or never); `busy` why
+        /// they can't be emptied now ("" = they can).
+        #[qinvokable]
+        fn shader_cache(self: &Games, id: &QString) -> i32;
+
+        /// Empties a Steam game's shader caches of these kinds (a JSON
+        /// list, as `shader_cache`'s kinds). Answer: JSON `{"freed",
+        /// "failed":[..],"error"}`; refused while the game runs.
+        #[qinvokable]
+        fn clear_shader_cache(self: &Games, id: &QString, kinds: &QString) -> i32;
+
+        /// How far a clear of `clearShaderCache` is (0 to 1 of its bytes),
+        /// at most ten times a second while it runs.
+        #[qsignal]
+        fn shader_progress(self: Pin<&mut Games>, part: f64);
 
         /// Whether the game's launcher runs now (it writes its settings when
         /// it quits, undoing a change). Answer: JSON `{"running"}`.
@@ -1118,6 +1141,73 @@ impl qobject::Games {
                 Ok(warning) => answer("", &warning),
                 Err(e) => answer(&e, ""),
             }
+        })
+    }
+
+    fn shader_cache(&self, id: &QString) -> i32 {
+        let id = id.to_string();
+        self.work(move || {
+            let none = || Answer::json(json!({"supported": false, "items": [], "total": 0, "updated": 0, "cleared": 0, "busy": ""}));
+            if demo_mode() {
+                // Screenshots: a game with its own store, updated since the
+                // last clear.
+                return Answer::json(json!({"supported": true, "items": [
+                    {"path": "/demo/game", "kind": "game", "bytes": 412_000_000u64},
+                    {"path": "/demo/steam", "kind": "steam", "bytes": 1_180_000_000u64},
+                    {"path": "/demo/vkd3d", "kind": "translation", "bytes": 96_000_000u64}],
+                    "total": 1_688_000_000u64, "updated": 1_767_052_800u64, "cleared": 1_766_448_000u64, "busy": "", "ownStore": true}));
+            }
+            let Some(appid) = launch_options::steam_appid(&id).and_then(|a| a.parse::<u32>().ok()) else { return none() };
+            let Some(places) = places() else { return none() };
+            let Some(install) = shader_cache::install(&places.home, appid) else { return none() };
+            let items = shader_cache::items(&install, appid);
+            let total: u64 = items.iter().map(|i| i.bytes).sum();
+            let list: Vec<Value> =
+                items.iter().map(|i| json!({"path": i.path.to_string_lossy(), "kind": i.kind, "bytes": i.bytes})).collect();
+            let cleared = settings::read(|s| s.games.shader_cleared.get(&id).copied().unwrap_or(0));
+            Answer::json(json!({
+                "supported": true,
+                "items": list,
+                "total": total,
+                "updated": install.updated,
+                "cleared": cleared,
+                "busy": shader_cache::busy(&places.proc_root, &install, appid),
+                "ownStore": shader_cache::has_own_store(appid),
+            }))
+        })
+    }
+
+    fn clear_shader_cache(&self, id: &QString, kinds: &QString) -> i32 {
+        let id = id.to_string();
+        let thread = self.qt_thread();
+        let kinds: Vec<String> = serde_json::from_str(&kinds.to_string()).unwrap_or_default();
+        self.work(move || {
+            let error = |e: &str| Answer::json(json!({"freed": 0, "failed": [], "error": e}));
+            if demo_mode() {
+                return error("Not in the demo");
+            }
+            let Some(appid) = launch_options::steam_appid(&id).and_then(|a| a.parse::<u32>().ok()) else { return error("Not a Steam game") };
+            let Some(places) = places() else { return error("No home folder") };
+            let Some(install) = shader_cache::install(&places.home, appid) else { return error("This game is not installed") };
+            let busy = shader_cache::busy(&places.proc_root, &install, appid);
+            if !busy.is_empty() {
+                return error(&busy);
+            }
+            let items: Vec<_> = shader_cache::items(&install, appid).into_iter().filter(|i| kinds.iter().any(|k| k == i.kind)).collect();
+            let total: u64 = items.iter().map(|i| i.bytes).sum::<u64>().max(1);
+            let mut last = std::time::Instant::now();
+            let (freed, failed) = shader_cache::clear(&items, &mut |done| {
+                if last.elapsed() >= Duration::from_millis(100) {
+                    last = std::time::Instant::now();
+                    let part = (done as f64 / total as f64).min(1.0);
+                    let _ = thread.queue(move |obj: Pin<&mut qobject::Games>| obj.shader_progress(part));
+                }
+            });
+            if failed.is_empty() {
+                settings::change(|s| s.games.shader_cleared.insert(id.clone(), now_seconds()));
+            }
+            crate::log::write("games", &format!("shader cache of {id}: {} emptied, {freed} bytes freed, {} failed", items.len(), failed.len()));
+            Answer::json(json!({"freed": freed, "failed": failed, "error": ""}))
         })
     }
 

@@ -50,3 +50,22 @@ written up here; their steps are in `docs/history.md` ("step 4", "games-launch")
   did not fall on the freezes. Offered to every game with a known Proton,
   recommended only for the games in `launch_options::SOUND_BUFFER_GAMES`;
   `PULSE_LATENCY_MSEC` is in data/launch-options.json (number, 1 to 2000).
+
+- Shader cache (MN, 2026-12-30): `src/shader_cache.rs`, `qml/ShaderCacheSection.qml`
+  at the end of a Steam game's LAUNCH tab. `Games.shaderCache(id)` measures,
+  `Games.clearShaderCache(id, kinds)` empties (worker thread, progress by
+  bytes in `Games.shaderProgress`, at most 10 a second). Kinds: "game" (the
+  game's own store, only Path of Exile 1/2: `Shaders`, `Pipelines`,
+  `ShaderCache*` folders and their `.tmp` in the prefix's AppData/Local and
+  /Roaming → "Path of Exile 2"), "steam" (`steamapps/shadercache/<appid>`),
+  "translation" (`vkd3d-proton.cache*`, `*.dxvk-cache` in the game folder).
+  NVIDIA's `~/.cache/nvidia` stays (shared). Two buttons (MN: game only, or
+  all three), asked first, locked while the game runs (reaper `AppId=`,
+  `/compatdata/<appid>/` or the game folder in a cmdline, the prefix in
+  STEAM_COMPAT_DATA_PATH/WINEPREFIX) or while Steam's fossilize works on its
+  shadercache; links are removed as links, never followed. "Updated since
+  the last clear": appmanifest `LastUpdated` > settings
+  `games.shader_cleared[id]`. Never claims a fix: PoE 2's LMDB stores
+  (`Local/.../Shaders`, `Pipelines`) fail with "Access denied" under Proton
+  since July 2026 (Wine refuses their 100 GiB mapping; freeze thread), so it
+  falls back to its ShaderCache* folders. `GC_DEMO=games,shaders[,ask|,run|,done|,fail]`.

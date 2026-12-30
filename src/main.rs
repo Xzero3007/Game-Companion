@@ -42,6 +42,7 @@ mod proton_object;
 mod radio;
 mod radio_object;
 mod settings;
+mod shader_cache;
 mod shortcuts;
 mod sound;
 mod sound_object;
