@@ -73,7 +73,7 @@ written up here; their steps are in `docs/history.md` ("step 4", "games-launch")
 - Game start shown (MN, 2026-12-30: "weiß ich nicht ob die app was gemacht
   hat"): `Games.launch` sets `starting` and emits `launching(id, name,
   launcher, what)`; the card's button says STARTING with a running gold line
-  (33 ms timer, only then and only while GAMES shows; a click stops waiting,
+  (50 ms timer, only then and only while GAMES shows; a click stops waiting,
   not the launcher), and `qml/StartNote.qml` says it in a line under the bar
   (own surface, never takes clicks): asked, waiting, runs, or after two
   minutes not started. `detected` clears `starting` after `running` is set:
@@ -93,3 +93,7 @@ written up here; their steps are in `docs/history.md` ("step 4", "games-launch")
   it is in: CLEAR SHADERS leads to the LAUNCH tab, after clearing PLAY and
   BACK TO GAMES. `GC_DEMO=games,updates|updateloading|updated[,ask]`,
   `games,starting`.
+  A Steam game counts as played once it runs, not on PLAY; Steam's own
+  `LastPlayed` in the manifest counts too. If `shadercache/<appid>` is
+  itself a link, clearing removes the link and leaves what it points to
+  (never followed, on purpose).

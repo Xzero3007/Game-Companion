@@ -157,7 +157,10 @@ Panel {
         if (days < 14) return "last week"
         if (days < 31) return Math.floor(days / 7) + " weeks ago"
         if (days < 62) return "last month"
-        return Math.floor(days / 30) + " months ago"
+        // Short enough for a card: "Steam · 38 months ago" was cut.
+        if (days < 300) return Math.floor(days / 30) + " months ago"
+        if (days < 365) return Math.floor(days / 30) + " mo. ago"
+        return days < 730 ? "1 year ago" : Math.floor(days / 365) + " years ago"
     }
     function launcherName(l) {
         return l === "steam" ? "Steam" : l === "lutris" ? "Lutris" : l === "heroic" ? "Heroic" : "Own"
@@ -897,7 +900,7 @@ Panel {
                         font.letterSpacing: 1.5
                     }
                     // The gold line that runs while the game is on its way
-                    // (30 steps a second, only then).
+                    // (20 steps a second, only then).
                     Rectangle {
                         id: runner
                         visible: card.starting
@@ -908,10 +911,10 @@ Panel {
                         height: 3
                         color: Theme.accent()
                         Timer {
-                            interval: 33
+                            interval: 50
                             repeat: true
                             running: card.starting && panel.onScreen && grid.visible
-                            onTriggered: runner.at = runner.at >= 1 ? 0 : Math.min(1, runner.at + 0.035)
+                            onTriggered: runner.at = runner.at >= 1 ? 0 : Math.min(1, runner.at + 0.053)
                         }
                     }
                     PressArea {
