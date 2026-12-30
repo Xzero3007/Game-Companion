@@ -778,8 +778,9 @@ pub fn filter_cards(mut cards: Vec<Value>, s: &settings::StreamsSettings) -> Vec
     cards
 }
 
-/// At most this many channels' feeds make the subscriptions.
-const MAX_CHANNELS: usize = 120;
+/// At most this many channels' feeds make the subscriptions (120 until
+/// 2026-12-30: MN has more, the last ones were never asked under "All").
+const MAX_CHANNELS: usize = 1000;
 /// Feeds asked at once.
 const FEEDS_AT_ONCE: usize = 8;
 /// How long loaded subscriptions are kept (the refresh button asks again).
@@ -831,13 +832,15 @@ type Feeds = (Vec<(String, Vec<Value>)>, Vec<String>, Option<String>);
 /// `progress` hears how many are done and what came so far, now and then.
 /// Gives each answering channel's videos, the channels that still didn't
 /// answer, and why.
-fn fetch_feeds(ids: Vec<String>, progress: impl Fn(usize, &[Value])) -> Feeds {
-    let (mut got, failed, mut why) = fetch_feeds_once(ids, &progress);
-    if failed.is_empty() {
+/// When most feeds fail, YouTube's feed server is down as a whole
+/// (`feeds_down`): nothing more is asked in a burst, `catch_up` goes on.
+fn fetch_feeds(ids: Vec<String>, long_too: bool, progress: impl Fn(usize, &[Value])) -> Feeds {
+    let (mut got, failed, mut why) = fetch_feeds_once(ids, long_too, &progress);
+    if failed.is_empty() || feeds_down(got.len(), failed.len()) {
         return (got, failed, why);
     }
     std::thread::sleep(Duration::from_secs(3));
-    let (more, mut still, again) = fetch_feeds_once(failed, |_, _| {});
+    let (more, mut still, again) = fetch_feeds_once(failed, long_too, |_, _| {});
     got.extend(more);
     if again.is_some() {
         why = again;
@@ -887,17 +890,47 @@ fn tab_looks_due(failed: &[String], cache: &serde_json::Map<String, Value>, now:
         .collect()
 }
 
-/// One round of `fetch_feeds`.
-fn fetch_feeds_once(ids: Vec<String>, progress: impl Fn(usize, &[Value])) -> Feeds {
+/// Whether the feed server fails as a whole: at least 12 answers, most of
+/// them errors.
+fn feeds_down(good: usize, bad: usize) -> bool {
+    good + bad >= 12 && bad > good * 2
+}
+
+/// A channel's feed. When Shorts crowd it and `long_too`, its regular videos
+/// are asked for as well; that second list may fail, the feed is an answer
+/// on its own.
+fn feed_with_long(id: &str, long_too: bool) -> Result<Vec<Value>, String> {
+    let mut list: Vec<Value> = streams::youtube_feed(id)?.into_iter().take(15).collect();
+    if long_too && streams::feed_crowded(&list) {
+        for v in streams::youtube_long_feed(id).unwrap_or_default() {
+            if !list.iter().any(|x| x["id"] == v["id"]) {
+                list.push(v);
+            }
+        }
+    }
+    Ok(list)
+}
+
+/// One round of `fetch_feeds`; asks no further once `feeds_down`.
+fn fetch_feeds_once(ids: Vec<String>, long_too: bool, progress: impl Fn(usize, &[Value])) -> Feeds {
     let ids = Arc::new(ids);
     let next = Arc::new(AtomicUsize::new(0));
+    let good = Arc::new(AtomicUsize::new(0));
+    let bad = Arc::new(AtomicUsize::new(0));
     let (tx, rx) = mpsc::channel();
     for _ in 0..FEEDS_AT_ONCE.min(ids.len()) {
-        let (ids, next, tx) = (ids.clone(), next.clone(), tx.clone());
+        let (ids, next, tx, good, bad) = (ids.clone(), next.clone(), tx.clone(), good.clone(), bad.clone());
         std::thread::spawn(move || loop {
             let i = next.fetch_add(1, Ordering::Relaxed);
             let Some(id) = ids.get(i) else { break };
-            if tx.send((id.clone(), streams::youtube_feed(id))).is_err() {
+            let result = if feeds_down(good.load(Ordering::Relaxed), bad.load(Ordering::Relaxed)) {
+                Err("YouTube's channel feeds don't answer right now.".to_string())
+            } else {
+                let r = feed_with_long(id, long_too);
+                if r.is_ok() { &good } else { &bad }.fetch_add(1, Ordering::Relaxed);
+                r
+            };
+            if tx.send((id.clone(), result)).is_err() {
                 break;
             }
         });
@@ -913,7 +946,6 @@ fn fetch_feeds_once(ids: Vec<String>, progress: impl Fn(usize, &[Value])) -> Fee
         done += 1;
         match result {
             Ok(v) => {
-                let v: Vec<Value> = v.into_iter().take(15).collect();
                 so_far.extend(v.iter().cloned());
                 got.push((id, v));
             }
@@ -994,7 +1026,8 @@ fn cached_videos(ids: &[String], cache: &serde_json::Map<String, Value>) -> Vec<
 }
 
 /// A channel's stored videos with the new ones of its feed: newest first,
-/// each video once, at most 50 (the feed holds only its newest 15).
+/// each video once, at most 50 and 25 Shorts, which must not push the videos
+/// out (the feed holds only its newest 15).
 fn merge_videos(new: Vec<Value>, old: Option<&Value>) -> Vec<Value> {
     let mut all = new;
     for v in old.and_then(Value::as_array).into_iter().flatten() {
@@ -1009,6 +1042,11 @@ fn merge_videos(new: Vec<Value>, old: Option<&Value>) -> Vec<Value> {
                 if x["views"].as_u64().unwrap_or(0) == 0 && v["views"].as_u64().unwrap_or(0) > 0 {
                     x["views"] = v["views"].clone();
                 }
+                // A tab look's rough date never replaces a known one.
+                if !has_exact_date(x) && v["published"].as_str().is_some_and(|p| !p.is_empty()) {
+                    x["published"] = v["published"].clone();
+                    x["rough"] = json!(v["rough"].as_bool() == Some(true));
+                }
                 // Live or to come, as the last tab look found (the feed can't tell).
                 for mark in ["live", "upcoming"] {
                     if v[mark].as_bool() == Some(true) {
@@ -1020,20 +1058,25 @@ fn merge_videos(new: Vec<Value>, old: Option<&Value>) -> Vec<Value> {
         }
     }
     all.sort_by(|a, b| b["published"].as_str().cmp(&a["published"].as_str()));
-    all.truncate(50);
+    let (mut videos, mut shorts) = (0, 0);
+    all.retain(|v| {
+        let (n, most) = if v["short"] == true { (&mut shorts, 25) } else { (&mut videos, 50) };
+        *n += 1;
+        *n <= most
+    });
     all
 }
 
 /// Asks the `ask` channels for new videos, stores them with what was there
-/// (`merge_videos`), and gives the stored videos of all `ids`, how many
-/// channels didn't answer, and why. `progress` hears how many channels are
+/// (`merge_videos`), and gives the stored videos of all `ids`, the channels
+/// that didn't answer, and why. `progress` hears how many channels are
 /// done and the list so far.
-fn update_feeds(ids: &[String], ask: Vec<String>, now: u64, progress: impl Fn(usize, Vec<Value>)) -> (Vec<Value>, usize, Option<String>) {
+fn update_feeds(ids: &[String], ask: Vec<String>, long_too: bool, now: u64, progress: impl Fn(usize, Vec<Value>)) -> (Vec<Value>, Vec<String>, Option<String>) {
     let before = read_feed_cache();
     let rest: Vec<String> = ids.iter().filter(|id| !ask.contains(id)).cloned().collect();
     let base = cached_videos(&rest, &before);
     let skip = rest.len();
-    let (got, failed, why) = fetch_feeds(ask, |done, so_far| {
+    let (got, failed, why) = fetch_feeds(ask, long_too, |done, so_far| {
         let mut list = base.clone();
         list.extend(so_far.iter().cloned());
         progress(skip + done, list);
@@ -1042,15 +1085,140 @@ fn update_feeds(ids: &[String], ask: Vec<String>, now: u64, progress: impl Fn(us
     let mut cache = read_feed_cache();
     if !got.is_empty() {
         for (id, videos) in got {
-            let merged = merge_videos(videos, cache.get(&id).map(|e| &e["videos"]));
-            let entry = cache.entry(id).or_insert_with(|| json!({}));
-            entry["at"] = json!(now);
-            entry["videos"] = json!(merged);
+            store_feed(&mut cache, id, videos, now);
         }
         write_feed_cache(&mut cache, now);
     }
     // A channel that didn't answer keeps its stored videos.
-    (cached_videos(ids, &cache), failed.len(), why)
+    (cached_videos(ids, &cache), failed, why)
+}
+
+/// A channel's new videos into the cache.
+fn store_feed(cache: &mut serde_json::Map<String, Value>, id: String, videos: Vec<Value>, now: u64) {
+    let merged = merge_videos(videos, cache.get(&id).map(|e| &e["videos"]));
+    let entry = cache.entry(id).or_insert_with(|| json!({}));
+    entry["at"] = json!(now);
+    entry["videos"] = json!(merged);
+}
+
+/// The channels still to catch up on: they didn't answer, and `catch_up`
+/// asks them little by little.
+fn waiting() -> &'static Mutex<std::collections::HashSet<String>> {
+    static WAITING: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
+    WAITING.get_or_init(Default::default)
+}
+
+/// How many of `ids` are still to catch up on.
+fn waiting_of(ids: &[String]) -> usize {
+    let w = waiting().lock().unwrap_or_else(|p| p.into_inner());
+    ids.iter().filter(|id| w.contains(*id)).count()
+}
+
+/// The wait before each few channels of `catch_up`, how many those are, the
+/// wait between two of them, and after how many failures in a row it ends.
+const CATCH_UP_WAIT: Duration = Duration::from_secs(30);
+const CATCH_UP_AT_ONCE: usize = 3;
+const CATCH_UP_GAP: Duration = Duration::from_secs(3);
+const CATCH_UP_GIVE_UP: usize = 9;
+
+/// Goes through `ids` once, a few at a time with a long wait before each
+/// few, so YouTube sees no burst (MN, 2026-12-30: 140 of 160 channels gave
+/// nothing). `ask` says whether a channel answered, `after` runs after each
+/// few with how many are still to come. Ends early when `CATCH_UP_GIVE_UP`
+/// in a row fail: then YouTube answers nothing, and asking on would only
+/// get the address blocked.
+fn catch_up_through(ids: &[String], wait: Duration, gap: Duration, mut ask: impl FnMut(&str) -> bool, mut after: impl FnMut(usize)) {
+    let mut in_a_row = 0;
+    let mut left = ids.len();
+    for few in ids.chunks(CATCH_UP_AT_ONCE) {
+        std::thread::sleep(wait);
+        for (n, id) in few.iter().enumerate() {
+            if n > 0 {
+                std::thread::sleep(gap);
+            }
+            in_a_row = if ask(id) { 0 } else { in_a_row + 1 };
+            left -= 1;
+        }
+        after(left);
+        if in_a_row >= CATCH_UP_GIVE_UP {
+            return;
+        }
+    }
+}
+
+/// One channel's look in `catch_up`: its feed, else its videos tab (when
+/// due, and never while YouTube's bot check rests the looks). Stores what
+/// came; says whether it answered.
+fn catch_up_on(id: &str, long_too: bool) -> bool {
+    let now = unix_now();
+    let mut videos = feed_with_long(id, long_too).ok();
+    if videos.is_none() && !streams::youtube_paused() && !tab_looks_due(&[id.to_string()], &read_feed_cache(), now).is_empty() {
+        videos = streams::youtube_channel_range(id, 1, 15).ok().filter(|v| !v.is_empty());
+        let mut cache = read_feed_cache();
+        if let Some(entry) = cache.get_mut(id) {
+            entry["tab_at"] = json!(now);
+            write_feed_cache(&mut cache, now);
+        }
+    }
+    let Some(videos) = videos else { return false };
+    let mut cache = read_feed_cache();
+    store_feed(&mut cache, id.to_string(), videos, now);
+    write_feed_cache(&mut cache, now);
+    true
+}
+
+/// Asks the channels that didn't answer again, in the background and little
+/// by little, once each; one such run at a time (more join the next one).
+fn catch_up(failed: Vec<String>, long_too: bool, thread: cxx_qt::CxxQtThread<qobject::Streams>, text: String) {
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    if failed.is_empty() || RUNNING.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let cache = read_feed_cache();
+    let newest = |id: &String| cache.get(id).and_then(|e| e["videos"][0]["published"].as_str()).unwrap_or("").to_string();
+    let mut ids = failed;
+    // The channels that uploaded last first: likeliest to have something new.
+    ids.sort_by_cached_key(|id| std::cmp::Reverse(newest(id)));
+    waiting().lock().unwrap_or_else(|p| p.into_inner()).extend(ids.iter().cloned());
+    std::thread::spawn(move || {
+        catch_up_through(
+            &ids,
+            CATCH_UP_WAIT,
+            CATCH_UP_GAP,
+            |id| {
+                let ok = catch_up_on(id, long_too);
+                waiting().lock().unwrap_or_else(|p| p.into_inner()).remove(id);
+                ok
+            },
+            |_| show_caught_up(&thread, text.clone()),
+        );
+        waiting().lock().unwrap_or_else(|p| p.into_inner()).clear();
+        RUNNING.store(false, Ordering::Relaxed);
+        show_caught_up(&thread, text);
+    });
+}
+
+/// The subscriptions that show, with what `catch_up` stored; the time they
+/// were loaded stays, so the other channels are asked again when due.
+fn show_caught_up(thread: &cxx_qt::CxxQtThread<qobject::Streams>, text: String) {
+    let ids = subs_shown();
+    if ids.is_empty() {
+        return;
+    }
+    let cache = read_feed_cache();
+    let all = newest_of(cached_videos(&ids, &cache), 300);
+    let missing = not_answered(&ids, &cache, unix_now());
+    if let Some(kept) = subscriptions_kept().lock().unwrap_or_else(|p| p.into_inner()).as_mut().filter(|k| k.1 == ids) {
+        kept.2 = all.clone();
+        kept.3 = missing;
+    }
+    let st = settings::read(|s| s.streams.clone());
+    show_subscriptions_later(thread, all, &st, missing, text);
+}
+
+/// How many of `ids` have not answered for an hour (or never).
+fn not_answered(ids: &[String], cache: &serde_json::Map<String, Value>, now: u64) -> usize {
+    ids.iter().filter(|id| cache.get(id.as_str()).and_then(|e| e["at"].as_u64()).is_none_or(|at| now.saturating_sub(at) >= 3600)).count()
 }
 
 /// Every video the feed cache holds, by id.
@@ -1174,7 +1342,7 @@ fn dates_later(list: Vec<Value>, request: u64, thread: cxx_qt::CxxQtThread<qobje
         let now = unix_now();
         let mut cache = read_feed_cache();
         let ids = channels_for_dates(&list, &cache, now);
-        let got = if ids.is_empty() { Vec::new() } else { fetch_feeds_once(ids, |_, _| {}).0 };
+        let got = if ids.is_empty() { Vec::new() } else { fetch_feeds_once(ids, false, |_, _| {}).0 };
         if !got.is_empty() {
             // Read again: another look may have stored something meanwhile.
             cache = read_feed_cache();
@@ -1234,7 +1402,7 @@ fn show_subscriptions_later(thread: &cxx_qt::CxxQtThread<qobject::Streams>, all:
         let mut list = list;
         let more = list.len() > pages.saturating_mul(60);
         list.truncate(pages.saturating_mul(60));
-        let message = subscriptions_message(list.len(), hidden, gone, false);
+        let message = subscriptions_message(list.len(), hidden, gone, waiting_of(&subs_shown()), false);
         obj.as_mut().rust_mut().youtube_more = more.then(|| ("subscriptions".to_string(), text, pages));
         obj.as_mut().set_youtube_has_more(more);
         obj.as_mut().set_youtube(q(&Value::Array(list).to_string()));
@@ -1279,13 +1447,16 @@ fn feeds_as_of(ids: &[String], cache: &serde_json::Map<String, Value>) -> f64 {
     ids.iter().filter_map(|id| cache.get(id)?["at"].as_u64()).max().unwrap_or(0) as f64
 }
 
-/// "60 videos · 3 hidden · 2 channels didn't answer · looking for new ones…"
-fn subscriptions_message(n: usize, hidden: usize, missing: usize, updating: bool) -> String {
+/// "60 videos · 3 hidden · 2 channels didn't answer · looking for new ones…";
+/// while `catch_up` runs "· 97 channels still to come" instead.
+fn subscriptions_message(n: usize, hidden: usize, missing: usize, waiting: usize, updating: bool) -> String {
     let mut m = format!("{n} videos");
     if hidden > 0 {
         m += &format!(" · {hidden} hidden");
     }
-    if missing > 0 {
+    if waiting > 0 {
+        m += &format!(" · {waiting} {} still to come", if waiting == 1 { "channel" } else { "channels" });
+    } else if missing > 0 {
         m += &format!(" · {missing} {} didn't answer", if missing == 1 { "channel" } else { "channels" });
     }
     if updating {
@@ -1875,7 +2046,12 @@ impl qobject::Streams {
                         }
                         let now = unix_now();
                         let cache = read_feed_cache();
-                        let (_, ask) = plan_feeds(&ids, &cache, now, KEEP_SUBSCRIPTIONS.as_secs(), force);
+                        let (_, mut ask) = plan_feeds(&ids, &cache, now, KEEP_SUBSCRIPTIONS.as_secs(), force);
+                        // Those being caught up on get their turn there.
+                        {
+                            let w = waiting().lock().unwrap_or_else(|p| p.into_inner());
+                            ask.retain(|id| !w.contains(id));
+                        }
                         let stored = newest_of(cached_videos(&ids, &cache), 300);
                         as_of = feeds_as_of(&ids, &cache);
                         if ask.is_empty() {
@@ -1891,7 +2067,9 @@ impl qobject::Streams {
                             if !SUBS_UPDATING.swap(true, Ordering::Relaxed) {
                                 let (ids, st, thread, text) = (ids.clone(), st.clone(), thread.clone(), text.clone());
                                 std::thread::spawn(move || {
-                                    let (all, gone, _) = update_feeds(&ids, ask, now, |_, _| {});
+                                    let (all, failed, _) = update_feeds(&ids, ask, st.hide_shorts, now, |_, _| {});
+                                    let gone = failed.len();
+                                    catch_up(failed, st.hide_shorts, thread.clone(), text.clone());
                                     SUBS_UPDATING.store(false, Ordering::Relaxed);
                                     // Another group shows by now: its own
                                     // stored videos (these were asked too),
@@ -1911,7 +2089,8 @@ impl qobject::Streams {
                         // Nothing stored yet: what came so far shows while
                         // the rest loads.
                         let total = ids.len();
-                        let (all, gone, why) = update_feeds(&ids, ask, now, |done, list| {
+                        let long_too = st.hide_shorts;
+                        let (all, failed, why) = update_feeds(&ids, ask, long_too, now, |done, list| {
                             let (list, _) = filter_videos(newest(list), &st);
                             let _ = thread.queue(move |mut obj: Pin<&mut qobject::Streams>| {
                                 if obj.rust().youtube_request != request {
@@ -1926,7 +2105,8 @@ impl qobject::Streams {
                         }
                         // Kept before leaving anything out: a changed filter
                         // needs no new fetch.
-                        missing = gone;
+                        missing = failed.len();
+                        catch_up(failed, long_too, thread.clone(), text.clone());
                         as_of = feeds_as_of(&ids, &read_feed_cache());
                         let all = newest_of(all, 300);
                         keep_subscriptions(&ids, &all, missing);
@@ -1957,7 +2137,7 @@ impl qobject::Streams {
                 match result {
                     Ok((videos, gone, _)) => {
                         let n = videos.len();
-                        let message = subscriptions_message(n, gone, missing, updating);
+                        let message = subscriptions_message(n, gone, missing, if view == "subscriptions" { waiting_of(&subs_shown()) } else { 0 }, updating);
                         obj.as_mut().set_youtube(q(&Value::Array(videos).to_string()));
                         obj.as_mut().set_youtube_state(q("ready"));
                         obj.as_mut().set_youtube_as_of(as_of);
@@ -3017,8 +3197,51 @@ mod tests {
     }
 
     #[test]
+    fn shorts_do_not_push_videos_out() {
+        let v = |n: usize, short: bool| json!({ "id": format!("v{n}"), "short": short, "published": format!("2026-12-{:02}T00:00:{:02}Z", 1 + n / 60, n % 60) });
+        let old = Value::Array((0..40).map(|n| v(n, false)).collect());
+        let merged = merge_videos((100..160).map(|n| v(n, true)).collect(), Some(&old));
+        assert_eq!(merged.iter().filter(|v| v["short"] == false).count(), 40);
+        assert_eq!(merged.iter().filter(|v| v["short"] == true).count(), 25);
+    }
+
+    #[test]
+    fn a_rough_date_replaces_no_known_one() {
+        let exact = json!([{ "id": "a", "published": "2026-12-01T00:00:00Z" }]);
+        let rough = json!({ "id": "a", "published": "2026-12-09T00:00:00Z", "rough": true });
+        assert_eq!(merge_videos(vec![rough.clone()], Some(&exact))[0]["published"], "2026-12-01T00:00:00Z");
+        let merged = merge_videos(vec![exact[0].clone()], Some(&json!([rough])));
+        assert_eq!(merged[0]["published"], "2026-12-01T00:00:00Z");
+    }
+
+    #[test]
+    fn the_feed_server_down() {
+        assert!(!feeds_down(0, 11));
+        assert!(feeds_down(0, 12));
+        assert!(!feeds_down(30, 20));
+        assert!(feeds_down(20, 140));
+    }
+
+    #[test]
+    fn catching_up_asks_each_once_and_gives_up() {
+        let ids: Vec<String> = (0..140).map(|n| format!("c{n}")).collect();
+        let run = |answers: &dyn Fn(&str) -> bool| {
+            let mut asked = Vec::new();
+            let mut left = Vec::new();
+            catch_up_through(&ids, Duration::ZERO, Duration::ZERO, |id| { asked.push(id.to_string()); answers(id) }, |n| left.push(n));
+            (asked, left)
+        };
+        let (asked, left) = run(&|id| id != "c3");
+        assert_eq!(asked, ids);
+        assert_eq!((left[0], *left.last().unwrap()), (137, 0));
+        let (asked, _) = run(&|_| false);
+        assert_eq!(asked.len(), CATCH_UP_GIVE_UP);
+    }
+
+    #[test]
     fn subscriptions_messages() {
-        assert_eq!(subscriptions_message(60, 0, 0, false), "60 videos");
-        assert_eq!(subscriptions_message(60, 3, 1, true), "60 videos · 3 hidden · 1 channel didn't answer · looking for new ones…");
+        assert_eq!(subscriptions_message(60, 0, 0, 0, false), "60 videos");
+        assert_eq!(subscriptions_message(60, 129, 140, 97, false), "60 videos · 129 hidden · 97 channels still to come");
+        assert_eq!(subscriptions_message(60, 3, 1, 0, true), "60 videos · 3 hidden · 1 channel didn't answer · looking for new ones…");
     }
 }

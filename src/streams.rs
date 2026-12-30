@@ -1499,6 +1499,27 @@ pub fn freetube_pictures_here() -> Vec<(String, String)> {
 
 /// A YouTube channel's newest videos (its public feed).
 pub fn youtube_feed(channel: &str) -> Result<Vec<Value>, String> {
+    feed_of(channel, &format!("channel_id={channel}"))
+}
+
+/// The channel's regular videos only, without Shorts and streams: YouTube's
+/// own list "UULF…" of the channel. Not documented by YouTube, so it may
+/// stop working: then the plain feed has to do.
+pub fn youtube_long_feed(channel: &str) -> Result<Vec<Value>, String> {
+    feed_of(channel, &long_feed_query(channel))
+}
+
+fn long_feed_query(channel: &str) -> String {
+    format!("playlist_id=UULF{}", channel.strip_prefix("UC").unwrap_or(channel))
+}
+
+/// Whether Shorts take up half or more of a feed's 15 places, so regular
+/// videos fell out of it.
+pub fn feed_crowded(feed: &[Value]) -> bool {
+    feed.iter().filter(|v| v["short"] == true).count() * 2 >= 15
+}
+
+fn feed_of(channel: &str, query: &str) -> Result<Vec<Value>, String> {
     if !valid_channel_id(channel) {
         return Err("not a YouTube channel".into());
     }
@@ -1506,7 +1527,7 @@ pub fn youtube_feed(channel: &str) -> Result<Vec<Value>, String> {
     let mut config = curl_base();
     // IPv4 only, as yt-dlp (`ytdlp`).
     config.push_str("ipv4\n");
-    config.push_str(&format!("url = \"https://www.youtube.com/feeds/videos.xml?channel_id={channel}\"\n"));
+    config.push_str(&format!("url = \"https://www.youtube.com/feeds/videos.xml?{query}\"\n"));
     let bytes = curl(&config, Duration::from_secs(25)).map_err(|e| format!("YouTube: {e}"))?;
     let mut list = parse_feed(&String::from_utf8_lossy(&bytes));
     // The channel asked for is the one that answered.
@@ -2025,6 +2046,15 @@ mod tests {
         assert!(!browse_answered(&json!({ "_errors": ["Twitch: PersistedQueryNotFound"] })));
         assert!(!browse_answered(&json!({ "streams": null })));
     }
+    #[test]
+    fn feeds_crowded_by_shorts() {
+        let feed = |shorts: usize| (0..15).map(|n| json!({ "short": n < shorts })).collect::<Vec<_>>();
+        assert!(feed_crowded(&feed(8)));
+        assert!(!feed_crowded(&feed(7)));
+        assert!(!feed_crowded(&[]));
+        assert_eq!(long_feed_query("UCabc"), "playlist_id=UULFabc");
+    }
+
     #[test]
     fn twitch_sweeps() {
         let names: Vec<String> = ["Just Chatting", "", "Path of Exile 2"].iter().map(|s| s.to_string()).collect();
