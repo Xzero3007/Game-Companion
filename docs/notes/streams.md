@@ -518,8 +518,9 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   fault in 0.8.51).
 - The picture (MouseArea `picture` in VideoWindow, MN's sketch "Videofenster:
   Bedienung"): a click pauses after `Qt.styleHints.mouseDoubleClickInterval`
-  (so a double click never stops the picture), a double click jumps by the
-  seek step (Settings, `seek_step`) on the left/right third and toggles full
+  (so a double click never stops the picture), a double click jumps 10 s (as the
+  bar's buttons; the keys keep `seek_step`) on the left/right third; a click
+  that only closes an open menu does nothing else (QA, 0.8.159) and toggles full
   screen in the middle; quick further clicks on the same side add a step
   (`streakTimer`, 700 ms). Round it a frame of `grabFrame` (34 px) left and
   right plus the bars (top 36, bottom 38 + 28) is left to `MoveArea`, so
