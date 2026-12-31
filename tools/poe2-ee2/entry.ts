@@ -257,6 +257,11 @@ function open(item: ParsedItem, league: string, choices: Data.BaseType[]): any {
     const pr = presets.presets[i];
     nots.set(pr, pr.stats.filter((s) => s.not));
     pr.stats = pr.stats.filter((s) => !s.not);
+    // The trade site counts every socket of an item. EE2 presets the ones
+    // still free for another augment (a socket-bound rune like Astrid's
+    // Creativity is taken off): MN's staff of three sockets read "2".
+    const so = (pr.filters as any).augmentSockets;
+    if (so && item.augmentSockets && item.augmentSockets.current > 0) so.value = item.augmentSockets.current;
   }
   current = { item, presets, run: 0, league, choices, anyMin: 1 };
   // MN, 2026-12-24, bought a Sanctified amulet that could not be instilled:
@@ -712,7 +717,7 @@ function modsOf(item: ParsedItem, stats: StatFilter[]): ModRow[] {
         continue;
       }
       if (!row) continue;
-      row.lines.push(line(l.replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
+      row.lines.push(line(l.replace(/ \u2014 Unscalable Value$/, "").replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
     }
   }
   for (const r of out as any[]) {

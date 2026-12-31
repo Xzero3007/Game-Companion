@@ -18359,6 +18359,8 @@ var EE2 = (() => {
       const pr = presets.presets[i];
       nots.set(pr, pr.stats.filter(s => s.not));
       pr.stats = pr.stats.filter(s => !s.not);
+      const so = pr.filters.augmentSockets;
+      if (so && item.augmentSockets && item.augmentSockets.current > 0) so.value = item.augmentSockets.current;
     }
     current = {
       item,
@@ -18923,7 +18925,7 @@ var EE2 = (() => {
               continue;
             }
             if (!row) continue;
-            row.lines.push(line(l.replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
+            row.lines.push(line(l.replace(/ \u2014 Unscalable Value$/, "").replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
           } else for (const l of _a118) {
             if (/^\{.*\}$/.test(l)) {
               const name = (l.match(/"([^"]+)"/) || [])[1] || "";
@@ -18952,7 +18954,7 @@ var EE2 = (() => {
               continue;
             }
             if (!row) continue;
-            row.lines.push(line(l.replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
+            row.lines.push(line(l.replace(/ \u2014 Unscalable Value$/, "").replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
           }
         }
       } else for (const section of _a116) {
@@ -19025,7 +19027,7 @@ var EE2 = (() => {
               continue;
             }
             if (!row) continue;
-            row.lines.push(line(l.replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
+            row.lines.push(line(l.replace(/ \u2014 Unscalable Value$/, "").replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
           } else for (const l of _a120) {
             if (/^\{.*\}$/.test(l)) {
               const name = (l.match(/"([^"]+)"/) || [])[1] || "";
@@ -19054,7 +19056,7 @@ var EE2 = (() => {
               continue;
             }
             if (!row) continue;
-            row.lines.push(line(l.replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
+            row.lines.push(line(l.replace(/ \u2014 Unscalable Value$/, "").replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
           }
         }
       }

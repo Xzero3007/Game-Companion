@@ -701,7 +701,11 @@ beside it. Lines and groups that are switched off are no longer sent
 two lines (an alloy's) shows its first line in its row and the others
 right under it, each with its own tick box. A line the trade site has no
 number for no longer stops the search (`request` leaves it out). Demos:
-`price,rosary`, `price,rosary,groups`, `price,mast` (items shaped as MN's).
+`price,amulet`, `price,amulet,groups`, `price,mast` (items shaped as MN's).
+The socket row is preset with every socket of the item (EE2 presets the
+ones free for another augment, so a staff of three with a socket-bound
+rune read 2). A row from the advanced copy shows only the tags its header
+names (`tagsOf`), never those of another mod with the same words.
 
 **A search without a base (MN, 2026-12-28).** With a kind chosen and no
 base, the picker's button reads "Search any <kind>": the first listed base

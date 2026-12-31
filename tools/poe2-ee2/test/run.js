@@ -211,6 +211,12 @@ function run(EE2, host, items, log, done) {
             if (!lvl || lvl.lines[0].text !== "+4 to Level of all Spell Skills" || lvl.note !== "3 before the 35% quality") failed.push("catalyst: the spell level row " + JSON.stringify(lvl))
             if (!cast || cast.lines[0].text !== "32% increased Cast Speed" || cast.note !== "24 before the 35% quality") failed.push("catalyst: the cast speed row " + JSON.stringify(cast))
             if (!spirit || spirit.note !== "" || spirit.lines[0].text !== "+44 to Spirit") failed.push("catalyst: a mod without the quality changed " + JSON.stringify(spirit))
+            return EE2.check("Item Class: Staves\nRarity: Rare\nWrath Mast\nGelid Staff\n--------\nRequires: Level 63\n--------\nSockets: S S S \n--------\nItem Level: 82\n--------\nCan have 1 additional Crafted Modifier (rune)\nGain 18% of Damage as Extra Cold Damage (rune)\n+1 to Level of all Spell Skills (rune)\n--------\n{ Prefix Modifier \"Magister's\" (Tier: 1) — Caster, Gem }\n+5(4) to Level of all Spell Skills\n", "Standard")
+        }).then(function (v) {
+            // Three sockets, one with a socket-bound rune: the trade site counts all three.
+            log("sockets of a staff with a socket-bound rune: " + JSON.stringify(v.sockets))
+            if (!v.sockets || (v.sockets.min !== null && v.sockets.min !== 3)) failed.push("sockets: three sockets read as " + JSON.stringify(v.sockets))
+            EE2.setSockets("keep", "keep")
             // A mod counted in a total is searchable as its own line too
             // (MN, 2026-12-30: no mod of the item may be barred).
             return EE2.check("Item Class: Amulets\nRarity: Rare\nWrath Rosary\nGold Amulet\n--------\nRequires: Level 52\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n12(12-20)% increased Rarity of Items found (implicit)\n--------\n{ Prefix Modifier \"Lunar\" (Tier: 2) — Defences }\n+44(43-46) to Spirit\n{ Suffix Modifier \"of the Genius\" (Tier: 3) — Attribute }\n+25(25-27) to Intelligence\n", "Standard")
