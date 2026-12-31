@@ -1799,6 +1799,12 @@ pub(crate) mod tests {
         assert!(l.get("maybe").is_none(), "{l}");
         let l = line(&g, "Weapon 1", "Gain 66% of Damage as Extra Lightning Damage");
         assert_eq!(l["note"], "sanctified", "{l}");
+        // No tier is read from a sanctified value (the game: T1 lowered, the number says T2).
+        let l = line(&g, "Weapon 1", "Gain 33 Mana per enemy killed");
+        assert_eq!((l["noTier"].clone(), l["note"].clone()), (serde_json::json!(true), serde_json::json!("sanctified")), "{l}");
+        assert!(l.get("tier").is_none() && l.get("range").is_none(), "{l}");
+        let l = line(&g, "Helmet", "+71 to maximum Energy Shield");
+        assert_eq!(l["tier"], 1, "{l}");
         // Spirit has no tags in the game's data: none borrowed from another mod.
         let spirit = line(&g, "Body Armour", "+53 to Spirit");
         assert_eq!(spirit["tags"], serde_json::json!([]), "{spirit}");

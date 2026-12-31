@@ -970,6 +970,13 @@ tierInfo = function(item)
 					or id:match("^SoulInfluence") and "Abyssal Lord" or "not a roll here"
 			end
 			if o.range == "" then o.range = nil end
+			-- A sanctified item's values were pushed up or down: a tier read
+			-- from such a number is a guess (MN's staff: mana on kill read as
+			-- T2 where the game says T1, lowered), so none is shown unless the
+			-- build names the mod.
+			if item.sanctified and not named[ch.c.id] and (o.tier or o.note == "not a roll here") then
+				o.tier, o.tiers, o.range, o.modName, o.noTier, o.note = nil, nil, nil, nil, true, "sanctified"
+			end
 			if ch.multi then
 				if not groups[ch.multi] then group = group + 1; groups[ch.multi] = group end
 				o.mod = groups[ch.multi]
