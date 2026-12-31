@@ -10,7 +10,7 @@ const src = fs.readFileSync(path.join(root, 'qml', 'poe2', 'craftkit.js'), 'utf8
 assert.ok(!/\bfor\s*\(\s*(?:const|let|var)\s+\w+\s+of\b/.test(src), 'craftkit.js uses for…of')
 assert.ok(!/\.\.\.\w/.test(src), 'craftkit.js spreads an array')
 const K = {}
-new Function('K', src + '\nfor (const n of ["parseItem","pool","matchMods","state","route","changes","rollShare","label","oneIn","shape","percent","chipHas","slotsOf","sidesOf","ORBS","levelsOf","modWays","sourceOf","corruptionsOf","SOURCES","sanctifiedNote","sanctifiedText","likeText","runeNames"]) K[n]=eval(n);')(K)
+new Function('K', src + '\nfor (const n of ["parseItem","pool","matchMods","state","route","changes","rollShare","label","oneIn","shape","percent","chipHas","slotsOf","sidesOf","ORBS","levelsOf","modWays","sourceOf","corruptionsOf","SOURCES","sanctifiedNote","sanctifiedText","likeText","runeNames","shownLines"]) K[n]=eval(n);')(K)
 const data = JSON.parse(fs.readFileSync(path.join(root, 'data', 'poe2', 'craft.json'), 'utf8'))
 assert.ok(/Path of Building/.test(data.source) && /MIT/.test(data.source))
 
@@ -587,6 +587,31 @@ assert.equal(K.percent(0.25), '25 %')
     assert.equal(got.length, 6)
     for (const g of got) assert.ok(g.key, 'an amulet line is not matched')
     assert.deepEqual(got.map((g) => g.key + ' T' + g.tier).sort(), ['p:BaseSpirit T2', 'p:LocalMaximumQuality T1', 'p:GlobalEnergyShieldPercent T2', 's:GlobalIncreaseSpellSkillGemLevel T1', 's:IncreasedCastSpeed T1', 's:Intelligence T3'].sort())
+
+    // Its values as the game shows them (QA, 2026-12-31): the copy gives
+    // the rolls, the 35% caster quality raises the caster mods: +4 and 32%.
+    assert.deepEqual(am.quality, { kind: 'Caster', pct: 35 })
+    const shown = {}
+    for (const r of K.state(ap, am, {}).rows) if (r.status === 'has') shown[r.key] = [r.hasShown.join(', '), r.hasNote]
+    assert.deepEqual(shown['s:GlobalIncreaseSpellSkillGemLevel'], ['+4 to Level of all Spell Skills', 'rolled 3, worked out with the 35% caster quality'])
+    assert.deepEqual(shown['s:IncreasedCastSpeed'], ['32% increased Cast Speed', 'rolled 24, worked out with the 35% caster quality'])
+    // Not a caster mod, and the line the game marks "Unscalable Value": as copied.
+    assert.deepEqual(shown['p:BaseSpirit'], ['+44(43-46) to Spirit', ''])
+    assert.deepEqual(shown['p:LocalMaximumQuality'], ['+20% to Maximum Quality', ''])
+    // The amulet again from an empty base: the Breach's mod comes by its
+    // essence (it removes a random mod first, like an alloy), never by an orb.
+    {
+        const aw = {}
+        for (const g of got) aw[g.key] = g.tier
+        const blank = K.parseItem('Item Class: Amulets\nRarity: Normal\nGold Amulet\n--------\nItem Level: 80\n', data.bases)
+        const ar = K.route(ap, blank, K.state(ap, blank, aw), () => 1)
+        const breach = ar.steps.filter((x) => /Maximum Quality/.test(x.title))
+        assert.equal(breach.length, 1)
+        assert.equal(breach[0].use[breach[0].use.length - 1].name, 'Essence of the Breach')
+        for (const x of ar.steps) if (x.id === 'fill' || x.id === 'bone') assert.ok(!/Maximum Quality/.test(x.why), x.id)
+        const last = ar.steps[ar.steps.length - 1].slots
+        assert.equal(last.p.filter((x) => x.kind === 'hit').length + last.s.filter((x) => x.kind === 'hit').length, 6)
+    }
 
     // The staff from an empty base, step by step as MN made it: every
     // card within the slots, two crafted mods only after Astrid's.

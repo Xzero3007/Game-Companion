@@ -46,7 +46,7 @@ Item {
     function dash(s) { return String(s).replace(/\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)/g, "($1–$2)") }
     readonly property string mainText: {
         if (!row) return ""
-        if (has) return dash(row.hasLines.join(", "))
+        if (has) return dash((row.hasShown || row.hasLines).join(", ")) + (row.hasNote ? " (" + row.hasNote + ")" : "")
         return dash(row.best.lines.join(", "))
     }
     readonly property string subText: {

@@ -871,6 +871,18 @@ wrong and is fixed in `craftkit.js`:
   whether the game lets an alloy be used at the crafted limit could not be
   checked. The fix-and-loop way is not offered beside a crafted mod on the
   other side (its reset is an essence).
+- A mod only a Perfect essence or the Essence of the Breach gives (`only`
+  with a rare essence, `rareOnly`) comes like an alloy's: its essence
+  removes a random mod and adds it (step id `alloy`, `row.eat`,
+  `row.eatKind`). QA, 2026-12-31: the route filled "+20% to Maximum
+  Quality" by an Exalted Orb.
+- The item's values as the game shows them (`shownLines`, `hasShown`,
+  `hasNote` on a state row; CraftRow): a catalyst's quality ("Quality
+  (Caster Modifiers): +35%") raises the mods whose header tags name its
+  kind, not a line marked "Unscalable Value". Worked out (roll × quality,
+  rounded down) and said so beside the value: "+4 to Level of all Spell
+  Skills (rolled 3, worked out with the 35% caster quality)". Demo
+  `craft,rosary,alloy`.
 - "Craft it again" (CraftWindow, `CraftStore.rebuild`): a copied Rare
   becomes the target (every mod at its tier) on an empty base of the same
   kind; the runes and the Sanctification are named on the last card
