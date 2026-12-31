@@ -122,7 +122,13 @@ Column {
                         if (worth.selling) return "Not for this build."
                         if (j.word === "wear") return "Better than " + own + " (" + j.label + ")." + level
                         if (j.word === "even") return "About as good as " + own + " (" + j.label + ")." + level
-                        if (j.word === "mixed") return "One side gets better, the other worse than with " + own + " (" + j.label + ")." + level
+                        if (j.word === "mixed") {
+                            // No sure word where nothing sure was calculated.
+                            if (j.lost) return "It would cost you an Affinity step. Compared with " + own + " (" + j.label + ")." + level
+                            if (j.damage === "none") return "No verdict: the planner has no damage figure for any skill of this build. Compared with " + own + " (" + j.label + ")." + level
+                            if (j.damage === "same") return "No verdict: no change in damage was found. What else changes against " + own + " (" + j.label + ") is below." + level
+                            return "Some things get better, others worse than with " + own + " (" + j.label + ")." + level
+                        }
                         return j.worn ? "Your " + j.worn + " (" + j.label + ") is better." : "It does nothing good for this build."
                     }
                 }
@@ -159,6 +165,79 @@ Column {
                         font.weight: Font.Bold
                         style: Theme.textStyle(); styleColor: Theme.shadow
                     }
+                }
+            }
+            // An Affinity step that goes out or comes on with the item.
+            Repeater {
+                model: box.j && !worth.selling ? box.j.affinities || [] : []
+                delegate: Note {
+                    required property var modelData
+                    width: boxColumn.width
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    color: modelData.steps < 0 ? "#ee6a62" : modelData.steps > 0 ? Theme.accentLight() : Theme.textSoft()
+                    text: modelData.name + ": " + modelData.before + " \u2192 " + modelData.after + " of " + modelData.need + " pieces with a " + modelData.tag + " mod"
+                        + (modelData.steps < 0 ? ", " + (-modelData.steps) + " step" + (modelData.steps < -1 ? "s go" : " goes") + " out." : modelData.steps > 0 ? ", " + modelData.steps + " more step" + (modelData.steps > 1 ? "s" : "") + " on." : ", the steps stay.")
+                        + (modelData.unsure ? " Not certain: a line may carry the " + modelData.tag + " tag or not." : "")
+                }
+            }
+            // The damage, skill by skill: always said, also when nothing
+            // changes or nothing could be calculated (MN, 2026-12-30).
+            Column {
+                id: damage
+                readonly property var rows: box.j ? box.j.skills || [] : []
+                readonly property var moved: rows.filter(function (r) { return Math.abs(r.rel) >= 0.0005 })
+                readonly property var still: rows.filter(function (r) { return Math.abs(r.rel) < 0.0005 })
+                visible: !!box.j && !worth.selling && box.j.damage !== undefined
+                width: parent.width
+                spacing: 3
+                Head { text: "DAMAGE, SKILL BY SKILL"; bottomPadding: 0 }
+                Note {
+                    visible: !!box.j && box.j.damage === "none"
+                    width: parent.width
+                    color: "#ee6a62"
+                    text: "Damage: not calculated. No skill of this build has a damage figure in the planner."
+                }
+                Note {
+                    visible: !!box.j && box.j.damage === "same"
+                    width: parent.width
+                    text: "Damage: no change found (" + damage.still.map(function (r) { return r.name }).join(", ") + ")."
+                }
+                Flow {
+                    width: parent.width
+                    visible: damage.moved.length > 0
+                    spacing: 12
+                    Repeater {
+                        model: damage.moved
+                        delegate: Text {
+                            required property var modelData
+                            text: modelData.name + " " + (modelData.gone ? "gone" : modelData.fresh ? "new" : (modelData.rel > 0 ? "+" : "\u2212") + (Math.round(Math.abs(modelData.rel) * 1000) / 10).toFixed(1) + "%")
+                            color: modelData.rel > 0 ? Theme.accentLight() : "#ee6a62"
+                            font.family: Theme.display
+                            font.pixelSize: 15
+                            font.weight: Font.Bold
+                            style: Theme.textStyle(); styleColor: Theme.shadow
+                        }
+                    }
+                }
+                Note {
+                    visible: !!box.j && box.j.damage === "changed" && damage.still.length > 0
+                    width: parent.width
+                    color: Theme.muted()
+                    text: "No change: " + damage.still.map(function (r) { return r.name }).join(", ") + "."
+                }
+                Note {
+                    visible: !!box.j && !!box.j.failed
+                    width: parent.width
+                    color: Theme.muted()
+                    text: "Some skills could not be calculated and are left out."
+                }
+                Note {
+                    visible: !!box.j && box.j.damage !== "none"
+                    width: parent.width
+                    color: Theme.dim()
+                    font.pixelSize: 11
+                    text: "Each skill's own damage per second as the planner calculates it. What skills do to each other, and the figures in the game's own skill window, can differ."
                 }
             }
             Row {

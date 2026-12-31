@@ -9,25 +9,64 @@
 /// character's.
 ///   wear  clearly better and nothing important lost
 ///   even  hardly a change
-///   mixed one side up, the other down: the person decides
+///   mixed one side up, the other down, or nothing sure to go by: the
+///         person decides
 ///   sell  what is worn is better
+/// A slot's `skills` ({ name, main, before, after, gone, new, failed })
+/// are every skill's own damage with and without the item: one skill
+/// losing more than 5% rules "wear" out, one gaining 2% rules "sell" out.
+/// "sell" is said only where damage was calculated and changed (MN,
+/// 2026-12-30: "SELL IT" stood there without a damage line; cornerstone
+/// 28e: nothing guessed gets a sure verdict). `damage` says what was found:
+///   "changed"  some skill's damage moves
+///   "same"     calculated, no skill's damage moves
+///   "none"     no skill of the build has a damage figure
+/// An Affinity step lost (`affinities`) rules "wear" out too.
 function judge(slots, dps, ehp, needs, level) {
     let best = null
     for (let i = 0; i < slots.length; i++) {
         const d = slots[i].delta || {}
         const off = dps > 0 ? (d.dps || 0) / dps : 0
         const def = ehp > 0 ? (d.TotalEHP || 0) / ehp : 0
+        const list = slots[i].skills || []
+        const rows = []
+        let worst = 0, top = 0, known = dps > 0, moved = Math.abs(off) >= 0.0005, failed = false
+        for (let k = 0; k < list.length; k++) {
+            const sk = list[k]
+            if (sk.failed) { failed = true; continue }
+            if (!(sk.before > 0) && !(sk.after > 0)) continue
+            known = true
+            const rel = sk.before > 0 ? sk.after / sk.before - 1 : 1
+            if (Math.abs(rel) >= 0.0005) moved = true
+            if (rel < worst) worst = rel
+            if (rel > top) top = rel
+            rows.push({ name: sk.name, main: !!sk.main, rel: rel, before: sk.before, after: sk.after, gone: !!sk.gone, fresh: !!sk.new })
+        }
+        // The slot is chosen by the main skill and the defence, as before;
+        // among equals by what the other skills gain or lose.
         const sum = off + def
-        if (!best || sum > best.sum) best = { index: i, off: off, def: def, sum: sum }
+        const rest = worst + top
+        if (!best || sum > best.sum + 1e-9 || (Math.abs(sum - best.sum) <= 1e-9 && rest > best.rest)) {
+            best = { index: i, off: off, def: def, sum: sum, rest: rest, worst: worst, top: top, rows: rows, damage: !known ? "none" : moved ? "changed" : "same", failed: failed }
+        }
     }
     if (!best) return null
-    const low = Math.min(best.off, best.def), high = Math.max(best.off, best.def)
+    const s = slots[best.index]
+    const aff = s.affinities || []
+    let lost = false
+    for (let i = 0; i < aff.length; i++) if (aff[i].steps < 0) lost = true
+    const low = Math.min(best.off, best.def, best.worst), high = Math.max(best.off, best.def, best.top)
     let word = "sell"
     if (high < 0.01 && low > -0.01) word = "even"
     else if (best.sum >= 0.01 && low >= -0.05) word = "wear"
     else if (high >= 0.02) word = "mixed"
-    const s = slots[best.index]
-    return { word: word, slot: s.slot, label: s.label, worn: s.worn || "", delta: s.delta || {}, tooHigh: needs > 0 && level > 0 && needs > level ? needs : 0 }
+    // No sure word on what was not calculated or shows no change.
+    if (word === "sell" && best.damage !== "changed") word = "mixed"
+    if (word === "wear" && (best.damage === "none" || lost)) word = "mixed"
+    if (word === "even" && lost) word = "mixed"
+    best.rows.sort(function (x, y) { return (y.main ? 1 : 0) - (x.main ? 1 : 0) || Math.abs(y.rel) - Math.abs(x.rel) })
+    return { word: word, slot: s.slot, label: s.label, worn: s.worn || "", delta: s.delta || {}, tooHigh: needs > 0 && level > 0 && needs > level ? needs : 0,
+        damage: best.damage, failed: best.failed, skills: best.rows, affinities: aff, lost: lost }
 }
 
 /// An uncut gem's text: { name, kind: "skill"|"spirit"|"support", level }

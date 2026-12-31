@@ -52,7 +52,7 @@ Column {
         const n = l.note || ""
         const kinds = { "corrupted": "A corrupted mod", "desecrated": "A desecrated mod", "Bloodmark": "A Bloodmark mod",
             "rune": "A rune's mod", "special mod": "A special mod", "jewel mod": "A jewel mod", "flask mod": "A flask mod", "charm mod": "A charm mod" }
-        if (n === "from an Alloy") return "From an Alloy: an Alloy brings its own mod, which has no tier."
+        if (n === "from an Alloy") return "From an Alloy: an Alloy brings its own mod. It has no tier and, in the game's data, no tags, so it counts for no Affinity."
         if (n === "from an essence") return "From an essence: an essence's own mod has no tier."
         if (n === "Abyssal Lord") return "An Abyssal Lord's mod: it has no tier."
         if (n === "not a roll here") return "This mod does not roll on this base (an old mod or another base's), so it has no tier."
@@ -81,6 +81,7 @@ Column {
             readonly property var line: modelData.line
             readonly property bool mod: line.kind === "implicit" || line.kind === "explicit"
             readonly property var tags: list.showTags && line.tags ? line.tags.filter(Tags.shown) : []
+            readonly property var maybe: list.showTags && line.maybe ? line.maybe.filter(Tags.shown) : []
             width: list.width
             height: body.implicitHeight + 7
 
@@ -157,13 +158,27 @@ Column {
                     }
                 }
                 Flow {
-                    visible: row.tags.length > 0
+                    visible: row.tags.length > 0 || row.maybe.length > 0
                     width: parent.width
                     spacing: 4
                     Repeater {
                         model: row.tags
                         delegate: ModTag { required property var modelData; text: modelData; lit: !!list.countedTags[Tags.label(modelData)] }
                     }
+                    // Tags this line may or may not have: with a "?", never lit.
+                    Repeater {
+                        model: row.maybe
+                        delegate: ModTag { required property var modelData; text: modelData; unsure: true }
+                    }
+                }
+                Text {
+                    visible: row.maybe.length > 0
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    text: "\u201c?\u201d: not certain. Mods with and without this tag write the same words; it is not counted. Ctrl+Alt+C in the game copies the item with each mod's tags."
+                    color: Theme.muted()
+                    font.family: Theme.body
+                    font.pixelSize: list.pixelSize - 1
                 }
                 // Why there is no tier: once, under the mod's last line.
                 Text {
@@ -187,6 +202,7 @@ Column {
             Accessible.role: Accessible.StaticText
             Accessible.name: row.line.text + (row.line.tier ? ", tier " + row.line.tier : row.line.noTier ? ", no tier: " + list.whyText(row.line) : "") + (row.line.range ? ", range " + row.line.range : "")
                 + (row.tags.length ? ", tags " + row.tags.join(", ") : "")
+                + (row.maybe.length ? ", not certain: " + row.maybe.join(", ") : "")
         }
     }
 }

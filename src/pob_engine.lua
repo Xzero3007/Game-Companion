@@ -1397,6 +1397,36 @@ end
 
 -- An item copied in the game against what is worn: every slot it could go
 -- in, with what changes if it replaces the piece there.
+-- The skills that deal damage, as they stand in the build's list now:
+-- { index, key, name }. The key names a skill across a weapon swap (a
+-- weapon's own skill is another group then, at another place).
+local function damageSkills()
+	local out, seen = { }, { }
+	for i, g in ipairs(build.skillsTab.socketGroupList or { }) do
+		local first
+		for _, gem in ipairs(g.gemList or { }) do
+			local d = gem.gemData
+			local effect = d and d.grantedEffect
+			if d and gem.enabled ~= false and not (effect and effect.support) then first = first or d.name end
+		end
+		if first and g.enabled ~= false then
+			local name = plain(g.displayLabel or (g.label ~= "" and g.label) or first)
+			local key = name
+			seen[key] = (seen[key] or 0) + 1
+			if seen[key] > 1 then key = key .. " #" .. seen[key] end
+			out[#out + 1] = { index = i, key = key, name = name }
+		end
+	end
+	return out
+end
+
+-- What a copied item would change in each slot it fits. PoB computes one
+-- main skill: `delta` is that skill's (or the build's Full DPS). `skills`
+-- lets every skill that deals damage take its turn as the main one, before
+-- and after (MN, 2026-12-30: an amulet with more cast speed and one skill
+-- level less changed the main skill's figure by nothing and was called
+-- "SELL IT" without a word on damage). `affinities`: what the swap does to
+-- the worn jewels' Affinity steps.
 function commands.compare(a)
 	if not loaded then return { build = false } end
 	local text = tostring(a.item or "")
@@ -1404,6 +1434,18 @@ function commands.compare(a)
 	if not ok or not item or not item.base then error("The item could not be read.") end
 	local tab = build.itemsTab
 	local calcFunc, base = build.calcsTab:GetMiscCalculator()
+	local mainIndex = build.mainSocketGroup or 1
+	local function each(override)
+		local got = { }
+		for _, sk in ipairs(damageSkills()) do
+			local o = { mainSocketGroup = sk.index }
+			for k, v in pairs(override) do o[k] = v end
+			local okCalc, out = pcall(calcFunc, o, false, nil, true)
+			got[#got + 1] = { key = sk.key, name = sk.name, main = sk.index == mainIndex, dps = okCalc and out and num(out.CombinedDPS) or nil }
+		end
+		return got
+	end
+	local before = each({ })
 	local slots = { }
 	for _, slot in ipairs(tab.orderedSlots) do
 		local name = slot.slotName
@@ -1412,13 +1454,36 @@ function commands.compare(a)
 			local worn = slot.selItemId and slot.selItemId ~= 0 and tab.items[slot.selItemId] or nil
 			local okCalc, out = pcall(calcFunc, { repSlotName = name, repItem = item })
 			if okCalc and out then
-				slots[#slots + 1] = {
+				-- After that pass the list of skills is the one with the item worn.
+				local after, skills, at = each({ repSlotName = name, repItem = item }), { }, { }
+				for _, sk in ipairs(before) do
+					at[sk.key] = #skills + 1
+					skills[#skills + 1] = { name = sk.name, main = sk.main or nil, before = sk.dps or 0, failed = sk.dps == nil or nil, gone = true }
+				end
+				for _, sk in ipairs(after) do
+					local row = at[sk.key] and skills[at[sk.key]]
+					if row then
+						row.gone, row.after = nil, sk.dps or 0
+						if sk.dps == nil then row.failed = true end
+					else
+						skills[#skills + 1] = { name = sk.name, before = 0, after = sk.dps or 0, new = true, failed = sk.dps == nil or nil }
+					end
+				end
+				for _, row in ipairs(skills) do row.after = row.after or 0 end
+				local entry = {
 					slot = name, label = slotLabel(slot), worn = worn and plain(worn.title or worn.name or "") or "", item = worn and itemView(worn) or nil,
-					delta = deltas(base, out),
+					delta = deltas(base, out), skills = skills,
 				}
+				if judge and judge.affinityChange then
+					local okA, list = pcall(judge.affinityChange, item, name)
+					if okA then entry.affinities = list end
+				end
+				slots[#slots + 1] = entry
 			end
 		end
 	end
+	-- The build's own state again (a weapon tried on rebuilt the skills' list).
+	pcall(calcFunc, { })
 	return { build = true, item = itemView(item), slots = slots }
 end
 
