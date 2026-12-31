@@ -29,6 +29,11 @@ on the admin page ("Update keys") or with `add-update-key` /
 `remove-update-key`; shown once, with the link
 `gcupdates://add?url=…&key=…`. They are kept apart from the devices
 (`update_keys` in `devices.json`), so an older server doesn't know them at all.
+The hub never sends its key (0.3.1): it asks `GET /v1/hello?n=<nonce>&c=1`,
+gets a `challenge` (good once, for a minute) and sends `Authorization: Proof
+<challenge>.<nonce>.<proof>`, an HMAC over both and the path; `/v1/apps` then
+answers with its own proof over the list in `X-Proof`. So plain http at home is
+enough: who reads along in the Wi-Fi learns no key, and can't change the list.
 
 **Gadgetbridge data** (MN's own Gadgetbridge, built by the hub): the phone
 sends its whole database with `PUT /v1/gadgetbridge/db` (any sync key;

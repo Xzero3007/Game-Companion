@@ -120,6 +120,15 @@ small sync service, no Invidious, no downloads.
   `/v1/apps` and `/v1/apps/<app>/update|apk`, all else is 403 (test
   `an_update_key_reads_updates_and_nothing_else`). `aufgaben` is one of the
   apps too.
+- 0.3.1 (MN, 2026-12-31, "Heimnetz, Schlüssel bleibt geheim"): MN uses no
+  Tailscale and no https at home, so the phone hub never sends its update
+  key. `GET /v1/hello?n=<nonce>&c=1` adds a `challenge` (in memory, 60 s,
+  good once); then `Authorization: Proof <challenge>.<nonce>.<proof>` with
+  `update_proof` over challenge, the phone's nonce and the path. `/v1/apps`
+  asked this way carries `X-Proof` (`answer_proof` over the body), so the
+  list, with the APKs' checksums, can't be changed on the way. Update keys
+  only; a device's key can't be used so. Bearer still works for the others.
+  The same fixed values are tested here and in the hub (`TuerTest`).
 - Test `apps::tests::fetches_a_newer_release_once` runs the whole look
   against a local stand-in (http, `Net { https_only: false }`).
 
