@@ -130,7 +130,7 @@ function parseItem(text, bases) {
     var item = {
         cls: lines[0].slice("Item Class: ".length).trim(),
         rarity: "", name: "", base: "", ilvl: 0,
-        corrupted: false, unidentified: false, advanced: false, mods: []
+        corrupted: false, unidentified: false, advanced: false, sanctified: false, locked: "", unrevealed: false, mods: [], runes: []
     }
     var i = 1
     if (lines[i].indexOf("Rarity: ") === 0) { item.rarity = lines[i].slice(8).trim(); i++ }
@@ -145,8 +145,18 @@ function parseItem(text, bases) {
         if (!l || l === "--------") { if (l === "--------") row = null; continue }
         var lv = /^Item Level: (\d+)/.exec(l)
         if (lv) { item.ilvl = Number(lv[1]); continue }
-        if (l === "Corrupted") { item.corrupted = true; continue }
-        if (l === "Unidentified") { item.unidentified = true; continue }
+        // The item's states, each a section of its own in the game's copy
+        // (MN, 2026-12-30: a state the helper does not read gives a route
+        // the game refuses).
+        if (l === "Corrupted" || l === "Twice Corrupted") { item.corrupted = true; continue }
+        if (l === "Mirrored") { item.locked = "Mirrored"; continue }
+        if (l === "Unmodifiable") { item.locked = "Unmodifiable"; continue }
+        if (/^Unidentified(?: *\(Tier *\d+\))?$/.test(l)) { item.unidentified = true; continue }
+        // Sanctified (Omen of Sanctification with a Divine Orb): its own
+        // section at the end of the copy (MN's Wrath Mast, 2026-12-30).
+        if (l === "Sanctified" || l === "Geheiligt") { item.sanctified = true; continue }
+        // What the runes in its sockets give ("(rune)" lines).
+        if (/ \(rune\)$/.test(l)) { item.runes.push(l.replace(/ \(rune\)$/, "")); continue }
         var h = /^\{ *(.*?)(Prefix|Suffix) Modifier(?: "([^"]*)")?(?: \((?:Tier|Rank): *(\d+)\))?/.exec(l)
         if (h) {
             item.advanced = true
@@ -156,6 +166,19 @@ function parseItem(text, bases) {
             continue
         }
         if (/^\{/.test(l)) { item.advanced = true; row = null; continue }
+        // A desecrated mod not yet revealed at the Well of Souls: it holds
+        // a slot of its side.
+        var un = /^Desecrated (Prefix|Suffix)$/.exec(l)
+        if (un) {
+            if (!row || row.lines.length) { row = { t: un[1] === "Prefix" ? "p" : "s", affix: "", tier: null, fractured: false, desecrated: true, crafted: false, lines: [] }; item.mods.push(row) }
+            row.desecrated = true
+            row.unrevealed = true
+            row.lines.push("Unrevealed desecrated " + un[1].toLowerCase())
+            item.unrevealed = true
+            continue
+        }
+        // "+20% to Maximum Quality — Unscalable Value" (MN's amulet).
+        l = l.replace(/ [\u2014-] Unscalable Value$/, "")
         if (row) {
             if (/ \(desecrated\)$/i.test(l)) row.desecrated = true
             if (/ \(crafted\)$/i.test(l)) row.crafted = true
@@ -378,6 +401,15 @@ function matchMods(p, item) {
             if (!tier) for (var a = 0; a < gr.tiers.length && !tier; a++) if (m.affix && gr.tiers[a].affix === m.affix) tier = gr.tiers[a]
             found = { key: gr.key, tier: tier ? tier.tier : m.tier, mod: m }
         }
+        // Essence-only and alloy mods are crafted, also where the copy
+        // does not say so (MN's real staff, 2026-12-30): the crafted-mod
+        // limit counts them.
+        if (found) {
+            var fg = null
+            for (var fi = 0; fi < p.groups.length && !fg; fi++) if (p.groups[fi].key === found.key) fg = p.groups[fi]
+            if (fg && (fg.alloy || (fg.only && fg.ess && !fg.lord && !fg.blood))) m.crafted = true
+            if (fg && fg.lord) m.desecrated = true
+        }
         out.push(found || { key: "", tier: m.tier, mod: m })
     }
     return out
@@ -479,18 +511,24 @@ function boneFor(cls) {
 // The tiers one roll may give on the sides in `sides`, with the currency's
 // minimum level (a group whose reachable tiers are all below it keeps its
 // best one), and how many of them are wanted and still missing.
-function rollShare(p, st, sides, minLevel) {
+// `opts.skip` { key: true } leaves out mods the plan has already put on
+// the item (their group cannot roll a second time); `opts.good` counts
+// only the wanted ones of these sides as hits.
+function rollShare(p, st, sides, minLevel, opts) {
     var all = 0, good = 0
+    var skip = opts && opts.skip ? opts.skip : null
+    var goodOn = opts && opts.good ? opts.good : sides
     for (var r = 0; r < st.rows.length; r++) {
         var row = st.rows[r]
         if (sides.indexOf(row.t) < 0 || row.status === "has" || row.reach === 0 || row.only) continue
+        if (skip && skip[row.key]) continue
         var gr = null
         for (var g = 0; g < p.groups.length; g++) if (p.groups[g].key === row.key) gr = p.groups[g]
         var tiers = []
         for (var t = gr.top - 1; t < gr.tiers.length; t++) if (gr.tiers[t].level >= minLevel) tiers.push(gr.tiers[t])
         if (tiers.length === 0) tiers.push(gr.tiers[gr.top - 1])
         all += tiers.length
-        if (row.status !== "want") continue
+        if (row.status !== "want" || goodOn.indexOf(row.t) < 0) continue
         for (var k = 0; k < tiers.length; k++) if (row.min === 0 || tiers[k].tier <= row.min) good++
     }
     return all > 0 ? good / all : 0
@@ -587,11 +625,11 @@ function sidesOf(st, cap) {
 }
 
 // The cheapest orb of a kind per hit (the plain one if prices or hits are not known).
-function bestOrb(p, st, kind, sides, price) {
+function bestOrb(p, st, kind, sides, price, opts) {
     var list = ORBS[kind]
     var best = null
     for (var k = 0; k < list.length; k++) {
-        var o = { name: list[k][0], level: list[k][1], share: rollShare(p, st, sides, list[k][1]), price: price(list[k][0]) }
+        var o = { name: list[k][0], level: list[k][1], share: rollShare(p, st, sides, list[k][1], opts), price: price(list[k][0]) }
         if (k === 0) best = o
         else if (o.share > 0 && o.price !== null && best.price !== null && (best.share === 0 || o.price / o.share < best.price / best.share)) best = o
     }
@@ -651,6 +689,59 @@ function sanctifyRange(lines) {
     }
     return out.join(", ")
 }
+/// A Sanctified item's numbers outside their tier (MN's Wrath Mast,
+/// 2026-12-30: "Gain 66(49-54)% … Lightning"): each with what it was
+/// before, worked back from 78% to 122% ("66, its tier gives 49–54: it was
+/// about 54 before"). Empty when every number is inside its tier.
+function sanctifiedNote(lines) {
+    var out = []
+    for (var i = 0; i < lines.length; i++) {
+        var m = /(\d+(?:\.\d+)?)\((\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?\)/.exec(String(lines[i]))
+        if (!m) continue
+        var v = Number(m[1]), lo = Number(m[2]), hi = m[3] !== undefined ? Number(m[3]) : lo
+        if (v >= lo && v <= hi) continue
+        // The game rounds the result: 54 × 122% = 65.9 shows as 66.
+        var a = Math.max(lo, Math.ceil((v - 0.5) / 1.22)), b = Math.min(hi, Math.floor((v + 0.5) / 0.78))
+        out.push(v + ", its tier gives " + (lo === hi ? lo : lo + "–" + hi) + (a <= b ? ": it was " + (lo === hi ? "" : "about ") + (a === b ? a : a + "–" + b) + " before" : ""))
+    }
+    return out.join("; ")
+}
+/// The text for a Sanctified item: what still works, and its numbers
+/// outside their tiers.
+function sanctifiedText(item) {
+    var parts = []
+    for (var i = 0; i < item.mods.length; i++) {
+        var n = sanctifiedNote(item.mods[i].lines)
+        if (n) parts.push(label(item.mods[i].lines) + " " + n)
+    }
+    return "Sanctified: every mod's numbers were multiplied by their own random 78% to 122%, so some are outside their tier" + (parts.length ? " (" + parts.join("; ") + ")" : "") + ". Most crafting no longer works on it: the mods stay as they are. Runes in its sockets can still be swapped (every rune may go into a sanctified item)" + (item.runes && item.runes.length ? "; yours give " + item.runes.join(", ") : "") + "."
+}
+/// "Craft it again" (MN, 2026-12-30): what the finished item that is
+/// being rebuilt had beyond its mods, for the last step. `like` is
+/// { runes: [text], sanctified: bool } or null.
+function likeText(like) {
+    if (!like) return ""
+    var out = ""
+    if (like.runes && like.runes.length) out += " The one you are rebuilding has " + like.runes.length + (like.runes.length === 1 ? " rune" : " runes") + ": " + like.runes.join("; ") + ". It needs as many sockets."
+    if (like.sanctified) out += " It was Sanctified at the very end (Omen of Sanctification with a Divine Orb): every mod's numbers are multiplied by their own random 78% to 122%, better or worse, and after that most crafting no longer works. Only when everything else is done."
+    return out
+}
+/// The runes behind an item's "(rune)" lines, by the crafting data's
+/// socketables: "Perfect Glacial Rune (Gain 18% of Damage as Extra Cold
+/// Damage)"; a line no rune of the data gives stays as it is.
+function runeNames(data, lines) {
+    var out = []
+    var list = data && data.sockets ? data.sockets : []
+    for (var i = 0; i < lines.length; i++) {
+        var found = []
+        for (var k = 0; k < list.length; k++) for (var slot in list[k].s) {
+            var x = list[k].s[slot].x || []
+            if (x.length === 1 && x[0] === lines[i] && found.indexOf(list[k].n) < 0) found.push(list[k].n)
+        }
+        out.push(found.length === 1 ? found[0] + " (" + lines[i] + ")" : lines[i])
+    }
+    return out
+}
 /// The optional last swap (the Mobalytics caster staff guide, step 6; MN
 /// 2026-12-27: "soll die app erwähnen"): a Greater Forgemark on a mod you
 /// like less, then the Reforging Bench.
@@ -694,8 +785,23 @@ function orbRoute(p, item, st, priceOf, choice) {
     var out = { verdict: null, steps: [], total: null, done: false, needLevel: 0 }
     var note = function (text) { out.steps.push({ state: "now", title: text, why: "", brief: "", chanceOf: "", use: [], alt: "", chance: null, cost: null, id: "", ways: [], way: "" }); return out }
     if (item.corrupted) { out.verdict = { level: "bad", text: "Corrupted: currency cannot change this item any more." }; return out }
+    if (item.sanctified) {
+        var sMissing = []
+        for (var sm = 0; sm < st.rows.length; sm++) if (st.rows[sm].status === "want") sMissing.push(st.rows[sm])
+        out.verdict = sMissing.length
+            ? { level: "bad", text: "Sanctified: crafting no longer works on it, so " + names(sMissing) + " cannot be added. Start on another base." }
+            : { level: "good", text: "Finished and Sanctified: every wanted mod is on it." }
+        out.done = !sMissing.length
+        out.steps.push({ state: "now", title: sMissing.length ? "Sanctified: it stays as it is" : "Finished: the item is Sanctified", why: sanctifiedText(item), brief: "Sanctified: only runes can still change.", chanceOf: "", use: [], alt: "", chance: null, cost: null, id: "sanctified", ways: [], way: "" })
+        return out
+    }
+    if (item.locked) { out.verdict = { level: "bad", text: item.locked + ": currency cannot change this item any more." }; return out }
     if (item.unidentified) return note("Identify the item first")
     if (!item.advanced && item.rarity !== "Normal") return note("Copy the item with Ctrl+Alt+C, so its mods can be read")
+    if (item.unrevealed) {
+        out.steps.push({ state: "now", title: "Reveal the desecrated mod first", why: "The item carries a desecrated mod that is not revealed yet: it already holds a slot. Reveal it at the Well of Souls (you choose one of three), then copy the item again: the route goes on from what you chose.", brief: "Reveal the desecrated mod at the Well of Souls.", chanceOf: "", use: [], alt: "", chance: null, cost: null, id: "reveal", ways: [], way: "" })
+        return out
+    }
     var cap = slotsOf({ rarity: "Rare" }, p.cls)
     var caps = { p: cap, s: cap }
     var sd = sidesOf(st, caps)
@@ -758,6 +864,33 @@ function orbRoute(p, item, st, priceOf, choice) {
             asd.missing = keepA
             asd.remove = Math.max(0, Math.min(asd.junk, Math.max(asd.wrong, asd.used + asd.missing.length - asd.cap)))
         }
+    }
+    // What is on the item and not wanted, by what it is (sweep of
+    // 2026-12-30): a fractured mod stays for good, so it holds its slot and
+    // no removal counts on it; a crafted one counts for the crafted limit.
+    var keptLines = function (m) {
+        var k = sd[m.t].keep
+        for (var q = 0; q < k.length; q++) if (k[q].hasLines === m.lines) return true
+        return false
+    }
+    var craftedJunk = []
+    for (var fm = 0; fm < item.mods.length; fm++) {
+        var fmod = item.mods[fm]
+        if (keptLines(fmod)) continue
+        if (fmod.crafted && !fmod.fractured) craftedJunk.push(fmod)
+        if (!fmod.fractured) continue
+        var fs2 = sd[fmod.t]
+        fs2.fixed = (fs2.fixed || 0) + 1
+        fs2.junk = Math.max(0, fs2.junk - 1)
+        var wrongTier = false
+        for (var fw = 0; fw < fs2.missing.length; fw++) if (fs2.missing[fw].status === "has" && fs2.missing[fw].hasLines === fmod.lines) wrongTier = true
+        if (wrongTier) { fs2.wrong = Math.max(0, fs2.wrong - 1); bad.push(label(fmod.lines) + " is fractured in a lower tier than you want: it stays as it is for good.") }
+        var alsoOn = 0
+        for (var fa = 0; fa < alloyMissing.length; fa++) if (alloyMissing[fa].t === fmod.t) alsoOn++
+        for (var fb = 0; fb < bloodMissing.length; fb++) if (bloodMissing[fb].t === fmod.t) alsoOn++
+        if (wrongTier) {}
+        else if (fs2.fixed + fs2.keep.length + fs2.missing.length + alsoOn > fs2.cap) bad.push(label(fmod.lines) + " is fractured: it stays for good and holds a " + sideName(fmod.t) + " slot, so the " + sideName(fmod.t, true) + " you want do not all fit.")
+        fs2.remove = Math.max(0, Math.min(fs2.junk, Math.max(fs2.wrong, fs2.used + fs2.missing.length - fs2.cap)))
     }
     // Crafted mods (essences' and alloys'): an item holds one, two with
     // Astrid's Creativity in a socket (weapons and armour; one per item).
@@ -871,35 +1004,118 @@ function orbRoute(p, item, st, priceOf, choice) {
     var rareEss = essencesFor(p, sd.p.missing.concat(sd.s.missing), true)
     var essAdded = null
 
+    // ---- rolls that add one random mod (transmutation, augmentation, regal)
+    // The plan has to stay legal (MN's staff from a white base, 2026-12-30:
+    // the cards showed four prefixes, and the alloy had no suffix to take).
+    // A side whose slots are all planned takes only a wanted mod: the plan
+    // counts on one there and says what a miss means. A side with room, or
+    // one an alloy or a Bloodvial takes a mod from, may get any mod.
+    var planned = {}
+    var eaters = { p: 0, s: bloodMissing.length }
+    for (var ea = 0; ea < alloyMissing.length; ea++) eaters[alloyMissing[ea].t]++
+    var room = function (t) { return caps[t] - sd[t].keep.length - sd[t].missing.length - (desRow && desRow.t === t ? 1 : 0) - sd[t].junk }
+    // An alloy (or a Bloodvial) needs a mod of this side to take, and none is there yet.
+    var needsAny = function (t) { return eaters[t] > 0 && sd[t].junk === 0 }
+    var eaterName = function (t) { for (var q = 0; q < alloyMissing.length; q++) if (alloyMissing[q].t === t) return alloyMissing[q].alloy[0].name; return "the Bloodvial" }
+    var essKey = magicEss.length && essOk && item.rarity !== "Rare" ? magicEss[0].row.key : ""
+    // The missing mods of a side that a roll can give (not the essence's own).
+    var rollable = function (t) {
+        var o = []
+        for (var q = 0; q < sd[t].missing.length; q++) { var w = sd[t].missing[q]; if (!w.only && w.reach > 0 && w.status === "want" && w.key !== essKey) o.push(w) }
+        return o
+    }
+    var levelOf = function (row) { return row.min > 0 && row.minTier ? row.minTier.level : row.lowLevel }
+    var hardest = function (rows) { var b = null; for (var q = 0; q < rows.length; q++) if (!b || levelOf(rows[q]) > levelOf(b)) b = rows[q]; return b }
+    var orNames = function (rows) { var o = []; for (var q = 0; q < rows.length; q++) o.push(label(rows[q].best.lines)); return o.length > 1 ? o.slice(0, -1).join(", ") + " or " + o[o.length - 1] : o.join("") }
+    var recount = function () {
+        for (var q = 0; q < 2; q++) {
+            var x3 = sd[sides[q]]
+            x3.free = Math.max(0, x3.cap - x3.used)
+            // The lord's mod is no longer among the missing ones (the bone
+            // brings it), but it needs its slot.
+            x3.remove = Math.max(0, Math.min(x3.junk, Math.max(x3.wrong, x3.used + x3.missing.length + (desRow && desRow.t === sides[q] ? 1 : 0) - x3.cap)))
+        }
+        removals = sd.p.remove + sd.s.remove
+    }
+    // A wanted mod the plan counts on from here on.
+    var landed = function (row) {
+        var x3 = sd[row.t], left2 = []
+        for (var q = 0; q < x3.missing.length; q++) if (x3.missing[q].key !== row.key) left2.push(x3.missing[q])
+        x3.missing = left2
+        x3.keep.push(row)
+        x3.used++
+        planned[row.key] = true
+        missing--
+        recount()
+    }
+    // What a roll on these sides is counted as: { t, row } a wanted mod
+    // (nothing else fits there), { t, row: null } any mod, and `tight`
+    // where it is in the way whatever comes. A transmutation aims at the
+    // side that takes only a wanted mod (a miss costs a fresh base, not a
+    // removal); a regal orb counts on the side with room.
+    var randomMod = function (on, aim) {
+        var strict = null, loose = ""
+        for (var q = 0; q < on.length; q++) {
+            var t3 = on[q]
+            if (room(t3) > 0) { if (!loose || (needsAny(t3) && !needsAny(loose)) || (needsAny(t3) === needsAny(loose) && room(t3) > room(loose))) loose = t3 }
+            else { var h3 = hardest(rollable(t3)); if (h3 && (!strict || levelOf(h3) > levelOf(strict))) strict = h3 }
+        }
+        if (strict && (aim || !loose)) return { t: strict.t, row: strict }
+        if (loose) return { t: loose, row: null }
+        return { t: on.length > 1 && room(on[1]) > room(on[0]) ? on[1] : on[0], row: null, tight: true }
+    }
+    // Books what the plan counts on, and gives the step's effect on the cards.
+    var rolled = function (r) {
+        if (r.row) { landed(r.row); return { fill: r.t === "p" ? { p: [r.row], s: [] } : { p: [], s: [r.row] } } }
+        sd[r.t].used++
+        sd[r.t].junk++
+        recount()
+        return { add: [{ t: r.t, kind: "new" }] }
+    }
+    var tightText = function (t) { return "Every " + sideName(t) + " slot is planned, so another " + sideName(t) + " is in the way" }
+    var augmentStep = function (t) {
+        var r = randomMod([t], true)
+        var rl = rollable(t)
+        // Nothing to gain: no mod of this side can be a wanted one, none is needed for an alloy.
+        if (r.tight || (!r.row && rl.length === 0 && !needsAny(t))) return
+        var au = bestOrb(p, st, "augment", [t], price, { skip: planned })
+        var sure = !r.row && needsAny(t)
+        var whyA = "The item has one mod: an Orb of Augmentation adds the other, a " + sideName(t) + "."
+        if (r.row) whyA += " You still need " + names(sd[t].missing) + " there. " + tightText(t) + " and has to be removed again."
+        else if (sure) whyA += " Any " + sideName(t) + " will do: " + eaterName(t) + " takes one mod away later, and this is the one it can have." + (rl.length ? " A wanted one (" + orNames(rl) + ") is a bonus." : "")
+        else whyA += " You still need " + names(sd[t].missing) + " there; any other one is fine too, a slot stays free."
+        push({ state: state(take()), title: "Add the second mod", why: whyA, chanceOf: sure ? "" : undefined, use: [used(au.name)], chance: sure ? 1 : au.share, cost: au.price, fx: rolled(r) })
+    }
+
     // 1 · Magic
     if (item.rarity === "Normal") {
-        var tr = bestOrb(p, st, "transmute", ["p", "s"], price)
-        push({ state: state(take()), title: "Make it Magic", why: "Adds one mod. A wanted one is a good start; any other is fine too, as long as slots stay free.", use: [used(tr.name)], chance: tr.share, cost: tr.price, fx: { add: [{ t: "", kind: "new" }] } })
+        var r1 = randomMod(["p", "s"], true)
+        var o1 = r1.t === "p" ? "s" : "p"
+        var tr = bestOrb(p, st, "transmute", ["p", "s"], price, r1.row ? { good: [r1.t] } : null)
+        var why1 = "Adds one mod. A wanted one is a good start; any other is fine too, as long as slots stay free."
+        if (r1.row) why1 = "Adds one mod. From this roll you need a wanted " + sideName(r1.t) + ": " + orNames(rollable(r1.t)) + ". " + tightText(r1.t) + ": take a fresh base then." + (room(o1) > 0 ? " A " + sideName(o1) + " is fine too: the Orb of Augmentation then has to bring the " + sideName(r1.t) + "." : "")
+        push({ state: state(take()), title: "Make it Magic", why: why1, chanceOf: r1.row ? "Chance for a wanted " + sideName(r1.t) : undefined,
+               alt: r1.row ? "Or buy a Magic " + p.base + " that already has " + (rollable(r1.t).length > 1 ? "one of them" : "it") + "." : "",
+               use: [used(tr.name)], chance: tr.share, cost: tr.price, fx: rolled(r1) })
+        augmentStep(o1)
     } else if (item.rarity === "Magic") push({ state: "done", title: "The item is Magic" })
 
     // 2 · Rare
     if (item.rarity === "Normal" || item.rarity === "Magic") {
-        var magicFree = []
-        if (item.rarity === "Magic") { if (st.used.p === 0) magicFree.push("p"); if (st.used.s === 0) magicFree.push("s") }
-        var augSide = magicFree.length === 1 && sd[magicFree[0]].missing.length > 0 ? magicFree[0] : ""
-        if (augSide) {
-            var au = bestOrb(p, st, "augment", [augSide], price)
-            push({ state: state(take()), title: "Add the second mod", why: "The item has one mod: an augmentation adds a " + sideName(augSide) + ". You still need " + names(sd[augSide].missing) + " there.", use: [used(au.name)], chance: au.share, cost: au.price, fx: { add: [{ t: augSide, kind: "new" }] } })
-        }
+        if (item.rarity === "Magic" && st.used.p + st.used.s === 1) augmentStep(st.used.p === 0 ? "p" : "s")
         if (magicEss.length && essOk) {
             var me = magicEss[0]
             essAdded = me.row
             push({ state: state(take()), title: "Make it Rare with a guaranteed mod", why: "This essence makes the item Rare and adds " + label(me.ess.lines) + " for sure: " + me.ess.lines.join(", ") + ".", use: [used(me.ess.name, "essence")], chance: 1, cost: price(me.ess.name),
                    alt: magicEss.length > 1 && magicEss[1].row.key !== me.row.key ? "Or " + magicEss[1].ess.name + " for " + label(magicEss[1].ess.lines) + "." : "",
                    fx: { add: [{ t: me.row.t, kind: "hit", row: me.row, crafted: true }] } })
-            // That mod is no longer missing in the steps after it.
-            var left = []
-            for (var ml = 0; ml < sd[me.row.t].missing.length; ml++) if (sd[me.row.t].missing[ml].key !== me.row.key) left.push(sd[me.row.t].missing[ml])
-            sd[me.row.t].missing = left
-            missing--
+            // That mod is on the item in the steps after it.
+            landed(me.row)
         } else {
-            var rg = bestOrb(p, st, "regal", ["p", "s"], price)
-            push({ state: state(take()), title: "Make it Rare", why: "A regal orb makes the item Rare and adds one mod. No essence gives one of your wanted mods on this item class.", use: [used(rg.name)], chance: rg.share, cost: rg.price, fx: { add: [{ t: "", kind: "new" }] } })
+            var r4 = randomMod(["p", "s"], false)
+            var rg = bestOrb(p, st, "regal", ["p", "s"], price, r4.row ? { good: [r4.t], skip: planned } : { skip: planned })
+            push({ state: state(take()), title: "Make it Rare", why: "A regal orb makes the item Rare and adds one mod. No essence gives one of your wanted mods on this item class." + (r4.row ? " Every free slot is planned: a mod you do not want has to be removed again." : r4.tight ? " No slot is free for it: it has to be removed again." : ""),
+                   use: [used(rg.name)], chance: rg.share, cost: rg.price, fx: rolled(r4) })
         }
     } else push({ state: "done", title: "The item is Rare" })
 
@@ -922,25 +1138,71 @@ function orbRoute(p, item, st, priceOf, choice) {
                brief: "Astrid's Creativity in a socket: room for a second crafted mod.", chanceOf: "",
                use: asUses, chance: 1, alt: "With a free socket already, no Artificer's Orb is needed.", cost: sum(asUses) })
     }
+    // A crafted mod you do not want holds the place of the crafted mod to
+    // come: it goes first. (An alloy removes a mod before it adds its own,
+    // but whether the game lets it be used on an item that is at its
+    // crafted limit could not be checked: so the sure order.)
+    var newCrafted = alloyMissing.length + (essOk && firstEss.length ? 1 : 0)
+    for (var uc = 0; uc < craftedJunk.length && newCrafted > 0; uc++) {
+        if (craftedKept.length + newCrafted + craftedJunk.length - uc <= (astrid || craftedMax >= 2 ? 2 : 1)) break
+        var um = craftedJunk[uc], ux = sd[um.t]
+        var unUses = [used(OMENS.annul[um.t], "omen"), used("Orb of Annulment")]
+        var unHit = 1 / Math.max(1, ux.used - (ux.fixed || 0))
+        push({ id: "uncraft" + (uc ? "-" + (uc + 1) : ""), state: state(rare && take()), title: "Remove the crafted " + label(um.lines) + " first",
+               why: "An item holds " + (astrid || craftedMax >= 2 ? "two crafted mods" : "one crafted mod") + ", and " + label(um.lines) + " is crafted (an essence's or an alloy's mod) and not one you want: it has to go before " + names(alloyMissing.length ? alloyMissing : [firstEss[0].row]) + " can come. With the omen the orb removes one of the " + sideName(um.t, true) + " only." + (ux.keep.length > 0 ? " Risk: it can also hit " + names(ux.keep) + "." : ""),
+               brief: "Orb of Annulment with an omen for the " + sideName(um.t, true) + ".", chanceOf: "Chance that it removes the crafted mod",
+               use: unUses, chance: unHit, cost: average(unUses, unHit, 0), fx: { drop: { t: um.t, n: 1, name: label(um.lines) } } })
+        ux.used--; ux.junk = Math.max(0, ux.junk - 1); ux.wrong = Math.max(0, ux.wrong - 1)
+        recount()
+    }
     // The alloys: each removes a random mod (a Crystallisation omen keeps
     // it to one side) and adds its crafted mod. Two ways (MN's staff,
     // 2026-12-27): first, with the omen, while a mod you do not need is
     // there; or last, on a full side, which has to give up one of its own
     // (no omen, but it can take a wanted one: MN lost Mana Regeneration).
     var alloyLater = []
+    // A step before the removals took a mod away: which one is still there, only the next copy shows.
+    var tookOne = false
     var fills = { p: 0, s: 0 }
-    var alloyStep = function (arow, aw, late) {
+    var alloyStep = function (arow, aw, late, onlyFirst) {
         var alloy = arow.alloy[0]
         var aid = "alloy" + (aw ? "-" + (aw + 1) : "")
         var at = arow.t, ao = at === "p" ? "s" : "p"
         var cnt = function (t) {
             var k = sd[t].keep.slice()
-            if (essAdded && essAdded.t === t) k.push(essAdded)
-            var u = sd[t].used + (essAdded && essAdded.t === t ? 1 : 0)
+            var u = sd[t].used
             if (late) { for (var lf = 0; lf < fills[t]; lf++) k.push(sd[t].missing[lf]); u = Math.max(u + fills[t], caps[t]) }
             return { used: u, junk: Math.max(0, u - k.length), keep: k }
         }
         var ca = cnt(at), co = cnt(ao)
+        // Every mod on the item is a wanted one (or it has none): the alloy
+        // would take one of them. So it gets a mod to take first, on a side
+        // with a free slot, best one that holds nothing you want (found by
+        // the sweep of 2026-12-30: a second alloy took the first one's mod).
+        if (!late && ca.junk === 0 && co.junk === 0 && ca.used < caps[at]) {
+            var feed = co.keep.length < ca.keep.length && co.used < caps[ao] ? ao : at
+            var fUses = [used(OMENS.exalt[feed], "omen"), used(ORBS.exalt[0][0])]
+            push({ id: aid + "-any", state: state(rare && take()), title: "Add any " + sideName(feed) + " for the alloy to take",
+                   why: alloy.name + " removes a random mod before it adds its own, and " + (ca.used + co.used > 0 ? "every mod on the item is one you want" : "the item has no mod yet") + ". Add any " + sideName(feed) + " first: with " + OMENS.crystal[feed] + " the alloy then takes one of the " + sideName(feed, true) + " only.",
+                   brief: "Any " + sideName(feed) + " by an Exalted Orb, for the alloy to take.", chanceOf: "",
+                   use: fUses, chance: 1, cost: sum(fUses), fx: { add: [{ t: feed, kind: "new" }] } })
+            sd[feed].used++
+            sd[feed].junk++
+            recount()
+            ca = cnt(at)
+            co = cnt(ao)
+        }
+        // Last, on a side that holds only wanted mods: one more of any kind
+        // goes on first, for the alloy to take (the side has a slot left
+        // for it: the alloy's own).
+        if (late && sd[at].junk === 0) {
+            var lUses = [used(OMENS.exalt[at], "omen"), used(ORBS.exalt[0][0])]
+            push({ id: aid + "-any", state: state(false), title: "Add any " + sideName(at) + " for the alloy to take",
+                   why: alloy.name + " removes a random mod before it adds its own. Fill the last " + sideName(at) + " slot with any mod first (an Exalted Orb with " + OMENS.exalt[at] + "): on the full side the alloy takes one of the " + sideName(at, true) + ", with luck this one.",
+                   brief: "Any " + sideName(at) + " by an Exalted Orb, for the alloy to take.", chanceOf: "",
+                   use: lUses, chance: 1, cost: sum(lUses), fx: { add: [{ t: at, kind: "new" }] } })
+            ca = { used: ca.used, junk: 1, keep: ca.keep }
+        }
         // The side it takes from: its own (nothing moves), else the other
         // one if a mod there is not needed and its own side has room.
         var from = late || ca.junk > 0 || ca.used >= caps[at] ? at : co.junk > 0 ? ao : at
@@ -956,26 +1218,28 @@ function orbRoute(p, item, st, priceOf, choice) {
         if (cf.used === 0) aWhy += " It needs a mod to remove: the item has no " + sideName(from) + " yet. Add any " + sideName(from) + " first (an Exalted Orb with " + OMENS.exalt[from] + "): the alloy then takes that one."
         else aWhy += (full ? " The " + sideName(at, true) + " are full, so it has to take one of them: the " + sideName(ao, true) + " are safe without an omen. " : " With " + OMENS.crystal[from] + " it takes one of the " + sideName(from, true) + " only: ") + cf.junk + " of the " + cf.used + " " + (cf.junk === 1 ? "is" : "are") + " one you do not need." + aRisk
         push({ id: aid, state: state(rare && !late && take()), title: alloy.name + ": " + label(arow.best.lines),
-               ways: [{ id: "first", label: "First, with an omen" }, { id: "last", label: "Last, on a full side" }], way: late ? "last" : "first",
+               ways: onlyFirst ? [] : [{ id: "first", label: "First, with an omen" }, { id: "last", label: "Last, on a full side" }], way: late ? "last" : "first",
                why: aWhy, brief: alloy.name + (full ? " on the full " + sideName(at, true) : " with " + OMENS.crystal[from]) + ": " + label(arow.best.lines) + ", crafted.",
                chanceOf: "Chance that it removes one you do not need",
                use: aUses, chance: cf.used === 0 ? null : aHit,
-               alt: arow.alloy.length > 1 ? "Or " + arow.alloy[1].name + "." : late ? "First, with the omen, it can take the one you do not need for sure." : "The other way (MN's staff, the Mobalytics caster staff guide): fill the " + sideName(at, true) + " first, then the alloy has to take one of them, without an omen.",
+               alt: arow.alloy.length > 1 ? "Or " + arow.alloy[1].name + "." : late ? "First, with the omen, it can take the one you do not need for sure." : "The other way (as in the Mobalytics caster staff guide): fill the " + sideName(at, true) + " first, then the alloy has to take one of them, without an omen.",
                cost: sum(aUses), fx: { drop: { t: from, n: 1 }, add: [{ t: at, kind: "hit", row: arow, crafted: true }] } })
         if (late) return
         // The steps after it count with the swap.
-        if (cf.used > 0) { sd[from].used--; if (sd[from].junk > 0) sd[from].junk-- }
+        if (cf.used > 0) { sd[from].used--; if (sd[from].junk > 0) sd[from].junk--; tookOne = true }
         sd[at].used++
-        for (var rs = 0; rs < 2; rs++) {
-            var rsd = sd[sides[rs]]
-            rsd.free = Math.max(0, rsd.cap - rsd.used)
-            rsd.remove = Math.max(0, Math.min(rsd.junk, Math.max(rsd.wrong, rsd.used + rsd.missing.length - rsd.cap)))
-        }
-        removals = sd.p.remove + sd.s.remove
+        // Its mod is a wanted one in the steps after it.
+        sd[at].keep.push(arow)
+        recount()
     }
     for (var aw = 0; aw < alloyMissing.length; aw++) {
-        if (way["alloy" + (aw ? "-" + (aw + 1) : "")] === "last") alloyLater.push(aw)
-        else alloyStep(alloyMissing[aw], aw, false)
+        // One alloy a side can come last: a second one on the full side
+        // would take the first one's mod as likely as any other (sweep of
+        // 2026-12-30), so that one comes first, with the omen.
+        var lateTaken = false
+        for (var lt = 0; lt < alloyLater.length; lt++) if (alloyMissing[alloyLater[lt]].t === alloyMissing[aw].t) lateTaken = true
+        if (way["alloy" + (aw ? "-" + (aw + 1) : "")] === "last" && !lateTaken) alloyLater.push(aw)
+        else alloyStep(alloyMissing[aw], aw, false, lateTaken)
     }
 
     // 3 · what is in the way
@@ -993,7 +1257,7 @@ function orbRoute(p, item, st, priceOf, choice) {
     }
     // A side left as it is: what does not fit beside the mods in the way
     // is given up, the route goes on with the rest.
-    for (var sk = 0; rare && sk < 2; sk++) {
+    for (var sk = 0; sk < 2; sk++) {
         var xs = sd[sides[sk]]
         if (xs.remove === 0 || !skip["remove-" + sides[sk]]) continue
         var dropped = [], fits = []
@@ -1008,48 +1272,80 @@ function orbRoute(p, item, st, priceOf, choice) {
         magicEss = essencesFor(p, sd.p.missing.concat(sd.s.missing), false)
         rareEss = essencesFor(p, sd.p.missing.concat(sd.s.missing), true)
     }
-    if (rare && removals > 0) {
+    // The plan counts with what a removal leaves (found by the sweep of
+    // 2026-12-30: the cards kept the mod a Chaos Orb adds and put the wanted
+    // ones beside it, more than a side holds). A mod that goes frees its
+    // slot; a mod a Chaos Orb adds is counted like any other roll: any mod
+    // where there is room, else a wanted one. Where neither fits, the Chaos
+    // Orb only brings the next mod in the way: it is not offered there.
+    var dropJunk = function (t, n) { var x4 = sd[t]; x4.used -= n; x4.junk -= n; x4.wrong = Math.max(0, x4.wrong - n); recount() }
+    // The sides a Chaos Orb's new mod can land on: the one it took from, and the other if a slot is free there.
+    var swapOn = function (t) { var o4 = t === "p" ? "s" : "p"; return sd[o4].used < caps[o4] ? [t, o4] : [t] }
+    var swapFx = function (fx, t) {
+        var got = randomMod(swapOn(t), false)
+        // No planned room anywhere: it sits where the removed mod was (the next removal takes it).
+        if (got.tight || sd[got.t].used >= caps[got.t]) got = { t: sd[t].used < caps[t] ? t : t === "p" ? "s" : "p", row: null }
+        var one = rolled(got)
+        if (one.add) fx.add = (fx.add || []).concat(one.add)
+        if (one.fill) { fx.fill = fx.fill || { p: [], s: [] }; fx.fill.p = fx.fill.p.concat(one.fill.p); fx.fill.s = fx.fill.s.concat(one.fill.s) }
+    }
+    var ridsUsed = {}
+    for (var round = 0; removals > 0 && round < 6; round++) {
         var side = sd.p.remove > 0 ? "p" : "s"
         var x2 = sd[side]
-        var hit = x2.junk / x2.used
+        // A fractured mod is not among those an orb can take.
+        var hit = x2.junk / Math.max(1, x2.used - (x2.fixed || 0))
         var risk = x2.keep.length > 0 ? " Risk: it can also hit " + names(x2.keep) + "." : " Nothing you want is at risk."
         var goal = names(x2.missing.concat(desRow && desRow.t === side ? [desRow] : []))
         var count = x2.remove + (x2.remove === 1 ? " " + sideName(side) + " has" : " " + sideName(side, true) + " have")
         var odds = x2.junk + " of the " + x2.used + " " + sideName(side, true) + " " + (x2.junk === 1 ? "is" : "are") + " in the way."
         // An essence that swaps a mod of this side for a wanted one.
         var swap = null
-        for (var e = 0; e < rareEss.length && !swap; e++) if (rareEss[e].row.t === side) swap = rareEss[e]
+        for (var e = 0; e < rareEss.length && !swap; e++) if (rareEss[e].row.t === side && !planned[rareEss[e].row.key]) swap = rareEss[e]
         // Its mod is crafted too: not when the crafted mods are already planned full.
-        if (swap && craftedRows.length >= (astrid || craftedMax >= 2 ? 2 : 1)) swap = null
-        var ways = [{ id: "annul", label: "Annulment" }, { id: "chaos", label: "Chaos Orb" }]
+        if (swap && craftedRows.length + craftedJunk.length >= (astrid || craftedMax >= 2 ? 2 : 1)) swap = null
+        // Does a Chaos Orb's new mod fit anywhere once one mod is gone?
+        x2.junk--; x2.used--
+        var canSwap = !randomMod(swapOn(side), false).tight
+        x2.junk++; x2.used++
+        var ways = [{ id: "annul", label: "Annulment" }]
+        if (canSwap) ways.push({ id: "chaos", label: "Chaos Orb" })
         // Omen of Whittling: the Chaos Orb takes the mod with the lowest
         // level, when that one is in the way (on this side).
         var low = lowest(p, st, item)
-        var whittle = !!low && low.t === side && low.junk
+        var whittle = !!low && low.t === side && low.junk && canSwap && round === 0 && !tookOne && !swapDesecrated
         if (whittle) ways.push({ id: "whittle", label: "Chaos + Whittling" })
         if (swap) ways.push({ id: "essence", label: "Essence" })
         var rid = "remove-" + side
-        var taken = way[rid] === "chaos" || (way[rid] === "whittle" && whittle) || (way[rid] === "essence" && swap) ? way[rid] : "annul"
-        var newOn = []
-        for (var nn = 0; nn < x2.remove; nn++) newOn.push({ t: side, kind: "new" })
+        if (ridsUsed[rid]) rid += "-" + (ridsUsed[rid] + 1)
+        ridsUsed["remove-" + side] = (ridsUsed["remove-" + side] || 0) + 1
+        var taken = (way[rid] === "chaos" && canSwap) || (way[rid] === "whittle" && whittle) || (way[rid] === "essence" && swap) ? way[rid] : "annul"
         // The other side's mods in the way go the same way (the cost counts them).
         var otherSide = side === "p" ? "s" : "p"
-        var alsoDrop = sd[otherSide].remove > 0 ? [{ t: otherSide, n: sd[otherSide].remove }] : []
-        for (var no = 0; no < (alsoDrop.length ? alsoDrop[0].n : 0); no++) newOn.push({ t: otherSide, kind: "new" })
+        var nSide = x2.remove, nOther = sd[otherSide].remove
+        var alsoDrop = nOther > 0 ? [{ t: otherSide, n: nOther }] : []
         if (taken === "whittle") {
             var wu = [used("Omen of Whittling", "omen"), used("Chaos Orb")]
             push({ id: rid, state: state(take()), title: "Swap the weakest mod", ways: ways, way: taken,
                    why: count + " to go, so that " + goal + " fits. With the Omen of Whittling the Chaos Orb removes the mod with the lowest level: here that is " + low.name + ", one you do not need. A new random mod takes its place in the same go." + (x2.remove > 1 ? " Copy the item after each try: the next lowest one may be one you want." : ""),
                    brief: "Chaos Orb with the Omen of Whittling: the lowest mod goes.", chanceOf: "Chance that it removes one in the way",
                    use: wu, chance: 1, alt: "Sure to hit the right mod, but the new one is random and can be in the way again.",
-                   cost: sum(wu) === null ? null : sum(wu) * x2.remove, fx: { drop: { t: side, n: 1, name: low.name }, add: [{ t: side, kind: "new" }] } })
+                   cost: sum(wu) === null ? null : sum(wu) * x2.remove, fx: { drop: nSide === 1 ? { t: side, n: 1, name: low.name } : { t: side, n: nSide } } })
+            var wfx = out.steps[out.steps.length - 1].fx
+            dropJunk(side, nSide)
+            for (var wn = 0; wn < nSide; wn++) swapFx(wfx, side)
         } else if (taken === "chaos") {
             var cu = [used(OMENS.erase[side], "omen"), used("Chaos Orb")]
             push({ id: rid, state: state(take()), title: "Swap what is in the way", ways: ways, way: taken,
                    why: count + " to go, so that " + goal + " fits. A Chaos Orb removes one mod and adds a new random one in the same go; with the omen it takes one of the " + sideName(side, true) + " only: " + odds + " The new mod can be a wanted one, or one in the way again." + risk,
                    brief: "Chaos Orb with an omen for the " + sideName(side, true) + ".", chanceOf: "Chance that it removes one in the way",
                    use: cu, chance: hit, alt: "No empty slot in between, but less control than removing and adding in two steps.",
-                   cost: average(cu, hit, 0) === null ? null : average(cu, hit, 0) * removals, fx: { drop: { t: side, n: x2.remove }, drops: alsoDrop, add: newOn } })
+                   cost: average(cu, hit, 0) === null ? null : average(cu, hit, 0) * removals, fx: { drop: { t: side, n: nSide }, drops: alsoDrop } })
+            var cfx = out.steps[out.steps.length - 1].fx
+            dropJunk(side, nSide)
+            if (nOther > 0) dropJunk(otherSide, nOther)
+            for (var cn = 0; cn < nSide; cn++) swapFx(cfx, side)
+            for (var co2 = 0; co2 < nOther; co2++) swapFx(cfx, otherSide)
         } else if (taken === "essence") {
             var eu = [used(OMENS.crystal[side], "omen"), used(swap.ess.name, "essence")]
             push({ id: rid, state: state(take()), title: "Swap what is in the way for " + label(swap.ess.lines), ways: ways, way: taken,
@@ -1057,17 +1353,18 @@ function orbRoute(p, item, st, priceOf, choice) {
                    brief: swap.ess.name + " with an omen for the " + sideName(side, true) + ".", chanceOf: "Chance that it removes one in the way",
                    use: eu, chance: hit, alt: "A miss costs a wanted mod and the essence's mod takes its place.",
                    cost: sum(eu), fx: { drop: { t: side, n: 1 }, add: [{ t: side, kind: "hit", row: swap.row }] } })
-            // That mod is no longer missing in the steps after it.
-            var after = []
-            for (var am = 0; am < x2.missing.length; am++) if (x2.missing[am].key !== swap.row.key) after.push(x2.missing[am])
-            x2.missing = after
+            // That mod is on the item in the steps after it.
+            dropJunk(side, 1)
+            landed(swap.row)
         } else {
             var uses = [used(OMENS.annul[side], "omen"), used("Orb of Annulment")]
             var alt = swap ? "Or " + swap.ess.name + ": it removes one mod, then adds " + label(swap.ess.lines) + " for sure." : "Without the omen the orb picks from all " + (st.used.p + st.used.s) + " mods."
             push({ id: rid, state: state(take()), title: "Remove what is in the way", ways: ways, way: taken,
                    why: count + " to go, so that " + goal + " fits. With the omen the orb removes one of the " + x2.used + " " + sideName(side, true) + " only: " + odds + risk,
                    brief: "Orb of Annulment with an omen for the " + sideName(side, true) + ".", chanceOf: "Chance that it removes one in the way",
-                   use: uses, chance: hit, alt: alt, cost: average(uses, hit, 0) === null ? null : average(uses, hit, 0) * removals, fx: { drop: { t: side, n: x2.remove }, drops: alsoDrop } })
+                   use: uses, chance: hit, alt: alt, cost: average(uses, hit, 0) === null ? null : average(uses, hit, 0) * removals, fx: { drop: { t: side, n: nSide }, drops: alsoDrop } })
+            dropJunk(side, nSide)
+            if (nOther > 0) dropJunk(otherSide, nOther)
         }
     }
 
@@ -1088,7 +1385,7 @@ function orbRoute(p, item, st, priceOf, choice) {
     var fillCount = fills.p + fills.s
     if (fillCount > 0) {
         if (fills[fillSide] === 0) { fillSide = other; other = fillSide === "p" ? "s" : "p" }
-        var ex = bestOrb(p, st, "exalt", [fillSide], price)
+        var ex = bestOrb(p, st, "exalt", [fillSide], price, { skip: planned })
         var exUses = needOmen(fillSide) ? [used(OMENS.exalt[fillSide], "omen"), used(ex.name)] : [used(ex.name)]
         var isNow = rare && canFill(fillSide) && take()
         var plain = ORBS.exalt[0][0]
@@ -1097,7 +1394,7 @@ function orbRoute(p, item, st, priceOf, choice) {
         for (var fs = 0; fs < 2 && fillCost !== null; fs++) {
             var t2 = sides[fs]
             if (fills[t2] === 0) continue
-            var o2 = t2 === fillSide ? ex : bestOrb(p, st, "exalt", [t2], price)
+            var o2 = t2 === fillSide ? ex : bestOrb(p, st, "exalt", [t2], price, { skip: planned })
             var u2 = [used(OMENS.exalt[t2], "omen"), used(o2.name)]
             var k2 = sd[t2].missing.length
             for (var j2 = 0; j2 < fills[t2] && fillCost !== null; j2++) {
@@ -1116,6 +1413,11 @@ function orbRoute(p, item, st, priceOf, choice) {
     for (var al2 = 0; al2 < alloyLater.length; al2++) alloyStep(alloyMissing[alloyLater[al2]], alloyLater[al2], true)
     // Omen of Abyssal Echoes (MN's staff, 2026-12-27): the three offers at
     // the Well of Souls can be rolled once more, two looks for one bone.
+    // The bone comes after the fills: an omen for its side only if the
+    // other side still has a free slot then.
+    var lateOn = { p: false, s: false }
+    for (var lo2 = 0; lo2 < alloyLater.length; lo2++) lateOn[alloyMissing[alloyLater[lo2]].t] = true
+    var boneOmen = function (t) { var o3 = t === "p" ? "s" : "p"; return !lateOn[o3] && sd[o3].free - fills[o3] > 0 }
     var echo = way.bone === "echo"
     var boneWays = [{ id: "plain", label: "Bone" }, { id: "echo", label: "Bone + Abyssal Echoes" }]
     var echoed = function (c) { return echo && c !== null ? 1 - Math.pow(1 - c, 2) : c }
@@ -1137,7 +1439,7 @@ function orbRoute(p, item, st, priceOf, choice) {
         var oneLord = lordOmen ? (lordAll > 0 ? lordGood / lordAll : 0) : (lordAll + poolAll > 0 ? lordGood / (lordAll + poolAll) : 0)
         var seen = lordOmen ? oneLord : 1 - Math.pow(1 - oneLord, 3)
         var lordUses = []
-        if (needOmen(lastSide)) lordUses.push(used(OMENS.bone[lastSide], "omen"))
+        if (boneOmen(lastSide)) lordUses.push(used(OMENS.bone[lastSide], "omen"))
         if (lordOmen) lordUses.push(used(lordOmen, "omen"))
         if (echo) lordUses.push(used("Omen of Abyssal Echoes", "omen"))
         lordUses.push(used("Preserved " + bone, "bone"))
@@ -1145,7 +1447,7 @@ function orbRoute(p, item, st, priceOf, choice) {
         var lordNow = rare && fillCount === 0 && sd[lastSide].free > 0 && sd[lastSide].remove === 0 && take()
         var again = sum(lightUses)
         push({ state: state(lordNow), title: "Last slot: desecrate for " + what,
-               why: "Only desecration gives this mod of " + desRow.lord + ". Use the bone on the item, then reveal it at the Well of Souls: you choose one of three mods." + (lordOmen ? " " + lordOmen + " puts a mod of " + desRow.lord + " among the three." : " The omens that call a lord's mod work on weapons and jewellery only: here the three come from the whole pool.") + (needOmen(lastSide) ? " The other omen makes it a " + sideName(lastSide) + "." : "") + echoText(), ways: boneWays, way: echo ? "echo" : "plain",
+               why: "Only desecration gives this mod of " + desRow.lord + ". Use the bone on the item, then reveal it at the Well of Souls: you choose one of three mods." + (lordOmen ? " " + lordOmen + " puts a mod of " + desRow.lord + " among the three." : " The omens that call a lord's mod work on weapons and jewellery only: here the three come from the whole pool.") + (boneOmen(lastSide) ? " The other omen makes it a " + sideName(lastSide) + "." : "") + echoText(), ways: boneWays, way: echo ? "echo" : "plain",
                brief: "Desecrate with a Preserved " + bone + (lordOmen ? " and " + lordOmen : "") + ", then choose " + what + " at the Well of Souls.",
                chanceOf: "Chance that " + what + " is among the three",
                use: lordUses, chance: seen,
@@ -1156,13 +1458,14 @@ function orbRoute(p, item, st, priceOf, choice) {
         var deep = false
         for (var l = 0; l < lastRows.length; l++) if (lastRows[l].min > 0 && lastRows[l].minTier && lastRows[l].minTier.level >= 40) deep = true
         var tier = p.ilvl <= 64 && !deep ? "Gnawed" : deep ? "Ancient" : "Preserved"
-        var one = rollShare(p, st, [lastSide], tier === "Ancient" ? 40 : 0)
+        var one = rollShare(p, st, [lastSide], tier === "Ancient" ? 40 : 0, { skip: planned })
         var three = echoed(1 - Math.pow(1 - one, 3))
-        var boneUses = needOmen(lastSide) ? [used(OMENS.bone[lastSide], "omen"), used(tier + " " + bone, "bone")] : [used(tier + " " + bone, "bone")]
+        var boneUses = boneOmen(lastSide) ? [used(OMENS.bone[lastSide], "omen"), used(tier + " " + bone, "bone")] : [used(tier + " " + bone, "bone")]
+        var boneRow = lastRows.slice(fills[lastSide], fills[lastSide] + 1)
         if (echo) boneUses.splice(boneUses.length - 1, 0, used("Omen of Abyssal Echoes", "omen"))
         var lastNow = rare && fillCount === 0 && canFill(lastSide) && take()
         push({ state: state(lastNow), title: "Last slot: pick 1 of 3",
-               why: "Desecrate the item with the bone, then reveal it at the Well of Souls: you choose one of three mods. Best odds for " + (lastNow ? names(lastRows) : "the last missing mod") + "." + (needOmen(lastSide) ? " The omen makes it a " + sideName(lastSide) + "." : "") + (tier === "Ancient" ? " An Ancient bone gives mods of level 40 or more only." : "") + echoText(), ways: boneWays, way: echo ? "echo" : "plain",
+               why: "Desecrate the item with the bone, then reveal it at the Well of Souls: you choose one of three mods. Best odds for " + (boneRow.length ? names(boneRow) : "the last missing mod") + "." + (boneOmen(lastSide) ? " The omen makes it a " + sideName(lastSide) + "." : " The " + sideName(lastSide === "p" ? "s" : "p", true) + " are full by then, so it can only be a " + sideName(lastSide) + ": no omen needed.") + (tier === "Ancient" ? " An Ancient bone gives mods of level 40 or more only." : "") + echoText(), ways: boneWays, way: echo ? "echo" : "plain",
                brief: "Desecrate with a " + tier + " " + bone + " and choose one of three mods at the Well of Souls.", chanceOf: "Chance that one of the three is wanted",
                use: boneUses, chance: three,
                alt: "Mods of the Abyssal Lords can be among the three too: they are in the pool, marked DESECRATED.",
@@ -1187,7 +1490,7 @@ function orbRoute(p, item, st, priceOf, choice) {
                alt: bloodMissing.length > 1 ? "You want " + bloodMissing.length + " mods of Blood: each needs its own marked suffix before the one reforge." : "A miss stays on the item for good: a fractured mod cannot be removed.",
                cost: price(vial), fx: { mark: { t: "s", rows: bloodMissing } } })
     }
-    push({ state: "later", title: "Finish", why: "Divine Orb for better numbers, then quality, sockets and runes.", cost: 0, alt: forgeText(p.cls) })
+    push({ state: "later", title: "Finish", why: "Divine Orb for better numbers, then quality, sockets and runes." + likeText(choice && choice.like), cost: 0, alt: forgeText(p.cls) })
     // What the person left out; then the first open step leads (also when
     // nothing fits now: a full side of wanted mods).
     var lead = false
@@ -1367,6 +1670,9 @@ function lockWay(p, item, st, sd, price) {
     if (sd[t].keep.length > 0 || sd[o].missing.length > 0) return null
     if (f.des && f.des.t !== t) return null
     if (f.fixed[o] > 0 && f.fixedJunk > f.fixed[t]) return null
+    // The reset is an essence, and its mod is crafted: not beside a crafted
+    // mod that stays on the other side (an item holds one; sweep of 2026-12-30).
+    if (f.crafted && f.crafted.t !== t && (item.craftedMax || 1) < 2) return null
     var ess = resetEssences(p, t, row.key, price)
     if (ess.length === 0) return null
     var need = Math.max(0, cap - 1 - f.fixed[t])
@@ -1568,6 +1874,10 @@ function applyFx(cur, fx, caps) {
     if (fx.swap) {
         // The one slot of the side that is not fixed changes.
         var sl = v[fx.swap.t], slot = null
+        // One you do not want first: the cards count on the good case, the
+        // step's warning names the wanted one it can take instead (sweep
+        // of 2026-12-30: the card dropped the wanted mod and kept the other).
+        for (var w0 = 0; w0 < sl.length && !slot; w0++) if (sl[w0].kind !== "fixed" && !sl[w0].wanted) slot = sl[w0]
         for (var w = 0; w < sl.length && !slot; w++) if (sl[w].kind !== "fixed") slot = sl[w]
         var gone = slot ? { text: fx.swap.miss ? "the miss" : slot.text, kind: "gone" } : null
         if (slot) sl.splice(sl.indexOf(slot), 1, gone)
@@ -1699,6 +2009,11 @@ function modWays(p, item, at, keep, priceOf) {
     for (var d = 0; d < item.mods.length; d++) if (item.mods[d].desecrated) hasDes = true
     var divine = { id: "divine", label: "Divine Orb", use: [used2("Divine Orb", "orb", price)], chance: 1, sure: true, adds: "values", text: "Rolls the numbers of every mod anew inside its tier. The tier stays: it makes " + name + " better or worse within T" + (out.tier === null ? "?" : out.tier) + ".", warn: "The other mods' numbers change too.", risk: [] }
     if (item.corrupted) { out.off.push({ label: "Anything", off: "The item is corrupted: no currency changes it any more." }); return out }
+    if (item.sanctified) {
+        var sn = sanctifiedNote(m.lines)
+        out.off.push({ label: "Anything", off: "The item is Sanctified: most crafting no longer works on it, the mods stay as they are. Runes in its sockets can still be swapped." + (sn ? " Its numbers were multiplied by 78% to 122%: " + sn + "." : "") })
+        return out
+    }
     if (m.fractured) {
         out.off.push({ label: "Remove or swap it", off: "It is fractured: nothing removes or changes it." })
         divine.text = "The only thing that touches it: rolls the numbers of every mod anew inside its tier."
@@ -1933,7 +2248,7 @@ function riskOf(steps, start) {
 function route(p, item, st, priceOf, choice) {
     var out = orbRoute(p, item, st, priceOf, choice)
     var price = function (name) { var v = priceOf ? priceOf(name) : null; return typeof v === "number" && v > 0 ? v : null }
-    var ok = !item.corrupted && !item.unidentified && (item.advanced || item.rarity === "Normal")
+    var ok = !item.corrupted && !item.sanctified && !item.unidentified && (item.advanced || item.rarity === "Normal")
     var aimHigh = !!choice && choice.finish === "breach"
     var crafted = false
     for (var cm = 0; cm < item.mods.length; cm++) if (item.mods[cm].crafted) crafted = true
@@ -1959,7 +2274,7 @@ function route(p, item, st, priceOf, choice) {
             if (done) { br.state = "now"; for (var d = 0; d < list.length; d++) if (list[d].state === "now") list[d].state = "later" }
             list.push(br)
         }
-        list.push(stepOf({ id: "finish", title: "Finish", why: "Divine Orb for better numbers, then quality, sockets and runes.", cost: 0, alt: forgeText(p.cls) }))
+        list.push(stepOf({ id: "finish", title: "Finish", why: "Divine Orb for better numbers, then quality, sockets and runes." + likeText(choice && choice.like), cost: 0, alt: forgeText(p.cls) }))
         // Any step can be left out (never a dead end): the next one leads.
         var skip = choice && choice.skip ? choice.skip : {}
         var lead = false

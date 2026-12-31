@@ -10,7 +10,7 @@ const src = fs.readFileSync(path.join(root, 'qml', 'poe2', 'craftkit.js'), 'utf8
 assert.ok(!/\bfor\s*\(\s*(?:const|let|var)\s+\w+\s+of\b/.test(src), 'craftkit.js uses for…of')
 assert.ok(!/\.\.\.\w/.test(src), 'craftkit.js spreads an array')
 const K = {}
-new Function('K', src + '\nfor (const n of ["parseItem","pool","matchMods","state","route","changes","rollShare","label","oneIn","shape","percent","chipHas","slotsOf","sidesOf","ORBS","levelsOf","modWays","sourceOf","corruptionsOf","SOURCES"]) K[n]=eval(n);')(K)
+new Function('K', src + '\nfor (const n of ["parseItem","pool","matchMods","state","route","changes","rollShare","label","oneIn","shape","percent","chipHas","slotsOf","sidesOf","ORBS","levelsOf","modWays","sourceOf","corruptionsOf","SOURCES","sanctifiedNote","sanctifiedText","likeText","runeNames"]) K[n]=eval(n);')(K)
 const data = JSON.parse(fs.readFileSync(path.join(root, 'data', 'poe2', 'craft.json'), 'utf8'))
 assert.ok(/Path of Building/.test(data.source) && /MIT/.test(data.source))
 
@@ -466,21 +466,48 @@ assert.equal(K.percent(0.25), '25 %')
     assert.ok(data.alloys.every((a) => Object.values(a.m).every((id) => data.alloyMods[id])), 'every alloy mod is in the data')
     assert.ok(data.sockets.some((x) => x.n === "Astrid's Creativity"))
     const W = [['p:GlobalIncreaseSpellSkillGemLevelWeapon', 1], ['p:StaffMoreSpellDamage', 0], ['p:DamageGainedAsLightning', 0],
-        ['s:CastSpeedDamageAsExtraColdHybrid@alloy', 0], ['s:FreezeDamageIncrease', 0], ['s:ManaGainedFromEnemyDeath', 0]]
+        ['s:CastSpeedDamageAsExtraColdHybrid@alloy', 0], ['s:ManaRegeneration', 0], ['s:ManaGainedFromEnemyDeath', 0]]
     const wants = {}
     for (const [k, v] of W) wants[k] = v
-    // The finished staff: two crafted mods, the rune allows them.
-    const done = K.parseItem(fs.readFileSync(path.join(__dirname, 'poe2-items', 'staff-wrath-mast.txt'), 'utf8'), data.bases)
-    assert.equal(done.craftedMax, 2)
+    // The finished staff as MN's picture shows it (2026-12-30): two crafted
+    // mods (the rune allows them), three runes, Sanctified, numbers outside
+    // their tiers.
+    const doneText = fs.readFileSync(path.join(__dirname, 'poe2-items', 'staff-wrath-mast.txt'), 'utf8')
+    const sanct = K.parseItem(doneText, data.bases)
+    assert.equal(sanct.craftedMax, 2)
+    assert.ok(sanct.sanctified)
+    assert.deepEqual(sanct.runes, ['Can have 1 additional Crafted Modifier', 'Gain 18% of Damage as Extra Cold Damage', '+1 to Level of all Spell Skills'])
+    const done = K.parseItem(doneText.replace(/\nSanctified\n?$/, '\n'), data.bases)
+    assert.ok(!done.sanctified)
     const sp = K.pool(data, done.base, done.ilvl)
     const ag = sp.groups.find((g) => g.key === 's:CastSpeedDamageAsExtraColdHybrid@alloy')
     assert.ok(ag && ag.only && ag.alloy[0].name === 'Transcendent Alloy')
     assert.equal(K.sourceOf({ alloy: ag.alloy }), 'alloy')
-    assert.deepEqual(K.matchMods(sp, done).map((g) => g.key), W.map((x) => x[0]).slice(0, 1).concat(['p:DamageGainedAsLightning', 'p:StaffMoreSpellDamage', 's:FreezeDamageIncrease', 's:ManaGainedFromEnemyDeath', 's:CastSpeedDamageAsExtraColdHybrid@alloy']))
+    assert.deepEqual(K.matchMods(sp, done).map((g) => g.key + ' T' + g.tier), ['p:GlobalIncreaseSpellSkillGemLevelWeapon T1', 'p:DamageGainedAsLightning T2', 'p:StaffMoreSpellDamage T3', 's:ManaRegeneration T1', 's:ManaGainedFromEnemyDeath T1', 's:CastSpeedDamageAsExtraColdHybrid@alloy T1'])
     const dst = K.state(sp, done, wants)
     assert.ok(dst.reached)
-    // Tap Freeze: both crafted slots are taken, so no alloy works.
+    // Sanctified: the route says it is finished, nothing changes its mods,
+    // and the numbers outside their tiers are explained.
+    const sst = K.state(sp, sanct, wants)
+    assert.ok(sst.reached)
+    const sr = K.route(sp, sanct, sst, () => 1)
+    assert.equal(sr.verdict.level, 'good')
+    assert.deepEqual(sr.steps.map((x) => x.id), ['sanctified'])
+    assert.ok(/66, its tier gives 49–54: it was about 54 before/.test(sr.steps[0].why), sr.steps[0].why)
+    assert.ok(/33, its tier gives 36–45: it was about 36–42 before/.test(sr.steps[0].why))
+    assert.ok(/Gain 18% of Damage as Extra Cold Damage/.test(sr.steps[0].why))
+    const sw = K.modWays(sp, sanct, 1, {}, () => 1)
+    assert.ok(!sw.remove.length && !sw.swap.length && !sw.better.length && /Sanctified/.test(sw.off[0].off))
+    // Something wanted that is not on it: Sanctified, so it cannot come.
+    const sbad = K.route(sp, sanct, K.state(sp, sanct, Object.assign({}, wants, { 's:FreezeDamageIncrease': 0 })), () => 1)
+    assert.equal(sbad.verdict.level, 'bad')
+    // A copy that marks no mod crafted: the alloy's mod is crafted anyway.
+    const plain = K.parseItem(doneText.replace(/Crafted (Prefix|Suffix)/g, '$1'), data.bases)
+    K.matchMods(sp, plain)
+    assert.ok(plain.mods[5].crafted && !plain.mods[3].crafted)
+    // Tap Mana Regeneration: both crafted slots are taken, so no alloy works.
     const fz = K.modWays(sp, done, 3, {}, () => 1)
+    assert.ok(done.mods[2].crafted && done.mods[5].crafted)
     const fzA = fz.swap.filter((x) => /^alloy:/.test(x.id))
     assert.ok(fzA.length > 0 && fzA.every((x) => x.chance === null && /two crafted mods/.test(x.warn)))
     // Tap the alloy's own mod: one crafted slot is free again; the suffixes
@@ -489,7 +516,7 @@ assert.equal(K.percent(0.25), '25 %')
     const mys = al.swap.find((x) => x.id === 'alloy:Mystic Alloy')
     assert.ok(mys && Math.abs(mys.chance - 1 / 3) < 1e-9 && mys.use.length === 1)
     // From the magic staff: the route MN took.
-    const magic = K.parseItem('Item Class: Staves\nRarity: Magic\nSorceror\'s Gelid Staff of the Prodigy\n--------\nItem Level: 82\n--------\n{ Implicit Modifier }\n+1 to Level of all Spell Skills (implicit)\n--------\n{ Prefix Modifier "Sorceror\'s" (Tier: 1) — Caster, Gem }\n+4 to Level of all Spell Skills\n{ Suffix Modifier "of the Prodigy" (Tier: 3) — Attribute }\n+25(25-27) to Intelligence\n', data.bases)
+    const magic = K.parseItem('Item Class: Staves\nRarity: Magic\nSorceror\'s Gelid Staff of the Prodigy\n--------\nItem Level: 82\n--------\nGrants Skill: Level 18 Freezing Shards\n--------\n{ Prefix Modifier "Sorceror\'s" (Tier: 1) — Caster, Gem }\n+4 to Level of all Spell Skills\n{ Suffix Modifier "of the Prodigy" (Tier: 3) — Attribute }\n+25(25-27) to Intelligence\n', data.bases)
     assert.equal(magic.craftedMax, 1)
     const mp = K.pool(data, magic.base, magic.ilvl)
     const mst = K.state(mp, magic, wants)
@@ -524,10 +551,161 @@ assert.equal(K.percent(0.25), '25 %')
     assert.equal(r5.steps.filter((x) => /^alloy/.test(x.id)).length, 2)
     // Three crafted mods do not fit, not even with the rune.
     const w3 = Object.assign({}, w2, { 's:ElementalExposureEffect@alloy': 0 })
-    delete w3['s:FreezeDamageIncrease']
+    delete w3['s:ManaRegeneration']
     const r4 = K.route(mp, magic, K.state(mp, magic, w3), () => 1)
     assert.equal(r4.verdict.level, 'bad')
     assert.ok(/3 crafted mods/.test(r4.verdict.text))
+}
+
+// What the game writes on an item and the helper has to read (the kit of
+// Exiled Exchange 2 has the game's words). 2026-12-30: MN's Sanctified
+// staff and the amulet's line "— Unscalable Value" were misread.
+{
+    const head = 'Item Class: Staves\nRarity: Rare\nWrath Mast\nGelid Staff\n--------\nItem Level: 82\n--------\n{ Prefix Modifier "Thaumaturgist\'s" (Tier: 1) — Caster, Gem }\n+5 to Level of all Spell Skills\n'
+    const parse = (tail) => K.parseItem(head + tail, data.bases)
+    assert.equal(parse('--------\nCorrupted\n').corrupted, true)
+    assert.equal(parse('--------\nTwice Corrupted\n').corrupted, true)
+    assert.equal(parse('--------\nMirrored\n').locked, 'Mirrored')
+    assert.equal(parse('--------\nUnmodifiable\n').locked, 'Unmodifiable')
+    assert.equal(parse('--------\nSanctified\n').sanctified, true)
+    assert.ok(!parse('').sanctified && !parse('').locked && !parse('').corrupted)
+    const hidden = parse('{ Desecrated Suffix Modifier }\nDesecrated Suffix\n')
+    assert.equal(hidden.unrevealed, true)
+    const sp = K.pool(data, hidden.base, hidden.ilvl, { blood: true })
+    const hr = K.route(sp, hidden, K.state(sp, hidden, { 's:ManaRegeneration': 0 }), () => 1)
+    assert.equal(hr.steps[0].id, 'reveal')
+    for (const state of ['Mirrored', 'Unmodifiable', 'Twice Corrupted']) {
+        const it = parse('--------\n' + state + '\n')
+        assert.equal(K.route(sp, it, K.state(sp, it, { 's:ManaRegeneration': 0 }), () => 1).verdict.level, 'bad', state)
+    }
+
+    // MN's amulet (2026-12-30): every line is matched, the Breach's
+    // quality mod too, and it is the item's crafted mod.
+    const am = K.parseItem(fs.readFileSync(path.join(root, 'tools', 'poe2-items', 'amulet-wrath-rosary.txt'), 'utf8'), data.bases)
+    const ap = K.pool(data, am.base, am.ilvl, { blood: true })
+    const got = K.matchMods(ap, am)
+    assert.equal(got.length, 6)
+    for (const g of got) assert.ok(g.key, 'an amulet line is not matched')
+    assert.deepEqual(got.map((g) => g.key + ' T' + g.tier).sort(), ['p:BaseSpirit T2', 'p:LocalMaximumQuality T1', 'p:GlobalEnergyShieldPercent T2', 's:GlobalIncreaseSpellSkillGemLevel T1', 's:IncreasedCastSpeed T1', 's:Intelligence T3'].sort())
+
+    // The staff from an empty base, step by step as MN made it: every
+    // card within the slots, two crafted mods only after Astrid's.
+    const real = K.parseItem(fs.readFileSync(path.join(root, 'tools', 'poe2-items', 'staff-wrath-mast.txt'), 'utf8'), data.bases)
+    const want = {}
+    for (const g of K.matchMods(sp, real)) want[g.key] = g.tier
+    assert.equal(Object.keys(want).length, 6)
+    const white = K.parseItem('Item Class: Staves\nRarity: Normal\nGelid Staff\n--------\nItem Level: 82\n', data.bases)
+    for (const way of [{}, { alloy: 'last' }]) {
+        const r = K.route(sp, white, K.state(sp, white, want), () => 1, { skip: {}, way: way, route: '' })
+        const ids = r.steps.map((s) => s.id)
+        assert.deepEqual(ids, way.alloy ? ['magic', 'augment', 'rare', 'astrid', 'fill', 'alloy', 'bone', 'finish'] : ['magic', 'augment', 'rare', 'astrid', 'alloy', 'fill', 'bone', 'finish'])
+        let astrid = false
+        for (const s of r.steps) {
+            if (s.id === 'astrid') astrid = true
+            const all = s.slots.p.concat(s.slots.s)
+            assert.ok(all.filter((x) => x.crafted && x.kind !== 'gone').length <= (astrid ? 2 : 1), s.id)
+        }
+        const fin = r.steps[r.steps.length - 1].slots
+        assert.equal(fin.p.filter((x) => x.kind === 'hit').length, 3)
+        assert.equal(fin.s.filter((x) => x.kind === 'hit').length, 3)
+        // +4 comes on the Magic item, the essence makes it Rare, the lightning prefix comes by the bone.
+        assert.ok(/Level of all Spell Skills/.test(r.steps[0].slots.p[0].text))
+        assert.ok(/Essence/.test(r.steps[2].use[0].name))
+        assert.ok(/Extra Lightning/.test(r.steps[6].why))
+    }
+    // The runes and the Sanctification are named again at the end.
+    assert.deepEqual(K.runeNames(data, real.runes).sort(), ["Astrid's Creativity (Can have 1 additional Crafted Modifier)", "Hedgewitch Assandra's Rune of Wisdom (+1 to Level of all Spell Skills)", 'Perfect Glacial Rune (Gain 18% of Damage as Extra Cold Damage)'])
+    const like = K.likeText({ runes: K.runeNames(data, real.runes), sanctified: true })
+    assert.ok(/Astrid's Creativity/.test(like) && /Sanctif/.test(like))
+}
+
+// The sweep (2026-12-30, after MN's staff could not be rebuilt from an
+// empty base): random bases, targets and starts, every way and every
+// choice of a step. Each card of each route has to be possible in the
+// game: no side over its slots, no more crafted mods than the item
+// holds, one desecrated mod, and the last card shows every wanted mod.
+// The code of 0.8.151 failed this about 1,170 times in 2,350 routes.
+{
+    const bases = Object.keys(data.bases)
+    const lineOf=l=>String(l).replace(/\((-?\d+(?:\.\d+)?)[-–](-?\d+(?:\.\d+)?)\)/g,(m,a,b)=>a+'('+a+'-'+b+')')
+    const CLS={ 'Body Armour':'Body Armours', Helmet:'Helmets', Gloves:'Gloves', Boots:'Boots', Amulet:'Amulets', Ring:'Rings', Belt:'Belts', Staff:'Staves', Wand:'Wands', Bow:'Bows', Quiver:'Quivers', Focus:'Foci', Shield:'Shields', Jewel:'Jewels' }
+    const sweep = (seed0, N, WAY, MARK) => {
+        let seed=seed0
+        const rnd=()=>{ seed=(seed*1103515245+12345)&0x7fffffff; return seed/0x7fffffff }
+        const pick=a=>a[Math.floor(rnd()*a.length)]
+        
+        
+        let bad=0, runs=0, seen={}
+        for (let n=0;n<N;n++) {
+          const base=pick(bases)
+          const p0=K.pool(data,base,82,{blood:true}); if(!p0||!p0.groups.length) continue
+          const cap=K.slotsOf({rarity:'Rare'},p0.cls)
+          const gp=p0.groups.filter(g=>g.t==='p'&&(g.reach>0||g.only)), gs=p0.groups.filter(g=>g.t==='s'&&(g.reach>0||g.only))
+          if(!gp.length||!gs.length) continue
+          const want={}
+          const np=Math.floor(rnd()*(cap+1)), ns=Math.floor(rnd()*(cap+1))
+          for(let i=0;i<np;i++){ const g=pick(gp); want[g.key]=rnd()<0.5?0:(g.top||1) }
+          for(let i=0;i<ns;i++){ const g=pick(gs); want[g.key]=rnd()<0.5?0:(g.top||1) }
+          if(!Object.keys(want).length) continue
+          // the start
+          const kind=pick(['Normal','Normal','Magic1','Magic2','Rare'])
+          const rollG=p0.groups.filter(g=>!g.only&&g.reach>0)
+          const mods=[]
+          const add=(t)=>{ const c=rollG.filter(g=>g.t===t&&!mods.some(m=>m.g.key===g.key)); if(!c.length) return; const g=pick(c); const ti=g.top-1+Math.floor(rnd()*(g.tiers.length-g.top+1)); mods.push({g,tier:g.tiers[ti]}) }
+          if(kind==='Magic1') add(pick(['p','s']))
+          if(kind==='Magic2'){ add('p'); add('s') }
+          if(kind==='Rare'){ const a=1+Math.floor(rnd()*cap), b=1+Math.floor(rnd()*cap); for(let i=0;i<a;i++) add('p'); for(let i=0;i<b;i++) add('s') }
+          const rarity=kind==='Normal'?'Normal':kind==='Rare'?'Rare':'Magic'
+          let text='Item Class: '+(CLS[p0.cls]||p0.cls)+'\nRarity: '+rarity+'\n'+(rarity==='Rare'?'Test Name\n':'')+base+'\n--------\nItem Level: 82\n--------\n'
+          const mark=kind==='Rare'&&MARK?Math.floor(rnd()*mods.length*2):-1; const markAs=pick(['Desecrated ','Fractured ','Crafted '])
+          for(const m of mods) text+='{ '+(mods.indexOf(m)===mark?markAs:'')+(m.g.t==='p'?'Prefix':'Suffix')+' Modifier "'+m.tier.affix+'" (Tier: '+m.tier.tier+') }\n'+m.tier.lines.map(lineOf).join('\n')+'\n'
+          const it=K.parseItem(text,data.bases); if(it.error){ continue }
+          const p=K.pool(data,it.base,it.ilvl,{blood:true})
+          const st=K.state(p,it,want)
+          let r; try { r=K.route(p,it,st,()=>1) } catch(e){ console.log('THROW',base,kind,JSON.stringify(want),e.message); bad++; continue }
+          const waysIds=(r.ways||[]).map(w=>w.id); if(!waysIds.length) waysIds.push('')
+          for(const wid of waysIds){
+            let rr; try { rr=K.route(p,it,st,()=>1,{route:wid,skip:{},way:WAY}) } catch(e){ console.log('THROW',base,kind,wid,e.message); bad++; continue }
+            runs++
+            if (rr.verdict && rr.verdict.level==='bad') continue
+            let caps= rarity==='Normal'?{p:0,s:0}:rarity==='Magic'?{p:1,s:1}:{p:cap,s:cap}
+            const fin=rr.steps[rr.steps.length-1]
+            if(fin&&fin.id==='finish'&&fin.slots&&!rr.steps.some(q=>q.state==='skipped')){ const w=fin.slots.p.concat(fin.slots.s).filter(x=>x.wanted&&x.kind!=='gone').length; const need=st.target.p.want+st.target.s.want
+              if(w<need){ const k='SHORT|'+kind; seen[k]=(seen[k]||0)+1; if(bad<8) console.log('SHORT',w,'<',need,base,'['+p.cls+']',kind,wid||rr.way,JSON.stringify(want),'| mods',mods.map(m=>m.g.key+' T'+m.tier.tier).join(','),'\n   P:',fin.slots.p.map(x=>x.kind+':'+x.text).join(' | '),'\n   S:',fin.slots.s.map(x=>x.kind+':'+x.text).join(' | ')); bad++ } }
+            for(const s of rr.steps){
+              if(!s.slots) continue
+              if(s.id==='magic') caps={p:1,s:1}; if(s.id==='rare') caps={p:cap,s:cap}
+              for(const t of ['p','s']){
+                const e=s.slots[t]; let live=0,m=0,g=0
+                for(const x of e){ if(['hit','stay','rnd','new','want','fixed'].includes(x.kind)) live++; if(x.kind==='maybe'){ m++; g=Math.max(g,x.goes||1) } }
+                const eff=live+Math.max(0,m-g)
+                const allow=caps[t]+ (rr.steps.some(q=>q.id==='extra'||/Liquid Contempt|Serle/.test(q.title))?1:0)
+                const liveE=e.filter(x=>['hit','stay','rnd','new','want','fixed','maybe'].includes(x.kind))
+                if(t==='p'){ const all=s.slots.p.concat(s.slots.s).filter(x=>['hit','stay','rnd','new','want','fixed'].includes(x.kind)); const cr=all.filter(x=>x.crafted).length, ds=all.filter(x=>x.des).length
+                  const maxC=(it.craftedMax||1)+(rr.steps.some(q=>q.id==='astrid'&&q.state!=='skipped')?1:0)
+                  if(cr>maxC){ const k='CRAFTED|'+kind+'|'+s.id; seen[k]=(seen[k]||0)+1; if(bad<8) console.log('CRAFTED',cr,'>',maxC,base,kind,wid,s.id,JSON.stringify(want),'\n   ',all.map(x=>x.kind+':'+x.text+(x.crafted?'(c)':'')).join(' | ')); bad++ }
+                  if(ds>1){ const k='DES|'+kind+'|'+s.id; seen[k]=(seen[k]||0)+1; if(bad<8) console.log('DES',ds,base,kind,wid,s.id,JSON.stringify(want),'\n   ',all.map(x=>x.kind+':'+x.text+(x.des?'(d)':'')).join(' | ')); bad++ } }
+                if(eff>allow){ const k=kind+'|'+s.id; seen[k]=(seen[k]||0)+1; if(bad<12) console.log('OVER',base,'['+p.cls+']',kind,'way',wid||rr.way,'step',s.id,s.state,t,eff,'>',allow,'| want',JSON.stringify(want),'| mods',mods.map(m=>m.g.key).join(','),'\n   ',e.map(x=>x.kind+':'+x.text).join(' | ')); bad++; break }
+              }
+            }
+          }
+        }
+        return { runs: runs, bad: bad, seen: seen }
+        
+    }
+    const sets = [{}, { alloy: 'last', 'alloy-2': 'last', bone: 'echo', 'remove-p': 'chaos', 'remove-s': 'chaos', 'remove-p-2': 'chaos', 'remove-s-2': 'chaos' },
+        { 'remove-p': 'whittle', 'remove-s': 'essence', 'alloy-2': 'last' }]
+    let routes = 0
+    for (let s = 0; s < sets.length; s++) for (const seed of [1, 2, 32]) {
+        // Once with plain starts, once with Rare starts that carry a
+        // fractured, a desecrated or a crafted mod.
+        for (const marked of [false, true]) {
+            const got = sweep(seed + s * 30, 700, sets[s], marked)
+            assert.equal(got.bad, 0, 'sweep seed ' + (seed + s * 30) + ' ' + JSON.stringify(sets[s]) + (marked ? ' marked' : '') + ': ' + JSON.stringify(got.seen))
+            routes += got.runs
+        }
+    }
+    assert.ok(routes > 10000, 'the sweep ran ' + routes + ' routes')
 }
 
 console.log('poe2 craft: all good')
