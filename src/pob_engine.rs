@@ -1736,6 +1736,112 @@ pub(crate) mod tests {
     /// Cold Damage to 46%; the Sapphire Ring's 48% is 40% with Cold quality.
     /// Saved and read back the values stay (PoB would raise a line a second
     /// time if the filled tags were written into the build).
+    /// MN's real gear of 2026-12-30 (rebuilt by QA from his pictures), counted
+    /// as the game counted it piece by piece: 7 Cold pieces with the old
+    /// amulet, 6 with the new one; the staff (an Alloy's lines, a socketed
+    /// "Extra Cold Damage") and the body armour count for nothing.
+    #[test]
+    fn pob_engine_counts_affinity_pieces_as_the_game() {
+        let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("gc-pob-mn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in ["MN gear before.xml", "MN gear now.xml", "MN gear spare.xml"] {
+            std::fs::copy(test_builds().join(f), dir.join(f)).unwrap();
+        }
+        *BUILDS.lock().unwrap() = Some(dir.clone());
+        // Boots whose "increased Energy Shield" fits the plain mod (tags) and
+        // the mod with Stun Threshold (none): not certain, not counted.
+        let boots = "Item Class: Boots\nRarity: Rare\nTest Hoof\nSandsworn Sandals\n--------\nEnergy Shield: 80\n--------\nItem Level: 82\n--------\n30% increased Energy Shield\n+60 to Stun Threshold\n30% increased Movement Speed\n";
+        // The game's own copy with Alt names each mod's tags: taken as written.
+        let copy = "Item Class: Amulets\nRarity: Rare\nWrath Rosary\nGold Amulet\n--------\nQuality (Caster Modifiers): +35% (augmented)\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n12(12-20)% increased Rarity of Items found (implicit)\n--------\n{ Prefix Modifier \"Breach Lord's\" (Tier: 1) }\n+20% to Maximum Quality \u{2014} Unscalable Value\n{ Suffix Modifier \"of the Sorcerer\" (Tier: 1) \u{2014} Caster, Gem \u{2014} 35% Increased }\n+3 to Level of all Spell Skills\n{ Suffix Modifier \"of Legerdemain\" (Tier: 1) \u{2014} Caster, Speed \u{2014} 35% Increased }\n24(21-24)% increased Cast Speed\n";
+        let out = ask(&[
+            serde_json::json!({ "id": 1, "fn": "load", "args": { "file": "MN gear before" } }),
+            serde_json::json!({ "id": 2, "fn": "gearmath", "args": { "item": boots } }),
+            serde_json::json!({ "id": 3, "fn": "gearmath", "args": { "item": copy } }),
+            serde_json::json!({ "id": 8, "fn": "compare", "args": { "item": copy } }),
+            serde_json::json!({ "id": 9, "fn": "skills" }),
+            serde_json::json!({ "id": 4, "fn": "wear", "args": { "slot": "Amulet", "item": copy } }),
+            serde_json::json!({ "id": 5, "fn": "save", "args": { "name": "Kept", "replace": true } }),
+            serde_json::json!({ "id": 6, "fn": "load", "args": { "file": "Kept" } }),
+            serde_json::json!({ "id": 7, "fn": "gearmath", "args": {} }),
+            serde_json::json!({ "id": 10, "fn": "load", "args": { "file": "MN gear now" } }),
+            serde_json::json!({ "id": 11, "fn": "gearmath", "args": {} }),
+            serde_json::json!({ "id": 20, "fn": "load", "args": { "file": "MN gear spare" } }),
+            serde_json::json!({ "id": 21, "fn": "gearmath", "args": {} }),
+        ]);
+        *BUILDS.lock().unwrap() = None;
+        let _ = std::fs::remove_dir_all(&dir);
+        let glacial = |id: u64| {
+            let g = reply(&out, id)["value"].clone();
+            g["affinities"].as_array().unwrap().iter().find(|a| a["name"] == "Greater Glacial Affinity").cloned().unwrap_or_else(|| panic!("glacial in {}", reply(&out, id)))
+        };
+        let slots = |a: &serde_json::Value, key: &str| -> Vec<String> { a[key].as_array().unwrap().iter().map(|b| b["slot"].as_str().unwrap().to_string()).collect() };
+        let before = glacial(2);
+        assert_eq!(before["count"], 7, "{before}");
+        assert_eq!(before["spare"], 0, "{before}");
+        assert_eq!(slots(&before, "by"), ["Helmet", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt"], "{before}");
+        assert_eq!(slots(&before, "without"), ["Weapon 1", "Body Armour"], "{before}");
+        assert_eq!(before["unsure"], serde_json::json!([]), "{before}");
+        assert_eq!(before["unknown"], serde_json::json!([]), "{before}");
+        let g = reply(&out, 2)["value"].clone();
+        let line = |v: &serde_json::Value, slot: &str, text: &str| {
+            v["pieces"].as_array().unwrap().iter().find(|p| p["slot"] == slot).unwrap()["lines"].as_array().unwrap().iter().find(|l| l["text"] == text).cloned().unwrap_or_else(|| panic!("{text} on {slot}"))
+        };
+        // The Alloy's lines carry no tags. Its Cast Speed is 39 to 47%; the
+        // staff shows 57%, so something else adds to that line: Speed is in
+        // question there, and not counted.
+        let l = line(&g, "Weapon 1", "Gain 13% of Elemental Damage as Extra Cold Damage");
+        assert_eq!((l["tags"].clone(), l["note"].clone()), (serde_json::json!([]), serde_json::json!("from an Alloy")), "{l}");
+        assert!(l.get("maybe").is_none(), "{l}");
+        let l = line(&g, "Weapon 1", "57% increased Cast Speed");
+        assert_eq!(l["tags"], serde_json::json!([]), "{l}");
+        assert!(l["maybe"].as_array().unwrap().iter().any(|t| t == "Speed"), "{l}");
+        // Spirit has no tags in the game's data: none borrowed from another mod.
+        let spirit = line(&g, "Body Armour", "+53 to Spirit");
+        assert_eq!(spirit["tags"], serde_json::json!([]), "{spirit}");
+        // The copied boots: Energy Shield in question, so the piece is neither counted nor free.
+        let c = &g["copied"];
+        let es = c["lines"].as_array().unwrap().iter().find(|l| l["text"] == "30% increased Energy Shield").cloned().unwrap();
+        assert_eq!(es["tags"], serde_json::json!([]), "{es}");
+        assert_eq!(es["maybe"], serde_json::json!(["Defences", "Energy Shield"]), "{es}");
+        // The game's copy: its header's tags, without "35% Increased"; a mod
+        // the header gives no tags has none, also after saving and loading.
+        let c = &reply(&out, 3)["value"]["copied"];
+        let lv = c["lines"].as_array().unwrap().iter().find(|l| l["text"] == "+4 to Level of all Spell Skills").cloned().unwrap_or_else(|| panic!("{c}"));
+        assert_eq!(lv["tags"], serde_json::json!(["Caster", "Gem"]), "{lv}");
+        let q = c["lines"].as_array().unwrap().iter().find(|l| l["text"] == "+20% to Maximum Quality").cloned().unwrap();
+        assert_eq!((q["tags"].clone(), q["from"].clone()), (serde_json::json!([]), serde_json::json!("item")), "{q}");
+        let kept = reply(&out, 7)["value"].clone();
+        let q = line(&kept, "Amulet", "+20% to Maximum Quality");
+        assert_eq!((q["tags"].clone(), q["from"].clone()), (serde_json::json!([]), serde_json::json!("item")), "{q}");
+        let cast = line(&kept, "Amulet", "32% increased Cast Speed");
+        assert_eq!(cast["tags"], serde_json::json!(["Caster", "Speed"]), "{cast}");
+        assert_eq!(glacial(7)["count"], 6, "{}", glacial(7));
+        // The price check's comparison of that amulet names the lost step and
+        // every skill's damage (id 8, asked on the old gear below).
+        let slot = reply(&out, 8)["value"]["slots"][0].clone();
+        assert_eq!(slot["slot"], "Amulet", "{slot}");
+        assert_eq!(slot["affinities"], serde_json::json!([{ "name": "Greater Glacial Affinity", "tag": "Cold", "before": 7, "after": 6, "need": 7, "steps": -1 }]), "{slot}");
+        let skills = slot["skills"].as_array().unwrap();
+        assert!(skills.iter().filter(|s| s["before"].as_f64().unwrap() > 0.0).count() >= 3, "{slot}");
+        assert!(skills.iter().any(|s| s["main"] == true), "{slot}");
+        assert!(skills.iter().any(|s| s["after"].as_f64().unwrap() < s["before"].as_f64().unwrap()), "{slot}");
+        // Each skill's "before" is what the skills' list shows, and the list stands as it was.
+        for g in reply(&out, 9)["value"]["groups"].as_array().unwrap() {
+            if let Some(s) = skills.iter().find(|s| s["name"] == g["label"]) {
+                assert!((s["before"].as_f64().unwrap() - g["dps"].as_f64().unwrap()).abs() < 0.5, "{s} {g}");
+            }
+        }
+        // The new amulet (no Cold): 6 of 7, a step is lost.
+        let now = glacial(11);
+        assert_eq!(now["count"], 6, "{now}");
+        assert_eq!(slots(&now, "without"), ["Weapon 1", "Body Armour", "Amulet"], "{now}");
+        // Cold on the body armour too: 8, one to spare.
+        let spare = glacial(21);
+        assert_eq!((spare["count"].clone(), spare["spare"].clone()), (serde_json::json!(8), serde_json::json!(1)), "{spare}");
+    }
+
     #[test]
     fn pob_engine_does_gear_math() {
         let _one = ONE_FOLDER.lock().unwrap_or_else(|e| e.into_inner());
@@ -1792,6 +1898,11 @@ pub(crate) mod tests {
         let ring = piece(&g, "Ring 1");
         let cold = ring["lines"].as_array().unwrap().iter().find(|l| l["text"] == "39% increased Cold Damage").cloned().unwrap();
         assert_eq!(cold["tags"], serde_json::json!(["Elemental Damage", "Damage", "Elemental", "Cold"]), "{cold}");
+        // An Alloy's line has no tags in the game's data: it must not borrow
+        // a unique's Cold (MN, 2026-12-30: "8 of 7" was 7).
+        let staff = piece(&g, "Weapon 1");
+        let alloy = staff["lines"].as_array().unwrap().iter().find(|l| l["text"] == "Gain 15% of Elemental Damage as Extra Cold Damage").cloned().unwrap();
+        assert_eq!(alloy["tags"], serde_json::json!([]), "{alloy}");
         // The Gold Ring: Attack quality raises nothing; Tul's raises Cold Damage and the resistances.
         let cat = &ring["catalysts"];
         assert_eq!(cat["current"], "Reaver Catalyst", "{cat}");

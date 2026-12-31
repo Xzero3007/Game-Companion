@@ -19,8 +19,27 @@ assert.equal(word(-20, -20), 'sell')
 // The better of two ring slots.
 const two = judge([slot('Ring 1', -50, 0, 'Good Ring'), slot('Ring 2', 60, 0, 'Bad Ring')], 1000, 10000, 78, 65)
 assert.equal(two.slot, 'Ring 2'); assert.equal(two.worn, 'Bad Ring'); assert.equal(two.tooHigh, 78)
-// A build without damage (no main skill) is judged by its defence alone.
-assert.equal(judge([slot('Boots', 0, 500)], 0, 10000, 0, 0).word, 'wear')
+// A build without a damage figure gets no sure word (cornerstone 28e).
+const none = judge([slot('Boots', 0, 500)], 0, 10000, 0, 0)
+assert.equal(none.word, 'mixed'); assert.equal(none.damage, 'none')
+assert.equal(judge([slot('Boots', 0, -500)], 0, 10000, 0, 0).word, 'mixed')
+// Damage calculated, nothing moves, defence lower: no "sell" (MN, 2026-12-30).
+const same = judge([Object.assign(slot('Amulet', 0, -800), { skills: [{ name: 'Firestorm', main: true, before: 500, after: 500 }] })], 500, 10000, 0, 90)
+assert.equal(same.word, 'mixed'); assert.equal(same.damage, 'same')
+// Every skill takes its turn: the main one stands still, others move.
+const sk = (list, dps, ehp, aff) => judge([Object.assign(slot('Amulet', dps, ehp), { skills: list, affinities: aff || [] })], 1000, 10000, 0, 90)
+const moved = sk([{ name: 'Firestorm', main: true, before: 1000, after: 1000 }, { name: 'Arc', before: 400, after: 480 }, { name: 'Snap', before: 300, after: 260 }, { name: 'Frost Wall', before: 0, after: 0 }], 0, -800)
+assert.equal(moved.word, 'mixed'); assert.equal(moved.damage, 'changed')
+assert.deepEqual(moved.skills.map((r) => r.name), ['Firestorm', 'Arc', 'Snap'])
+// One skill losing more than 5% rules "wear" out; all losing is "sell".
+assert.equal(sk([{ name: 'A', main: true, before: 1000, after: 1100 }, { name: 'B', before: 100, after: 90 }], 100, 0).word, 'mixed')
+assert.equal(sk([{ name: 'A', main: true, before: 1000, after: 1100 }, { name: 'B', before: 100, after: 97 }], 100, 0).word, 'wear')
+assert.equal(sk([{ name: 'A', main: true, before: 1000, after: 950 }, { name: 'B', before: 100, after: 90 }], -50, 0).word, 'sell')
+// A lost Affinity step: never "wear", never "no change".
+const step = [{ name: 'Greater Glacial Affinity', tag: 'Cold', before: 7, after: 6, need: 7, steps: -1 }]
+assert.equal(sk([{ name: 'A', main: true, before: 1000, after: 1100 }], 100, 0, step).word, 'mixed')
+assert.equal(sk([{ name: 'A', main: true, before: 1000, after: 1001 }], 1, 0, step).word, 'mixed')
+assert.equal(sk([{ name: 'A', main: true, before: 1000, after: 1100 }], 100, 0, step).lost, true)
 assert.equal(judge([], 1000, 1000, 0, 0), null)
 // An uncut gem.
 assert.deepEqual(uncutGem('Item Class: Uncut Skill Gems\r\nRarity: Currency\r\nUncut Skill Gem (Level 19)\r\n--------'), { name: 'Uncut Skill Gem (Level 19)', kind: 'skill', level: 19 })

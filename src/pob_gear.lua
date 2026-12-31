@@ -46,6 +46,29 @@ local function shape(line)
 		:gsub("%(%-?[%d%.]+%-%-?[%d%.]+%)", "#"):gsub("%d+%.?%d*", "#"):gsub("^%+", ""):gsub("%s+", " "))
 end
 
+-- PoB's tag lists also carry marks of where a mod comes from
+-- ("conquerors_ezomyte_mod", "soul_entrapment_soul", "mutatedunique_vaal"
+-- ...): no tags the game shows or counts.
+local MARKERS = { "_mod$", "^soul_entrapment", "^mutatedunique", "_jewel_", "_abyss_", "_herring$", "^unmutatable$", "^vaal$", "_warband$",
+	"^untagged$", "^increased$" }
+local function isMarker(tag)
+	for _, p in ipairs(MARKERS) do
+		if tostring(tag):match(p) then return true end
+	end
+	return false
+end
+
+-- The tags the game gives a mod. A mod without any has none in the game
+-- either (checked against poe2db.tw for 483 mods, 2026-12-30): it counts
+-- for no Affinity and no catalyst raises it.
+local function gameTags(mod)
+	local tags = { }
+	for _, t in ipairs(mod and mod.modTags or { }) do
+		if not isMarker(t) then tags[#tags + 1] = t end
+	end
+	return tags
+end
+
 -- The mods' lines by shape: data.itemMods (items, uniques, corrupted,
 -- Blood, desecrated ...) and the jewels'. Built once, when first asked.
 local index
@@ -55,11 +78,7 @@ local function modIndex()
 	local function addAll(list, from)
 		for id, mod in pairs(list or { }) do
 			if type(mod) == "table" and type(mod.modTags) == "table" then
-				local tags = { }
-				for _, t in ipairs(mod.modTags) do
-					-- "conquerors_ezomyte_mod", "unveiled_mod" ...: where a mod comes from, no tag the game counts.
-					if not t:match("_mod$") then tags[#tags + 1] = t end
-				end
+				local tags = gameTags(mod)
 				local count = 0
 				for i = 1, 4 do
 					if type(mod[i]) == "string" and mod[i] ~= "" then count = count + 1 end
@@ -81,93 +100,153 @@ local function modIndex()
 	return index
 end
 
--- The tags all candidates share (a line that more than one mod writes);
--- those that can roll on the item's base come first.
-local function tagsFor(item, line)
-	local found = modIndex()[shape(line)]
-	if not found then return nil end
-	local mine = { }
-	if item and item.affixes then
-		for _, c in ipairs(found) do
-			if item.affixes[c.id] then mine[#mine + 1] = c end
-		end
-	end
-	-- A mod written without tags (some essences and corruptions) says
-	-- nothing against those that have them.
-	-- A hybrid mod (two lines) carries the tags of its other line too: a
-	-- mod of this line alone goes first.
-	local function tagged(list)
-		local some, single = { }, { }
-		for _, c in ipairs(list) do
-			if #c.tags > 0 then
-				some[#some + 1] = c
-				if c.single then single[#single + 1] = c end
-			end
-		end
-		return #single > 0 and single or some
-	end
-	local from = tagged(mine)
-	if #from == 0 then from = tagged(found) end
-	if #from == 0 then return { } end
-	local shared
-	for _, c in ipairs(from) do
-		if not shared then
-			shared = setOf(c.tags)
-		else
-			local here = setOf(c.tags)
-			for t in pairs(shared) do
-				if not here[t] then shared[t] = nil end
+-- What several possible mods agree on: the tags every one of them carries
+-- (sure), and the tags only some of them carry (maybe). A line's tags are
+-- its mod's, not its words': where the same words are written by mods
+-- with other tags, only what they share is certain (MN, 2026-12-30: an
+-- Alloy's "Extra Cold Damage" line has no tags, a unique's same line has
+-- Cold; counting it made "8 of 7" out of 7).
+local function agree(lists)
+	local count, order = { }, { }
+	for _, tags in ipairs(lists) do
+		local seen = { }
+		for _, t in ipairs(tags) do
+			if not seen[t] then
+				seen[t] = true
+				if not count[t] then count[t] = 0; order[#order + 1] = t end
+				count[t] = count[t] + 1
 			end
 		end
 	end
-	local out = { }
-	for _, t in ipairs(from[1].tags) do
-		if shared[t] then out[#out + 1] = t end
+	local sure, maybe = { }, { }
+	for _, t in ipairs(order) do
+		if count[t] == #lists then sure[#sure + 1] = t else maybe[#maybe + 1] = t end
 	end
-	return out
+	return sure, maybe
 end
+
+-- Whether a mod can be on this item at all: it rolls on this base, or it
+-- rolls nowhere (an Alloy's, an essence's, an Abyssal Lord's mod: put on
+-- by hand). A mod that rolls on other bases only cannot.
+local function possible(item, mod)
+	if item:GetModSpawnWeight(mod) > 0 then return true end
+	for _, w in ipairs(mod.weightVal or { }) do
+		if w > 0 then return false end
+	end
+	return true
+end
+
+-- The lists a line outside the item's own mod pool can come from, the
+-- most telling first: a line marked desecrated is a desecrated mod or a
+-- Bloodmark; a unique's lines are in "Exclusive".
+local SPECIAL = { "Bloodmarked", "Desecrated", "Corruption", "Jewel", "Flask", "Charm", "Exclusive" }
+
+-- A line's tags by its words alone: (sure, maybe), or nil when no mod
+-- writes these words. Used for implicit lines, uniques and lines that are
+-- no mod of the item's own pool; a rare or magic item's explicit lines are
+-- then settled by the mod each one is (`settle`).
+local function tagsFor(item, line, modLine)
+	local found = modIndex()[shape(line)]
+	if not found or #found == 0 then return nil end
+	local function of(test)
+		local lists = { }
+		for _, c in ipairs(found) do
+			if test(c) then lists[#lists + 1] = c.tags end
+		end
+		return lists
+	end
+	local unique = item and (item.rarity == "UNIQUE" or item.rarity == "RELIC")
+	local lists = { }
+	if item and item.affixes and not unique then
+		-- A mod of the item's own pool that can be on it.
+		lists = of(function(c) return item.affixes[c.id] == c.mod and possible(item, c.mod) end)
+	end
+	if #lists == 0 then
+		local order = { }
+		if unique then order[#order + 1] = "Exclusive" end
+		if modLine and modLine.desecrated then order[#order + 1] = "Desecrated"; order[#order + 1] = "Bloodmarked" end
+		for _, name in ipairs(SPECIAL) do order[#order + 1] = name end
+		for _, name in ipairs(order) do
+			if #lists == 0 then lists = of(function(c) return c.from == name end) end
+		end
+	end
+	if #lists == 0 then lists = of(function() return true end) end
+	return agree(lists)
+end
+
+local settle
 
 -- Fills the tags of an item's lines that came without them (a copy without
 -- Alt, a build from a code): PoB counts Affinities by them. `gcTags` marks
 -- them so they are not written into the build (on reading it back PoB would
--- raise a catalyst's lines a second time) and found again when it is read.
+-- raise a catalyst's lines a second time) and found again when it is read;
+-- `gcMaybe` holds the tags a line may or may not have. The game's own copy
+-- with Alt names each mod's tags (`gcHeaders`): there a line without tags
+-- has none (`gcNone`) and nothing is filled.
 local function fill(item)
 	local implicitTypes = item.base and item.base.implicitModTypes
 	for kind, list in pairs({ implicit = item.implicitModLines, explicit = item.explicitModLines }) do
 		for i, modLine in ipairs(list or { }) do
-			if (not modLine.modTags or #modLine.modTags == 0) and modLine.line then
-				local tags = kind == "implicit" and implicitTypes and implicitTypes[i] and #implicitTypes[i] > 0 and implicitTypes[i]
-					or tagsFor(item, (modLine.line:gsub("\n.*", "")))
-				if tags then
-					modLine.modTags = { }
-					for _, t in ipairs(tags) do modLine.modTags[#modLine.modTags + 1] = t end
-					modLine.gcTags = true
+			if modLine.modTags and #modLine.modTags == 1 and modLine.modTags[1] == "untagged" then
+				modLine.modTags, modLine.gcNone = { }, true
+			elseif item.gcHeaders and modLine.modTags and #modLine.modTags > 0 then
+				-- The header's last part ("— 35% Increased": what a catalyst did) is no tag.
+				for k = #modLine.modTags, 1, -1 do
+					if modLine.modTags[k] == "increased" or modLine.modTags[k] == "untagged" then table.remove(modLine.modTags, k) end
+				end
+				if #modLine.modTags == 0 then modLine.gcNone = true end
+			elseif (not modLine.modTags or #modLine.modTags == 0) and modLine.line and not modLine.gcNone then
+				if item.gcHeaders then
+					modLine.gcNone = true
+				else
+					local sure, maybe
+					if kind == "implicit" and implicitTypes and implicitTypes[i] and #implicitTypes[i] > 0 then
+						sure, maybe = gameTags({ modTags = implicitTypes[i] }), { }
+					else
+						sure, maybe = tagsFor(item, (modLine.line:gsub("\n.*", "")), modLine)
+					end
+					if sure then
+						modLine.modTags = sure
+						modLine.gcMaybe = #maybe > 0 and maybe or nil
+						modLine.gcTags = true
+					end
 				end
 			end
 		end
 	end
+	if not item.gcHeaders then settle(item) end
 end
 
 local parseRaw, buildRaw = ItemClass.ParseRaw, ItemClass.BuildRaw
-function ItemClass:ParseRaw(...)
-	local r = parseRaw(self, ...)
+function ItemClass:ParseRaw(raw, ...)
+	-- The game's copy with Alt: "{ Prefix Modifier "..." (Tier: 1) — Caster }" above each mod.
+	self.gcHeaders = type(raw) == "string" and (raw:find("^%s*{ ") or raw:find("\n%s*{ ")) and true or nil
+	local r = parseRaw(self, raw, ...)
 	if E.loaded() then pcall(fill, self) end
 	return r
 end
-function ItemClass:BuildRaw(...)
+-- PoB's text of an item, with our filled tags left out (`plain`) and a
+-- line the game gave no tags marked so ("untagged": read back as none).
+local function rawOf(self, plain, ...)
 	local kept = { }
 	for _, list in ipairs({ self.implicitModLines or { }, self.explicitModLines or { } }) do
 		for _, modLine in ipairs(list) do
-			if modLine.gcTags then
-				kept[modLine] = modLine.modTags
+			if modLine.gcNone and (not modLine.modTags or #modLine.modTags == 0) then
+				kept[modLine] = modLine.modTags or false
+				modLine.modTags = { "untagged" }
+			elseif plain and modLine.gcTags then
+				kept[modLine] = modLine.modTags or false
 				modLine.modTags = { }
 			end
 		end
 	end
 	local ok, raw = pcall(buildRaw, self, ...)
-	for modLine, tags in pairs(kept) do modLine.modTags = tags end
+	for modLine, tags in pairs(kept) do modLine.modTags = tags or nil end
 	if not ok then error(raw, 0) end
 	return raw
+end
+function ItemClass:BuildRaw(...)
+	return rawOf(self, true, ...)
 end
 
 -- Fills every item of the open build (after it is read: the build's own
@@ -199,8 +278,12 @@ local function tagged(item)
 			if text ~= "" and not itemLib.isZeroValueLine(text) then
 				local tags = { }
 				for _, t in ipairs(m.modTags or { }) do tags[#tags + 1] = t end
-				local from = (#tags == 0 and not m.gcTags) and "none" or (m.gcTags and "data" or "item")
-				lines[#lines + 1] = { text = text, kind = kind, tags = tags, from = from,
+				-- "none": nothing known about this line's tags; "data": taken from
+				-- the mod it is; "item": the item's own text names them.
+				local from = (#tags == 0 and not m.gcTags and not m.gcNone) and "none" or (m.gcTags and "data" or "item")
+				local maybe = { }
+				for _, t in ipairs(m.gcTags and m.gcMaybe or { }) do maybe[#maybe + 1] = t end
+				lines[#lines + 1] = { text = text, kind = kind, tags = tags, maybe = maybe, from = from,
 					counted = (kind == "implicit" or kind == "explicit") and (item:CheckModLineVariant(m) and true or false) or false,
 					modLine = m }
 			end
@@ -220,15 +303,23 @@ local function itemName(item)
 end
 
 local function itemTags(lines)
-	local set, unknown = { }, false
+	local set, unknown, maybe = { }, false, { }
 	for _, l in ipairs(lines) do
 		if l.counted then
 			for _, t in ipairs(l.tags) do set[t] = set[t] or l.text end
+			for _, t in ipairs(l.maybe or { }) do maybe[t] = maybe[t] or l.text end
 			-- A granted skill is no modifier with tags.
 			if l.from == "none" and not l.text:match("^Grants Skill:") then unknown = true end
 		end
 	end
-	return set, unknown
+	-- What the piece carries for sure on one line is no question on another.
+	for t in pairs(set) do maybe[t] = nil end
+	for _, l in ipairs(lines) do
+		for k = #(l.maybe or { }), 1, -1 do
+			if set[l.maybe[k]] then table.remove(l.maybe, k) end
+		end
+	end
+	return set, unknown, maybe
 end
 
 local SKIP = { Jewel = true, Flask = true, Charm = true }
@@ -243,7 +334,7 @@ local function worn()
 		local item = slot.selItemId and slot.selItemId ~= 0 and tab.items[slot.selItemId] or nil
 		if item then
 			local entry = { slot = slot.slotName, label = E.slotLabel(slot), item = item, lines = tagged(item) }
-			entry.tags, entry.unknown = itemTags(entry.lines)
+			entry.tags, entry.unknown, entry.maybe = itemTags(entry.lines)
 			if slot.nodeId then
 				if build.spec.allocNodes[slot.nodeId] then jewels[#jewels + 1] = entry end
 			elseif not SKIP[item.type] then
@@ -264,6 +355,10 @@ local function linesOut(lines, item)
 		local tags = { }
 		for _, t in ipairs(l.tags) do tags[#tags + 1] = tagName(t) end
 		local o = { text = l.text, kind = l.kind, tags = tags, from = l.from }
+		if l.maybe and #l.maybe > 0 then
+			o.maybe = { }
+			for _, t in ipairs(l.maybe) do o.maybe[#o.maybe + 1] = tagName(t) end
+		end
 		local t = info[l.modLine]
 		if t then o.tier, o.tiers, o.range, o.mod, o.affix, o.modName, o.noTier, o.note = t.tier, t.tiers, t.range, t.mod, t.affix, t.modName, t.noTier, t.note end
 		out[#out + 1] = o
@@ -311,7 +406,7 @@ end
 
 local function affinityOut(a, held, other)
 	local tag = a.data.tag
-	local steps, count, by, without, unknown, otherSet = { }, 0, { }, { }, { }, { }
+	local steps, count, by, without, unknown, otherSet, unsure = { }, 0, { }, { }, { }, { }, { }
 	for _, e in ipairs(held) do
 		if e.tags[tag] then
 			count = count + 1
@@ -322,6 +417,10 @@ local function affinityOut(a, held, other)
 				end
 			end
 			by[#by + 1] = { slot = e.slot, label = e.label, name = itemName(e.item), line = e.tags[tag], lines = lines }
+		elseif e.maybe and e.maybe[tag] then
+			-- A line that may carry the tag (its words are written by mods with
+			-- and without it): not counted, and no ground to call the piece free.
+			unsure[#unsure + 1] = { slot = e.slot, label = e.label, name = itemName(e.item), line = e.maybe[tag] }
 		elseif e.unknown then
 			unknown[#unknown + 1] = { slot = e.slot, label = e.label, name = itemName(e.item) }
 		else
@@ -341,7 +440,7 @@ local function affinityOut(a, held, other)
 	for _, b in ipairs(by) do b.loses = count <= need end
 	return {
 		name = a.name, jewel = a.jewel, slot = a.slot, tag = tagName(tag), steps = steps, count = count, need = need,
-		spare = math.max(0, count - need), by = by, without = without, unknown = unknown, other = otherSet,
+		spare = math.max(0, count - need), by = by, without = without, unknown = unknown, unsure = unsure, other = otherSet,
 	}
 end
 
@@ -484,7 +583,7 @@ local function withCatalyst(item, c, quality)
 		end
 	end
 	item.catalyst, item.catalystQuality = c, c and quality or nil
-	local ok, raw = pcall(buildRaw, item)
+	local ok, raw = pcall(rawOf, item, false)
 	item.catalyst, item.catalystQuality = cur, cur and curQ or nil
 	for _, s in ipairs(saved) do s.m.line, s.m.range, s.m.modTags, s.m.gcTags = s.line, s.range, s.tags, s.gc end
 	if not ok then return nil end
@@ -617,6 +716,15 @@ whyNoTier = function(item, m, mine, index)
 	-- added two mods into one line (a plain and a hybrid one).
 	local here = index[shape(text)]
 	if here and #here > 0 then
+		-- The line itself fits a mod of several lines, whose other line on
+		-- the item does not: an Alloy's or an essence's mod is named so.
+		for _, c in ipairs(here) do
+			if fits(mine, slotsOf(c.mod[c.n])) then
+				local id = tostring(c.id)
+				local note = id:match("^Alloy") and "from an Alloy" or id:match("^Essence") and "from an essence" or nil
+				if note then o.note = note; return o end
+			end
+		end
 		local top = 0
 		for _, c in ipairs(here) do
 			for _, t in ipairs(slotsOf(c.mod[c.n])) do top = math.max(top, t[2]) end
@@ -767,7 +875,7 @@ tierInfo = function(item)
 			end
 			if n > 1 and not single then
 				for k, j in pairs(ch.with) do
-					choice[j] = { c = { id = ch.c.id, mod = ch.c.mod, n = k }, with = ch.with, multi = i }
+					choice[j] = { c = { id = ch.c.id, mod = ch.c.mod, n = k }, with = ch.with, multi = i, forced = true }
 				end
 			end
 		end
@@ -843,8 +951,10 @@ tierInfo = function(item)
 			local tier, tiers = tierOf(item, pool, mod)
 			-- A mod that cannot roll on this base (an old mod, an essence's
 			-- or another base's) has no tier: said so beside its range.
+			-- `id`: the mod this line is taken for; `sure`: the build names it,
+			-- or its other line can only be this mod's (for `settle`).
 			local o = { tier = tier, tiers = tiers, range = rangeText(mod[ch.c.n]), affix = mod.type:lower(), modName = mod.affix,
-				noTier = not tier or nil }
+				noTier = not tier or nil, id = ch.c.id, sure = (named[ch.c.id] or ch.forced) and true or nil }
 			-- Where such a mod comes from: an Alloy (MN's staff, Transcendent
 			-- Alloy), an essence, an Abyssal Lord; else it is not a roll here.
 			if not tier then
@@ -863,6 +973,137 @@ tierInfo = function(item)
 		end
 	end
 	return out
+end
+
+-- A rare or magic item's explicit lines get the tags of the mod each one
+-- is, not of every mod with the same words. `tierInfo` says which mod a
+-- line is taken for; every other mod that could write the line as it
+-- stands (its numbers in the mod's range, its other lines on the item too,
+-- able to be on this base) is weighed against it: what they all carry is
+-- sure, the rest only maybe. Tags decide whether a catalyst raised the
+-- line, and so its own value and its mod: settled again until it holds.
+settle = function(item)
+	local lines = item.explicitModLines or { }
+	local rarity = item.rarity or ""
+	if rarity == "UNIQUE" or rarity == "RELIC" or not item.affixes or not item.base then return end
+	local any = false
+	for _, m in ipairs(lines) do any = any or (m.gcTags and true or false) end
+	if not any then return end
+	local pool = item.affixes
+	local index = poolIndex(pool)
+	local cur, q = item.catalyst, num(item.catalystQuality)
+	local function first(m) return (tostring(m.line or ""):gsub("\n.*", "")) end
+	-- How often each line's words are on the item.
+	local words = { }
+	for _, m in ipairs(lines) do
+		local key = shape(first(m))
+		words[key] = (words[key] or 0) + 1
+	end
+	-- Whether the line's numbers lie in the mod's ranges: as they stand, or,
+	-- where the item's catalyst raises this mod, as they rolled.
+	local function fitsMod(m, c)
+		local line = first(m)
+		local text = line
+		if line:find(RANGE) then
+			if m.range then
+				local ok, v = pcall(itemLib.applyRange, line, m.range, 1)
+				if ok and v then text = v end
+			end
+		elseif (m.valueScalar or 1) == 1 and cur and q > 0 and CATALYSTS[cur] and raisedBy(gameTags(c.mod), cur) then
+			text = unscaled(line, 100 / (100 + q)) or line
+		end
+		return fits(slotsOf(text), slotsOf(c.mod[c.n]))
+	end
+	-- Whether every other line of the mod has its words on the item too.
+	local function whole(c, key)
+		for k = 1, 6 do
+			local l = c.mod[k]
+			if type(l) == "string" and l ~= "" and k ~= c.n then
+				local other = shape(l)
+				if (words[other] or 0) < (other == key and 2 or 1) then return false end
+			end
+		end
+		return true
+	end
+	-- The mods that could have written a line as it stands.
+	local function liveOf(m)
+		local key = shape(first(m))
+		local live, anyFit = { }, false
+		for _, c in ipairs(index[key] or { }) do
+			if possible(item, c.mod) and whole(c, key) then
+				local fit = fitsMod(m, c)
+				live[#live + 1] = { c = c, fit = fit }
+				anyFit = anyFit or fit
+			end
+		end
+		return live, anyFit
+	end
+	-- A line only one mod can have written settles that mod's other lines
+	-- too, where their words stand once on the item (an Alloy's "Extra Cold
+	-- Damage" line takes its "increased Cast Speed" line with it: no
+	-- ordinary Cast Speed mod then).
+	local function claims()
+		local claim = { }
+		for _, m in ipairs(lines) do
+			local live, anyFit = liveOf(m)
+			local only, several = nil, false
+			for _, x in ipairs(live) do
+				if x.fit or not anyFit then
+					if only and only.mod ~= x.c.mod then several = true end
+					only = only or x.c
+				end
+			end
+			if only and not several then
+				for k = 1, 6 do
+					local l = only.mod[k]
+					if type(l) == "string" and l ~= "" and k ~= only.n and words[shape(l)] == 1 then
+						for _, other in ipairs(lines) do
+							-- Only where the other line's number is that mod's too: a
+							-- higher one has a second mod added into it.
+							if other ~= m and shape(first(other)) == shape(l) and fitsMod(other, { mod = only.mod, n = k }) then
+								claim[other] = claim[other] or only.mod
+							end
+						end
+					end
+				end
+			end
+		end
+		return claim
+	end
+	local function tagsOf(m, o, claim)
+		if claim[m] then return gameTags(claim[m]), { } end
+		if o and o.id and o.sure and pool[o.id] then return gameTags(pool[o.id]), { } end
+		local live, anyFit = liveOf(m)
+		local lists, seen = { }, { }
+		if o and o.id and pool[o.id] then lists[1] = gameTags(pool[o.id]); seen[o.id] = true end
+		-- Numbers outside every range (two mods the game wrote as one line, a
+		-- sanctified item): every mod of these words stays possible.
+		for _, x in ipairs(live) do
+			if (x.fit or not anyFit) and not seen[x.c.id] then
+				seen[x.c.id] = true
+				lists[#lists + 1] = gameTags(x.c.mod)
+			end
+		end
+		if #lists > 0 then return agree(lists) end
+		-- No mod of the item's own pool: a Bloodmark, a desecrated mod ...
+		return tagsFor({ rarity = rarity }, first(m), m)
+	end
+	for _ = 1, 3 do
+		local info = tierInfo(item)
+		local claim = claims()
+		local changed = false
+		for _, m in ipairs(lines) do
+			if m.gcTags then
+				local sure, maybe = tagsOf(m, info[m], claim)
+				if sure then
+					if table.concat(sure, ",") ~= table.concat(m.modTags or { }, ",") then changed = true end
+					m.modTags = sure
+					m.gcMaybe = #maybe > 0 and maybe or nil
+				end
+			end
+		end
+		if not changed then break end
+	end
 end
 
 local function catalystOut(item, slot, calcFunc, base)
@@ -937,7 +1178,7 @@ local function copiedOut(text, held, affs, calcFunc, base)
 	if not ok or not item or not item.base then error("The item could not be read.") end
 	pcall(fill, item)
 	local lines = tagged(item)
-	local tags, unknown = itemTags(lines)
+	local tags, unknown, maybe = itemTags(lines)
 	local out = { name = itemName(item), base = plain(item.baseName or ""), rarity = (item.rarity or "normal"):lower(),
 		type = item.type or "", lines = linesOut(lines, item), unknown = unknown or nil }
 	out.catalysts = catalystOut(item, nil, nil, nil)
@@ -955,7 +1196,9 @@ local function copiedOut(text, held, affs, calcFunc, base)
 					local before = a.count
 					local after = before - (e.tags[tag] and 1 or 0) + (tags[tag] and 1 or 0)
 					changes[#changes + 1] = { name = a.name, tag = tagKey, before = before, after = after,
-						steps = math.min(after, a.need) - math.min(before, a.need) }
+						steps = math.min(after, a.need) - math.min(before, a.need),
+						-- The copied item may carry the tag too: its count is the least it brings.
+						unsure = (not tags[tag] and maybe[tag]) and true or nil }
 				end
 				local entry = { slot = e.slot, label = e.label, worn = itemName(e.item), affinities = changes }
 				if out.catalysts and calcFunc then
@@ -976,6 +1219,34 @@ local function copiedOut(text, held, affs, calcFunc, base)
 			end
 		end
 		out.fits = fits
+	end
+	return out
+end
+
+-- What wearing `item` in `slotName` does to the worn jewels' Affinities:
+-- { name, tag, before, after, need, steps, unsure } for each that changes
+-- or may change (the price check's "wear it or sell it").
+E.affinityChange = function(item, slotName)
+	if not E.loaded() then return { } end
+	local held, _, jewels = worn()
+	local affs = affinitiesOf(jewels)
+	if #affs == 0 then return { } end
+	pcall(fill, item)
+	local tags, _, maybe = itemTags(tagged(item))
+	local out = { }
+	for _, a in ipairs(affs) do
+		local tag = a.data.tag
+		local need, before, old, oldMaybe = #a.data, 0, false, false
+		for _, e in ipairs(held) do
+			if e.tags[tag] then before = before + 1 end
+			if e.slot == slotName then old, oldMaybe = e.tags[tag] and true or false, (e.maybe and e.maybe[tag]) and true or false end
+		end
+		local after = before - (old and 1 or 0) + (tags[tag] and 1 or 0)
+		local unsure = ((maybe[tag] and not tags[tag]) or (oldMaybe and not old)) and true or nil
+		if after ~= before or unsure then
+			out[#out + 1] = { name = a.name, tag = tagName(tag), before = before, after = after, need = need,
+				steps = math.min(after, need) - math.min(before, need), unsure = unsure }
+		end
 	end
 	return out
 end
@@ -1030,12 +1301,27 @@ E.lineInfo = function(item, lines, src)
 			if (l.kind == "implicit" or l.kind == "explicit") and m.modTags and #m.modTags > 0 then
 				local tags = { }
 				for _, t in ipairs(m.modTags) do
-					if not tostring(t):match("_mod$") then tags[#tags + 1] = tagName(t) end
+					if not isMarker(t) then tags[#tags + 1] = tagName(t) end
 				end
 				l.tags = tags
+			end
+			if (l.kind == "implicit" or l.kind == "explicit") and m.gcTags and m.gcMaybe and #m.gcMaybe > 0 then
+				l.maybe = { }
+				for _, t in ipairs(m.gcMaybe) do l.maybe[#l.maybe + 1] = tagName(t) end
 			end
 			local t = info[m]
 			if t then l.tier, l.tiers, l.range, l.mod, l.affix, l.modName, l.noTier, l.note = t.tier, t.tiers, t.range, t.mod, t.affix, t.modName, t.noTier, t.note end
 		end
+	end
+	-- What the piece carries for sure on one line is no question on another.
+	local set = { }
+	for _, l in ipairs(lines) do
+		for _, t in ipairs(l.tags or { }) do set[t] = true end
+	end
+	for _, l in ipairs(lines) do
+		for k = #(l.maybe or { }), 1, -1 do
+			if set[l.maybe[k]] then table.remove(l.maybe, k) end
+		end
+		if l.maybe and #l.maybe == 0 then l.maybe = nil end
 	end
 end

@@ -9,6 +9,8 @@ Rectangle {
     id: chip
     property string text
     property bool lit: false
+    /// The line may or may not have this tag: a "?" after it, dimmed.
+    property bool unsure: false
     readonly property color tint: Tags.tint(text)
     width: chipText.implicitWidth + 10
     height: chipText.implicitHeight + 3
@@ -18,12 +20,13 @@ Rectangle {
     Text {
         id: chipText
         anchors.centerIn: parent
-        text: Tags.label(chip.text)
+        text: Tags.label(chip.text) + (chip.unsure ? " ?" : "")
         color: chip.tint
         font.family: Theme.body
         font.pixelSize: 10
         font.weight: chip.lit ? Font.DemiBold : Font.Normal
     }
     Accessible.role: Accessible.StaticText
-    Accessible.name: Tags.label(text) + " tag" + (lit ? ", counted by an Affinity" : "")
+    opacity: unsure ? 0.7 : 1
+    Accessible.name: Tags.label(text) + " tag" + (unsure ? ", not certain" : lit ? ", counted by an Affinity" : "")
 }

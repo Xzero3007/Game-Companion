@@ -154,6 +154,7 @@ Item {
                     readonly property bool empty: aff.count === 0
                     readonly property bool open: !empty || !!page.openSteps[aff.name]
                     readonly property bool tight: aff.count <= aff.need
+                    readonly property var unsure: aff.unsure || []
                     width: leftColumn.width
                     height: aff2.implicitHeight + 20
                     color: Theme.card()
@@ -201,8 +202,8 @@ Item {
                             text: (affCard.empty
                                     ? "No worn piece has a mod with the " + affCard.aff.tag + " tag: no step is on. " + affCard.aff.need + " pieces with such a mod turn on every step."
                                     : affCard.aff.count >= affCard.aff.need
-                                    ? (affCard.aff.spare > 0 ? "Every step is on, with " + affCard.aff.spare + " to spare." : "Every step is on, none to spare: every piece below must keep a " + affCard.aff.tag + " mod.")
-                                    : (affCard.aff.need - affCard.aff.count) + " more pieces with a " + affCard.aff.tag + " mod turn on every step.")
+                                    ? (affCard.aff.spare > 0 ? "Every step is on, with " + affCard.aff.spare + " to spare: " + (affCard.aff.spare > 1 ? "any " + affCard.aff.spare + " of the pieces below may go, not more." : "any ONE of the pieces below may go, not two.") : "Every step is on, none to spare: every piece below must keep a " + affCard.aff.tag + " mod.")
+                                    : (affCard.aff.need - affCard.aff.count === 1 ? "1 more piece with a " + affCard.aff.tag + " mod turns on every step." : (affCard.aff.need - affCard.aff.count) + " more pieces with a " + affCard.aff.tag + " mod turn on every step."))
                                 + "  From " + affCard.aff.jewel + "."
                             color: affCard.aff.count >= affCard.aff.need ? Theme.accentLight() : Theme.muted()
                         }
@@ -266,7 +267,7 @@ Item {
                                             Tag {
                                                 id: careTag
                                                 anchors.right: parent.right
-                                                text: affCard.tight ? "KEEP " + affCard.aff.tag.toUpperCase() : "SPARE"
+                                                text: affCard.tight ? "KEEP " + affCard.aff.tag.toUpperCase() : "COUNTS"
                                                 tint: affCard.tight ? Theme.red : Theme.accent()
                                             }
                                         }
@@ -287,7 +288,7 @@ Item {
                                             width: countedCol.width
                                             leftPadding: 12
                                             wrapMode: Text.WordWrap
-                                            text: (affCard.tight ? "Swap it only for a piece that has a " + affCard.aff.tag + " mod, or a step goes. " : "One of your spare pieces: it may go without losing a step. ")
+                                            text: (affCard.tight ? "Swap it only for a piece that has a " + affCard.aff.tag + " mod, or a step goes. " : (affCard.aff.spare > 1 ? "Counts for a step. Up to " + affCard.aff.spare + " of these pieces may go; each one beyond that costs a step. " : "Counts for a step. This one may go only if all the others stay. "))
                                                 + (counted.many > 1 ? counted.many + " of its lines carry " + affCard.aff.tag + ": crafting one away still leaves it counted."
                                                    : "Only this one line carries " + affCard.aff.tag + ": take care when crafting it away.")
                                             color: Theme.muted()
@@ -305,6 +306,15 @@ Item {
                                 + ": no " + affCard.aff.tag + " mod, so swapping " + (affCard.aff.without.length > 1 ? "them" : "it") + " changes nothing here."
                                 + (affCard.tight && affCard.aff.count >= affCard.aff.need ? " A new piece with a " + affCard.aff.tag + " mod in such a slot would give you one to spare." : "")
                             color: Theme.textSoft()
+                        }
+                        // A line that may or may not carry the tag: not counted, and
+                        // not called free either (cornerstone 28e: nothing guessed
+                        // gets a sure word).
+                        Small { visible: affCard.unsure.length > 0; topPadding: 2; text: "NOT CERTAIN"; color: Theme.red }
+                        Say {
+                            visible: affCard.unsure.length > 0
+                            text: affCard.unsure.map(function (u) { return u.label + " " + u.name + " (\u201c" + u.line + "\u201d)" }).join(", ")
+                                + ": the same words are written by a mod with the " + affCard.aff.tag + " tag and by one without it, and the item's text does not say which this is. Not counted here. To be sure, copy the item with Ctrl+Alt+C in the game (that copy names each mod's tags), or take the piece off in the game and watch whether a step goes out."
                         }
                         Small { visible: affCard.aff.unknown.length > 0; topPadding: 2; text: "TAGS NOT KNOWN"; color: Theme.red }
                         Say {
@@ -673,6 +683,7 @@ Item {
                         text: "Worn as " + modelData.label + " in place of " + modelData.worn + ": "
                             + (changed.length === 0 ? "your Affinities stay as they are."
                                : changed.map(function (a) { return a.name + " " + a.before + " \u2192 " + a.after + (a.steps < 0 ? " (" + (-a.steps) + " step" + (a.steps < -1 ? "s" : "") + " fewer)" : a.steps > 0 ? " (" + a.steps + " more)" : "") }).join(", ") + ".")
+                            + modelData.affinities.filter(function (a) { return a.unsure }).map(function (a) { return " Not certain for " + a.name + ": a line of this item may carry the " + a.tag + " tag or not; it is not counted." }).join("")
                         color: changed.some(function (a) { return a.steps < 0 }) ? Theme.red : Theme.muted()
                     }
                 }

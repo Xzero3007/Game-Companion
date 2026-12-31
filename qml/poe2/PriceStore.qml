@@ -509,6 +509,9 @@ QtObject {
     // made-up listings (src/poe2_kit.rs DEMO, no network).
     // (Exiled Exchange 2's own test item, specs/Parser/items.ts.)
     readonly property string demoItem: "Item Class: Bows\nRarity: Rare\nOblivion Strike\nRider Bow\n--------\nPhysical Damage: 36-61\nElemental Damage: 27-36 (fire), 9-13 (cold), 5-82 (lightning)\nCritical Hit Chance: 5.00%\nAttacks per Second: 1.20\n--------\nRequires: Level 51, 103 (augmented) Dex\n--------\nItem Level: 80\n--------\n{ Prefix Modifier \"Shocking\" (Tier: 4) \u2014 Damage, Elemental, Lightning, Attack }\nAdds 5(1-5) to 82(62-89) Lightning Damage\n{ Prefix Modifier \"Scorching\" (Tier: 5) \u2014 Damage, Elemental, Fire, Attack }\nAdds 27(20-30) to 36(31-46) Fire Damage\n{ Prefix Modifier \"Icy\" (Tier: 8) \u2014 Damage, Elemental, Cold, Attack }\nAdds 9(6-9) to 13(10-15) Cold Damage\n{ Suffix Modifier \"of Radiance\" (Tier: 1) \u2014 Attack }\n+57(41-60) to Accuracy Rating\n15% increased Light Radius\n"
+    // GC_DEMO=price,rosary,planner-verdict: the amulet MN bought on 2026-12-30
+    // (the game's copy with Alt), judged against the build's amulet.
+    readonly property string demoRosary: "Item Class: Amulets\nRarity: Rare\nWrath Rosary\nGold Amulet\n--------\nQuality (Caster Modifiers): +35% (augmented)\n--------\nRequires: Level 52\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n12(12-20)% increased Rarity of Items found (implicit)\n--------\n{ Prefix Modifier \"Breach Lord's\" (Tier: 1) }\n+20% to Maximum Quality \u2014 Unscalable Value\n{ Prefix Modifier \"Lunar\" (Tier: 2) \u2014 Defences }\n+44(43-46) to Spirit\n{ Prefix Modifier \"Unassailable\" (Tier: 2) \u2014 Defences, Energy Shield }\n41(39-44)% increased maximum Energy Shield\n{ Suffix Modifier \"of the Sorcerer\" (Tier: 1) \u2014 Caster, Gem \u2014 35% Increased }\n+3 to Level of all Spell Skills\n{ Suffix Modifier \"of Legerdemain\" (Tier: 1) \u2014 Caster, Speed \u2014 35% Increased }\n24(21-24)% increased Cast Speed\n{ Suffix Modifier \"of the Genius\" (Tier: 3) \u2014 Attribute }\n+25(25-27) to Intelligence\n"
     // GC_DEMO=price,gloves: an armour piece with implicit, rune, prefixes and suffixes.
     // GC_DEMO=price,amulet / price,mast: an amulet with catalyst quality and
     // a staff with a mod of two lines (shaped as MN's of 2026-12-30);
@@ -541,6 +544,6 @@ QtObject {
         if (demo.indexOf("new") >= 0) { shown = true; return }
         // GC_DEMO=price,rates: the rates page with made-up numbers.
         if (demo.indexOf("rates") >= 0) { shown = true; rates = demoRates; return }
-        check(demo.indexOf("amulet") >= 0 ? demoAmulet : demo.indexOf("mast") >= 0 ? demoMast : demo.indexOf("unique") >= 0 ? demoUnique : demo.indexOf("unid") >= 0 ? demoUnid : demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demo.indexOf("sanctified") >= 0 ? demoItem + "--------\nSanctified\n" : demoItem)
+        check(demo.indexOf("rosary") >= 0 ? demoRosary : demo.indexOf("amulet") >= 0 ? demoAmulet : demo.indexOf("mast") >= 0 ? demoMast : demo.indexOf("unique") >= 0 ? demoUnique : demo.indexOf("unid") >= 0 ? demoUnid : demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demo.indexOf("sanctified") >= 0 ? demoItem + "--------\nSanctified\n" : demoItem)
     }
 }
