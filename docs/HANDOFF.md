@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.162 beta (2026-12-31): #360 PR 360: price check with choice groups, exact lines in TOTALS, real values under quality.
 - gc-tv-sync 0.3.0 (2026-12-30): update keys, container locked down, image build pinned (`docs/notes/tv-sync.md`). MN must enter the new Extra Parameters by hand.
 - 0.8.161 beta (2026-12-30): #356 PR 356: YouTube subscriptions catch up on channels that did not answer.
 - 0.8.160 beta (2026-12-30): #354 PR 354: double click jumps 10 s, a click that closes a menu does not pause.

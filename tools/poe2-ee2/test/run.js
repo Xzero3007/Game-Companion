@@ -200,6 +200,38 @@ function run(EE2, host, items, log, done) {
             log("rarity: " + seen.join(" > "))
             if (!f || !f.cycle || seen.join(",") !== "nonunique,normal,magic,rare,nonunique") failed.push("rarity: " + seen.join(","))
             if (EE2.setRarity("magic").filters.filter(function (x) { return x.key === "rarity" })[0].label !== "Magic") failed.push("rarity: label")
+            // A catalyst's quality (MN, 2026-12-30): the copy writes the roll
+            // before it, the row shows what the item has and says the roll.
+            return EE2.check("Item Class: Amulets\nRarity: Rare\nWrath Rosary\nGold Amulet\n--------\nQuality (Caster Modifiers): +35% (augmented)\n--------\nRequires: Level 52\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n12(12-20)% increased Rarity of Items found (implicit)\n--------\n{ Prefix Modifier \"Lunar\" (Tier: 2) — Defences }\n+44(43-46) to Spirit\n{ Suffix Modifier \"of the Sorcerer\" (Tier: 1) — Caster, Gem — 35% Increased }\n+3 to Level of all Spell Skills\n{ Suffix Modifier \"of Legerdemain\" (Tier: 1) — Caster, Speed — 35% Increased }\n24(21-24)% increased Cast Speed\n", "Standard")
+        }).then(function (v) {
+            var lvl = (v.mods || []).filter(function (m) { return /Spell Skills/.test(m.lines[0].text) })[0]
+            var cast = (v.mods || []).filter(function (m) { return /Cast Speed/.test(m.lines[0].text) })[0]
+            var spirit = (v.mods || []).filter(function (m) { return /Spirit/.test(m.lines[0].text) })[0]
+            log("catalyst: " + (v.error || (lvl ? lvl.lines[0].text + " (" + lvl.note + ")" : "no level row") + " · " + (cast ? cast.lines[0].text + " (" + cast.note + ")" : "no cast row")))
+            if (!lvl || lvl.lines[0].text !== "+4 to Level of all Spell Skills" || lvl.note !== "3 before the 35% quality") failed.push("catalyst: the spell level row " + JSON.stringify(lvl))
+            if (!cast || cast.lines[0].text !== "32% increased Cast Speed" || cast.note !== "24 before the 35% quality") failed.push("catalyst: the cast speed row " + JSON.stringify(cast))
+            if (!spirit || spirit.note !== "" || spirit.lines[0].text !== "+44 to Spirit") failed.push("catalyst: a mod without the quality changed " + JSON.stringify(spirit))
+            return EE2.check("Item Class: Staves\nRarity: Rare\nWrath Mast\nGelid Staff\n--------\nRequires: Level 63\n--------\nSockets: S S S \n--------\nItem Level: 82\n--------\nCan have 1 additional Crafted Modifier (rune)\nGain 18% of Damage as Extra Cold Damage (rune)\n+1 to Level of all Spell Skills (rune)\n--------\n{ Prefix Modifier \"Magister's\" (Tier: 1) — Caster, Gem }\n+5(4) to Level of all Spell Skills\n", "Standard")
+        }).then(function (v) {
+            // Three sockets, one with a socket-bound rune: the trade site counts all three.
+            log("sockets of a staff with a socket-bound rune: " + JSON.stringify(v.sockets))
+            if (!v.sockets || (v.sockets.min !== null && v.sockets.min !== 3)) failed.push("sockets: three sockets read as " + JSON.stringify(v.sockets))
+            EE2.setSockets("keep", "keep")
+            // A mod counted in a total is searchable as its own line too
+            // (MN, 2026-12-30: no mod of the item may be barred).
+            return EE2.check("Item Class: Amulets\nRarity: Rare\nWrath Rosary\nGold Amulet\n--------\nRequires: Level 52\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n12(12-20)% increased Rarity of Items found (implicit)\n--------\n{ Prefix Modifier \"Lunar\" (Tier: 2) — Defences }\n+44(43-46) to Spirit\n{ Suffix Modifier \"of the Genius\" (Tier: 3) — Attribute }\n+25(25-27) to Intelligence\n", "Standard")
+        }).then(function (v) {
+            var int = (v.mods || []).filter(function (m) { return /Intelligence/.test(m.lines[0].text) })[0]
+            log("exact: " + (int ? "folded " + int.folded + ", exact " + int.exact + ", filter " + int.filter : "no Intelligence row"))
+            if (!int || int.filter !== null || int.folded !== "totals" || !int.exact) { failed.push("exact: the Intelligence row " + JSON.stringify(int)); return v }
+            var n = v.stats.length
+            var w = EE2.searchExact(int.at)
+            var row = w.mods[int.at], st = row.filter !== null ? w.stats[row.filter] : null
+            var ids = JSON.parse(decodeURIComponent(EE2.tradeLink().split("?q=")[1])).query.stats[0].filters.filter(function (f) { return !f.disabled }).map(function (f) { return f.id + ":" + (f.value ? f.value.min : "") })
+            log("exact: " + (st ? st.text + " min " + st.min + " group " + st.group + " tier " + st.tier : "no line") + " · " + ids.join(", "))
+            if (w.stats.length !== n + 1 || !st || st.disabled || st.min !== 25 || st.group !== "suffix" || row.exact) failed.push("exact: the line of its own " + JSON.stringify(st))
+            if (!ids.some(function (x) { return /^explicit\.stat_\d+:25$/.test(x) })) failed.push("exact: not in the query " + ids.join())
+            if (EE2.searchExact(int.at).stats.length !== n + 1) failed.push("exact: added twice")
             return EE2.check(items.UniqueItem, "Standard")
         }).then(function (v) {
             var f = v.filters.filter(function (x) { return x.key === "rarity" })[0]
@@ -347,6 +379,26 @@ function run(EE2, host, items, log, done) {
             log("wanted query: " + JSON.stringify(q.stats.filter(function (g) { return g.type === "count" })))
             if (!and.filters.some(function (f) { return f.id === "explicit.stat_3299347043" && f.value.min === 80 })) failed.push("wanted: the must-have is not in the query")
             if (!count || count.filters.length !== 3 || and.filters.some(function (f) { return f.id === "explicit.stat_1050105434" })) failed.push("wanted: the count group")
+            // Several choice groups, the item's own lines among them (MN,
+            // 2026-12-30: "1 oder 2 von drei Mods ... mehrere solcher Gruppen").
+            var ownAt = -1
+            for (var oi = 0; oi < before; oi++) if (ownAt < 0 && w.stats[oi].group !== "properties" && w.stats[oi].group !== "totals" && w.stats[oi].min !== null) ownAt = oi
+            var qs = function () { return JSON.parse(decodeURIComponent(EE2.tradeLink().split("?q=")[1])).query.stats }
+            w = EE2.setGroup(ownAt, 2)
+            w = EE2.setGroup(before, 2)
+            var mine = function (g) { return g.type === "count" && !g.filters.some(function (f) { return /^pseudo\.pseudo_number_of/.test(f.id) }) }
+            log("groups: other count groups " + JSON.stringify(qs().filter(function (g) { return g.type === "count" && !mine(g) })))
+            var counts = qs().filter(mine)
+            log("groups: " + JSON.stringify(counts.map(function (g) { return { min: g.value.min, ids: g.filters.map(function (f) { return f.id }) } })) + " · sets " + JSON.stringify(w.sets))
+            if (w.stats[ownAt].set !== 2 || w.stats[ownAt].disabled || w.stats[before].set !== 2 || w.sets.length !== 2 || w.sets[1].n !== 2 || w.sets[1].count !== 2 || w.sets[1].min !== 1) failed.push("groups: the view of two groups " + JSON.stringify(w.sets))
+            var gB = counts.filter(function (g) { return g.filters.some(function (f) { return f.id === "explicit.stat_3299347043" }) })[0]
+            if (counts.length !== 2 || !gB || gB.filters.length !== 2 || gB.value.min !== 1) failed.push("groups: the second count group")
+            if (qs().filter(function (g) { return g.type === "and" })[0].filters.some(function (f) { return !f.disabled && gB.filters.some(function (x) { return x.id === f.id }) })) failed.push("groups: a group's line stayed among the must-haves")
+            w = EE2.setGroupMin(2, 2)
+            if (qs().filter(function (g) { return mine(g) && g.value.min === 2 }).length !== 2) failed.push("groups: both of group B")
+            w = EE2.setGroup(ownAt, 0)
+            w = EE2.setGroup(before, 0)
+            if (w.sets.length !== 1 || qs().filter(mine).length !== 1 || w.stats[before].group !== "wanted") failed.push("groups: back to the must-haves")
             w = EE2.setAny(before + 1, false)
             w = EE2.removeStat(before)
             if (w.stats.length !== before + 3 || w.anyCount !== 2 || w.stats[before].group !== "wanted") failed.push("wanted: move and remove")
