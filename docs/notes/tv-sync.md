@@ -90,6 +90,15 @@ small sync service, no Invidious, no downloads.
 - Checked locally with Docker (proxy CA added in a scratch copy of the
   Dockerfile only): root-owned volume, PID 1 as uid 99, add-device in
   `docker exec`, /v1/me, a push, SIGTERM stop in 0.2 s; image 116 MB.
+- 0.3.0 (MN, 2026-12-30, step 1 of the phone hub's security plan): template
+  and compose lock the container down (`--read-only`, tmpfs `/tmp`,
+  `--cap-drop=ALL` plus CHOWN, SETUID, SETGID for `start.sh`,
+  `no-new-privileges`, limits). Checked locally: the server has CapEff 0,
+  can write only `/data`, a root-owned and a 99:100 data folder both work.
+  Actions and base images are pinned by commit and digest; build and run
+  image must be the same Debian (trixie: the binary asked for GLIBC_2.39,
+  which bookworm lacks). Cargo checks every library against the workspace's
+  lock file, a line not covered by it stops the image build.
 - MN's German guide: project folder `tv-sync/anleitung-unraid.md`.
 
 ## Phone app updates through the server (Android-Handy-APP-Hub#26)
@@ -106,6 +115,11 @@ small sync service, no Invidious, no downloads.
   `update.json` (size, sha256). Status in memory, admin page "Phone app
   updates" with "Fetch now". `/v1/apps/<app>/update|apk` for any sync key,
   Range on the APK. Image has curl + ca-certificates for it.
+- Update keys (0.3.0): `Devices.update_keys`, `who()` gives
+  `Caller::Device` or `Caller::Updates`; an update key may only GET
+  `/v1/apps` and `/v1/apps/<app>/update|apk`, all else is 403 (test
+  `an_update_key_reads_updates_and_nothing_else`). `aufgaben` is one of the
+  apps too.
 - Test `apps::tests::fetches_a_newer_release_once` runs the whole look
   against a local stand-in (http, `Net { https_only: false }`).
 
