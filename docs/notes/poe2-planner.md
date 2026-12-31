@@ -235,9 +235,17 @@ the game. So in `pob_gear.lua`:
   written: nothing filled, "Increased" (the header's catalyst part) is no
   tag, a mod its header gives no tags has none (`gcNone`, kept in the
   build as `{tags:untagged}` by `rawOf`).
-- MN's staff (as QA rebuilt it): the Alloy mod's Cast Speed is 39 to 47%,
-  the staff shows 57%: something else adds to that line, so its Speed tag
-  is "?" and not counted. Test `pob_engine_counts_affinity_pieces_as_the_game`
+- MN's staff is sanctified (57% Cast Speed where the Alloy's mod gives 39
+  to 47, 66% Extra Lightning where the tier gives 49 to 54). On a
+  sanctified item (`item.sanctified`, PoB reads the "Sanctified" line)
+  numbers say nothing about the mod: `settle` ignores ranges there, tiers
+  or sizes of one mod count as one in `claims`, and `whyNoTier` says
+  "sanctified" in place of "two mods?". `tierInfo` shows no tier read from a
+  sanctified value unless the build names the mod (QA, 0.8.163: mana on
+  kill stood as T2 28 to 35 where the game says T1 36 to 45, lowered;
+  "+5 to Level of all Spell Skills" as "does not roll here" where it is
+  T1 rolled 4). The same line on an item that is
+  not sanctified keeps its "?". Test `pob_engine_counts_affinity_pieces_as_the_game`
   on `tests/pob2-builds/MN gear *.xml` (QA's rebuild of his gear from his
   pictures): 7 of 7 with the old amulet, 6 with the new, 8 with Cold on the
   body, the same pieces as in the game.

@@ -725,6 +725,13 @@ whyNoTier = function(item, m, mine, index)
 				if note then o.note = note; return o end
 			end
 		end
+		-- Sanctified: the values lie outside the normal ranges on purpose.
+		if item.sanctified then
+			local alloy = true
+			for _, c in ipairs(here) do alloy = alloy and tostring(c.id):match("^Alloy") ~= nil end
+			o.note = alloy and "from an Alloy" or "sanctified"
+			return o
+		end
 		local top = 0
 		for _, c in ipairs(here) do
 			for _, t in ipairs(slotsOf(c.mod[c.n])) do top = math.max(top, t[2]) end
@@ -963,6 +970,13 @@ tierInfo = function(item)
 					or id:match("^SoulInfluence") and "Abyssal Lord" or "not a roll here"
 			end
 			if o.range == "" then o.range = nil end
+			-- A sanctified item's values were pushed up or down: a tier read
+			-- from such a number is a guess (MN's staff: mana on kill read as
+			-- T2 where the game says T1, lowered), so none is shown unless the
+			-- build names the mod.
+			if item.sanctified and not named[ch.c.id] and (o.tier or o.note == "not a roll here") then
+				o.tier, o.tiers, o.range, o.modName, o.noTier, o.note = nil, nil, nil, nil, true, "sanctified"
+			end
 			if ch.multi then
 				if not groups[ch.multi] then group = group + 1; groups[ch.multi] = group end
 				o.mod = groups[ch.multi]
@@ -1001,7 +1015,11 @@ settle = function(item)
 	end
 	-- Whether the line's numbers lie in the mod's ranges: as they stand, or,
 	-- where the item's catalyst raises this mod, as they rolled.
+	-- A sanctified item's values were pushed past their mods' ranges: there
+	-- a number says nothing about which mod wrote the line.
+	local loose = item.sanctified and true or false
 	local function fitsMod(m, c)
+		if loose then return true end
 		local line = first(m)
 		local text = line
 		if line:find(RANGE) then
@@ -1049,7 +1067,16 @@ settle = function(item)
 			local only, several = nil, false
 			for _, x in ipairs(live) do
 				if x.fit or not anyFit then
-					if only and only.mod ~= x.c.mod then several = true end
+					-- Tiers or sizes of one mod (the same lines' words, the same
+					-- tags) are one mod here.
+					if only and only.mod ~= x.c.mod then
+						local same = table.concat(gameTags(only.mod), ",") == table.concat(gameTags(x.c.mod), ",")
+						for k = 1, 6 do
+							local l1, l2 = only.mod[k], x.c.mod[k]
+							if (type(l1) == "string" and shape(l1) or "") ~= (type(l2) == "string" and shape(l2) or "") then same = false end
+						end
+						if not same then several = true end
+					end
 					only = only or x.c
 				end
 			end
