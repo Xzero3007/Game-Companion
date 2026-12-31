@@ -246,7 +246,7 @@ Column {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 textFormat: Text.StyledText
-                visible: !!detail.s && detail.s.state !== "skipped" && detail.s.id !== "finish"
+                visible: !!detail.s && detail.s.state !== "skipped" && detail.s.id !== "finish" && detail.s.id !== "sanctified"
                 text: !detail.s ? "" : (detail.s.chance !== null && detail.s.chance < 1 ? detail.s.chanceOf + ": <font color=\"#f2f1f4\"><b>" + CK.oneIn(detail.s.chance) + "</b></font> (estimate).<br>" : "")
                     + "Then copy the item again and press <font color=\"#f2f1f4\"><b>" + cards.craftKey + "</b></font>: the cards follow what it did."
                 color: Theme.textSoft()
@@ -255,7 +255,7 @@ Column {
             Flow {
                 width: parent.width
                 spacing: 6
-                visible: !!detail.s && detail.s.id.length > 0 && detail.s.id !== "finish"
+                visible: !!detail.s && detail.s.id.length > 0 && detail.s.id !== "finish" && detail.s.id !== "sanctified"
                 Repeater {
                     model: detail.s && (detail.s.state === "now" || detail.s.state === "later") && detail.s.ways.length > 1 ? detail.s.ways : []
                     delegate: Chip {

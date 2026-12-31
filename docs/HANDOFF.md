@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.164 beta (2026-12-31): #361 PR 361: crafter reads sanctified items, route from an empty base by the game's rules, Craft it again.
 - 0.8.163 beta (2026-12-31): #359 PR 359: GEAR MATH counts by the mod's own tags, unsure tags marked, wear or sell with damage per skill.
 - 0.8.162 beta (2026-12-31): #360 PR 360: price check with choice groups, exact lines in TOTALS, real values under quality.
 - gc-tv-sync 0.3.0 (2026-12-30): update keys, container locked down, image build pinned (`docs/notes/tv-sync.md`). MN must enter the new Extra Parameters by hand.

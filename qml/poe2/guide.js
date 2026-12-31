@@ -96,7 +96,7 @@ var TOPICS = [
     { h: "Only one crafted mod, two with Astrid's Creativity" },
     { p: "Essences and alloys give crafted mods, and an item holds one. The rune Astrid's Creativity in a socket allows a second. So an essence mod and an alloy mod on one item need it." },
     { recipe: ["#Magic staff +4 levels", ">", "Greater Essence of Sorcery", ">", "Perfect Exalted Orb", ">", "Astrid's Creativity", ">", "Transcendent Alloy", ">", "Preserved Jawbone"] },
-    { note: "MN's Wrath Mast, as in the Mobalytics caster staff guide: essence (more Spell Damage), the suffixes filled (Dextral and Greater Exaltation), the rune, the alloy on the full suffixes (the prefixes stay), a bone for the last prefix with Omen of Abyssal Echoes. The crafter also shows the other order: the alloy first, with Dextral Crystallisation." },
+    { note: "A caster staff, as in the Mobalytics caster staff guide: essence (more Spell Damage), the suffixes filled (Dextral and Greater Exaltation), the rune, the alloy on the full suffixes (the prefixes stay), a bone for the last prefix with Omen of Abyssal Echoes. The crafter also shows the other order: the alloy first, with Dextral Crystallisation." },
     { rows: [
         ["Astrid's Creativity", "Astrid's Creativity: a rune that allows one more crafted mod. One per item, it stays bound in its socket. For: an essence mod and an alloy mod together."],
         ["Runic Alloy", "Runic: Runic Ward on rings, amulets, belts (more ward, faster recharge)."],
@@ -126,7 +126,7 @@ var TOPICS = [
     ] },
     { p: "Gnawed bones work up to item level 64, Preserved are the plain ones, Ancient give mods of level 40 or more only." },
     { rows: [
-        ["Omen of Abyssal Echoes", "Abyssal Echoes: when none of the three offers fits, roll them once more. For: two looks for one bone (MN's staff: 30% cold became 60% lightning)."],
+        ["Omen of Abyssal Echoes", "Abyssal Echoes: when none of the three offers fits, roll them once more. For: two looks for one bone (for example a first offer of 30% cold, the second 60% lightning)."],
         ["Omen of Sinistral Necromancy", "Sinistral / Dextral Necromancy: the hidden mod is a prefix / a suffix."],
         ["Omen of the Sovereign", "The Sovereign, the Liege, the Blackblooded: on weapons and jewellery a mod of Ulaman, Amanamu or Kurgal is among the three."],
         ["Omen of Putrefaction", "Putrefaction: replaces all mods by up to 6 hidden ones and corrupts the item. For: a gamble on a cheap item only; nothing can be crafted afterwards."]

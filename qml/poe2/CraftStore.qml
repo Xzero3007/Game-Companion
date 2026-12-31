@@ -38,8 +38,8 @@ QtObject {
     property var demoWants: ({ "Spiked Bracers": { "p:IncreasedLife": 3, "p:PhysicalDamage": 0, "s:IncreasedAttackSpeed": 2, "s:FireResistance": 0, "s:LightningResistance": 0 },
                                "Gold Amulet": { "p:IncreasedLife": 0, "s:IncreasedSkillSpeed@Ulaman": 0 },
                                "Solar Amulet": { "p:BaseSpirit": 1, "s:GlobalIncreaseSpellSkillGemLevel": 1 },
-                               // MN's Wrath Mast (2026-12-27): GC_DEMO=craft,staff (,last ,done).
-                               "Gelid Staff": { "p:GlobalIncreaseSpellSkillGemLevelWeapon": 1, "p:StaffMoreSpellDamage": 0, "p:DamageGainedAsLightning": 0, "s:CastSpeedDamageAsExtraColdHybrid@alloy": 0, "s:FreezeDamageIncrease": 0, "s:ManaGainedFromEnemyDeath": 0 } })
+                               // MN's Wrath Mast (2026-12-27): GC_DEMO=craft,staff (,last ,done ,again).
+                               "Gelid Staff": { "p:GlobalIncreaseSpellSkillGemLevelWeapon": 1, "p:StaffMoreSpellDamage": 0, "p:DamageGainedAsLightning": 0, "s:CastSpeedDamageAsExtraColdHybrid@alloy": 0, "s:ManaRegeneration": 0, "s:ManaGainedFromEnemyDeath": 0 } })
     readonly property var wants: item && allWants[item.base] ? allWants[item.base] : ({})
     /// The choice group per base (MN, 2026-12-20: "2 von diesen 5 Mods
     /// reichen mir"): { base: { keys: { key: true }, min: N } }; the wanted
@@ -273,6 +273,31 @@ QtObject {
         read("Item Class: " + kind + "\nRarity: Normal\n" + String(base).replace(/[\r\n]/g, " ") + "\n--------\nItem Level: " + Math.max(1, Math.min(100, itemLevel || 82)) + "\n")
     }
 
+    /// "Craft it again" (MN, 2026-12-30: his staff must be craftable in
+    /// the helper): every mod of the item read, at its tier or better, is
+    /// wanted, and the helper starts on a fresh base of the same kind.
+    function rebuild() {
+        if (!item || !pool) return
+        const got = CK.matchMods(pool, item)
+        const mine = {}
+        for (let i = 0; i < got.length; i++) if (got[i].key) mine[got[i].key] = got[i].tier || 0
+        if (!Object.keys(mine).length) return
+        const all = JSON.parse(JSON.stringify(allWants))
+        all[item.base] = mine
+        if (demoOn) demoWants = all
+        else Poe2.setPref("craft", JSON.stringify(all))
+        const base = item.base, cls = item.cls, ilvl = item.ilvl || 82
+        // What the original has beyond its mods, for the last step.
+        const like = { runes: CK.runeNames(data, item.runes || []), sanctified: !!item.sanctified }
+        // A new start, not a change of the item read before.
+        item = null
+        itemText = ""
+        lastChange = null
+        startOn(base, cls, ilvl)
+        choice = { skip: {}, way: {}, route: "", finish: "", like: like }
+        comparing = false
+    }
+
     /// Reads a copied item.
     function read(text) {
         if (!load()) return
@@ -393,6 +418,12 @@ QtObject {
     readonly property string demoItem: "Item Class: Gloves\nRarity: Rare\nGrim Grip\nSpiked Bracers\n--------\nEvasion Rating: 631 (augmented)\n--------\nRequires: Level 78, 111 Dex\n--------\nItem Level: 82\n--------\n{ Prefix Modifier \"Agile\" (Tier: 2) — Defences }\n+120(111-130) to Evasion Rating\n{ Prefix Modifier \"Smouldering\" (Tier: 4) — Damage, Elemental, Fire, Attack }\nAdds 12(10-14) to 17(15-22) Fire damage to Attacks\n{ Suffix Modifier \"of the Ice\" (Tier: 3) — Elemental, Cold, Resistance }\n+33(31-35)% to Cold Resistance\n{ Suffix Modifier \"of Order\" (Tier: 4) — Chaos, Resistance }\n+11(9-12)% to Chaos Resistance\n{ Suffix Modifier \"of Plunder\" (Tier: 2) }\n17(15-18)% increased Rarity of Items found\n"
     Component.onCompleted: if (demoOn) Qt.callLater(function () { 
         store.shown = true
+        // craft,rosary: an amulet with 35% caster quality (the pool shows
+        // its values as the game does, the rolls beside them).
+        if (demo.indexOf("rosary") >= 0) {
+            store.read("Item Class: Amulets\nRarity: Rare\nWrath Rosary\nGold Amulet\n--------\nQuality (Caster Modifiers): +35% (augmented)\n--------\nRequires: Level 52\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n12(12-20)% increased Rarity of Items found (implicit)\n--------\n{ Crafted Prefix Modifier \"Breachlord's\" (Tier: 1) }\n+20% to Maximum Quality \u2014 Unscalable Value\n{ Prefix Modifier \"Countess'\" (Tier: 2) \u2014 Defences }\n+44(43-46) to Spirit\n{ Prefix Modifier \"Unassailable\" (Tier: 2) \u2014 Defences, Energy Shield }\n41(39-44)% increased maximum Energy Shield\n{ Suffix Modifier \"of the Sorcerer\" (Tier: 1) \u2014 Caster, Gem }\n+3 to Level of all Spell Skills\n{ Suffix Modifier \"of Legerdemain\" (Tier: 1) \u2014 Caster, Speed }\n24(21-24)% increased Cast Speed\n{ Suffix Modifier \"of the Prodigy\" (Tier: 3) \u2014 Attribute }\n+25(25-27) to Intelligence\n")
+            return
+        }
         if (demo.indexOf("amulet") >= 0) {
             store.read("Item Class: Amulets\nRarity: Rare\nHate Charm\nSolar Amulet\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n+14(10-15) to Spirit (implicit)\n--------\n{ Prefix Modifier \"Djinn's\" (Tier: 1) \u2014 Spirit }\n+47(47-50) to Spirit\n{ Suffix Modifier \"of the Lost\" (Tier: 2) \u2014 Chaos, Resistance }\n+20(20-23)% to Chaos Resistance\n{ Suffix Modifier \"of Excitement\" (Tier: 2) \u2014 Mana }\n52(50-59)% increased Mana Regeneration Rate\n{ Suffix Modifier \"of Plunder\" (Tier: 1) }\n17(15-18)% increased Rarity of Items found (crafted)\n")
             return
@@ -401,12 +432,13 @@ QtObject {
             store.read("Item Class: Helmets\nRarity: Rare\nBlight Dome\nPlumed Cap\n--------\nItem Level: 81\n--------\n{ Prefix Modifier \"Prior's\" (Tier: 1) \u2014 Mana }\n+127(125-149) to maximum Mana\n{ Prefix Modifier \"Shadowed\" (Tier: 3) \u2014 Defences }\n75(68-79)% increased Evasion Rating\n{ Prefix Modifier \"Phantasm's\" (Tier: 1) \u2014 Life, Defences }\n41(39-42)% increased Evasion Rating\n+49(42-49) to maximum Life\n{ Suffix Modifier \"of Ulaman\" \u2014 Attribute }\n+12(9-15) to Strength and Dexterity (desecrated)\n")
             return
         }
-        if (demo.indexOf("staff,done") >= 0) {
-            store.read("Item Class: Staves\nRarity: Rare\nWrath Mast\nGelid Staff\n--------\nItem Level: 82\n--------\nCan have 1 additional Crafted Modifier (rune)\n--------\n{ Implicit Modifier }\n+1 to Level of all Spell Skills (implicit)\n--------\n{ Prefix Modifier \"Sorceror's\" (Tier: 1) \u2014 Caster, Gem }\n+4 to Level of all Spell Skills\n{ Prefix Modifier \"Tempest's\" (Tier: 1) \u2014 Damage, Elemental, Lightning }\nGain 60(55-60)% of Damage as Extra Lightning Damage (desecrated)\n{ Crafted Prefix Modifier \"Sorcerous\" (Tier: 3) \u2014 Caster, Damage }\n75(67-76)% more Spell Damage (crafted)\n{ Suffix Modifier \"of the Iceberg\" (Tier: 1) \u2014 Elemental, Cold, Ailment }\n79(71-80)% increased Freeze Buildup\n{ Suffix Modifier \"of Absorption\" (Tier: 2) \u2014 Mana }\nGain 39(36-45) Mana per enemy killed\n{ Crafted Suffix Modifier \"of the Stars\" \u2014 Caster, Speed }\nGain 15(11-16)% of Elemental Damage as Extra Cold Damage (crafted)\n44(39-47)% increased Cast Speed (crafted)\n")
+        if (demo.indexOf("staff,done") >= 0 || demo.indexOf("staff,again") >= 0) {
+            store.read("Item Class: Staves\nRarity: Rare\nWrath Mast\nGelid Staff\n--------\nRequires: Level 63\n--------\nSockets: S S S\n--------\nItem Level: 82\n--------\nCan have 1 additional Crafted Modifier (rune)\nGain 18% of Damage as Extra Cold Damage (rune)\n+1 to Level of all Spell Skills (rune)\n--------\nGrants Skill: Level 18 Freezing Shards\n--------\n{ Prefix Modifier \"Sorceror's\" (Tier: 1) \u2014 Caster, Gem }\n+5(4) to Level of all Spell Skills\n{ Prefix Modifier \"Tempest's\" (Tier: 2) \u2014 Damage, Elemental, Lightning }\nGain 66(49-54)% of Damage as Extra Lightning Damage\n{ Crafted Prefix Modifier \"Incanter's\" (Tier: 3) \u2014 Caster, Damage }\n74(67-76)% more Spell Damage\n{ Suffix Modifier \"of Excitement\" (Tier: 1) \u2014 Mana }\n96(90-104)% increased Mana Regeneration Rate\n{ Suffix Modifier \"of Absorption\" (Tier: 1) \u2014 Mana }\nGain 33(36-45) Mana per enemy killed\n{ Crafted Suffix Modifier \"of the Stars\" \u2014 Caster, Speed }\nGain 13(11-16)% of Elemental Damage as Extra Cold Damage\n57(39-47)% increased Cast Speed\n--------\nSanctified\n")
+            if (demo.indexOf("staff,again") >= 0) store.rebuild()
             return
         }
         if (demo.indexOf("staff") >= 0) {
-            store.read("Item Class: Staves\nRarity: Magic\nSorceror's Gelid Staff of the Prodigy\n--------\nItem Level: 82\n--------\n{ Implicit Modifier }\n+1 to Level of all Spell Skills (implicit)\n--------\n{ Prefix Modifier \"Sorceror's\" (Tier: 1) \u2014 Caster, Gem }\n+4 to Level of all Spell Skills\n{ Suffix Modifier \"of the Prodigy\" (Tier: 3) \u2014 Attribute }\n+25(25-27) to Intelligence\n")
+            store.read("Item Class: Staves\nRarity: Magic\nSorceror's Gelid Staff of the Prodigy\n--------\nItem Level: 82\n--------\nGrants Skill: Level 18 Freezing Shards\n--------\n{ Prefix Modifier \"Sorceror's\" (Tier: 1) \u2014 Caster, Gem }\n+4 to Level of all Spell Skills\n{ Suffix Modifier \"of the Prodigy\" (Tier: 3) \u2014 Attribute }\n+25(25-27) to Intelligence\n")
             return
         }
         if (demo.indexOf("sword") >= 0) {
