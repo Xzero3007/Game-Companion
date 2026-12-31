@@ -1788,15 +1788,17 @@ pub(crate) mod tests {
         let line = |v: &serde_json::Value, slot: &str, text: &str| {
             v["pieces"].as_array().unwrap().iter().find(|p| p["slot"] == slot).unwrap()["lines"].as_array().unwrap().iter().find(|l| l["text"] == text).cloned().unwrap_or_else(|| panic!("{text} on {slot}"))
         };
-        // The Alloy's lines carry no tags. Its Cast Speed is 39 to 47%; the
-        // staff shows 57%, so something else adds to that line: Speed is in
-        // question there, and not counted.
+        // The Alloy's lines carry no tags. The staff is sanctified (57% Cast
+        // Speed where the Alloy gives 39 to 47): the numbers say nothing
+        // there, the reason stands at the line and no tag is in question.
         let l = line(&g, "Weapon 1", "Gain 13% of Elemental Damage as Extra Cold Damage");
         assert_eq!((l["tags"].clone(), l["note"].clone()), (serde_json::json!([]), serde_json::json!("from an Alloy")), "{l}");
         assert!(l.get("maybe").is_none(), "{l}");
         let l = line(&g, "Weapon 1", "57% increased Cast Speed");
-        assert_eq!(l["tags"], serde_json::json!([]), "{l}");
-        assert!(l["maybe"].as_array().unwrap().iter().any(|t| t == "Speed"), "{l}");
+        assert_eq!((l["tags"].clone(), l["note"].clone()), (serde_json::json!([]), serde_json::json!("sanctified")), "{l}");
+        assert!(l.get("maybe").is_none(), "{l}");
+        let l = line(&g, "Weapon 1", "Gain 66% of Damage as Extra Lightning Damage");
+        assert_eq!(l["note"], "sanctified", "{l}");
         // Spirit has no tags in the game's data: none borrowed from another mod.
         let spirit = line(&g, "Body Armour", "+53 to Spirit");
         assert_eq!(spirit["tags"], serde_json::json!([]), "{spirit}");

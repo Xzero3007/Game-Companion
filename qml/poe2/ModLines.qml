@@ -56,6 +56,7 @@ Column {
         if (n === "from an essence") return "From an essence: an essence's own mod has no tier."
         if (n === "Abyssal Lord") return "An Abyssal Lord's mod: it has no tier."
         if (n === "not a roll here") return "This mod does not roll on this base (an old mod or another base's), so it has no tier."
+        if (n === "sanctified") return "Sanctified: sanctifying pushed this value outside the mod\u2019s normal range, so its tier cannot be read from the number."
         if (n === "above T1 (2 mods?)") return "Higher than any tier: most likely two mods that the game adds into one line."
         if (n === "outside every tier") return "The number lies outside every tier of this mod (raised by quality, or an older roll)."
         if (n === "granted skill") return "A skill the item grants: no tier."

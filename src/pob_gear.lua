@@ -725,6 +725,13 @@ whyNoTier = function(item, m, mine, index)
 				if note then o.note = note; return o end
 			end
 		end
+		-- Sanctified: the values lie outside the normal ranges on purpose.
+		if item.sanctified then
+			local alloy = true
+			for _, c in ipairs(here) do alloy = alloy and tostring(c.id):match("^Alloy") ~= nil end
+			o.note = alloy and "from an Alloy" or "sanctified"
+			return o
+		end
 		local top = 0
 		for _, c in ipairs(here) do
 			for _, t in ipairs(slotsOf(c.mod[c.n])) do top = math.max(top, t[2]) end
@@ -1001,7 +1008,11 @@ settle = function(item)
 	end
 	-- Whether the line's numbers lie in the mod's ranges: as they stand, or,
 	-- where the item's catalyst raises this mod, as they rolled.
+	-- A sanctified item's values were pushed past their mods' ranges: there
+	-- a number says nothing about which mod wrote the line.
+	local loose = item.sanctified and true or false
 	local function fitsMod(m, c)
+		if loose then return true end
 		local line = first(m)
 		local text = line
 		if line:find(RANGE) then
@@ -1049,7 +1060,16 @@ settle = function(item)
 			local only, several = nil, false
 			for _, x in ipairs(live) do
 				if x.fit or not anyFit then
-					if only and only.mod ~= x.c.mod then several = true end
+					-- Tiers or sizes of one mod (the same lines' words, the same
+					-- tags) are one mod here.
+					if only and only.mod ~= x.c.mod then
+						local same = table.concat(gameTags(only.mod), ",") == table.concat(gameTags(x.c.mod), ",")
+						for k = 1, 6 do
+							local l1, l2 = only.mod[k], x.c.mod[k]
+							if (type(l1) == "string" and shape(l1) or "") ~= (type(l2) == "string" and shape(l2) or "") then same = false end
+						end
+						if not same then several = true end
+					end
 					only = only or x.c
 				end
 			end
