@@ -202,6 +202,46 @@ nothing. The app had shown "8 of 7": the Alloy line had borrowed a unique
 mod's Cold tag (fixed in PR 359). The way to check a count against the
 game: take one counted piece off and see whether a cold skill loses a level.
 
+A line's tags are its mod's, not its words' (review of PR 359 on MN's
+wish, 2026-12-30). The Alloy fix was one case of a class: 536 lines of mods
+without tags share their words with tagged mods (amulet "+# to Spirit" had
+"Defences" from another mod, the Alloy's "increased Cast Speed" line had
+Caster and Speed). PoB's `modTags` are the game's: 483 mods of amulets,
+staves, body armours and gloves compared with poe2db.tw's mod data, the
+only differences PoB's `resource`, `defences`, `bleed`, `poison` (no
+Affinity tags; poe2db does not list them at all, so whether the game
+shows "Defences" on Spirit is open). A mod without tags there has none in
+the game. So in `pob_gear.lua`:
+- `gameTags(mod)` drops PoB's marks of origin (`MARKERS`); `agree(lists)`
+  gives what several possible mods share (sure) and what only some carry
+  (maybe); `possible(item, mod)`: rolls on this base, or rolls nowhere (an
+  Alloy's, an essence's mod).
+- `tagsFor` (words only) is for implicit lines, uniques and lines outside
+  the item's pool (the lists in `SPECIAL` order, a desecrated line's
+  first). `settle(item)` then gives each explicit line of a rare or magic
+  item the tags of the mod `tierInfo` takes it for (`id`, `sure` when the
+  build names it or its other line can only be its own), weighed against
+  every other mod that could write the line as it stands (range fits, its
+  other lines on the item, possible on the base); a line only one mod can
+  have written claims that mod's other lines where their numbers fit too
+  (`claims`). Up to three passes, since tags decide whether a catalyst
+  raised a line.
+- Maybe-tags are never in `modTags` (PoB does not count them): `gcMaybe`
+  on the line, `maybe` in `linesOut`/`lineInfo` ("?" chips, `ModTag.unsure`),
+  `unsure` in `affinityOut` (section NOT CERTAIN: not counted, not called
+  free) and in a copied item's Affinity changes. What a piece carries for
+  sure on one line is no question on another.
+- The game's copy with Alt (`gcHeaders`: a line starting "{ ") is taken as
+  written: nothing filled, "Increased" (the header's catalyst part) is no
+  tag, a mod its header gives no tags has none (`gcNone`, kept in the
+  build as `{tags:untagged}` by `rawOf`).
+- MN's staff (as QA rebuilt it): the Alloy mod's Cast Speed is 39 to 47%,
+  the staff shows 57%: something else adds to that line, so its Speed tag
+  is "?" and not counted. Test `pob_engine_counts_affinity_pieces_as_the_game`
+  on `tests/pob2-builds/MN gear *.xml` (QA's rebuild of his gear from his
+  pictures): 7 of 7 with the old amulet, 6 with the new, 8 with Cold on the
+  body, the same pieces as in the game.
+
 MN: "wo siehst du denn die cold tags? bau mir auch einen rechner für so
 außergewöhnliche dinge ein", then "eine übersicht welche catalysten was
 bringen ... anhand von einem gescannten ring oder amulet durchrechnen".
