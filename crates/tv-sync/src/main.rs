@@ -45,7 +45,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tiny_http::{Header, Method, Request, Response, Server};
-use tv_sync::{device_ok, hello_proof, key_hash, nonce_ok, profile_ok, same, Push, Store, PROTOCOL};
+use tv_sync::{answer_proof, device_ok, hello_proof, key_hash, nonce_ok, profile_ok, same, update_proof, Push, Store, PROTOCOL};
 
 /// A push body at most this big.
 const MAX_BODY: u64 = 16 * 1024 * 1024;
@@ -318,8 +318,51 @@ fn error(req: Request, status: u16, why: &str, cors: &Option<String>) {
     answer(req, status, &json!({ "error": why }), cors);
 }
 
-/// Whose key a request carries: a device's, or one for updates only.
-fn who(req: &Request, dir: &Path) -> Option<Caller> {
+/// Challenges handed out with a hello and not used yet: good once, for a minute.
+static CHALLENGES: Mutex<Vec<(String, Instant)>> = Mutex::new(Vec::new());
+const CHALLENGE_LIFE: Duration = Duration::from_secs(60);
+const MAX_CHALLENGES: usize = 256;
+
+fn new_challenge() -> std::io::Result<String> {
+    let c = new_key()?;
+    let mut all = CHALLENGES.lock().unwrap_or_else(|e| e.into_inner());
+    all.retain(|(_, t)| t.elapsed() < CHALLENGE_LIFE);
+    if all.len() >= MAX_CHALLENGES {
+        all.remove(0);
+    }
+    all.push((c.clone(), Instant::now()));
+    Ok(c)
+}
+
+/// Takes a challenge out: whether it was one of ours, and still good.
+fn use_challenge(c: &str) -> bool {
+    let mut all = CHALLENGES.lock().unwrap_or_else(|e| e.into_inner());
+    all.retain(|(_, t)| t.elapsed() < CHALLENGE_LIFE);
+    match all.iter().position(|(x, _)| same(x, c)) {
+        Some(i) => {
+            all.remove(i);
+            true
+        }
+        None => false,
+    }
+}
+
+/// `Authorization: Proof <challenge>.<nonce>.<proof>`, taken apart.
+fn proof_of(req: &Request) -> Option<[String; 3]> {
+    let auth = req.headers().iter().find(|h| h.field.equiv("Authorization"))?.value.as_str().to_string();
+    let parts: Vec<String> = auth.strip_prefix("Proof ")?.trim().split('.').map(str::to_string).collect();
+    parts.try_into().ok().filter(|p: &[String; 3]| p.iter().all(|x| nonce_ok(x)))
+}
+
+/// Whose key a request carries: a device's, or one for updates only. An update key may come
+/// as a proof instead of the key itself (the hub's way: the home network is plain http).
+fn who(req: &Request, path: &str, dir: &Path) -> Option<Caller> {
+    if let Some([challenge, nonce, proof]) = proof_of(req) {
+        if !use_challenge(&challenge) {
+            return None;
+        }
+        return read_devices(dir).update_keys.into_iter().find(|k| same(&update_proof(&k.key_sha256, &challenge, &nonce, path), &proof)).map(Caller::Updates);
+    }
     let auth = req.headers().iter().find(|h| h.field.equiv("Authorization"))?.value.as_str().to_string();
     let key = auth.strip_prefix("Bearer ")?.trim();
     if key.is_empty() || key.len() > 200 {
@@ -372,7 +415,15 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
             all.devices.iter().map(|d| &d.key_sha256).chain(all.update_keys.iter().map(|k| &k.key_sha256)).map(|k| hello_proof(k, n)).collect()
         };
         proofs.sort();
-        return answer(req, 200, &json!({ "service": "game-companion-tv-sync", "proofs": proofs }), cors);
+        let mut body = json!({ "service": "game-companion-tv-sync", "proofs": proofs });
+        // The hub asks for a challenge to answer with its update key's proof.
+        if query_value(&url, "c") == Some("1") {
+            match new_challenge() {
+                Ok(c) => body["challenge"] = json!(c),
+                Err(_) => return error(req, 500, "no randomness", cors),
+            }
+        }
+        return answer(req, 200, &body, cors);
     }
     if method == Method::Get {
         if let Some((body, kind)) = admin_file(&path) {
@@ -389,14 +440,14 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
     if !path.starts_with("/v1/") {
         return error(req, 404, "not found", cors);
     }
-    let Some(caller) = who(&req, dir) else {
+    let Some(caller) = who(&req, &path, dir) else {
         // A wrong key waits a little: guessing keys takes for ever.
         std::thread::sleep(Duration::from_millis(400));
         return error(req, 401, "unknown device key", cors);
     };
     // The apps' updates: for every key, and all an update key may ask for.
     if method == Method::Get && (path == "/v1/apps" || path.starts_with("/v1/apps/")) {
-        return app_updates(req, &path, dir, cors);
+        return app_updates(req, &path, dir, &caller, cors);
     }
     let device = match caller {
         Caller::Device(d) => d,
@@ -499,10 +550,21 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
 }
 
 /// `GET /v1/apps` (every update held), `/v1/apps/<app>/update` and `/apk`.
-fn app_updates(req: Request, path: &str, dir: &Path, cors: &Option<String>) {
+fn app_updates(req: Request, path: &str, dir: &Path, caller: &Caller, cors: &Option<String>) {
     if path == "/v1/apps" {
         let list: Vec<Value> = apps::APPS.iter().filter_map(|(app, _, _)| apps::stored(dir, app)).map(|s| s.answer()).collect();
-        return answer(req, 200, &json!({ "apps": list }), cors);
+        let body = json!({ "apps": list });
+        // Asked with a proof: the list comes with one too (the APKs' checksums are in it).
+        if let (Some([challenge, nonce, _]), Caller::Updates(k)) = (proof_of(&req), caller) {
+            let text = body.to_string();
+            let r = Response::from_string(text.as_str())
+                .with_header(header("Content-Type", "application/json"))
+                .with_header(header("Cache-Control", "no-store"))
+                .with_header(header("X-Proof", &answer_proof(&k.key_sha256, &challenge, &nonce, text.as_bytes())));
+            let _ = req.respond(r);
+            return;
+        }
+        return answer(req, 200, &body, cors);
     }
     let mut parts = path.trim_start_matches("/v1/apps/").split('/');
     let (Some(app), Some(what), None) = (parts.next(), parts.next(), parts.next()) else {
@@ -973,8 +1035,12 @@ mod tests {
         }
 
         fn ask(&self, method: &str, path: &str, key: &str, body: &str) -> (u16, String) {
+            self.ask_as(method, path, &format!("Bearer {key}"), body)
+        }
+
+        fn ask_as(&self, method: &str, path: &str, auth: &str, body: &str) -> (u16, String) {
             let mut c = std::net::TcpStream::connect(("127.0.0.1", self.port)).unwrap();
-            write!(c, "{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nAuthorization: Bearer {key}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+            write!(c, "{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nAuthorization: {auth}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
             let mut text = String::new();
             c.read_to_string(&mut text).unwrap();
             (text.split(' ').nth(1).unwrap().parse().unwrap(), text)
@@ -1051,6 +1117,51 @@ mod tests {
         assert!(live.ask("GET", "/v1/admin/profiles", &admin, "").1.contains("Second"));
         assert_eq!(live.ask("POST", "/v1/admin/update-key/remove", &admin, r#"{"name":"Hub"}"#).0, 200);
         assert_eq!(live.ask("GET", "/v1/apps", &hub, "").0, 401, "a removed key is out at once");
+    }
+
+    #[test]
+    fn an_update_key_never_has_to_be_sent() {
+        let dir = std::env::temp_dir().join(format!("gc-tv-sync-proof-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut d = Devices::default();
+        let phone = d.add_device("mn", "phone", true, 1).unwrap();
+        let hub = d.add_update_key("Hub", 1).unwrap();
+        save_devices(&dir, &d).unwrap();
+        fs::create_dir_all(dir.join("apps/tv")).unwrap();
+        fs::write(dir.join("apps/tv/app.apk"), "APK-CONTENT").unwrap();
+        fs::write(dir.join("apps/tv/update.json"), r#"{"app":"tv","versionCode":7,"versionName":"0.7","size":11,"sha256":"ab"}"#).unwrap();
+        let live = Live::new(dir);
+        let n = "0123456789abcdef0123456789abcdef";
+        let challenge = || {
+            let text = live.ask_as("GET", &format!("/v1/hello?n={n}&c=1"), "", "").1;
+            let v: Value = serde_json::from_str(text.split_once("\r\n\r\n").unwrap().1).unwrap();
+            v["challenge"].as_str().unwrap().to_string()
+        };
+        let proof = |key: &str, c: &str, path: &str| format!("Proof {c}.{n}.{}", update_proof(&key_hash(key), c, n, path));
+        assert!(!live.ask_as("GET", &format!("/v1/hello?n={n}"), "", "").1.contains("challenge"), "the other apps' hello stays as it was");
+
+        let c = challenge();
+        let (code, text) = live.ask_as("GET", "/v1/apps", &proof(&hub, &c, "/v1/apps"), "");
+        let (head, body) = text.split_once("\r\n\r\n").unwrap();
+        assert!(code == 200 && body.contains("\"versionCode\":7"), "{text}");
+        assert!(head.contains(&answer_proof(&key_hash(&hub), &c, n, body.as_bytes())), "{head}");
+        // Read along and sent again: nothing.
+        assert_eq!(live.ask_as("GET", "/v1/apps", &proof(&hub, &c, "/v1/apps"), "").0, 401);
+        // Good for the path it was made for only, and used up by the try.
+        let c = challenge();
+        assert_eq!(live.ask_as("GET", "/v1/apps/tv/apk", &proof(&hub, &c, "/v1/apps"), "").0, 401);
+        assert_eq!(live.ask_as("GET", "/v1/apps", &proof(&hub, &c, "/v1/apps"), "").0, 401);
+        let c = challenge();
+        assert!(live.ask_as("GET", "/v1/apps/tv/apk", &proof(&hub, &c, "/v1/apps/tv/apk"), "").1.ends_with("APK-CONTENT"));
+        // A challenge of one's own, a wrong key, and a device's key (even an admin's) don't count.
+        let own = "ab".repeat(32);
+        assert_eq!(live.ask_as("GET", "/v1/apps", &proof(&hub, &own, "/v1/apps"), "").0, 401);
+        assert_eq!(live.ask_as("GET", "/v1/apps", &proof("wrong", &challenge(), "/v1/apps"), "").0, 401);
+        assert_eq!(live.ask_as("GET", "/v1/me", &proof(&phone, &challenge(), "/v1/me"), "").0, 401);
+        // And the update key reaches nothing else this way either.
+        for path in ["/v1/me", "/v1/sync", "/v1/admin/profiles"] {
+            assert_eq!(live.ask_as("GET", path, &proof(&hub, &challenge(), path), "").0, 403, "{path}");
+        }
     }
 
     #[test]

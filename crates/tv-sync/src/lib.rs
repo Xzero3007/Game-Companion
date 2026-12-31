@@ -379,6 +379,22 @@ pub fn hello_proof(key_sha256: &str, nonce: &str) -> String {
     hmac_sha256(key_sha256.as_bytes(), format!("gc-tv-sync hello 1|{nonce}").as_bytes())
 }
 
+/**
+ * An update key's proof for one request (0.3.1): HMAC-SHA256 keyed like `hello_proof` over
+ * "gc-tv-sync update 1|<challenge>|<nonce>|<path>". The challenge is the server's, good once,
+ * the nonce the phone's, so its answer can't be an old one either. What someone reads along in the Wi-Fi is of no use to them, and the key itself is never sent.
+ */
+pub fn update_proof(key_sha256: &str, challenge: &str, nonce: &str, path: &str) -> String {
+    hmac_sha256(key_sha256.as_bytes(), format!("gc-tv-sync update 1|{challenge}|{nonce}|{path}").as_bytes())
+}
+
+/// The server's proof for its list of updates, so nobody in between can change it: over
+/// "gc-tv-sync answer 1|<challenge>|<nonce>|<SHA-256 of the body, hex>".
+pub fn answer_proof(key_sha256: &str, challenge: &str, nonce: &str, body: &[u8]) -> String {
+    let sha: String = Sha256::digest(body).iter().map(|b| format!("{b:02x}")).collect();
+    hmac_sha256(key_sha256.as_bytes(), format!("gc-tv-sync answer 1|{challenge}|{nonce}|{sha}").as_bytes())
+}
+
 /// Two strings compared in time that does not depend on where they differ.
 pub fn same(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
@@ -400,6 +416,15 @@ mod tests {
             hmac_sha256(b"Jefe", b"what do ya want for nothing?"),
             "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
         );
+    }
+
+    #[test]
+    fn update_proofs_match_the_phone() {
+        // The same values stand in the hub's own test (TuerTest).
+        let (k, c, n) = (key_hash("k"), "ab".repeat(32), "cd".repeat(16));
+        assert_eq!(update_proof(&k, &c, &n, "/v1/apps"), "fc776a42ecc6daa54d3a0dfa408898b8d08fa132dc265b9d9db27b85ec13cbef");
+        assert_eq!(answer_proof(&k, &c, &n, b"{}"), "7bfb322e6dcbf3a3fe251bf1d7f92b9fb7c3595b0a546e8f9618ee33e98f73c0");
+        assert_ne!(update_proof(&k, &c, &n, "/v1/apps"), hello_proof(&k, &c));
     }
 
     #[test]
