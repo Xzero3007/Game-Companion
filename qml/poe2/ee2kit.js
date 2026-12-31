@@ -7344,12 +7344,15 @@ var EE2 = (() => {
     rates: () => rates,
     removeStat: () => removeStat,
     search: () => search,
+    searchExact: () => searchExact,
     setAny: () => setAny,
     setAnyMin: () => setAnyMin,
     setBaseValue: () => setBaseValue,
     setCorrupt: () => setCorrupt,
     setExact: () => setExact,
     setFilter: () => setFilter,
+    setGroup: () => setGroup,
+    setGroupMin: () => setGroupMin,
     setPrefs: () => setPrefs,
     setPreset: () => setPreset,
     setRarity: () => setRarity,
@@ -18356,6 +18359,8 @@ var EE2 = (() => {
       const pr = presets.presets[i];
       nots.set(pr, pr.stats.filter(s => s.not));
       pr.stats = pr.stats.filter(s => !s.not);
+      const so = pr.filters.augmentSockets;
+      if (so && item.augmentSockets && item.augmentSockets.current > 0) so.value = item.augmentSockets.current;
     }
     current = {
       item,
@@ -18528,6 +18533,7 @@ var EE2 = (() => {
       baseValues: valueView(c),
       stats: p.stats.map((s, i) => __spreadValues(__spreadValues({
         index: i,
+        set: setNo(s),
         text: s.text,
         tag: s.tag,
         hidden: s.hidden ? hiddenWhy(s.hidden) : "",
@@ -18541,7 +18547,13 @@ var EE2 = (() => {
         hash: Number((/stat_(\d+)/.exec(String((s.tradeId || [])[0] || "")) || [])[1] || 0)
       }, placeOf(s)), wantedOf(s))),
       // The "at least N of these" group: N and how many mods are in it.
-      anyMin: Math.min(c.anyMin, Math.max(1, anyStats(c).length)),
+      anyMin: setMin(c, 1),
+      // The choice groups in use: { n, min, count }.
+      sets: [1, 2, 3].map(n => ({
+        n,
+        min: setMin(c, n),
+        count: anyStats(c, n).length
+      })).filter(x => x.count > 0),
       anyCount: anyStats(c).length,
       // A unique's rolls in their ranges, a weapon's damage per second, and
       // the ticked lines' minimums 15% lower ("nobody sells one like this").
@@ -18765,6 +18777,59 @@ var EE2 = (() => {
     }
     return view();
   }
+  var rowMods = [];
+  function exactId(mod, ps) {
+    const ids = ps && ps.stat && ps.stat.trade ? ps.stat.trade.ids : null;
+    if (!ids) return "";
+    const own = ids[String(mod.info.type)] || ids.explicit;
+    return own && own.length ? String(own[0]) : "";
+  }
+  function searchExact(row) {
+    if (!current) return view();
+    const mod = rowMods[row];
+    if (!mod) return view();
+    const stats = preset(current).stats;
+    for (let k = 0; k < mod.stats.length; k++) {
+      const ps = mod.stats[k];
+      const id = exactId(mod, ps);
+      if (!id || stats.some(x => x.tradeId[0] === id && (x.sources || []).some(y => y.modifier === mod))) continue;
+      const incr = mod.info.rollIncr ? Number(mod.info.rollIncr) : 0;
+      const raw = ps.roll ? ps.roll.value : 0;
+      const up = x => ps.roll && incr > 0 && !ps.roll.unscalable ? Math.trunc((x + x * incr / 100 + Number.EPSILON) * (ps.roll.dp ? 100 : 1)) / (ps.roll.dp ? 100 : 1) : x;
+      const value = up(raw);
+      const filter = {
+        tradeId: [id],
+        statRef: ps.stat.ref,
+        text: ps.stat.ref,
+        tag: String(mod.info.type),
+        sources: [{
+          modifier: mod,
+          stat: ps,
+          contributes: ps.roll ? {
+            value,
+            min: up(ps.roll.min),
+            max: up(ps.roll.max)
+          } : void 0
+        }],
+        disabled: false
+      };
+      const least = ps.roll && typeof ps.roll.min === "number" && up(ps.roll.min) <= value ? up(ps.roll.min) : value;
+      if (ps.roll) filter.roll = {
+        value,
+        min: least,
+        max: "",
+        default: {
+          min: least,
+          max: value
+        },
+        dp: !!ps.roll.dp,
+        isNegated: false,
+        tradeInvert: !!(ps.stat.trade && ps.stat.trade.inverted)
+      };
+      stats.push(filter);
+    }
+    return view();
+  }
   function modsOf(item, stats) {
     const out = [];
     const used = /* @__PURE__ */new Set();
@@ -18805,7 +18870,10 @@ var EE2 = (() => {
                 name: "",
                 tier: null,
                 lines: [line(text)],
-                tags: []
+                tags: [],
+                more: [],
+                note: "",
+                exact: false
               }, filterOf(null, text)));
             } else for (const l of _a117) {
               const m = l.match(/^(.*\S) \(([^()]+)\)$/);
@@ -18816,7 +18884,10 @@ var EE2 = (() => {
                 name: "",
                 tier: null,
                 lines: [line(text)],
-                tags: []
+                tags: [],
+                more: [],
+                note: "",
+                exact: false
               }, filterOf(null, text)));
             }
           }
@@ -18845,13 +18916,16 @@ var EE2 = (() => {
                 filter: null,
                 folded: "",
                 tags: mod && mod.info.tags ? mod.info.tags.slice() : [],
+                more: [],
+                note: "",
+                exact: false,
                 mod
               };
               out.push(row);
               continue;
             }
             if (!row) continue;
-            row.lines.push(line(l.replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
+            row.lines.push(line(l.replace(/ \u2014 Unscalable Value$/, "").replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
           } else for (const l of _a118) {
             if (/^\{.*\}$/.test(l)) {
               const name = (l.match(/"([^"]+)"/) || [])[1] || "";
@@ -18871,13 +18945,16 @@ var EE2 = (() => {
                 filter: null,
                 folded: "",
                 tags: mod && mod.info.tags ? mod.info.tags.slice() : [],
+                more: [],
+                note: "",
+                exact: false,
                 mod
               };
               out.push(row);
               continue;
             }
             if (!row) continue;
-            row.lines.push(line(l.replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
+            row.lines.push(line(l.replace(/ \u2014 Unscalable Value$/, "").replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
           }
         }
       } else for (const section of _a116) {
@@ -18895,7 +18972,10 @@ var EE2 = (() => {
                 name: "",
                 tier: null,
                 lines: [line(text)],
-                tags: []
+                tags: [],
+                more: [],
+                note: "",
+                exact: false
               }, filterOf(null, text)));
             } else for (const l of _a119) {
               const m = l.match(/^(.*\S) \(([^()]+)\)$/);
@@ -18906,7 +18986,10 @@ var EE2 = (() => {
                 name: "",
                 tier: null,
                 lines: [line(text)],
-                tags: []
+                tags: [],
+                more: [],
+                note: "",
+                exact: false
               }, filterOf(null, text)));
             }
           }
@@ -18935,13 +19018,16 @@ var EE2 = (() => {
                 filter: null,
                 folded: "",
                 tags: mod && mod.info.tags ? mod.info.tags.slice() : [],
+                more: [],
+                note: "",
+                exact: false,
                 mod
               };
               out.push(row);
               continue;
             }
             if (!row) continue;
-            row.lines.push(line(l.replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
+            row.lines.push(line(l.replace(/ \u2014 Unscalable Value$/, "").replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
           } else for (const l of _a120) {
             if (/^\{.*\}$/.test(l)) {
               const name = (l.match(/"([^"]+)"/) || [])[1] || "";
@@ -18961,13 +19047,16 @@ var EE2 = (() => {
                 filter: null,
                 folded: "",
                 tags: mod && mod.info.tags ? mod.info.tags.slice() : [],
+                more: [],
+                note: "",
+                exact: false,
                 mod
               };
               out.push(row);
               continue;
             }
             if (!row) continue;
-            row.lines.push(line(l.replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
+            row.lines.push(line(l.replace(/ \u2014 Unscalable Value$/, "").replace(/ \((implicit|enchant|rune|added rune|crafted|fractured|desecrated|implizit)\)$/i, "")));
           }
         }
       }
@@ -18980,16 +19069,60 @@ var EE2 = (() => {
         const f = r.mod ? filterOf(r.mod, "") : filterOf(null, r.lines.length ? r.lines[0].text : "");
         r.filter = f.filter;
         r.folded = f.folded;
-        delete r.mod;
+        if (r.mod && r.lines.length > 1) stats.forEach((st2, i) => {
+          const tag = st2.tag;
+          if (i !== r.filter && tag !== "property" && tag !== "pseudo" && (st2.sources || []).some(x => x.modifier === r.mod)) r.more.push(i);
+        });
+        const st = r.filter !== null ? stats[r.filter] : null;
+        const incr = r.mod && r.mod.info.rollIncr ? Number(r.mod.info.rollIncr) : 0;
+        if (st && st.roll && r.lines.length === 1 && incr > 0) {
+          const first = r.lines[0].parts[0];
+          const nums = r.lines[0].text.match(/\d+(?:\.\d+)?/g) || [];
+          const m = first && !first.range ? first.t.match(/^(\D*)(\d+(?:\.\d+)?)/) : null;
+          if (nums.length === 1 && m && Number(m[2]) !== st.roll.value && st.roll.value > Number(m[2])) {
+            first.t = m[1] + String(st.roll.value) + first.t.slice(m[0].length);
+            r.lines[0].text = r.lines[0].text.replace(m[2], String(st.roll.value));
+            r.note = m[2] + " before the " + incr + "% quality";
+          }
+        }
+        r.exact = !!r.mod && r.filter === null && r.folded !== "" && r.mod.stats.some(ps => exactId(r.mod, ps) !== "");
       } else for (const r of _a121) {
         if (r.mod === void 0) continue;
         const f = r.mod ? filterOf(r.mod, "") : filterOf(null, r.lines.length ? r.lines[0].text : "");
         r.filter = f.filter;
         r.folded = f.folded;
-        delete r.mod;
+        if (r.mod && r.lines.length > 1) stats.forEach((st2, i) => {
+          const tag = st2.tag;
+          if (i !== r.filter && tag !== "property" && tag !== "pseudo" && (st2.sources || []).some(x => x.modifier === r.mod)) r.more.push(i);
+        });
+        const st = r.filter !== null ? stats[r.filter] : null;
+        const incr = r.mod && r.mod.info.rollIncr ? Number(r.mod.info.rollIncr) : 0;
+        if (st && st.roll && r.lines.length === 1 && incr > 0) {
+          const first = r.lines[0].parts[0];
+          const nums = r.lines[0].text.match(/\d+(?:\.\d+)?/g) || [];
+          const m = first && !first.range ? first.t.match(/^(\D*)(\d+(?:\.\d+)?)/) : null;
+          if (nums.length === 1 && m && Number(m[2]) !== st.roll.value && st.roll.value > Number(m[2])) {
+            first.t = m[1] + String(st.roll.value) + first.t.slice(m[0].length);
+            r.lines[0].text = r.lines[0].text.replace(m[2], String(st.roll.value));
+            r.note = m[2] + " before the " + incr + "% quality";
+          }
+        }
+        r.exact = !!r.mod && r.filter === null && r.folded !== "" && r.mod.stats.some(ps => exactId(r.mod, ps) !== "");
       }
     }
-    return out.filter(r => r.lines.length > 0);
+    const shown = out.filter(r => r.lines.length > 0);
+    rowMods = shown.map(r => r.mod || null);
+    shown.forEach((r, i) => {
+      r.at = i;
+    });
+    {
+      const _a122 = shown;
+      if (Array.isArray(_a122)) for (let _i120 = 0; _i120 < _a122.length; _i120++) {
+        const r = _a122[_i120];
+        delete r.mod;
+      } else for (const r of _a122) delete r.mod;
+    }
+    return shown;
   }
   function line(text) {
     const parts = [];
@@ -19027,10 +19160,10 @@ var EE2 = (() => {
     };
     return {
       added: true,
-      any: a.any,
+      any: setNo(s) > 0,
       side: a.side,
       note: a.note,
-      group: a.any ? "anyof" : "wanted"
+      group: setNo(s) > 0 ? "anyof" : "wanted"
     };
   }
   function placeOf(s) {
@@ -19125,8 +19258,9 @@ var EE2 = (() => {
         tradeInvert: !!(known2 && known2.trade && known2.trade.inverted)
       };
     }
+    if (spec.any) setOf.set(filter, 1);
     added.set(filter, {
-      any: !!spec.any,
+      any: false,
       side: spec.side === "suffix" ? "suffix" : "prefix",
       note: spec.note || ""
     });
@@ -19141,19 +19275,48 @@ var EE2 = (() => {
   }
   function setAny(index, any) {
     if (!current) return view();
-    const a = added.get(preset(current).stats[index]);
-    if (a) a.any = !!any;
-    return view();
+    return setGroup(index, any ? 1 : 0);
   }
   function setAnyMin(n) {
     if (current) current.anyMin = Math.max(1, Math.floor(n) || 1);
     return view();
   }
-  function anyStats(c) {
-    return preset(c).stats.filter(s => {
-      const a = added.get(s);
-      return !!a && a.any && !s.disabled;
-    });
+  var setOf = /* @__PURE__ */new WeakMap();
+  var SETS = 3;
+  function setNo(s) {
+    const n = setOf.get(s);
+    if (n) return n;
+    const a = added.get(s);
+    return a && a.any ? 1 : 0;
+  }
+  function anyStats(c, n) {
+    return preset(c).stats.filter(s => setNo(s) === (n || 1) && !s.disabled);
+  }
+  function setMin(c, n) {
+    const want = n === 1 ? c.anyMin : c.setMins && c.setMins[n] || 1;
+    return Math.min(want, Math.max(1, anyStats(c, n).length));
+  }
+  function setGroup(index, n) {
+    if (!current) return view();
+    const s = preset(current).stats[index];
+    if (!s) return view();
+    const to = Math.max(0, Math.min(SETS, Math.floor(n) || 0));
+    const a = added.get(s);
+    if (a) a.any = false;
+    if (to) {
+      setOf.set(s, to);
+      s.disabled = false;
+    } else setOf.delete(s);
+    return view();
+  }
+  function setGroupMin(n, min) {
+    if (!current) return view();
+    const v = Math.max(1, Math.floor(min) || 1);
+    if (n === 1) current.anyMin = v;else {
+      if (!current.setMins) current.setMins = {};
+      current.setMins[n] = v;
+    }
+    return view();
   }
   function blankFilters(c, req) {
     const q = req && req.query;
@@ -19358,41 +19521,58 @@ var EE2 = (() => {
     if (current && current.blank) current.exact = !!on;
     return view();
   }
+  function tidy(req) {
+    const groups = req && req.query && req.query.stats;
+    if (!groups) return req;
+    const out = [];
+    for (let g = 0; g < groups.length; g++) {
+      if (groups[g].disabled) continue;
+      const filters = (groups[g].filters || []).filter(f => !f.disabled);
+      if (!filters.length && groups[g].type !== "and") continue;
+      groups[g].filters = filters;
+      out.push(groups[g]);
+    }
+    req.query.stats = out.length ? out : [{
+      type: "and",
+      filters: []
+    }];
+    return req;
+  }
   function request(c, stats) {
     const p = preset(c);
-    const req = createTradeRequest(p.filters, (stats || p.stats).concat(nots.get(p) || []), c.item);
+    const known2 = x => !!x.tradeId && x.tradeId.length > 0;
+    const req = createTradeRequest(p.filters, (stats || p.stats).concat(nots.get(p) || []).filter(known2), c.item);
     sanctFilter(c, req);
     fractFilter(c, req);
     socketFilter(c, req);
     valueFilter(c, req);
     if (stats) return req;
     if (c.blank) blankFilters(c, req);
-    const any = anyStats(c);
-    const groups = req && req.query && req.query.stats;
-    if (!any.length || !groups || !groups.length) return req;
-    const ids = {};
-    for (let i = 0; i < any.length; i++) ids[any[i].tradeId[0]] = true;
-    const moved = [];
-    for (let g = 0; g < groups.length; g++) {
-      if (groups[g].type !== "and" || !groups[g].filters) continue;
-      const keep = [];
-      for (let i = 0; i < groups[g].filters.length; i++) {
-        const f = groups[g].filters[i];
-        if (ids[f.id]) {
-          moved.push(f);
-          delete ids[f.id];
-        } else keep.push(f);
+    if (!req || !req.query) return req;
+    const all = p.stats.concat(nots.get(p) || []).filter(known2);
+    const chosen = all.filter(x => setNo(x) > 0 && !x.disabled);
+    if (!chosen.length) return tidy(req);
+    const must = createTradeRequest(p.filters, all.filter(x => chosen.indexOf(x) < 0), c.item);
+    req.query.stats = must && must.query ? must.query.stats : req.query.stats;
+    for (let n = 1; n <= SETS; n++) {
+      const list2 = anyStats(c, n);
+      if (!list2.length) continue;
+      const part = createTradeRequest(p.filters, list2, c.item);
+      const lines2 = [];
+      const groups = part && part.query && part.query.stats ? part.query.stats : [];
+      for (let g = 0; g < groups.length; g++) {
+        if (groups[g].type !== "and" && groups[g].type !== "count") continue;
+        for (let i = 0; i < (groups[g].filters || []).length; i++) if (String(groups[g].filters[i].id).indexOf("pseudo.pseudo_number_of") !== 0) lines2.push(groups[g].filters[i]);
       }
-      groups[g].filters = keep;
+      if (lines2.length) req.query.stats.push({
+        type: "count",
+        value: {
+          min: setMin(c, n)
+        },
+        filters: lines2
+      });
     }
-    if (moved.length) groups.push({
-      type: "count",
-      value: {
-        min: Math.min(c.anyMin, moved.length)
-      },
-      filters: moved
-    });
-    return req;
+    return tidy(req);
   }
   function setFilter(key, disabled, value) {
     if (!current) return view();
@@ -20011,9 +20191,9 @@ var EE2 = (() => {
   function grouped(results) {
     const out = [];
     {
-      const _a122 = results;
-      if (Array.isArray(_a122)) for (let _i120 = 0; _i120 < _a122.length; _i120++) {
-        const result = _a122[_i120];
+      const _a123 = results;
+      if (Array.isArray(_a123)) for (let _i121 = 0; _i121 < _a123.length; _i121++) {
+        const result = _a123[_i121];
         if (result == null) break;
         if (out.length === 0) {
           out.push(Object.assign({
@@ -20029,7 +20209,7 @@ var EE2 = (() => {
             listedTimes: 1
           }, result));
         }
-      } else for (const result of _a122) {
+      } else for (const result of _a123) {
         if (result == null) break;
         if (out.length === 0) {
           out.push(Object.assign({
@@ -20061,11 +20241,11 @@ var EE2 = (() => {
     const req = request(c);
     const groups = req && req.query && req.query.filters || {};
     {
-      const _a123 = Object.keys(groups);
-      if (Array.isArray(_a123)) for (let _i121 = 0; _i121 < _a123.length; _i121++) {
-        const k = _a123[_i121];
+      const _a124 = Object.keys(groups);
+      if (Array.isArray(_a124)) for (let _i122 = 0; _i122 < _a124.length; _i122++) {
+        const k = _a124[_i122];
         if (groups[k] && typeof groups[k] === "object" && groups[k].disabled === void 0) groups[k].disabled = false;
-      } else for (const k of _a123) if (groups[k] && typeof groups[k] === "object" && groups[k].disabled === void 0) groups[k].disabled = false;
+      } else for (const k of _a124) if (groups[k] && typeof groups[k] === "object" && groups[k].disabled === void 0) groups[k].disabled = false;
     }
     const q = JSON.stringify(req);
     return `https://www.pathofexile.com/trade2/search/poe2/${league}?q=${encodeURIComponent(q)}`;
