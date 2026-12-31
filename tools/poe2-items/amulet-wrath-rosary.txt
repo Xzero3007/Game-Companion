@@ -1,0 +1,26 @@
+Item Class: Amulets
+Rarity: Rare
+Wrath Rosary
+Gold Amulet
+--------
+Quality (Caster Modifiers): +35% (augmented)
+--------
+Requires: Level 52
+--------
+Item Level: 80
+--------
+{ Implicit Modifier }
+12(12-20)% increased Rarity of Items found (implicit)
+--------
+{ Crafted Prefix Modifier "Breachlord's" (Tier: 1) }
++20% to Maximum Quality — Unscalable Value
+{ Prefix Modifier "Countess'" (Tier: 2) — Defences }
++44(43-46) to Spirit
+{ Prefix Modifier "Unassailable" (Tier: 2) — Defences, Energy Shield }
+41(39-44)% increased maximum Energy Shield
+{ Suffix Modifier "of the Sorcerer" (Tier: 1) — Caster, Gem }
++3 to Level of all Spell Skills
+{ Suffix Modifier "of Legerdemain" (Tier: 1) — Caster, Speed }
+24(21-24)% increased Cast Speed
+{ Suffix Modifier "of the Prodigy" (Tier: 3) — Attribute }
++25(25-27) to Intelligence

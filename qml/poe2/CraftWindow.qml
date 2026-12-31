@@ -197,6 +197,13 @@ Panel {
             Chip { anchors.verticalCenter: parent.verticalCenter; visible: win.item !== null; text: "Change a mod"; on: !win.guideOpen && !win.baseOpen && win.changeOpen; onClicked: { win.guideOpen = false; win.choosing = false; win.poolOpen = false; win.changeOpen = true } }
             Chip { anchors.verticalCenter: parent.verticalCenter; text: "Choose a base"; on: win.baseOpen; onClicked: { win.guideOpen = false; win.choosing = true } }
             Chip { anchors.verticalCenter: parent.verticalCenter; text: "Guide"; on: win.guideOpen; onClicked: { win.choosing = false; win.guideOpen = true } }
+            // A finished item: the same mods wanted, on a fresh base.
+            Chip {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: win.item !== null && win.item.rarity === "Rare" && win.item.mods.length > 0 && !win.guideOpen && !win.baseOpen
+                text: "Craft it again"
+                onClicked: { win.poolOpen = false; win.changeOpen = false; win.store.rebuild() }
+            }
             // The same base in the price check's search, to buy one.
             Chip {
                 anchors.verticalCenter: parent.verticalCenter

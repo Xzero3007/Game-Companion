@@ -835,6 +835,75 @@ first size without scrolling; the cards scroll sideways when they do not fit
 and follow the shown card (`strip.follow`). The box legend is one line under
 them.
 
+**Crafter: a real item rebuilt, the sweep** (MN, 2026-12-30: "sie kann
+meinen stab noch immer nicht richtig nachbilden", "wie oft willst du mir
+noch kommen mit die app hat eine zeile nicht richtig gelesen"). What was
+wrong and is fixed in `craftkit.js`:
+
+- Read from the item (the kit of Exiled Exchange 2 has the game's words):
+  `Sanctified` (`item.sanctified`: nothing changes it any more; the route
+  is one card "Finished", CHANGE A MOD is off, and `sanctifiedNote` says
+  which numbers stand outside their tier and what they were before:
+  Sanctify multiplies each mod by 78 to 122 %), `Twice Corrupted`,
+  `Mirrored`/`Unmodifiable` (`item.locked`), a desecrated mod not yet
+  revealed (`item.unrevealed`, the route's first card is the reveal), the
+  rune lines (`item.runes`, `runeNames`), and " — Unscalable Value" behind
+  a line (MN's amulet: the Breach's +20% quality was not matched). A mod
+  matched to an alloy's or an essence-only group counts as crafted even
+  when the copy does not mark it.
+- From a Normal base the plan is counted (`planned`, `room`, `randomMod`,
+  `rolled`, `landed`, `recount`): a side whose slots are all planned takes
+  only a wanted mod from a transmutation, augmentation or regal; a side
+  with room, or one an alloy takes a mod from, takes any. An alloy on an
+  item that holds only wanted mods gets a step "Add any <side> for the
+  alloy to take" first. MN's staff comes out as he made it: magic with +4,
+  any suffix, essence, Astrid's Creativity, alloy, exalts, bone (ids
+  `magic, augment, rare, astrid, alloy, fill, bone, finish`; with
+  `way.alloy = "last"` the alloy after the fill).
+- The removals are a loop (`remove-p`, `remove-p-2` …) and book what they
+  leave (`dropJunk`, `swapFx`): a Chaos Orb's new mod is counted where it
+  fits, and the Chaos way is not offered where it could only bring the next
+  mod in the way. Whittling is not offered after a step that took a mod
+  away (which one is left is not known). One alloy a side can come last.
+- A fractured mod you do not want holds its slot (`sd[t].fixed`): the
+  verdict is bad when the wanted ones do not fit beside it. A crafted mod
+  you do not want goes first (`uncraft`) when a crafted mod is to come:
+  whether the game lets an alloy be used at the crafted limit could not be
+  checked. The fix-and-loop way is not offered beside a crafted mod on the
+  other side (its reset is an essence).
+- A mod only a Perfect essence or the Essence of the Breach gives (`only`
+  with a rare essence, `rareOnly`) comes like an alloy's: its essence
+  removes a random mod and adds it (step id `alloy`, `row.eat`,
+  `row.eatKind`). QA, 2026-12-31: the route filled "+20% to Maximum
+  Quality" by an Exalted Orb.
+- The item's values as the game shows them (`shownLines`, `hasShown`,
+  `hasNote` on a state row; CraftRow): a catalyst's quality ("Quality
+  (Caster Modifiers): +35%") raises the mods whose header tags name its
+  kind, not a line marked "Unscalable Value". Worked out (roll × quality,
+  rounded down) and said so beside the value: "+4 to Level of all Spell
+  Skills (rolled 3, worked out with the 35% caster quality)". Demo
+  `craft,rosary,alloy`.
+- "Craft it again" (CraftWindow, `CraftStore.rebuild`): a copied Rare
+  becomes the target (every mod at its tier) on an empty base of the same
+  kind; the runes and the Sanctification are named on the last card
+  (`choice.like`, `likeText`).
+- The test's sweep (`tools/poe2-craft-test.js`, last block): random bases,
+  targets, starts (also Rares with a fractured, desecrated or crafted mod),
+  every way and three sets of step choices; each card must be possible in
+  the game (slots of a side, crafted limit, one desecrated mod, the last
+  card shows every wanted mod). The code of 0.8.151 failed it about 1,170
+  times in 2,350 routes. Extend the sweep when a new step or way comes.
+- Open: the sweep runs with no step skipped. After "Skip this step" the
+  later cards still show the plan as if the step had been done (skip
+  `astrid` and two crafted mods stay on the cards; skip a removal's second
+  round and a side shows one mod too many): about 70 to 700 illegal cards
+  in 2,650 routes, depending on the step. The next copy of the item plans
+  anew from what is really on it.
+- Not checked against the game: the real Ctrl+Alt+C text of a Sanctified
+  item (the fixture `tools/poe2-items/staff-wrath-mast.txt` is typed from
+  MN's picture with EE2's grammar), how the game rounds a Sanctified value,
+  and the alloy at the crafted limit.
+
 ## CHANGE A MOD (MN, 2026-12-27)
 
 The crafter's tab "Change a mod" (`CraftChange.qml`, kit `modWays`,
