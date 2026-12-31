@@ -149,7 +149,10 @@ QtObject {
     /// The tags of a row of the checked item: the advanced copy's own
     /// where it names them, else by the line's stat number.
     function tagsOf(st, md) {
-        if (md && md.tags && md.tags.length > 0) return md.tags.filter(Tags.shown)
+        // A mod read from the advanced copy has the tags its header names,
+        // and none where it names none: tags are not borrowed from another
+        // mod with the same words (Spirit showed "Defences").
+        if (md) return (md.tags || []).filter(Tags.shown)
         const h = st && st.hash ? st.hash : 0
         if (!h || (st.tag !== "explicit" && st.tag !== "desecrated" && st.tag !== "fractured" && !st.added)) return []
         return poolTags[h] || tagIndex[h] || []
@@ -180,6 +183,11 @@ QtObject {
         }
     }
     function unwant(i) { kit("removeStat", [i]).then(function (v) { if (v) view = v }, function () { }) }
+    /// A stat line into choice group n (1 to 3; 0 = back to the must-haves).
+    function setGroup(i, n) { result = null; kit("setGroup", [i, n]).then(function (v) { if (v) view = v }, function () { }) }
+    function setGroupMin(n, min) { result = null; kit("setGroupMin", [n, min]).then(function (v) { if (v) view = v }, function () { }) }
+    /// A mod counted in a total or the values, searched as its own line.
+    function searchExact(row) { result = null; kit("searchExact", [row]).then(function (v) { if (v) view = v }, function () { }) }
     function setAny(i, any) { kit("setAny", [i, any]).then(function (v) { if (v) view = v }, function () { }) }
     function setAnyMin(n) { kit("setAnyMin", [n]).then(function (v) { if (v) view = v }, function () { }) }
 
@@ -241,6 +249,14 @@ QtObject {
             view = v
             if (v.league && v.league !== league) Poe2.setPref("league", JSON.stringify(v.league))
             if (v.atOnce || demo.indexOf("results") >= 0) search()
+            if (demo.indexOf("amulet") >= 0 && demo.indexOf("groups") >= 0) {
+                const row = function (re) { const ms = view.mods; for (let i = 0; i < ms.length; i++) if (re.test(ms[i].lines[0].text)) return ms[i]; return null }
+                kit("searchExact", [row(/Intelligence/).at]).then(function (v1) { view = v1; return kit("searchExact", [row(/Energy Shield/).at]) }).then(function (v2) {
+                    view = v2
+                    setGroup(row(/Spell Skills/).filter, 1); setGroup(row(/Cast Speed/).filter, 1); setGroup(row(/Spirit/).filter, 1); setGroupMin(1, 2)
+                    setGroup(row(/Intelligence/).filter, 2); setGroup(row(/Energy Shield/).filter, 2)
+                }, function () { })
+            }
             // GC_DEMO=price,gloves,want: wanted mods added from the base's pool.
             if (demo.indexOf("want") >= 0 && possible) {
                 const gs = possible.groups.filter(function (g) { return g.tiers.length > 0 && g.tiers[0].h.length > 0 })
@@ -497,6 +513,11 @@ QtObject {
     // (the game's copy with Alt), judged against the build's amulet.
     readonly property string demoRosary: "Item Class: Amulets\nRarity: Rare\nWrath Rosary\nGold Amulet\n--------\nQuality (Caster Modifiers): +35% (augmented)\n--------\nRequires: Level 52\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n12(12-20)% increased Rarity of Items found (implicit)\n--------\n{ Prefix Modifier \"Breach Lord's\" (Tier: 1) }\n+20% to Maximum Quality \u2014 Unscalable Value\n{ Prefix Modifier \"Lunar\" (Tier: 2) \u2014 Defences }\n+44(43-46) to Spirit\n{ Prefix Modifier \"Unassailable\" (Tier: 2) \u2014 Defences, Energy Shield }\n41(39-44)% increased maximum Energy Shield\n{ Suffix Modifier \"of the Sorcerer\" (Tier: 1) \u2014 Caster, Gem \u2014 35% Increased }\n+3 to Level of all Spell Skills\n{ Suffix Modifier \"of Legerdemain\" (Tier: 1) \u2014 Caster, Speed \u2014 35% Increased }\n24(21-24)% increased Cast Speed\n{ Suffix Modifier \"of the Genius\" (Tier: 3) \u2014 Attribute }\n+25(25-27) to Intelligence\n"
     // GC_DEMO=price,gloves: an armour piece with implicit, rune, prefixes and suffixes.
+    // GC_DEMO=price,amulet / price,mast: an amulet with catalyst quality and
+    // a staff with a mod of two lines (shaped as MN's of 2026-12-30);
+    // with ",groups" two choice groups are made of the amulet's lines.
+    readonly property string demoAmulet: "Item Class: Amulets\nRarity: Rare\nWrath Rosary\nGold Amulet\n--------\nQuality (Caster Modifiers): +35% (augmented)\n--------\nRequires: Level 52\n--------\nItem Level: 80\n--------\n{ Implicit Modifier }\n12(12-20)% increased Rarity of Items found (implicit)\n--------\n{ Prefix Modifier \"Flawless\" (Tier: 1) }\n+20% to Maximum Quality — Unscalable Value\n{ Prefix Modifier \"Lunar\" (Tier: 2) }\n+44(43-46) to Spirit\n{ Prefix Modifier \"Unassailable\" (Tier: 2) — Energy Shield }\n41(39-44)% increased maximum Energy Shield\n{ Suffix Modifier \"of the Sorcerer\" (Tier: 1) — Caster, Gem — 35% Increased }\n+3 to Level of all Spell Skills\n{ Suffix Modifier \"of Legerdemain\" (Tier: 1) — Caster, Speed — 35% Increased }\n24(21-24)% increased Cast Speed\n{ Suffix Modifier \"of the Genius\" (Tier: 3) — Attribute }\n+25(25-27) to Intelligence\n"
+    readonly property string demoMast: "Item Class: Staves\nRarity: Rare\nWrath Mast\nGelid Staff\n--------\nRequires: Level 63\n--------\nSockets: S S S \n--------\nItem Level: 82\n--------\nCan have 1 additional Crafted Modifier (rune)\nGain 18% of Damage as Extra Cold Damage (rune)\n+1 to Level of all Spell Skills (rune)\n--------\nGrants Skill: Level 18 Freezing Shards\n--------\n{ Prefix Modifier \"Magister's\" (Tier: 1) — Caster, Gem }\n+5(4) to Level of all Spell Skills\n{ Prefix Modifier \"Electrocuting\" (Tier: 2) — Damage, Elemental, Lightning }\nGain 66(49-54)% of Damage as Extra Lightning Damage\n{ Crafted Prefix Modifier \"Essence\" (Tier: 3) }\n74(67-76)% more Spell Damage\n{ Suffix Modifier \"of Vigour\" (Tier: 1) — Mana }\n96(90-104)% increased Mana Regeneration Rate\n{ Suffix Modifier \"of Draining\" (Tier: 1) — Mana }\nGain 33(36-45) Mana per enemy killed\n{ Crafted Suffix Modifier \"of the Alloy\" (Tier: 1) }\nGain 13(11-16)% of Elemental Damage as Extra Cold Damage\n57(39-47)% increased Cast Speed\n--------\nSanctified\n"
     readonly property string demoGloves: "Item Class: Gloves\nRarity: Rare\nGrim Grip\nSpiked Bracers\n--------\nEvasion Rating: 631 (augmented)\n--------\nRequires: Level 78, 111 Dex\n--------\nSockets: S \n--------\nItem Level: 82\n--------\n+14% to Cold and Chaos Resistances (rune)\n--------\n{ Implicit Modifier }\nGain 1 Rage on Melee Hit (implicit)\n--------\n{ Prefix Modifier \"Agile\" (Tier: 2) \u2014 Defences }\n+120(111-130) to Evasion Rating\n{ Prefix Modifier \"Smouldering\" (Tier: 4) \u2014 Damage, Elemental, Fire, Attack }\nAdds 12(10-14) to 17(15-22) Fire damage to Attacks\n{ Suffix Modifier \"of the Ice\" (Tier: 3) \u2014 Elemental, Cold, Resistance }\n+33(31-35)% to Cold Resistance\n{ Suffix Modifier \"of Order\" (Tier: 4) \u2014 Chaos, Resistance }\n+11(9-12)% to Chaos Resistance\n{ Suffix Modifier \"of Plunder\" (Tier: 2) }\n17(15-18)% increased Rarity of Items found\n"
     // GC_DEMO=price,currency: a currency item (the exchange and poe.ninja's price).
     readonly property string demoCurrency: "Item Class: Stackable Currency\nRarity: Currency\nOrb of Annulment\n--------\nStack Size: 3/20\n--------\nRemoves a random modifier from an item\n--------\nRight click this item then left click a magic or rare item to apply it.\n"
@@ -523,6 +544,6 @@ QtObject {
         if (demo.indexOf("new") >= 0) { shown = true; return }
         // GC_DEMO=price,rates: the rates page with made-up numbers.
         if (demo.indexOf("rates") >= 0) { shown = true; rates = demoRates; return }
-        check(demo.indexOf("rosary") >= 0 ? demoRosary : demo.indexOf("unique") >= 0 ? demoUnique : demo.indexOf("unid") >= 0 ? demoUnid : demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demo.indexOf("sanctified") >= 0 ? demoItem + "--------\nSanctified\n" : demoItem)
+        check(demo.indexOf("rosary") >= 0 ? demoRosary : demo.indexOf("amulet") >= 0 ? demoAmulet : demo.indexOf("mast") >= 0 ? demoMast : demo.indexOf("unique") >= 0 ? demoUnique : demo.indexOf("unid") >= 0 ? demoUnid : demo.indexOf("gloves") >= 0 ? demoGloves : demo.indexOf("currency") >= 0 ? demoCurrency : demo.indexOf("sanctified") >= 0 ? demoItem + "--------\nSanctified\n" : demoItem)
     }
 }

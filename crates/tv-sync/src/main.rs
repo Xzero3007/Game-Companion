@@ -12,6 +12,9 @@
 //!                                        make a key for a device (printed once; with the
 //!                                        address, or GC_TV_SYNC_PUBLIC_URL, also a QR code)
 //! gc-tv-sync remove-device <profile> <name>
+//! gc-tv-sync add-update-key <name>       make a key that reads the phone apps' updates
+//!                                        and nothing else (the phone hub's)
+//! gc-tv-sync remove-update-key <name>
 //! gc-tv-sync admin <profile> <name> on|off   a device's key may use the admin page, or not
 //! gc-tv-sync devices                     list profiles and devices
 //! gc-tv-sync add-profile <profile> [<display name>]
@@ -77,6 +80,26 @@ struct Profile {
 struct Devices {
     profiles: Vec<Profile>,
     devices: Vec<Device>,
+    /// Keys that read the phone apps' updates and nothing else. A list of
+    /// their own, not a mark on a device: a server from before it then knows
+    /// no such key, instead of taking it for a full one.
+    update_keys: Vec<UpdateKey>,
+}
+
+/// A key for the apps' updates only (the phone hub's): no profile, no lists.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct UpdateKey {
+    name: String,
+    key_sha256: String,
+    /// Unix seconds.
+    added: u64,
+}
+
+/// What a request's key may do.
+enum Caller {
+    Device(Device),
+    Updates(UpdateKey),
 }
 
 /// A profile's display name: one line, at most 60 characters.
@@ -163,6 +186,28 @@ impl Devices {
         self.devices.retain(|x| !(x.profile == profile && x.name == name));
         if self.devices.len() == before {
             return Err("no such device".into());
+        }
+        Ok(())
+    }
+
+    /// A new key for updates only (shown once).
+    fn add_update_key(&mut self, name: &str, now: u64) -> Result<String, String> {
+        if !device_ok(name) {
+            return Err("a name is 1 to 64 letters, digits, . - _ or spaces".into());
+        }
+        if self.update_keys.iter().any(|x| x.name == name) {
+            return Err(format!("there is an update key {name:?} already: remove it first"));
+        }
+        let key = new_key().map_err(|e| e.to_string())?;
+        self.update_keys.push(UpdateKey { name: name.into(), key_sha256: key_hash(&key), added: now });
+        Ok(key)
+    }
+
+    fn remove_update_key(&mut self, name: &str) -> Result<(), String> {
+        let before = self.update_keys.len();
+        self.update_keys.retain(|x| x.name != name);
+        if self.update_keys.len() == before {
+            return Err("no such update key".into());
         }
         Ok(())
     }
@@ -273,15 +318,19 @@ fn error(req: Request, status: u16, why: &str, cors: &Option<String>) {
     answer(req, status, &json!({ "error": why }), cors);
 }
 
-/// The device a request's key belongs to.
-fn who(req: &Request, dir: &Path) -> Option<Device> {
+/// Whose key a request carries: a device's, or one for updates only.
+fn who(req: &Request, dir: &Path) -> Option<Caller> {
     let auth = req.headers().iter().find(|h| h.field.equiv("Authorization"))?.value.as_str().to_string();
     let key = auth.strip_prefix("Bearer ")?.trim();
     if key.is_empty() || key.len() > 200 {
         return None;
     }
     let hash = key_hash(key);
-    read_devices(dir).devices.into_iter().find(|d| same(&d.key_sha256, &hash))
+    let all = read_devices(dir);
+    if let Some(d) = all.devices.into_iter().find(|d| same(&d.key_sha256, &hash)) {
+        return Some(Caller::Device(d));
+    }
+    all.update_keys.into_iter().find(|k| same(&k.key_sha256, &hash)).map(Caller::Updates)
 }
 
 /// Keeps a profile's records in `exports/` (before it is removed); the file's name.
@@ -318,7 +367,10 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
         let Some(n) = query_value(&url, "n").filter(|n| nonce_ok(n)) else {
             return error(req, 400, "bad nonce", cors);
         };
-        let mut proofs: Vec<String> = read_devices(dir).devices.iter().map(|d| hello_proof(&d.key_sha256, n)).collect();
+        let mut proofs: Vec<String> = {
+            let all = read_devices(dir);
+            all.devices.iter().map(|d| &d.key_sha256).chain(all.update_keys.iter().map(|k| &k.key_sha256)).map(|k| hello_proof(k, n)).collect()
+        };
         proofs.sort();
         return answer(req, 200, &json!({ "service": "game-companion-tv-sync", "proofs": proofs }), cors);
     }
@@ -337,10 +389,21 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
     if !path.starts_with("/v1/") {
         return error(req, 404, "not found", cors);
     }
-    let Some(device) = who(&req, dir) else {
+    let Some(caller) = who(&req, dir) else {
         // A wrong key waits a little: guessing keys takes for ever.
         std::thread::sleep(Duration::from_millis(400));
         return error(req, 401, "unknown device key", cors);
+    };
+    // The apps' updates: for every key, and all an update key may ask for.
+    if method == Method::Get && (path == "/v1/apps" || path.starts_with("/v1/apps/")) {
+        return app_updates(req, &path, dir, cors);
+    }
+    let device = match caller {
+        Caller::Device(d) => d,
+        Caller::Updates(k) => {
+            println!("update key {}: refused {method} {path:?}", k.name);
+            return error(req, 403, "this key may only read app updates", cors);
+        }
     };
     match (method, path.as_str()) {
         (Method::Get, "/v1/sync") => {
@@ -404,23 +467,6 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
                 }
             }
         }
-        (Method::Get, p) if p.starts_with("/v1/apps/") => {
-            let mut parts = p.trim_start_matches("/v1/apps/").split('/');
-            let (Some(app), Some(what), None) = (parts.next(), parts.next(), parts.next()) else {
-                return error(req, 404, "not found", cors);
-            };
-            if apps::known(app).is_none() {
-                return error(req, 404, "unknown app", cors);
-            }
-            let Some(s) = apps::stored(dir, app) else {
-                return error(req, 404, "no update fetched for this app yet", cors);
-            };
-            match what {
-                "update" => answer(req, 200, &s.answer(), cors),
-                "apk" => send_apk(req, &apps::apk_path(dir, app), cors),
-                _ => error(req, 404, "not found", cors),
-            }
-        }
         (m, p) if p.starts_with("/v1/admin/") => {
             if !device.admin {
                 return error(req, 403, "this key may not manage profiles", cors);
@@ -448,6 +494,29 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
             let s = st.store(&device.profile);
             answer(req, 200, &serde_json::to_value(s.pull(0)).unwrap_or(Value::Null), cors);
         }
+        _ => error(req, 404, "not found", cors),
+    }
+}
+
+/// `GET /v1/apps` (every update held), `/v1/apps/<app>/update` and `/apk`.
+fn app_updates(req: Request, path: &str, dir: &Path, cors: &Option<String>) {
+    if path == "/v1/apps" {
+        let list: Vec<Value> = apps::APPS.iter().filter_map(|(app, _, _)| apps::stored(dir, app)).map(|s| s.answer()).collect();
+        return answer(req, 200, &json!({ "apps": list }), cors);
+    }
+    let mut parts = path.trim_start_matches("/v1/apps/").split('/');
+    let (Some(app), Some(what), None) = (parts.next(), parts.next(), parts.next()) else {
+        return error(req, 404, "not found", cors);
+    };
+    if apps::known(app).is_none() {
+        return error(req, 404, "unknown app", cors);
+    }
+    let Some(s) = apps::stored(dir, app) else {
+        return error(req, 404, "no update fetched for this app yet", cors);
+    };
+    match what {
+        "update" => answer(req, 200, &s.answer(), cors),
+        "apk" => send_apk(req, &apps::apk_path(dir, app), cors),
         _ => error(req, 404, "not found", cors),
     }
 }
@@ -500,6 +569,16 @@ fn field<'a>(body: &'a Value, name: &str) -> &'a str {
     body.get(name).and_then(Value::as_str).unwrap_or("")
 }
 
+/// The address a new key's link names: the admin page's, else the set one.
+fn asked_address(body: &Value) -> String {
+    let address = field(body, "url").trim();
+    if address.starts_with("http://") || address.starts_with("https://") {
+        address.to_string()
+    } else {
+        std::env::var("GC_TV_SYNC_PUBLIC_URL").unwrap_or_default()
+    }
+}
+
 /// A QR code of `text` as an SVG picture.
 fn qr_svg(text: &str) -> String {
     use qrcode::render::svg;
@@ -530,7 +609,8 @@ fn admin(st: &mut State, me: &Device, method: &Method, path: &str, url: &str, bo
                     .collect();
                 list.push(json!({ "id": p.id, "name": p.name, "created": p.created, "records": records, "devices": devices }));
             }
-            Ok(json!({ "profiles": list }))
+            let keys: Vec<Value> = d.update_keys.iter().map(|k| json!({ "name": k.name, "added": k.added })).collect();
+            Ok(json!({ "profiles": list, "updateKeys": keys }))
         }
         (Method::Get, "/v1/admin/apps") => Ok(apps::overview(&dir)),
         (Method::Get, "/v1/admin/gadgetbridge") => Ok(gadgetbridge::overview(&dir)),
@@ -583,11 +663,24 @@ fn admin(st: &mut State, me: &Device, method: &Method, path: &str, url: &str, bo
             }
             let key = d.add_device(profile, name, body.get("admin").and_then(Value::as_bool).unwrap_or(false), now).map_err(bad)?;
             save(&d)?;
-            let address = field(body, "url").trim();
-            let address = if address.starts_with("http://") || address.starts_with("https://") { address.to_string() } else { std::env::var("GC_TV_SYNC_PUBLIC_URL").unwrap_or_default() };
+            let address = asked_address(body);
             let link = (!address.is_empty()).then(|| pairing_link(&address, &key));
             println!("device {profile} / {name} added on the admin page by {}", me.name);
             Ok(json!({ "key": key, "link": link, "qr": link.as_deref().map(qr_svg) }))
+        }
+        (Method::Post, "/v1/admin/update-key/add") => {
+            let name = field(body, "name");
+            let key = d.add_update_key(name, now).map_err(bad)?;
+            save(&d)?;
+            let address = asked_address(body);
+            let link = (!address.is_empty()).then(|| updates_link(&address, &key));
+            println!("update key {name} added on the admin page by {}", me.name);
+            Ok(json!({ "key": key, "link": link, "qr": link.as_deref().map(qr_svg) }))
+        }
+        (Method::Post, "/v1/admin/update-key/remove") => {
+            d.remove_update_key(field(body, "name")).map_err(bad)?;
+            save(&d)?;
+            Ok(json!({ "ok": true }))
         }
         (Method::Post, "/v1/admin/device/remove") => {
             let (profile, name) = (field(body, "profile"), field(body, "name"));
@@ -703,6 +796,24 @@ fn run(args: &[String]) -> Result<(), String> {
             println!("removed");
             Ok(())
         }
+        ["add-update-key", name] => {
+            let mut d = read_devices(&dir);
+            let key = d.add_update_key(name, (now_ms() / 1000) as u64)?;
+            save_devices(&dir, &d).map_err(|e| e.to_string())?;
+            println!("Update key {name:?}: it reads the apps' updates and nothing else (shown only now):\n\n{key}\n");
+            if let Some(url) = std::env::var("GC_TV_SYNC_PUBLIC_URL").ok().filter(|u| !u.is_empty()) {
+                let link = updates_link(&url, &key);
+                println!("For the hub, scan this or copy the line:\n\n{}\n{link}\n", qr(&link));
+            }
+            Ok(())
+        }
+        ["remove-update-key", name] => {
+            let mut d = read_devices(&dir);
+            d.remove_update_key(name)?;
+            save_devices(&dir, &d).map_err(|e| e.to_string())?;
+            println!("removed");
+            Ok(())
+        }
         ["admin", profile, name, on @ ("on" | "off")] => {
             let mut d = read_devices(&dir);
             d.set_admin(profile, name, *on == "on")?;
@@ -717,6 +828,9 @@ fn run(args: &[String]) -> Result<(), String> {
                 for x in d.devices.iter().filter(|x| x.profile == p.id) {
                     println!("\t{}{}", x.name, if x.admin { "\t(admin)" } else { "" });
                 }
+            }
+            for k in &d.update_keys {
+                println!("(updates only)\t{}", k.name);
             }
             Ok(())
         }
@@ -747,7 +861,7 @@ fn run(args: &[String]) -> Result<(), String> {
             println!("{}", serde_json::to_string_pretty(&load_store(&dir, profile).pull(0)).unwrap_or_default());
             Ok(())
         }
-        _ => Err("usage: gc-tv-sync [serve | add-device <profile> <name> [--url <address>] [--admin] | remove-device <profile> <name> | admin <profile> <name> on|off | devices | add-profile <profile> [<display name>] | rename-profile <profile> <display name> | remove-profile <profile> --yes | export <profile>]".into()),
+        _ => Err("usage: gc-tv-sync [serve | add-device <profile> <name> [--url <address>] [--admin] | remove-device <profile> <name> | add-update-key <name> | remove-update-key <name> | admin <profile> <name> on|off | devices | add-profile <profile> [<display name>] | rename-profile <profile> <display name> | remove-profile <profile> --yes | export <profile>]".into()),
     }
 }
 
@@ -760,6 +874,12 @@ fn encode(s: &str) -> String {
 /// `gctvsync://add?url=<encoded address>&key=<key>`.
 fn pairing_link(url: &str, key: &str) -> String {
     format!("gctvsync://add?url={}&key={key}", encode(url.trim().trim_end_matches('/')))
+}
+
+/// The same for a key that reads updates only: a scheme of its own, so no
+/// app that syncs lists takes it.
+fn updates_link(url: &str, key: &str) -> String {
+    format!("gcupdates://add?url={}&key={key}", encode(url.trim().trim_end_matches('/')))
 }
 
 /// A QR code of `text` in Unicode blocks for the terminal.
@@ -827,6 +947,110 @@ mod tests {
         let d: Devices = serde_json::from_str(old).unwrap();
         assert!(!d.devices[0].admin);
         assert_eq!(d.all_profiles()[0].id, "mn");
+    }
+
+    /// A running server for a test: asks it over TCP.
+    struct Live {
+        server: Arc<Server>,
+        port: u16,
+        dir: PathBuf,
+    }
+
+    impl Live {
+        fn new(dir: PathBuf) -> Live {
+            let server = Arc::new(Server::http("127.0.0.1:0").unwrap());
+            let port = server.server_addr().to_ip().unwrap().port();
+            let state = Arc::new(Mutex::new(State { dir: dir.clone(), stores: HashMap::new(), purged: HashMap::new() }));
+            for _ in 0..2 {
+                let (server, state, dir) = (server.clone(), state.clone(), dir.clone());
+                std::thread::spawn(move || {
+                    while let Ok(req) = server.recv() {
+                        handle(req, &state, &dir, &None);
+                    }
+                });
+            }
+            Live { server, port, dir }
+        }
+
+        fn ask(&self, method: &str, path: &str, key: &str, body: &str) -> (u16, String) {
+            let mut c = std::net::TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+            write!(c, "{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nAuthorization: Bearer {key}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+            let mut text = String::new();
+            c.read_to_string(&mut text).unwrap();
+            (text.split(' ').nth(1).unwrap().parse().unwrap(), text)
+        }
+    }
+
+    impl Drop for Live {
+        fn drop(&mut self) {
+            self.server.unblock();
+            self.server.unblock();
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    #[test]
+    fn an_update_key_reads_updates_and_nothing_else() {
+        let dir = std::env::temp_dir().join(format!("gc-tv-sync-keys-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut d = Devices::default();
+        let admin = d.add_device("mn", "pc", true, 1).unwrap();
+        let phone = d.add_device("mn", "phone", false, 1).unwrap();
+        let hub = d.add_update_key("Hub", 1).unwrap();
+        assert!(d.add_update_key("Hub", 1).is_err(), "a name once");
+        assert!(d.add_update_key("bad\nname", 1).is_err());
+        save_devices(&dir, &d).unwrap();
+        fs::create_dir_all(dir.join("apps/tv")).unwrap();
+        fs::write(dir.join("apps/tv/app.apk"), "APK-CONTENT").unwrap();
+        fs::write(dir.join("apps/tv/update.json"), r#"{"app":"tv","versionCode":7,"versionName":"0.7","size":11,"sha256":"ab"}"#).unwrap();
+        let live = Live::new(dir);
+
+        for key in [&hub, &phone] {
+            let (code, text) = live.ask("GET", "/v1/apps", key, "");
+            assert!(code == 200 && text.contains("\"versionCode\":7"), "{text}");
+            assert_eq!(live.ask("GET", "/v1/apps/tv/update", key, "").0, 200);
+            assert!(live.ask("GET", "/v1/apps/tv/apk", key, "").1.ends_with("APK-CONTENT"));
+        }
+        // Everything else says no, whatever the method or spelling.
+        for (method, path) in [
+            ("GET", "/v1/sync?since=0"),
+            ("POST", "/v1/sync"),
+            ("GET", "/v1/me"),
+            ("GET", "/v1/export"),
+            ("PUT", "/v1/gadgetbridge/db"),
+            ("GET", "/v1/admin/profiles"),
+            ("GET", "/v1/admin/gadgetbridge"),
+            ("GET", "/v1/admin/export?profile=mn"),
+            ("POST", "/v1/admin/device/add"),
+            ("POST", "/v1/admin/update-key/add"),
+            ("POST", "/v1/admin/update-key/remove"),
+            ("POST", "/v1/admin/apps/fetch"),
+            ("POST", "/v1/apps/tv/update"),
+            ("DELETE", "/v1/apps/tv/apk"),
+            ("GET", "/v1/appsx"),
+            ("GET", "/v1/nothing"),
+        ] {
+            assert_eq!(live.ask(method, path, &hub, "{}").0, 403, "{method} {path}");
+        }
+        // Nothing beside the apps' folder comes out by a crafted path.
+        for path in ["/v1/apps/../devices.json", "/v1/apps/../../devices.json", "/v1/apps/%2e%2e/devices.json", "/v1/apps/tv/../../devices.json", "/v1/apps/tv/app.apk", "/v1/apps//update"] {
+            let (code, text) = live.ask("GET", path, &hub, "");
+            assert!(code == 404 && !text.contains("key_sha256"), "{path}: {text}");
+        }
+        assert_eq!(live.ask("GET", "/v1/apps", "wrong", "").0, 401);
+        assert_eq!(live.ask("GET", "/v1/me", &phone, "").0, 200, "a device's key works as before");
+
+        // The home check answers for it too.
+        let nonce = "0123456789abcdef0123456789abcdef";
+        assert!(live.ask("GET", &format!("/v1/hello?n={nonce}"), "", "").1.contains(&hello_proof(&key_hash(&hub), nonce)));
+
+        // Made and taken away on the admin page, by an admin only.
+        assert_eq!(live.ask("POST", "/v1/admin/update-key/add", &phone, r#"{"name":"X"}"#).0, 403);
+        let (code, text) = live.ask("POST", "/v1/admin/update-key/add", &admin, r#"{"name":"Second","url":"http://unraid:8765"}"#);
+        assert!(code == 200 && text.contains("gcupdates://add?url=http%3A%2F%2Funraid%3A8765&key="), "{text}");
+        assert!(live.ask("GET", "/v1/admin/profiles", &admin, "").1.contains("Second"));
+        assert_eq!(live.ask("POST", "/v1/admin/update-key/remove", &admin, r#"{"name":"Hub"}"#).0, 200);
+        assert_eq!(live.ask("GET", "/v1/apps", &hub, "").0, 401, "a removed key is out at once");
     }
 
     #[test]

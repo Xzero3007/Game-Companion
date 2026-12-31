@@ -68,6 +68,7 @@ async function load() {
     const data = await call("GET", "/v1/admin/profiles");
     showError("");
     $("profiles").replaceChildren(...data.profiles.map(profilePanel));
+    showUpdateKeys(data.updateKeys || []);
     loadApps();
     loadGadgetbridge();
   } catch (e) {
@@ -84,7 +85,7 @@ async function loadApps() {
       ? (data.running ? "Looking on GitHub…" : "Looked for every 30 minutes.")
       : "Off: set GC_TV_SYNC_GITHUB_TOKEN (a read-only token for the phone apps' repo) in the container's settings.";
     $("apps").replaceChildren(...data.apps.map((a) => el("li", {},
-      el("span", { class: "name" }, a.app === "tv" ? "TV" : a.app === "micik" ? "Micik" : a.app === "kartal" ? "Kartal" : a.app === "gadgetbridge" ? "Gadgetbridge" : a.app),
+      el("span", { class: "name" }, a.app === "tv" ? "TV" : a.app === "micik" ? "Micik" : a.app === "kartal" ? "Kartal" : a.app === "gadgetbridge" ? "Gadgetbridge" : ({ aufgaben: "Aufgaben", hub: "Hub", ki: "KI", uebersetzer: "Übersetzer" })[a.app] || a.app),
       el("span", {}, a.versionCode ? a.versionName + " (" + a.versionCode + ")" : "nothing fetched yet"),
       el("span", { class: "small" }, a.fetched ? "fetched " + date(a.fetched) : ""),
       el("span", { class: "small" }, a.tried ? "looked " + new Date(a.tried * 1000).toLocaleTimeString() : ""),
@@ -94,6 +95,18 @@ async function loadApps() {
   } catch (e) {
     $("apps-note").textContent = e.message;
   }
+}
+
+// Keys that read the apps' updates and nothing else.
+function showUpdateKeys(keys) {
+  $("update-keys").replaceChildren(...keys.map((k) => el("li", {},
+    el("span", { class: "name" }, k.name),
+    el("span", { class: "tag" }, "UPDATES ONLY"),
+    el("span", { class: "small" }, date(k.added)),
+    el("span", { class: "actions" },
+      el("button", { type: "button", class: "danger", on: { click: () => act("POST", "/v1/admin/update-key/remove", { name: k.name }) } }, "Remove")),
+  )));
+  if (!keys.length) $("update-keys").append(el("li", { class: "small" }, "No update keys yet."));
 }
 
 function megabytes(bytes) {
@@ -139,11 +152,11 @@ async function act(method, path, body) {
   }
 }
 
-function pairBox(device, r, done) {
+function pairBox(device, r, done, hint) {
   const parts = [
     el("div", { class: "text" },
       el("h2", {}, "NEW KEY FOR " + device.toUpperCase()),
-      el("p", { class: "hint" }, "Shown only now. On the phone, scan the code. In Game Companion, paste the address and the key (Settings → Streams → Sync)."),
+      el("p", { class: "hint" }, hint || "Shown only now. On the phone, scan the code. In Game Companion, paste the address and the key (Settings → Streams → Sync)."),
       el("div", { class: "small" }, "Key"),
       el("code", {}, r.key),
       r.link ? el("div", { class: "small" }, "Pairing link") : null,
@@ -248,6 +261,7 @@ $("signout").addEventListener("click", () => {
   key = "";
   try { sessionStorage.removeItem("gc-tv-sync-key"); } catch (_) {}
   $("profiles").replaceChildren();
+  $("new-update-key-box").replaceChildren();
   $("app").hidden = true;
   $("signout").hidden = true;
   $("signin").hidden = false;
@@ -258,6 +272,17 @@ $("new-profile").addEventListener("submit", async (e) => {
   const f = e.target;
   const r = await act("POST", "/v1/admin/profile/add", { id: f.elements.namedItem("id").value.trim(), name: f.elements.namedItem("name").value.trim() });
   if (r) f.reset();
+});
+
+$("new-update-key").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const name = f.elements.namedItem("name").value.trim();
+  const r = await act("POST", "/v1/admin/update-key/add", { name, url: $("address").value.trim() });
+  if (!r || !r.key) return;
+  f.reset();
+  const box = $("new-update-key-box");
+  box.replaceChildren(pairBox(name, r, () => box.replaceChildren(), "Shown only now. For the hub app on the phone. It reads app updates and nothing else."));
 });
 
 $("address").value = location.origin;
