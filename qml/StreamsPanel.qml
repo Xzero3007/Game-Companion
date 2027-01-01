@@ -1045,6 +1045,7 @@ Panel {
         // A new group for a channel (from its menu).
         Row {
             visible: panel.groupFor !== null
+            enabled: visible
             width: parent.width
             spacing: 8
             Field { id: newGroup; width: parent.width - groupOk.width - groupCancel.width - 16; placeholder: "New group for " + (panel.groupFor ? panel.groupFor.name : ""); onAccepted: groupOk.clicked() }
@@ -1062,6 +1063,7 @@ Panel {
         // A new playlist, named, for a video (from its menu).
         Row {
             visible: panel.listFor !== null
+            enabled: visible
             width: parent.width
             spacing: 8
             Field { id: newListFor; width: parent.width - listForOk.width - listForCancel.width - 16; placeholder: "Name of the new playlist"
@@ -1124,6 +1126,7 @@ Panel {
             }
             Row {
                 visible: panel.naming
+                enabled: visible
                 width: parent.width
                 spacing: 8
                 Field { id: newList; width: parent.width - listOk.width - listCancel.width - 16; placeholder: "The new playlist's name"; onAccepted: listOk.clicked() }
@@ -1166,6 +1169,7 @@ Panel {
             }
             Row {
                 visible: panel.renaming
+                enabled: visible
                 width: parent.width
                 spacing: 8
                 Field { id: renameField; width: parent.width - renameOk.width - renameCancel.width - 16; placeholder: "Name"; onAccepted: renameOk.clicked() }

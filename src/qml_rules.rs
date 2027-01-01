@@ -230,3 +230,23 @@ fn a_new_playlist_is_named_by_the_person() {
     assert!(qml("StreamsPanel.qml").contains("listFor = w; newListFor.text = \"\""), "a video's menu asks for the name");
     assert!(qml("StreamsPanel.qml").contains("if (kind === \"card\")"), "a playlist's card has a menu with Delete");
 }
+
+/// A closed text field lets the keys go. Qt leaves the keyboard focus with
+/// an item that is only hidden, so the video window's keys were dead once
+/// its name box had been open (MN, 2027-01-01: "kann keine short cuts
+/// mehr"), and Enter could make a list a second time.
+#[test]
+fn a_closed_text_field_lets_the_keys_go() {
+    let video = qml("VideoWindow.qml");
+    let at = video.find("id: newListBox").expect("the name box");
+    let field = at + video[at..].find("TextInput {").expect("its field");
+    assert!(video[at..field].contains("enabled: visible"), "the name box keeps the keys when closed");
+    assert_eq!(video.matches("TextInput {").count(), 1, "a new field in the video window: guard it here too");
+    assert!(qml("VideoDescription.qml").contains("enabled: visible"), "the description keeps the keys when closed");
+    let streams = qml("StreamsPanel.qml");
+    for row in ["panel.groupFor !== null", "panel.listFor !== null", "panel.naming", "panel.renaming"] {
+        let line = format!("visible: {row}\n");
+        let after = streams.find(&line).expect(row) + line.len();
+        assert_eq!(streams[after..].lines().next().map(str::trim), Some("enabled: visible"), "{row}");
+    }
+}

@@ -1849,6 +1849,10 @@ Item {
             video = ""
         }
         visible: false
+        // Hidden, an item keeps the keys; only disabled it lets them go.
+        // Without this the player's keys were dead once the box had been
+        // open (MN, 2027-01-01, 0.8.166).
+        enabled: visible
         z: 31
         anchors.right: parent.right
         anchors.rightMargin: 36

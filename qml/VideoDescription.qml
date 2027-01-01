@@ -39,6 +39,8 @@ Rectangle {
     }
 
     visible: !!video
+    // Closed, its text lets the keys go (see newListBox in VideoWindow).
+    enabled: visible
     color: Theme.menu()
     border.color: Theme.divider
 
