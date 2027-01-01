@@ -216,3 +216,17 @@ fn the_video_picture_pauses_on_a_click_and_jumps_on_a_double_click() {
     assert!(src.contains("anchors.topMargin: win.compact ? 0 : -12"), "the seek bar's hit area is 28 px");
     assert!(src.contains("height: timeLine.hot ? 14 : 10"), "the seek bar is 10 px, 14 under the pointer");
 }
+
+/// A new playlist gets the name the person types, never a made-up
+/// "Playlist 17" (MN, 2027-01-01: "+new playlist gibt mir diese generischen
+/// listen"); a playlist's card can be deleted from its right-click menu.
+#[test]
+fn a_new_playlist_is_named_by_the_person() {
+    for file in ["VideoWindow.qml", "StreamsPanel.qml"] {
+        let src = qml(file);
+        assert!(!src.contains("Library.create(\"Playlist "), "{file} makes a generic playlist");
+    }
+    assert!(qml("VideoWindow.qml").contains("newListBox.start(json)"), "the video window asks for the name");
+    assert!(qml("StreamsPanel.qml").contains("listFor = w; newListFor.text = \"\""), "a video's menu asks for the name");
+    assert!(qml("StreamsPanel.qml").contains("if (kind === \"card\")"), "a playlist's card has a menu with Delete");
+}

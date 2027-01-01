@@ -187,6 +187,7 @@ Overlay {
             youtubeVideo.item = { kind: "youtube", id: q[0].id, title: q[0].title, name: q[0].channel, video: q[0], queue: q, index: 0, through: false, loop: false, playlist: "" }
             if (demo.indexOf("upnextlist") >= 0) Qt.callLater(youtubeVideo.openUpNext)
             if (demo.indexOf("sharemenu") >= 0) Qt.callLater(youtubeVideo.openShare)
+            if (demo.indexOf("newlist") >= 0) Qt.callLater(youtubeVideo.openNewList)
             if (demo.indexOf("nextnote") >= 0) { youtubeVideo.nextItem = youtubeVideo.queued(1); youtubeVideo.nextNote = "NEXT: " + q[1].title }
         }
         if (nativeWindow.testVideo.length > 0) Qt.callLater(() => twitchVideo.playFile(nativeWindow.testVideo))
