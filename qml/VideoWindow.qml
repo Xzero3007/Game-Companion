@@ -1065,7 +1065,7 @@ Item {
         onPointChanged: win.pointerMoved(point.scenePosition)
     }
     readonly property bool anyPicker: qualityPicker.open || opacityPicker.open || audioPicker.open || subtitlePicker.open
-        || speedPicker.open || chapterPicker.open || playlistPicker.open || sharePicker.open || upNextPicker.open
+        || speedPicker.open || chapterPicker.open || playlistPicker.open || sharePicker.open || upNextPicker.open || newListBox.visible
     readonly property bool barsWanted: (pointerOn.hovered && !pointerIdle) || anyPicker || peekTimer.running
     onBarsWantedChanged: if (!barsWanted) barsLinger.restart()
     Timer { id: barsLinger; interval: 700 }
@@ -1188,9 +1188,10 @@ Item {
     onShowBarsChanged: if (!showBars) closePickers()
     function openUpNext() { closePickers(); upNextPicker.open = true }
     function openShare() { closePickers(); sharePicker.open = true }
+    function openNewList() { closePickers(); newListBox.start(videoJson()) }
     function closePickers() {
         qualityPicker.open = false; opacityPicker.open = false; audioPicker.open = false; subtitlePicker.open = false
-        speedPicker.open = false; chapterPicker.open = false; playlistPicker.open = false; sharePicker.open = false; upNextPicker.open = false
+        speedPicker.open = false; chapterPicker.open = false; playlistPicker.open = false; sharePicker.open = false; upNextPicker.open = false; if (newListBox.visible) newListBox.done(false)
     }
     /// The chapter at a time ("" none).
     function chapterAt(t) {
@@ -1823,13 +1824,95 @@ Item {
         onChosen: (id) => {
             if (!win.item) return
             const json = win.videoJson()
-            if (id === "new") {
-                const pid = Library.create("Playlist " + (JSON.parse(Library.playlists).length + 1))
-                if (pid) Library.addTo(pid, json)
-            } else if (id.indexOf("to:") === 0) {
+            // Named first (MN, 2027-01-01: no generic "Playlist 17").
+            if (id === "new") { newListBox.start(json) }
+            else if (id.indexOf("to:") === 0) {
                 const pid = id.slice(3)
                 if (JSON.parse(Library.mark(win.item.id)).lists.indexOf(pid) >= 0) Library.removeFrom(pid, win.item.id)
                 else Library.addTo(pid, json)
+            }
+        }
+    }
+    // A new playlist's name, then the video goes in: Enter makes it, Esc
+    // or a click beside leaves it.
+    Rectangle {
+        id: newListBox
+        property string video: ""
+        function start(json) { video = json; newListName.text = ""; visible = true; newListName.forceActiveFocus() }
+        function done(make) {
+            const name = newListName.text.trim()
+            if (make && name && video) {
+                const pid = Library.create(name)
+                if (pid) { Library.addTo(pid, video); win.say("ADDED TO " + name.toUpperCase()) }
+            }
+            visible = false
+            video = ""
+        }
+        visible: false
+        z: 31
+        anchors.right: parent.right
+        anchors.rightMargin: 36
+        y: win.compact ? win.overY(height) : 36
+        width: Math.min(300, win.width - 48)
+        height: 72
+        color: Theme.menu()
+        border.color: Theme.divider
+        Rectangle {
+            x: 10; y: 10
+            width: parent.width - 20
+            height: 28
+            color: "#1b1a20"
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: newListName.activeFocus ? Theme.accent() : Theme.edge }
+            TextInput {
+                id: newListName
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                verticalAlignment: TextInput.AlignVCenter
+                color: Theme.text()
+                selectionColor: Theme.accent()
+                selectedTextColor: "#0c0c0f"
+                font.family: Theme.body
+                font.pixelSize: 13
+                maximumLength: 80
+                clip: true
+                onAccepted: newListBox.done(true)
+                Keys.onEscapePressed: newListBox.done(false)
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: newListName.text.length === 0
+                    text: "Name of the new playlist"
+                    color: Theme.dim()
+                    font: newListName.font
+                }
+                Accessible.name: "Name of the new playlist"
+            }
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            y: 44
+            spacing: 14
+            Repeater {
+                model: [{ id: "cancel", name: "CANCEL" }, { id: "make", name: "CREATE" }]
+                delegate: Text {
+                    required property var modelData
+                    text: modelData.name
+                    color: modelData.id === "make" && newListName.text.trim().length === 0 ? Theme.dim() : modelData.id === "make" ? Theme.accent() : Theme.muted()
+                    font.family: Theme.display
+                    font.pixelSize: 12
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1
+                    PressArea {
+                        target: null
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: newListBox.done(parent.modelData.id === "make")
+                    }
+                    Accessible.role: Accessible.Button
+                    Accessible.name: modelData.name
+                }
             }
         }
     }
