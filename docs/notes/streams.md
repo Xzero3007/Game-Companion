@@ -552,3 +552,7 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   it and puts the video in; it used to make "Playlist N" at once. Right
   click on a playlist's card or row in the overview: Open, Rename, Copy all
   links, Delete… (rename and delete are confirmed in the list's header).
+- A hidden item keeps the keyboard focus in Qt (only `enabled: false` takes
+  it): after "+ New playlist" had been open, its closed field swallowed all
+  player keys (0.8.166, MN 2027-01-01). Every box with a text field gets
+  `enabled: visible`; rule test `a_closed_text_field_lets_the_keys_go`.
