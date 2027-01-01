@@ -85,19 +85,22 @@ async function loadApps() {
       ? (data.running ? "Looking on GitHub…" : "Looked for every 30 minutes.")
       : "Off: set GC_TV_SYNC_GITHUB_TOKEN (a read-only token for the phone apps' repo) in the container's settings.";
     $("apps").replaceChildren(...data.apps.map((a) => el("li", {},
-      el("span", { class: "name" }, a.app === "tv" ? "TV" : a.app === "micik" ? "Micik" : a.app === "kartal" ? "Kartal" : a.app === "gadgetbridge" ? "Gadgetbridge" : ({ aufgaben: "Aufgaben", hub: "Hub", ki: "KI", uebersetzer: "Übersetzer" })[a.app] || a.app),
+      el("span", { class: "name" }, a.app === "tv" ? "TV" : a.app === "micik" ? "Micik" : a.app === "kartal" ? "Kartal" : a.app === "gadgetbridge" ? "Gadgetbridge" : ({ aufgaben: "Aufgaben", hub: "Hub", ki: "KI", uebersetzer: "Übersetzer", wobinich: "Wo bin ich?" })[a.app] || a.app),
       el("span", {}, a.versionCode ? a.versionName + " (" + a.versionCode + ")" : "nothing fetched yet"),
       el("span", { class: "small" }, a.fetched ? "fetched " + date(a.fetched) : ""),
       el("span", { class: "small" }, a.tried ? "looked " + new Date(a.tried * 1000).toLocaleTimeString() : ""),
       a.error ? el("span", { class: "error" }, a.error) : null,
     )));
+    $("maps-note").textContent = data.maps === null
+      ? "Maps: no folder. Mount the maps' public folder read-only as /karten."
+      : "Maps for \"Wo bin ich?\": " + data.maps + (data.maps === 1 ? " region." : " regions.");
     if (data.running) setTimeout(loadApps, 3000);
   } catch (e) {
     $("apps-note").textContent = e.message;
   }
 }
 
-// Keys that read the apps' updates and nothing else.
+// Keys that read the apps' updates and the maps, nothing else.
 function showUpdateKeys(keys) {
   $("update-keys").replaceChildren(...keys.map((k) => el("li", {},
     el("span", { class: "name" }, k.name),
@@ -282,7 +285,7 @@ $("new-update-key").addEventListener("submit", async (e) => {
   if (!r || !r.key) return;
   f.reset();
   const box = $("new-update-key-box");
-  box.replaceChildren(pairBox(name, r, () => box.replaceChildren(), "Shown only now. For the hub app on the phone. It reads app updates and nothing else."));
+  box.replaceChildren(pairBox(name, r, () => box.replaceChildren(), "Shown only now. For the hub app on the phone. It reads app updates and the maps, nothing else."));
 });
 
 $("address").value = location.origin;

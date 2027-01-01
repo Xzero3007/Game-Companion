@@ -23,3 +23,5 @@ services:
       # GC_TV_SYNC_PUBLIC_URL: "https://unraid.your-tailnet.ts.net:8443"
     volumes:
       - /mnt/user/appdata/gc-tv-sync:/data
+      # The maps of "Wo bin ich?", only to read:
+      # - /mnt/user/appdata/wo-bin-ich/public:/karten:ro

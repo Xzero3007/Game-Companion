@@ -80,7 +80,7 @@ struct Profile {
 struct Devices {
     profiles: Vec<Profile>,
     devices: Vec<Device>,
-    /// Keys that read the phone apps' updates and nothing else. A list of
+    /// Keys that read the phone apps' updates and the maps, nothing else. A list of
     /// their own, not a mark on a device: a server from before it then knows
     /// no such key, instead of taking it for a full one.
     update_keys: Vec<UpdateKey>,
@@ -449,11 +449,15 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
     if method == Method::Get && (path == "/v1/apps" || path.starts_with("/v1/apps/")) {
         return app_updates(req, &path, dir, &caller, cors);
     }
+    // The map files of "Wo bin ich?" (MN, 2027-01-01): for the same keys, and only read.
+    if method == Method::Get && (path == "/v1/maps" || path.starts_with("/v1/maps/")) {
+        return map_files(req, &path, &maps_dir(), &caller, cors);
+    }
     let device = match caller {
         Caller::Device(d) => d,
         Caller::Updates(k) => {
             println!("update key {}: refused {method} {path:?}", k.name);
-            return error(req, 403, "this key may only read app updates", cors);
+            return error(req, 403, "this key may only read app updates and maps", cors);
         }
     };
     match (method, path.as_str()) {
@@ -554,17 +558,7 @@ fn app_updates(req: Request, path: &str, dir: &Path, caller: &Caller, cors: &Opt
     if path == "/v1/apps" {
         let list: Vec<Value> = apps::APPS.iter().filter_map(|(app, _, _)| apps::stored(dir, app)).map(|s| s.answer()).collect();
         let body = json!({ "apps": list });
-        // Asked with a proof: the list comes with one too (the APKs' checksums are in it).
-        if let (Some([challenge, nonce, _]), Caller::Updates(k)) = (proof_of(&req), caller) {
-            let text = body.to_string();
-            let r = Response::from_string(text.as_str())
-                .with_header(header("Content-Type", "application/json"))
-                .with_header(header("Cache-Control", "no-store"))
-                .with_header(header("X-Proof", &answer_proof(&k.key_sha256, &challenge, &nonce, text.as_bytes())));
-            let _ = req.respond(r);
-            return;
-        }
-        return answer(req, 200, &body, cors);
+        return proven(req, caller, body.to_string().into_bytes(), cors);
     }
     let mut parts = path.trim_start_matches("/v1/apps/").split('/');
     let (Some(app), Some(what), None) = (parts.next(), parts.next(), parts.next()) else {
@@ -578,18 +572,72 @@ fn app_updates(req: Request, path: &str, dir: &Path, caller: &Caller, cors: &Opt
     };
     match what {
         "update" => answer(req, 200, &s.answer(), cors),
-        "apk" => send_apk(req, &apps::apk_path(dir, app), cors),
+        "apk" => send_file(req, &apps::apk_path(dir, app), "application/vnd.android.package-archive", "no update fetched for this app yet", cors),
         _ => error(req, 404, "not found", cors),
     }
 }
 
-/// Sends an APK, whole or the asked range.
-fn send_apk(req: Request, path: &Path, cors: &Option<String>) {
-    let Ok(mut f) = fs::File::open(path) else { return error(req, 404, "no update fetched for this app yet", cors) };
+/// A JSON list. Asked with a proof, it comes with one too (the files' checksums are in it).
+fn proven(req: Request, caller: &Caller, text: Vec<u8>, cors: &Option<String>) {
+    let mut headers = vec![header("Content-Type", "application/json"), header("Cache-Control", "no-store")];
+    if let (Some([challenge, nonce, _]), Caller::Updates(k)) = (proof_of(&req), caller) {
+        headers.push(header("X-Proof", &answer_proof(&k.key_sha256, &challenge, &nonce, &text)));
+    } else if let Some(origin) = cors {
+        headers.push(header("Access-Control-Allow-Origin", origin));
+    }
+    let n = text.len();
+    let _ = req.respond(Response::new(tiny_http::StatusCode(200), headers, std::io::Cursor::new(text), Some(n), None).with_chunked_threshold(usize::MAX));
+}
+
+/// Where the packager of "Wo bin ich?" publishes its files, mounted read-only.
+fn maps_dir() -> PathBuf {
+    std::env::var_os("GC_TV_SYNC_MAPS").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| "/karten".into())
+}
+
+const MAP_FILES: [&str; 3] = ["map.pmtiles", "routing.tar", "search.sqlite"];
+/// The list at most this big.
+const MAX_MAP_LIST: u64 = 1024 * 1024;
+
+fn map_list(maps: &Path) -> Option<Vec<u8>> {
+    let mut text = Vec::new();
+    fs::File::open(maps.join("manifest.json")).ok()?.take(MAX_MAP_LIST + 1).read_to_end(&mut text).ok()?;
+    (text.len() as u64 <= MAX_MAP_LIST).then_some(text)
+}
+
+/// How many regions the list has, for the admin page; none = no map folder.
+fn map_regions(maps: &Path) -> Option<usize> {
+    serde_json::from_slice::<Value>(&map_list(maps)?).ok()?.get("regions")?.as_object().map(|r| r.len())
+}
+
+/// `GET /v1/maps` (manifest.json as it is) and `/v1/maps/<region>/<file>`: three file names, nothing else of the folder.
+fn map_files(req: Request, path: &str, maps: &Path, caller: &Caller, cors: &Option<String>) {
+    if path == "/v1/maps" {
+        return match map_list(maps) {
+            Some(text) => proven(req, caller, text, cors),
+            None => error(req, 404, "this server has no maps", cors),
+        };
+    }
+    let Some((region, file)) = path.trim_start_matches("/v1/maps/").split_once('/') else {
+        return error(req, 404, "not found", cors);
+    };
+    let region_ok = (1..=40).contains(&region.len()) && region.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_');
+    if !region_ok || !MAP_FILES.contains(&file) {
+        return error(req, 404, "not found", cors);
+    }
+    send_file(req, &maps.join(region).join(file), "application/octet-stream", "this server has no such map", cors)
+}
+
+/// Sends a file, whole or the asked range.
+fn send_file(req: Request, path: &Path, kind: &str, missing: &str, cors: &Option<String>) {
+    // A regular file only: no folder, and no link out of the folder it lies in.
+    if !fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
+        return error(req, 404, missing, cors);
+    }
+    let Ok(mut f) = fs::File::open(path) else { return error(req, 404, missing, cors) };
     let len = f.metadata().map(|m| m.len()).unwrap_or(0);
     let asked = req.headers().iter().find(|h| h.field.equiv("Range")).map(|h| h.value.as_str().to_string());
     let mut headers = vec![
-        header("Content-Type", "application/vnd.android.package-archive"),
+        header("Content-Type", kind),
         header("Accept-Ranges", "bytes"),
         header("Cache-Control", "no-store"),
     ];
@@ -611,10 +659,10 @@ fn send_apk(req: Request, path: &Path, cors: &Option<String>) {
     };
     use std::io::{Seek, SeekFrom};
     if f.seek(SeekFrom::Start(start)).is_err() {
-        return error(req, 500, "could not read the APK", cors);
+        return error(req, 500, "could not read the file", cors);
     }
     let body = f.take(count);
-    let _ = req.respond(Response::new(tiny_http::StatusCode(status), headers, body, Some(count as usize), None));
+    let _ = req.respond(Response::new(tiny_http::StatusCode(status), headers, body, Some(count as usize), None).with_chunked_threshold(usize::MAX));
 }
 
 /// The admin page's files.
@@ -674,7 +722,11 @@ fn admin(st: &mut State, me: &Device, method: &Method, path: &str, url: &str, bo
             let keys: Vec<Value> = d.update_keys.iter().map(|k| json!({ "name": k.name, "added": k.added })).collect();
             Ok(json!({ "profiles": list, "updateKeys": keys }))
         }
-        (Method::Get, "/v1/admin/apps") => Ok(apps::overview(&dir)),
+        (Method::Get, "/v1/admin/apps") => {
+            let mut all = apps::overview(&dir);
+            all["maps"] = json!(map_regions(&maps_dir()));
+            Ok(all)
+        }
         (Method::Get, "/v1/admin/gadgetbridge") => Ok(gadgetbridge::overview(&dir)),
         (Method::Post, "/v1/admin/apps/fetch") => {
             if apps::token().is_none() {
@@ -862,7 +914,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let mut d = read_devices(&dir);
             let key = d.add_update_key(name, (now_ms() / 1000) as u64)?;
             save_devices(&dir, &d).map_err(|e| e.to_string())?;
-            println!("Update key {name:?}: it reads the apps' updates and nothing else (shown only now):\n\n{key}\n");
+            println!("Update key {name:?}: it reads the apps' updates and the maps, nothing else (shown only now):\n\n{key}\n");
             if let Some(url) = std::env::var("GC_TV_SYNC_PUBLIC_URL").ok().filter(|u| !u.is_empty()) {
                 let link = updates_link(&url, &key);
                 println!("For the hub, scan this or copy the line:\n\n{}\n{link}\n", qr(&link));
@@ -1162,6 +1214,58 @@ mod tests {
         for path in ["/v1/me", "/v1/sync", "/v1/admin/profiles"] {
             assert_eq!(live.ask_as("GET", path, &proof(&hub, &challenge(), path), "").0, 403, "{path}");
         }
+    }
+
+    #[test]
+    fn maps_are_read_with_a_proof_and_nothing_beside_them() {
+        let dir = std::env::temp_dir().join(format!("gc-tv-sync-maps-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut d = Devices::default();
+        let hub = d.add_update_key("Hub", 1).unwrap();
+        let admin = d.add_device("mn", "pc", true, 1).unwrap();
+        save_devices(&dir, &d).unwrap();
+        let maps = dir.join("karten");
+        // Only this test reads the variable.
+        std::env::set_var("GC_TV_SYNC_MAPS", &maps);
+        let live = Live::new(dir.clone());
+        assert_eq!(live.ask("GET", "/v1/maps", &hub, "").0, 404, "no folder, no maps");
+        assert!(live.ask("GET", "/v1/admin/apps", &admin, "").1.contains("\"maps\":null"));
+        fs::create_dir_all(maps.join("koeln/map.pmtiles.d")).unwrap();
+        let list = "{\"schema\": 1,\n \"regions\": {\"koeln\": {\"name\": \"K\u{f6}ln\"}}}";
+        fs::write(maps.join("manifest.json"), list).unwrap();
+        fs::write(maps.join("koeln/map.pmtiles"), "0123456789").unwrap();
+        fs::write(maps.join("koeln/addresses.json"), "{}").unwrap();
+        fs::write(maps.join("secret.txt"), "SECRET").unwrap();
+        std::os::unix::fs::symlink(maps.join("secret.txt"), maps.join("koeln/routing.tar")).unwrap();
+
+        let n = "0123456789abcdef0123456789abcdef";
+        let proof = |path: &str| {
+            let text = live.ask_as("GET", &format!("/v1/hello?n={n}&c=1"), "", "").1;
+            let v: Value = serde_json::from_str(text.split_once("\r\n\r\n").unwrap().1).unwrap();
+            let c = v["challenge"].as_str().unwrap().to_string();
+            (format!("Proof {c}.{n}.{}", update_proof(&key_hash(&hub), &c, n, path)), c)
+        };
+        let (p, c) = proof("/v1/maps");
+        let text = live.ask_as("GET", "/v1/maps", &p, "").1;
+        let (head, body) = text.split_once("\r\n\r\n").unwrap();
+        assert_eq!(body, list, "byte for byte");
+        assert!(head.contains(&answer_proof(&key_hash(&hub), &c, n, list.as_bytes())), "{head}");
+        assert_eq!(live.ask_as("GET", "/v1/maps", &p, "").0, 401, "once only");
+
+        let file = "/v1/maps/koeln/map.pmtiles";
+        assert!(live.ask_as("GET", file, &proof(file).0, "").1.ends_with("\r\n\r\n0123456789"));
+        let (code, text) = live.ask_as("GET", file, &format!("{}\r\nRange: bytes=4-", proof(file).0), "");
+        assert!(code == 206 && text.contains("Content-Range: bytes 4-9/10") && text.contains("Content-Length: 6") && text.ends_with("\r\n\r\n456789"), "{text}");
+        assert_eq!(live.ask_as("GET", file, &proof("/v1/maps").0, "").0, 401, "good for its own path only");
+        assert_eq!(live.ask("GET", file, "wrong", "").0, 401);
+        assert_eq!(live.ask_as("GET", file, "", "").0, 401, "nothing without a key");
+        for path in ["koeln/routing.tar", "koeln/search.sqlite", "koeln/addresses.json", "koeln/", "koeln", "../devices.json", "../devices.json/map.pmtiles", "./map.pmtiles", "koeln/../map.pmtiles", "secret.txt", "manifest.json", "%2e%2e/map.pmtiles", "koeln/map.pmtiles/", "Koeln/map.pmtiles"] {
+            let (code, text) = live.ask("GET", &format!("/v1/maps/{path}"), &hub, "");
+            assert!(code == 404 && !text.contains("SECRET") && !text.contains("key_sha256"), "{path}: {text}");
+        }
+        assert_eq!(live.ask("POST", file, &hub, "{}").0, 403);
+        assert_eq!(live.ask("DELETE", file, &hub, "").0, 403);
+        assert!(live.ask("GET", "/v1/admin/apps", &admin, "").1.contains("\"maps\":1"));
     }
 
     #[test]
