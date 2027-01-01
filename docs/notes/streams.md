@@ -547,3 +547,8 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   once), on an Up Next tile copies its link; a radio station's right click
   copies its first allowed stream address (`Radio.streamLink`).
   `CopiedNote` says "LINK COPIED" for 1.5 s.
+- MN, 2027-01-01: "+ New playlist" (video window and a video's ⋯ → Add to
+  playlist) asks for the name first (`newListBox`, `listFor`), Enter makes
+  it and puts the video in; it used to make "Playlist N" at once. Right
+  click on a playlist's card or row in the overview: Open, Rename, Copy all
+  links, Delete… (rename and delete are confirmed in the list's header).

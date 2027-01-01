@@ -487,6 +487,9 @@ Panel {
         if (kind === "playlist") {
             return [{ id: "rename", name: "Rename" }, { id: "quick", name: w.quick ? "✓ Bookmark list" : "Make bookmark list" }, { id: "copyAll", name: "Copy all links" }, { id: "delete", name: "Delete…" }]
         }
+        // A playlist's card in the overview (right click, MN 2027-01-01:
+        // deleting was too hidden).
+        if (kind === "card") return [{ id: "open", name: "Open" }, { id: "rename", name: "Rename" }, { id: "copyAll", name: "Copy all links" }, { id: "delete", name: "Delete…" }]
         if (kind === "unsub") return [{ id: "unsub", name: "Unsubscribe from " + (w.name || "this channel") }, { id: "keep", name: "Keep subscription" }]
         if (kind === "filter") return w.options
         return []
@@ -520,10 +523,10 @@ Panel {
                 Streams.toggleChannelGroup(chanId(w), id.slice(6))
             } else if (id === "newgroup") startGroup(w)
         } else if (menuKind === "add") {
-            if (id === "new") {
-                const pid = Library.create("Playlist " + (playlists.length + 1))
-                if (pid) Library.addTo(pid, json)
-            } else if (id.indexOf("to:") === 0) {
+            // A new one is named first (MN, 2027-01-01: no generic
+            // "Playlist 17"); the video goes in once it is made.
+            if (id === "new") { listFor = w; newListFor.text = ""; newListFor.focusInput() }
+            else if (id.indexOf("to:") === 0) {
                 const pid = id.slice(3)
                 if (JSON.parse(Library.mark(w.id)).lists.indexOf(pid) >= 0) Library.removeFrom(pid, w.id)
                 else Library.addTo(pid, json)
@@ -542,6 +545,14 @@ Panel {
             else if (id === "quick") Library.makeQuick(w.id)
             else if (id === "copyAll") copyPlaylist(w)
             else if (id === "delete") deleting = true
+        } else if (menuKind === "card") {
+            if (id === "copyAll") copyPlaylist(w)
+            else {
+                // Rename and delete are asked in the playlist's own header.
+                openPlaylist(w)
+                if (id === "rename") { renaming = true; Qt.callLater(() => { renameField.text = w.name; renameField.focusInput() }) }
+                else if (id === "delete") deleting = true
+            }
         } else if (menuKind === "unsub") {
             if (id === "unsub") Streams.toggleChannel(w.id, w.name)
         } else if (menuKind === "filter") {
@@ -572,6 +583,8 @@ Panel {
         else Streams.toggleChannel(id, name || "")
     }
     property var groupFor: null
+    /// The video waiting for a new playlist's name (its ⋯ → + New playlist).
+    property var listFor: null
     /// Names a new group for a video's channel (subscribed on Add).
     function startGroup(w) {
         groupFor = { id: chanId(w), name: w.channel || "", groups: [], subscribe: true }
@@ -1044,6 +1057,24 @@ Panel {
                 panel.groupFor = null
             } }
             TextButton { id: groupCancel; text: "Cancel"; onClicked: panel.groupFor = null }
+        }
+
+        // A new playlist, named, for a video (from its menu).
+        Row {
+            visible: panel.listFor !== null
+            width: parent.width
+            spacing: 8
+            Field { id: newListFor; width: parent.width - listForOk.width - listForCancel.width - 16; placeholder: "Name of the new playlist"
+                onAccepted: listForOk.clicked()
+                Keys.onEscapePressed: panel.listFor = null }
+            TextButton { id: listForOk; text: "Create"; onClicked: {
+                const name = newListFor.text.trim()
+                if (!name) return
+                const pid = Library.create(name)
+                if (pid && panel.listFor) Library.addTo(pid, JSON.stringify(panel.listFor))
+                panel.listFor = null
+            } }
+            TextButton { id: listForCancel; text: "Cancel"; onClicked: panel.listFor = null }
         }
 
         // YouTube's search: sort, when, how long.
@@ -2412,7 +2443,7 @@ Panel {
             required property var modelData
             picture: modelData.picture
             onClicked: panel.openPlaylist(modelData)
-            onRightClicked: panel.copyPlaylist(modelData)
+            onRightClicked: panel.openMenu(tile, "card", modelData)
             PlaylistCount { parent: tile.thumb; item: tile.modelData }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow
                 anchors.left: parent.left
@@ -2443,7 +2474,7 @@ Panel {
             Rectangle { anchors.fill: parent; color: plMouse.containsMouse ? Theme.card() : "transparent" }
             Rectangle { anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
             PressArea { id: plMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onClicked: (m) => m.button === Qt.RightButton ? panel.copyPlaylist(row.modelData) : panel.openPlaylist(row.modelData) }
+                onClicked: (m) => m.button === Qt.RightButton ? panel.openMenu(row, "card", row.modelData) : panel.openPlaylist(row.modelData) }
             Thumb { id: thumb; x: 14; anchors.verticalCenter: parent.verticalCenter; source: row.modelData.picture; PlaylistCount { item: row.modelData } }
             Column {
                 anchors.left: thumb.right; anchors.leftMargin: 12; anchors.right: rowMark.left
