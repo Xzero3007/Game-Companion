@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- 0.8.167 beta (2027-01-01): #370 PR 370: player keys work again after a name box was open.
 - 0.8.166 beta (2027-01-01): #368 PR 368: a new playlist asks for its name first, right click on a playlist.
 - 0.8.165 beta (2026-12-31): #362 PR 362: a sanctified item's tiers are not read from its numbers.
 - 0.8.164 beta (2026-12-31): #361 PR 361: crafter reads sanctified items, route from an empty base by the game's rules, Craft it again.
