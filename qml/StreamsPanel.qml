@@ -134,6 +134,24 @@ Panel {
     readonly property var groups: JSON.parse(Streams.groups)
     readonly property var filters: JSON.parse(Streams.filters)
     readonly property var searchFilter: JSON.parse(Streams.searchFilter)
+    /// What the YouTube search leaves out by its filters, in words ("" when
+    /// nothing): said at the list's end, with a button that shows all (MN,
+    /// 2027-01-02: "Nothing more came." hid that only this week's came).
+    readonly property string searchLimits: {
+        if (onTwitch || onJelly || ytView !== "search") return ""
+        const when = { today: "uploaded today", week: "from this week", month: "from this month", year: "from this year", hour: "from the last hour" }[searchFilter.date]
+        const size = { short: "under 4 minutes", medium: "of 4 to 20 minutes", long: "over 20 minutes" }[searchFilter.length]
+        const all = [size, when].filter((t) => t)
+        return all.length > 0 ? "Only videos " + all.join(" ") : ""
+    }
+    function showAllFound() { Streams.clearSearchLimits(); reload() }
+    /// The channel the search words mean, above the videos; not one that is
+    /// hidden.
+    readonly property var searchChannel: {
+        if (onTwitch || onJelly || ytView !== "search" || !Streams.searchChannel || Streams.youtubeState === "idle") return null
+        const c = JSON.parse(Streams.searchChannel)
+        return filters.channels.some((h) => h.id === c.id) ? null : c
+    }
     readonly property var twitchFilter: JSON.parse(Streams.twitchFilter)
     readonly property var liveNews: JSON.parse(Streams.liveNews)
     readonly property var alertsOff: JSON.parse(Streams.alertsOff)
@@ -1322,6 +1340,61 @@ Panel {
             }
         }
 
+        // The channel the search words mean, above its videos.
+        Item {
+            id: foundChannel
+            visible: panel.searchChannel !== null
+            x: -14
+            width: parent.width + 28
+            height: 52
+            readonly property var c: panel.searchChannel || ({ id: "", name: "", followers: 0 })
+            readonly property bool subscribed: panel.channels.some((x) => x.id === c.id)
+            Rectangle { anchors.fill: parent; color: foundMouse.containsMouse ? Theme.card() : "transparent" }
+            Rectangle { anchors.bottom: parent.bottom; x: 14; width: parent.width - 28; height: 1; color: Theme.rowLine }
+            PressArea {
+                id: foundMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: panel.go({ tab: "youtube", view: "channel", text: "", channel: foundChannel.c })
+                Accessible.role: Accessible.Button
+                Accessible.name: "Open the channel " + foundChannel.c.name
+            }
+            ChannelPicture { id: foundPicture; x: 14; anchors.verticalCenter: parent.verticalCenter; size: 40; channel: foundChannel.c }
+            Column {
+                anchors.left: foundPicture.right
+                anchors.leftMargin: 10
+                anchors.right: foundStar.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 2
+                Text { style: Theme.textStyle(); styleColor: Theme.shadow
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: foundChannel.c.name
+                    color: Theme.text(); font.family: Theme.body; font.pixelSize: 13; font.weight: Font.DemiBold }
+                Text { style: Theme.textStyle(); styleColor: Theme.shadow
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: ["Channel", panel.shortCount(foundChannel.c.followers, "subscriber"), foundChannel.subscribed ? "Subscribed" : ""].filter((t) => t).join(" · ")
+                    color: Theme.dim(); font.family: Theme.body; font.pixelSize: 11 }
+            }
+            IconButton {
+                id: foundStar
+                anchors.right: parent.right
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                width: 32
+                height: 34
+                icon: "star"
+                iconSize: 16
+                filled: foundChannel.subscribed
+                color: foundChannel.subscribed ? Theme.accent() : Theme.dim()
+                tip: foundChannel.subscribed ? "Unsubscribe" : "Subscribe"
+                onClicked: panel.starChannel(foundStar, foundChannel.c.id, foundChannel.c.name)
+            }
+        }
+
         Item {
             id: listArea
             visible: !panel.onJelly || !!panel.jfAccount
@@ -1329,6 +1402,9 @@ Panel {
             width: parent.width + 28
             // Rows: four; tiles: two rows of them.
             height: (panel.tiles && !panel.channelsView ? Math.max(79 * 4, Math.min(grid.cellHeight * 2, 79 * 5)) : 79 * 4) + panel.grow
+                // The channel above takes its room from the list: the panel
+                // keeps its height when one comes or goes.
+                - (foundChannel.visible ? foundChannel.height + 10 : 0)
             clip: true
             readonly property int columns: panel.listKind === "categories" ? Math.max(3, Math.min(7, Math.floor((width - 16) / 120)))
                 : Math.max(2, Math.min(4, Math.floor((width - 16) / 230)))
@@ -1397,7 +1473,18 @@ Panel {
             WheelScroll { id: gridWheel; flick: grid; step: grid.cellHeight }
             WheelScroll { id: channelListWheel; flick: channelList; step: 58 * 3 }
             WheelScroll { id: channelGridWheel; flick: channelGrid; step: 72 * 2 }
+            // A search that found nothing within its limits: all of them.
+            TextButton {
+                visible: listText.visible && listText.st === "ready" && panel.searchLimits !== ""
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: listText.bottom
+                anchors.topMargin: 10
+                implicitHeight: 30
+                text: "Show all videos"
+                onClicked: panel.showAllFound()
+            }
             Text { style: Theme.textStyle(); styleColor: Theme.shadow;
+                id: listText
                 anchors.centerIn: parent
                 width: parent.width - 60
                 horizontalAlignment: Text.AlignHCenter
@@ -1416,6 +1503,7 @@ Panel {
                     : !panel.onTwitch && panel.ytView === "playlist" ? "Nothing in here yet: a video's menu (⋯) adds it."
                     : !panel.onTwitch && panel.ytView === "history" ? (search.text ? "Nothing watched matches." : "Nothing watched yet.")
                     : panel.onTwitch && Streams.twitchView === "recordings" ? "No past broadcasts or clips."
+                    : !panel.onTwitch && panel.ytView === "search" && st === "ready" ? (panel.searchLimits ? "Nothing found. " + panel.searchLimits + " were searched." : "Nothing found.")
                     : (panel.onTwitch ? Streams.twitchView : Streams.youtubeView) === "search" ? "Type, then Enter."
                     : panel.onTwitch && Streams.twitchView === "favourites" ? "No favorites yet: the star beside a channel keeps it."
                     : panel.onTwitch && Streams.twitchView === "following" ? "You follow no channels yet."
@@ -1480,10 +1568,13 @@ Panel {
             readonly property bool yt: !panel.onTwitch && !panel.onJelly
             readonly property bool more: panel.onTwitch ? Streams.twitchHasMore : yt && Streams.youtubeHasMore
             readonly property bool loading: panel.onTwitch ? Streams.twitchLoadingMore : Streams.youtubeLoadingMore
-            readonly property string note: panel.onTwitch ? Streams.twitchMoreNote : yt ? Streams.youtubeMoreNote : ""
+            // At the end of a search with limits: which ones, and a button
+            // that shows all.
+            readonly property bool limited: yt && !more && panel.searchLimits !== "" && Streams.youtubeState === "ready" && panel.listModel.length > 0
+            readonly property string note: panel.onTwitch ? Streams.twitchMoreNote : limited ? "That's all. " + panel.searchLimits + " are shown." : yt && panel.listModel.length > 0 ? Streams.youtubeMoreNote : ""
             readonly property bool shown: more || note.length > 0
             width: ListView.view ? ListView.view.width : GridView.view ? GridView.view.width : 0
-            height: shown ? (note.length > 0 ? 76 : 52) : 0
+            height: shown ? (limited ? 96 : note.length > 0 ? 76 : 52) : 0
             visible: shown
             Column {
                 anchors.centerIn: parent
@@ -1504,9 +1595,16 @@ Panel {
                     maximumLineCount: 2
                     elide: Text.ElideRight
                     text: parent.parent.note
-                    color: Theme.dim()
+                    color: parent.parent.limited ? Theme.muted() : Theme.dim()
                     font.family: Theme.body
-                    font.pixelSize: 11
+                    font.pixelSize: parent.parent.limited ? 12 : 11
+                }
+                TextButton {
+                    visible: parent.parent.limited
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    implicitHeight: 30
+                    text: "Show all videos"
+                    onClicked: panel.showAllFound()
                 }
             }
         }
@@ -2285,12 +2383,13 @@ Panel {
     function viewers(n) { return Number(n || 0).toLocaleString(Qt.locale("en_US"), "f", 0) }
     // A YouTube video's views as YouTube writes them ("12K views"); none
     // known (0) says nothing. Then when it came out.
-    function shortViews(n) {
+    function shortViews(n) { return shortCount(n, "view") }
+    function shortCount(n, what) {
         n = Number(n || 0)
         if (n <= 0) return ""
         const cut = (v) => (v < 10 ? Math.floor(v * 10) / 10 : Math.floor(v)).toString()
         const num = n >= 1e9 ? cut(n / 1e9) + "B" : n >= 1e6 ? cut(n / 1e6) + "M" : n >= 1e3 ? cut(n / 1e3) + "K" : String(n)
-        return num + (n === 1 ? " view" : " views")
+        return num + " " + what + (n === 1 ? "" : "s")
     }
     function seenAndWhen(v) {
         return [shortViews(v.views), ago(v.published, v.rough)].filter((t) => t).join(" · ")
@@ -2656,7 +2755,7 @@ Panel {
         id: channelPicture
         property var channel
         property int size: 40
-        readonly property string source: (channel && panel.channelPictures[channel.id]) || ""
+        readonly property string source: (channel && (panel.channelPictures[channel.id] || channel.picture)) || ""
         width: size
         height: size
         color: "#1f1e25"
