@@ -34,6 +34,7 @@ var ACTIONS = {
         { id: "poe2.session", name: "Session", plugin: "poe2.session" },
         { id: "poe2.reference", name: "Reference", plugin: "poe2.reference" },
         { id: "poe2.roadmap", name: "Roadmap", plugin: "poe2.roadmap" },
+        { id: "poe2.guide", name: "Guide", plugin: "poe2.guide" },
         { id: "poe2.filter", name: "Loot Filter", plugin: "poe2.filter" }
     ],
     aion2: [
@@ -107,6 +108,7 @@ var INSIDE = {
         { id: "poe2.roadmap", label: "Roadmap", icon: "map" },
         { id: "poe2.sheets", label: "Sheets", icon: "bookmark" },
         { id: "poe2.reference", label: "Refs", icon: "book" },
+        { id: "poe2.guide", label: "Guide", icon: "info" },
         { id: "poe2.filter", label: "Filter", icon: "eye" }
     ],
     aion2: [

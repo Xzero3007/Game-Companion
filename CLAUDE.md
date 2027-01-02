@@ -236,6 +236,7 @@ that part.
 | TV sync | `docs/notes/tv-sync.md` | sync server `gc-tv-sync` (crates/tv-sync), record format, the app's sync with it, the spec shared with the phone app |
 | Path of Exile 2 | `docs/notes/poe2.md` | price check (EE2 kit in QuickJS, trade API, poe.ninja), session tracker, crafting helper, build planner (PoB's engine in a child process, own builds, editing), Path of Building, Qt JIT off |
 | PoE 2: planner's tree, compare, pictures | `docs/notes/poe2-planner.md` | the tree as in the game, tooltip, search, builds laid over each other, COMPARE, STRONGER's three pictures, CONFIG explained, campaign rewards, GEAR MATH (mod tags, Affinities, catalysts) |
+| PoE 2: GUIDE | `docs/notes/poe2-guide.md` | the window that explains every system (62 pages with pictures, click parts, videos; crafting too), how a page is written, its pictures, facts and their sources |
 | PoE 2: look-up, over the game, builds | `docs/notes/poe2-more.md` | Reference window, roadmap, cheat sheets, ring, loot filter helper, builds found and followed, class look |
 
 ## Checking a change

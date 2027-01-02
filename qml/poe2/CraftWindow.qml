@@ -32,13 +32,15 @@ Panel {
     pinnable: false
 
     property var store: null
-    /// The price store, for the guide's item pictures.
+    /// The price store, for the items' pictures.
     property var pictures: null
-    /// The GUIDE instead of the pool and the route (GC_DEMO=craft,guide).
-    property bool guideOpen: !!store && store.demo.indexOf("guide") >= 0
+    /// The GUIDE's pages on crafting can be opened (a window of their own
+    /// since MN, 2027-01-02).
+    property bool hasGuide: false
+    signal guideWanted
     /// The list of bases is open (GC_DEMO=craft,base).
     property bool choosing: !!store && store.demo.indexOf("craft,base") >= 0
-    readonly property bool baseOpen: choosing && !guideOpen
+    readonly property bool baseOpen: choosing
     onBaseOpenChanged: if (baseOpen && pictures) pictures.loadBases()
     Component.onCompleted: if (baseOpen && pictures) pictures.loadBases()
     readonly property var item: store ? store.item : null
@@ -188,26 +190,26 @@ Panel {
         width: parent.width
         spacing: 0
 
-        // The helper, or its guide.
+        // The helper's views, and the GUIDE's pages on crafting.
         Row {
             height: 34
             spacing: 6
-            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Route"; on: !win.guideOpen && !win.baseOpen && !win.poolOpen && !win.changeOpen; onClicked: { win.guideOpen = false; win.choosing = false; win.poolOpen = false; win.changeOpen = false } }
-            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Mod pool"; on: !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen; onClicked: { win.guideOpen = false; win.choosing = false; win.poolOpen = true; win.changeOpen = false } }
-            Chip { anchors.verticalCenter: parent.verticalCenter; visible: win.item !== null; text: "Change a mod"; on: !win.guideOpen && !win.baseOpen && win.changeOpen; onClicked: { win.guideOpen = false; win.choosing = false; win.poolOpen = false; win.changeOpen = true } }
-            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Choose a base"; on: win.baseOpen; onClicked: { win.guideOpen = false; win.choosing = true } }
-            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Guide"; on: win.guideOpen; onClicked: { win.choosing = false; win.guideOpen = true } }
+            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Route"; on: !win.baseOpen && !win.poolOpen && !win.changeOpen; onClicked: { win.choosing = false; win.poolOpen = false; win.changeOpen = false } }
+            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Mod pool"; on: !win.baseOpen && win.poolOpen && !win.changeOpen; onClicked: { win.choosing = false; win.poolOpen = true; win.changeOpen = false } }
+            Chip { anchors.verticalCenter: parent.verticalCenter; visible: win.item !== null; text: "Change a mod"; on: !win.baseOpen && win.changeOpen; onClicked: { win.choosing = false; win.poolOpen = false; win.changeOpen = true } }
+            Chip { anchors.verticalCenter: parent.verticalCenter; text: "Choose a base"; on: win.baseOpen; onClicked: { win.choosing = true } }
+            Chip { anchors.verticalCenter: parent.verticalCenter; visible: win.hasGuide; text: "Guide"; onClicked: win.guideWanted() }
             // A finished item: the same mods wanted, on a fresh base.
             Chip {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: win.item !== null && win.item.rarity === "Rare" && win.item.mods.length > 0 && !win.guideOpen && !win.baseOpen
+                visible: win.item !== null && win.item.rarity === "Rare" && win.item.mods.length > 0 && !win.baseOpen
                 text: "Craft it again"
                 onClicked: { win.poolOpen = false; win.changeOpen = false; win.store.rebuild() }
             }
             // The same base in the price check's search, to buy one.
             Chip {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.pictures !== null
+                visible: win.item !== null && !win.baseOpen && win.pictures !== null
                 text: "Find this base to buy"
                 onClicked: { win.pictures.startBlank({ base: win.item.base, itemLevel: win.item.ilvl || 0, sockets: 0, corrupt: "no", exact: true, rarity: "normal" }) }
             }
@@ -225,20 +227,12 @@ Panel {
                 onPicked: (spec) => { win.store.startOn(spec.base, spec.kind, spec.itemLevel); win.choosing = false }
             }
         }
-        CraftGuide {
-            width: parent.width
-            height: Math.max(220, 650 + win.grow)
-            visible: win.guideOpen
-            pictures: win.pictures
-            // GC_DEMO=craft,guide=bench opens that topic.
-            topic: { const m = win.store ? /guide=(\w+)/.exec(win.store.demo) : null; return m ? m[1] : "words" }
-        }
 
         // The item and its slots.
         Item {
             width: parent.width
             height: 54
-            visible: win.item !== null && !win.guideOpen && !win.baseOpen
+            visible: win.item !== null && !win.baseOpen
             Column {
                 anchors.left: parent.left
                 anchors.right: slots.left
@@ -325,7 +319,7 @@ Panel {
         }
         Text {
             width: parent.width
-            visible: !win.item && !win.guideOpen && !win.baseOpen
+            visible: !win.item && !win.baseOpen
             topPadding: 6
             bottomPadding: 8
             wrapMode: Text.WordWrap
@@ -341,13 +335,13 @@ Panel {
             style: Theme.textStyle(); styleColor: Theme.shadow
         }
 
-        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.guideOpen && !win.baseOpen }
+        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.baseOpen }
 
         // Filters and search.
         Item {
             width: parent.width
             height: 40
-            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen
+            visible: win.item !== null && !win.baseOpen && win.poolOpen && !win.changeOpen
             Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; width: 78; text: "KIND"; color: Theme.muted(); font.family: Theme.display; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 2 }
             Row {
                 anchors.left: parent.left
@@ -407,7 +401,7 @@ Panel {
         Item {
             width: parent.width
             height: 36
-            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen
+            visible: win.item !== null && !win.baseOpen && win.poolOpen && !win.changeOpen
             Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "COMES BY"; color: Theme.muted(); font.family: Theme.display; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 2 }
             Row {
                 anchors.left: parent.left
@@ -438,14 +432,14 @@ Panel {
             }
         }
 
-        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen }
+        Rectangle { width: parent.width; height: 1; color: Theme.divider; visible: win.item !== null && !win.baseOpen && win.poolOpen && !win.changeOpen }
 
         // A Vaal Orb's implicits (the "Corruption" source): they are no
         // prefix or suffix, so they show in a list of their own.
         Item {
             width: parent.width
             height: Math.max(220, 560 + win.grow)
-            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen && win.source === "corr"
+            visible: win.item !== null && !win.baseOpen && win.poolOpen && !win.changeOpen && win.source === "corr"
             Flickable {
                 id: corrList
                 anchors.fill: parent
@@ -484,7 +478,7 @@ Panel {
         // The mod pool: prefixes · suffixes.
         Row {
             width: parent.width
-            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.poolOpen && !win.changeOpen && win.source !== "corr"
+            visible: win.item !== null && !win.baseOpen && win.poolOpen && !win.changeOpen && win.source !== "corr"
             height: Math.max(220, 560 + win.grow)
             Repeater {
                 model: [["p", "PREFIXES"], ["s", "SUFFIXES"]]
@@ -591,14 +585,14 @@ Panel {
         CraftChange {
             width: parent.width
             height: Math.max(220, 560 + win.grow)
-            visible: win.item !== null && !win.guideOpen && !win.baseOpen && win.changeOpen
+            visible: win.item !== null && !win.baseOpen && win.changeOpen
             store: win.store; pictures: win.pictures; iconOf: win.iconOf; amount: win.amount
             onPlanned: { win.changeOpen = false; win.poolOpen = false }
         }
         Item {
             width: parent.width
             height: Math.max(220, 560 + win.grow)
-            visible: win.item !== null && !win.guideOpen && !win.baseOpen && !win.poolOpen && !win.changeOpen
+            visible: win.item !== null && !win.baseOpen && !win.poolOpen && !win.changeOpen
             Flickable {
                 id: side
                 anchors.fill: parent

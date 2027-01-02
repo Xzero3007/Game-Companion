@@ -616,14 +616,9 @@ league's Bloodmarks (`pool(…, { blood: true })`, rows `blood` = the
 people): the route takes them out of the fill and ends with a "Bloodmark"
 step (the people's Bloodvial, `VIALS`, on a spare suffix, then the
 Reforging Bench; odds: the wanted tiers among that people's mods of
-Blood). The GUIDE (chips Craft / Guide, `CraftGuide.qml`, content
-`guide.js`: 14 topics, blocks h / p / note / recipe / rows) shows every
-crafting system in plain words with the game's pictures: the names go to
-the kit's `icons(names)` once, the pictures through `Poe2.icon` (kept on
-disk, no new host). The six league materials have no picture in EE2
-0.16.5's data and show their names. Demos: `GC_DEMO=craft,group`,
-`craft,guide`, `craft,guide=bench` (pictures need a first run that fetches
-them, then `GC_SCREENSHOT_DELAY=9000`). German illustrated versions for
+Blood). The crafter's GUIDE (content `guide.js`) moved into the GUIDE window of its
+own on 2027-01-02 (`docs/notes/poe2-guide.md`); the crafter's chip "Guide"
+opens it there. Demo: `GC_DEMO=craft,group`. German illustrated versions for
 MN: project folder `poe2-guides/`. Not confirmed anywhere: corruption odds, what Greater and Perfect Forgemarks
 do better, whether one reforge takes several Bloodmarks.
 

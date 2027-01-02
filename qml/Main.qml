@@ -146,8 +146,12 @@ Overlay {
         const id = Companion.takeVideo()
         if (id.length === 0) return
         Companion.log("brave", "playing a YouTube link")
+        playYoutube(id, "", "", 0)
+    }
+    /// Plays a YouTube video over the game, also while the hub is hidden.
+    function playYoutube(id, title, channel, start) {
         if (!onScreen(youtubeVideo.panelId)) rowShown = rowShown.concat([youtubeVideo.panelId])
-        youtubeVideo.play({ kind: "youtube", id: id, title: "", name: "" })
+        youtubeVideo.play({ kind: "youtube", id: id, title: title, name: channel, start: start })
     }
 
     Component.onCompleted: {
@@ -687,6 +691,8 @@ Overlay {
             pictures: priceStore
             defaultX: Math.max(24, (root.width - width) / 2)
             defaultY: 140
+            hasGuide: guideStore.on || nativeWindow.demo !== ""
+            onGuideWanted: guideStore.open("words")
             onCloseClicked: craftStore.shown = false
         }
     }
@@ -797,6 +803,29 @@ Overlay {
         }
     }
 
+    // PoE 2's GUIDE: every system explained, crafting too.
+    GuideStore {
+        id: guideStore
+        demo: nativeWindow.demo
+        on: root.poe2On("poe2.guide")
+    }
+    Surface {
+        wanted: guideStore.shown
+        stack: 5
+        lockItem: guideWindow
+        part: GuideWindow {
+            id: guideWindow
+            store: guideStore
+            pictures: priceStore
+            off: ["poe2.price", "poe2.planner", "poe2.waystones", "poe2.reference", "poe2.roadmap", "poe2.sheets", "poe2.filter"].filter((id) => !Plugins.choice(root.plugins, id).on)
+            defaultX: Math.max(24, (root.width - width) / 2)
+            defaultY: 110
+            onCloseClicked: guideStore.shown = false
+            onPlay: (id, title, channel, start) => root.playYoutube(id, title, channel, start)
+            onOpenWindow: (id) => root.showPoe2(id)
+        }
+    }
+
     // The ring round the mouse (its game key, Alt+X), on the desktop and in
     // every game: the running game's windows inside, Game Companion's
     // outside. KWin says once where the mouse is; without an answer in
@@ -848,7 +877,7 @@ Overlay {
         const chosen = GameKeys.ringChosen(gameKeys, ringGame, which)
         if (which === "inside" && !Plugins.loads(plugins, ringGame)) return []
         const open = { "poe2.price": priceStore.shown, "poe2.craft": craftStore.shown, "poe2.planner": plannerStore.shown, "poe2.waystones": waystoneStore.shown,
-            "poe2.session": sessionOpen, "poe2.roadmap": roadStore.shown, "poe2.sheets": sheetsStore.shown, "poe2.reference": referenceStore.shown, "poe2.filter": filterStore.shown,
+            "poe2.session": sessionOpen, "poe2.roadmap": roadStore.shown, "poe2.sheets": sheetsStore.shown, "poe2.reference": referenceStore.shown, "poe2.filter": filterStore.shown, "poe2.guide": guideStore.shown,
             "aion2.dps": dpsOpen, "aion2.map": mapOpen, "aion2.overlay": mapPanel.settings.overlay.on, "aion2.market": marketOpen, "aion2.characters": charactersOpen,
             "aion2.timers": scheduleOpen, "aion2.boss": bossOpen, "aion2.loot": lootOpen, "aion2.armory": armoryOpen,
             "games": Companion.shown && gamesOpen, "radio": Companion.shown && radioOpen, "streams": Companion.shown && streamsOpen, "sound": Companion.shown && soundOpen, "settings": Companion.shown && settingsOpen, "lock": !Companion.locked }
@@ -940,6 +969,7 @@ Overlay {
     /// The buttons of PoE 2's windows without a place of their own in the row.
     readonly property var poe2Extras: {
         const all = [
+            { id: "poe2.guide", icon: "info", label: "Guide", tip: "the GUIDE (every system of the game explained with pictures, crafting too)", open: guideStore.shown },
             { id: "poe2.reference", icon: "book", label: "Refs", tip: "the Reference window (Well of Souls, instilling, rune rewards)", open: referenceStore.shown },
             { id: "poe2.roadmap", icon: "map", label: "Road", tip: "the campaign roadmap (what to do now, act by act)", open: roadStore.shown },
             { id: "poe2.sheets", icon: "bookmark", label: "Sheets", tip: "the cheat sheets (resistances, rewards, waystones, your own notes)", open: sheetsStore.shown },
@@ -985,12 +1015,19 @@ Overlay {
         }
         else if (poe2On(action)) togglePoe2(action)
     }
+    /// Opens a PoE 2 window the GUIDE leads to (stays open if it is).
+    function showPoe2(id) {
+        const store = { "poe2.price": priceStore, "poe2.planner": plannerStore, "poe2.waystones": waystoneStore, "poe2.reference": referenceStore,
+            "poe2.roadmap": roadStore, "poe2.sheets": sheetsStore, "poe2.filter": filterStore }[id]
+        if (store && !store.shown && poe2On(id)) togglePoe2(id)
+    }
     /// Opens or closes a PoE 2 window by its plugin's id (the row, the ring).
     function togglePoe2(id) {
         if (id === "poe2.reference") referenceStore.shown = !referenceStore.shown
         else if (id === "poe2.roadmap") roadStore.shown = !roadStore.shown
         else if (id === "poe2.sheets") sheetsStore.shown = !sheetsStore.shown
         else if (id === "poe2.filter") filterStore.shown = !filterStore.shown
+        else if (id === "poe2.guide") guideStore.shown = !guideStore.shown
         else if (id === "poe2.price") { if (priceStore.shown) priceStore.close(); else priceStore.shown = true }
         else if (id === "poe2.craft") craftStore.shown = !craftStore.shown
         else if (id === "poe2.planner") plannerStore.shown = !plannerStore.shown
