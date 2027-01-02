@@ -38,7 +38,7 @@ for (const game of Object.keys(G.DEFAULTS)) for (const key of Object.keys(G.DEFA
 assert.ok(!G.isGameKey('lock'))
 // The two rings: a game's own parts inside, Game Companion's outside, each
 // chosen per game; three parts stay.
-assert.equal(G.ringChosen({}, 'poe2', 'inside').length, 9)
+assert.equal(G.ringChosen({}, 'poe2', 'inside').length, 10)
 assert.ok(!G.ringChosen({}, 'aion2', 'inside').includes('aion2.overlay'))
 assert.deepEqual(G.ringChosen({}, 'other', 'inside'), [])
 assert.equal(G.ringChosen({}, 'other', 'outside').length, 9)
@@ -49,7 +49,7 @@ assert.deepEqual(G.ringChosen(rings, 'steam:1', 'outside'), ['radio', 'sound', '
 assert.equal(G.ringWith(rings, 'other', 'outside', 'lock'), 'radio,sound,lock')
 assert.equal(G.ringWith(rings, 'other', 'outside', 'games'), 'radio,sound,lock,games')
 assert.ok(!G.ringWith({}, 'poe2', 'inside', 'poe2.price').includes('poe2.price'))
-assert.equal(G.ringChosen({ poe2: { 'ring-inside': 'x' } }, 'poe2', 'inside').length, 9)
+assert.equal(G.ringChosen({ poe2: { 'ring-inside': 'x' } }, 'poe2', 'inside').length, 10)
 assert.equal(G.pluginOf('aion2.loot'), 'aion2.inventory')
 assert.equal(G.pluginOf('radio'), '')
 console.log('gamekeys: ok')

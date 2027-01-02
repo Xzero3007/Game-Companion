@@ -241,7 +241,7 @@ Item {
             load(what.start || 0)
             return
         }
-        load(what.kind === "youtube" ? Library.resumeAt(what.id) : 0)
+        load(what.kind === "youtube" ? Library.resumeAt(what.id) || what.start || 0 : 0)
         if (what.kind === "youtube") Streams.loadSegments(slot, what.id)
     }
     function load(start) {
