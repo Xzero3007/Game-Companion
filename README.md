@@ -218,7 +218,10 @@ to the game.
   for on the official trade site, with Exiled Exchange 2's filters (its
   parser, built in; nothing needs to be installed or kept running). Path of
   Building 2 (Rusty Path of Building) gets a bar button like Brave and Legcord.
-- **More for PoE 2**, each a plugin of its own: "Reference" (what the Well of
+- **More for PoE 2**, each a plugin of its own: "Guide" (every system of the
+  game explained with pictures, steps to click and videos: castles, the Atlas,
+  league mechanics, trials, bosses, character, trading, crafting; with a
+  search), "Reference" (what the Well of
   Souls offers, instilling, rune rewards), "Roadmap" (the campaign act by
   act, following the game's log), "Sheets" (cheat sheets and your own notes,
   Alt+V), "Loot Filter" (why an item shows, and your own rule for it; a copy
@@ -428,6 +431,10 @@ rewards (`data/poe2/reference.json`) come from poe2db.tw and Path of Building
 Community; the class pictures are Path of Building's, loaded from its GitHub
 once and kept on this computer (art (c) Grinding Gear Games). The ideas for the
 Reference window, roadmap, ring and cheat sheets come from 9SKY Overlay.
+The GUIDE's pictures (`assets/poe2/guide`: map signs, temple rooms, trial mods,
+troop portraits) are the game's, (c) Grinding Gear Games, by way of poe2db.tw;
+its facts come from the game's texts there, the patch notes and Maxroll's
+guides, in our own words.
 
 AION 2 pictures: the class symbols and the Odyle symbol (`assets/aion2/`)
 come from the A2Tools DPS Meter (`taengu/A2Tools-DPS-Meter`, GPL-3.0) and

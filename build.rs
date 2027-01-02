@@ -135,7 +135,15 @@ fn main() {
         QmlFile::from("qml/poe2/CraftStore.qml"),
         QmlFile::from("qml/poe2/CraftWindow.qml"),
         QmlFile::from("qml/poe2/CraftRow.qml"),
-        QmlFile::from("qml/poe2/CraftGuide.qml"),
+        QmlFile::from("qml/poe2/GuideStore.qml"),
+        QmlFile::from("qml/poe2/GuideWindow.qml"),
+        QmlFile::from("qml/poe2/GuideBlock.qml"),
+        QmlFile::from("qml/poe2/GuideRows.qml"),
+        QmlFile::from("qml/poe2/GuideCards.qml"),
+        QmlFile::from("qml/poe2/GuideSteps.qml"),
+        QmlFile::from("qml/poe2/GuidePick.qml"),
+        QmlFile::from("qml/poe2/GuideWaves.qml"),
+        QmlFile::from("qml/poe2/GuidePicture.qml"),
         QmlFile::from("qml/poe2/CraftSlot.qml"),
         QmlFile::from("qml/poe2/CraftCard.qml"),
         QmlFile::from("qml/poe2/CraftWays.qml"),
@@ -229,9 +237,11 @@ fn main() {
             "qml/poe2/referencekit.js",
             "qml/poe2/roadkit.js", "qml/poe2/filterkit.js",
             "qml/poe2/waystonekit.js",
-            "qml/poe2/guide.js",
+            "qml/poe2/guide.js", "qml/poe2/guidekit.js", "qml/poe2/guide-castles.js", "qml/poe2/guide-atlas.js",
+            "qml/poe2/guide-leagues.js", "qml/poe2/guide-trials.js", "qml/poe2/guide-character.js", "qml/poe2/guide-town.js",
             "qml/poe2/tags.js",
-        ]);
+        ])
+        .qrc_resources(guide_pictures());
     // SAFETY: only adds include paths and a define to the C++ build.
     let builder = unsafe {
         builder.cc_builder(move |cc| {
@@ -245,6 +255,15 @@ fn main() {
         })
     };
     builder.build();
+}
+
+/// The pictures of PoE 2's GUIDE (assets/poe2/guide), all of them.
+fn guide_pictures() -> Vec<String> {
+    let dir = "assets/poe2/guide";
+    println!("cargo::rerun-if-changed={dir}");
+    let mut all: Vec<String> = std::fs::read_dir(dir).expect(dir).flatten().map(|f| format!("{dir}/{}", f.file_name().to_string_lossy())).collect();
+    all.sort();
+    all
 }
 
 /// QtGui's private headers (`<headers>/QtGui/<version>` and its `QtGui`),

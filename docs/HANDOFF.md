@@ -29,6 +29,7 @@ so a new session carries on from here; details of each step go to
 
 ## Now (2026-11-18)
 
+- On the branch `claude/project-thread-mokw42` (2027-01-02), for the next beta: the PoE 2 GUIDE window (`docs/notes/poe2-guide.md`), every system explained; the crafter's guide moved there.
 - 0.8.168 beta (2027-01-02): #373 PR 373: YouTube search names its filters, Show all videos, the fitting channel above the videos.
 - 0.8.167 beta (2027-01-01): #370 PR 370: player keys work again after a name box was open.
 - 0.8.166 beta (2027-01-01): #368 PR 368: a new playlist asks for its name first, right click on a playlist.
