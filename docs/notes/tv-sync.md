@@ -128,6 +128,12 @@ small sync service, no Invidious, no downloads.
   asked this way carries `X-Proof` (`answer_proof` over the body), so the
   list, with the APKs' checksums, can't be changed on the way. Update keys
   only; a device's key can't be used so. Bearer still works for the others.
+- 0.4.0 (MN, 2027-01-01, round 5): the map files of "Wo bin ich?" under
+  `/v1/maps` (folder `/karten`, read-only mount, `GC_TV_SYNC_MAPS`), for every
+  key, also with a proof; `/v1/maps` carries `X-Proof`. Three file names only,
+  no links. Its APK comes from the newest release of the public repo
+  `wo-bin-ich-`, without the token (`numbered`, app id `wobinich`). Files go
+  out with Content-Length, not chunked.
   The same fixed values are tested here and in the hub (`TuerTest`).
 - Test `apps::tests::fetches_a_newer_release_once` runs the whole look
   against a local stand-in (http, `Net { https_only: false }`).

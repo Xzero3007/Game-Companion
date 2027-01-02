@@ -1,9 +1,10 @@
 //! App updates for the phone apps (Android-Handy-APP-Hub#26): that repo is
-//! private, so the server fetches its two apps' latest releases with the
-//! person's read-only token and hands them to the devices.
+//! private, so the server fetches its apps' latest releases with the
+//! person's read-only token and hands them to the devices. "Wo bin ich?"
+//! (MN, 2027-01-01) has a public repo of its own: asked without the token.
 //!
 //! Off until `GC_TV_SYNC_GITHUB_TOKEN` (or `GC_TV_SYNC_GITHUB_TOKEN_FILE`)
-//! is set. Talks to `api.github.com` for that one repo only; the release
+//! is set. Talks to `api.github.com` for those two repos only; the release
 //! files come through GitHub's redirect to its download hosts, which get no
 //! token. curl does the HTTPS (the image carries it); the token goes to it
 //! on stdin, never on its command line, and never into a log or an answer.
@@ -22,7 +23,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 /// The apps the server knows: (name, release tag, APK file).
-pub const APPS: [(&str, &str, &str); 8] = [
+pub const APPS: [(&str, &str, &str); 9] = [
     ("tv", "tv-latest", "tv.apk"),
     ("micik", "micik-latest", "micik.apk"),
     ("kartal", "kartal-latest", "kartal.apk"),
@@ -34,7 +35,11 @@ pub const APPS: [(&str, &str, &str); 8] = [
     ("hub", "hub-latest", "hub.apk"),
     ("ki", "ki-latest", "ki.apk"),
     ("uebersetzer", "uebersetzer-latest", "uebersetzer.apk"),
+    // From its own repo's newest release, v0.1.N with wo-bin-ich-0.1.N.apk (see `numbered`).
+    (WO_BIN_ICH, "", ""),
 ];
+const WO_BIN_ICH: &str = "wobinich";
+const WO_BIN_ICH_REPO: &str = "Xzero3007/wo-bin-ich-";
 /// The repo the apps come from.
 const REPO: &str = "Xzero3007/Android-Handy-APP-Hub";
 /// An APK at most this big.
@@ -58,12 +63,15 @@ impl Net {
         Net { api: "https://api.github.com".into(), https_only: true }
     }
 
-    fn release_url(&self, tag: &str) -> String {
+    fn release_url(&self, app: &str, tag: &str) -> String {
+        if app == WO_BIN_ICH {
+            return format!("{}/repos/{WO_BIN_ICH_REPO}/releases/latest", self.api);
+        }
         format!("{}/repos/{REPO}/releases/tags/{tag}", self.api)
     }
 
-    fn asset_prefix(&self) -> String {
-        format!("{}/repos/{REPO}/releases/assets/", self.api)
+    fn asset_prefix(&self, repo: &str) -> String {
+        format!("{}/repos/{repo}/releases/assets/", self.api)
     }
 }
 
@@ -182,11 +190,11 @@ fn hide(msg: &str, token: Option<&str>) -> String {
 
 /// Fetches a release asset to `out`: the API answers with a redirect to a
 /// download host (asked without the token) or with the file itself.
-fn asset(net: &Net, url: &str, token: &str, out: &Path, max: u64) -> Result<(), String> {
-    if !url.starts_with(&net.asset_prefix()) {
+fn asset(net: &Net, repo: &str, url: &str, token: Option<&str>, out: &Path, max: u64) -> Result<(), String> {
+    if !url.starts_with(&net.asset_prefix(repo)) {
         return Err("the release names a file outside the repo".into());
     }
-    let (code, redirect) = curl(net, url, Some(token), "application/octet-stream", out, max)?;
+    let (code, redirect) = curl(net, url, token, "application/octet-stream", out, max)?;
     match code {
         200 => Ok(()),
         301 | 302 | 303 | 307 | 308 => {
@@ -217,6 +225,16 @@ pub fn assets(release: &Value) -> HashMap<String, (String, u64)> {
         .collect()
 }
 
+/// The newest release of a repo whose releases carry only a number: `v0.1.N`, its APK, and N as the version code.
+fn numbered(release: &Value) -> Option<(u64, String, String)> {
+    let version = release.get("tag_name")?.as_str()?.strip_prefix('v')?;
+    let n = version.strip_prefix("0.1.")?;
+    if n.is_empty() || n.len() > 9 || !n.bytes().all(|b| b.is_ascii_digit()) || n.starts_with('0') {
+        return None;
+    }
+    Some((n.parse().ok()?, version.to_string(), format!("wo-bin-ich-{version}.apk")))
+}
+
 fn sha256_of(path: &Path) -> std::io::Result<(u64, String)> {
     let mut f = fs::File::open(path)?;
     let mut h = Sha256::new();
@@ -236,37 +254,48 @@ fn sha256_of(path: &Path) -> std::io::Result<(u64, String)> {
 /// Looks for one app's newer release and keeps it; true if a new APK came.
 pub fn fetch_app(net: &Net, dir: &Path, token: &str, app: &str, now: u64) -> Result<bool, String> {
     let (_, tag, apk_name) = known(app).ok_or("unknown app")?;
+    let own = app == WO_BIN_ICH;
+    // The public repo never gets the token.
+    let (repo, token) = if own { (WO_BIN_ICH_REPO, None) } else { (REPO, Some(token)) };
     let folder = app_dir(dir, app);
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let tmp = folder.join("release.tmp");
-    let (code, _) = curl(net, &net.release_url(tag), Some(token), "application/vnd.github+json", &tmp, 4 * 1024 * 1024)?;
+    let (code, _) = curl(net, &net.release_url(app, tag), token, "application/vnd.github+json", &tmp, 4 * 1024 * 1024)?;
     let body = fs::read(&tmp).unwrap_or_default();
     let _ = fs::remove_file(&tmp);
     match code {
         200 => {}
+        401 | 403 if own => return Err("GitHub refused to answer (asked too often?)".into()),
+        404 if own => return Err("no release yet".into()),
         401 | 403 => return Err("GitHub refused the token (Contents: Read for the repo?)".into()),
         404 => return Err(format!("no release {tag} (or the token can't see the repo)")),
         c => return Err(format!("GitHub answered {c}")),
     }
     let release: Value = serde_json::from_slice(&body).map_err(|_| "GitHub's answer is not a release".to_string())?;
     let files = assets(&release);
-    let (info_url, _) = files.get("update.json").ok_or("the release has no update.json")?;
-    let (apk_url, apk_size) = files.get(apk_name).ok_or_else(|| format!("the release has no {apk_name}"))?;
+    let text = |v: &Value, k: &str, max: usize| v.get(k).and_then(Value::as_str).unwrap_or("").chars().filter(|c| *c == '\n' || !c.is_control()).take(max).collect::<String>();
+    let (code, version, notes, apk_name) = if own {
+        let (code, version, apk) = numbered(&release).ok_or("the newest release is not v0.1.N")?;
+        (code, version, text(&release, "body", 4000), apk)
+    } else {
+        let (info_url, _) = files.get("update.json").ok_or("the release has no update.json")?;
+        let info_tmp = folder.join("update.tmp");
+        asset(net, repo, info_url, token, &info_tmp, MAX_INFO)?;
+        let info: Value = serde_json::from_slice(&fs::read(&info_tmp).unwrap_or_default()).map_err(|_| "update.json is not JSON".to_string())?;
+        let _ = fs::remove_file(&info_tmp);
+        let code = info.get("versionCode").and_then(Value::as_u64).ok_or("update.json has no versionCode")?;
+        (code, text(&info, "versionName", 40), text(&info, "notes", 4000), apk_name.to_string())
+    };
+    let (apk_url, apk_size) = files.get(&apk_name).ok_or_else(|| format!("the release has no {apk_name}"))?;
     if *apk_size > MAX_APK {
         return Err("the APK is over 200 MB".into());
     }
-    let info_tmp = folder.join("update.tmp");
-    asset(net, info_url, token, &info_tmp, MAX_INFO)?;
-    let info: Value = serde_json::from_slice(&fs::read(&info_tmp).unwrap_or_default()).map_err(|_| "update.json is not JSON".to_string())?;
-    let _ = fs::remove_file(&info_tmp);
-    let code = info.get("versionCode").and_then(Value::as_u64).ok_or("update.json has no versionCode")?;
-    let text = |k: &str, max: usize| info.get(k).and_then(Value::as_str).unwrap_or("").chars().filter(|c| *c == '\n' || !c.is_control()).take(max).collect::<String>();
     let old = stored(dir, app);
     if old.as_ref().is_some_and(|o| o.version_code >= code) {
         return Ok(false);
     }
     let part = folder.join("app.apk.part");
-    if let Err(e) = asset(net, apk_url, token, &part, MAX_APK) {
+    if let Err(e) = asset(net, repo, apk_url, token, &part, MAX_APK) {
         let _ = fs::remove_file(&part);
         return Err(e);
     }
@@ -276,7 +305,7 @@ pub fn fetch_app(net: &Net, dir: &Path, token: &str, app: &str, now: u64) -> Res
         return Err("the APK came empty or too big".into());
     }
     fs::rename(&part, apk_path(dir, app)).map_err(|e| e.to_string())?;
-    let s = Stored { app: app.into(), version_code: code, version_name: text("versionName", 40), notes: text("notes", 4000), size, sha256, fetched: now };
+    let s = Stored { app: app.into(), version_code: code, version_name: version, notes, size, sha256, fetched: now };
     crate::write_atomic(&folder.join("update.json"), serde_json::to_string_pretty(&s).unwrap_or_default().as_bytes()).map_err(|e| e.to_string())?;
     Ok(true)
 }
@@ -361,6 +390,15 @@ mod tests {
     }
 
     #[test]
+    fn only_plain_numbers_are_versions() {
+        let v = |t: &str| numbered(&json!({ "tag_name": t })).map(|(n, _, apk)| (n, apk));
+        assert_eq!(v("v0.1.67"), Some((67, "wo-bin-ich-0.1.67.apk".into())));
+        for t in ["unsigniert-v0.1.68", "v0.1.", "v0.1.07", "v0.1.6/../x", "v0.2.1", "v0.1.9999999999", "0.1.67"] {
+            assert_eq!(v(t), None, "{t}");
+        }
+    }
+
+    #[test]
     fn ranges() {
         assert_eq!(range("bytes=0-99", 1000), Some((0, 99)));
         assert_eq!(range("bytes=500-", 1000), Some((500, 999)));
@@ -405,6 +443,10 @@ mod tests {
                     "/repos/Xzero3007/Android-Handy-APP-Hub/releases/assets/1" if auth => tiny_http::Response::from_string("").with_status_code(302).with_header(tiny_http::Header::from_bytes("Location", format!("{b}/dl/apk")).unwrap()),
                     "/repos/Xzero3007/Android-Handy-APP-Hub/releases/assets/2" if auth => tiny_http::Response::from_string(i.lock().unwrap().clone()),
                     // The download host gets no token.
+                    "/repos/Xzero3007/wo-bin-ich-/releases/latest" if !auth => tiny_http::Response::from_string(
+                        json!({ "tag_name": "v0.1.67", "body": "Signed", "assets": [{ "name": "wo-bin-ich-0.1.67.apk", "url": format!("{b}/repos/Xzero3007/wo-bin-ich-/releases/assets/9"), "size": 11 }] }).to_string(),
+                    ),
+                    "/repos/Xzero3007/wo-bin-ich-/releases/assets/9" if !auth => tiny_http::Response::from_string("").with_status_code(302).with_header(tiny_http::Header::from_bytes("Location", format!("{b}/dl/apk")).unwrap()),
                     "/dl/apk" if !auth => tiny_http::Response::from_string("APK-CONTENT"),
                     _ => tiny_http::Response::from_string("no").with_status_code(404),
                 };
@@ -425,6 +467,11 @@ mod tests {
         assert!(fetch_app(&net, &dir, token, "tv", 300).unwrap());
         assert_eq!(stored(&dir, "tv").unwrap().version_code, 8);
         assert!(fetch_app(&net, &dir, token, "micik", 300).unwrap_err().contains("no release"));
+        // "Wo bin ich?": its own public repo, no update.json, and the token stays here.
+        assert!(fetch_app(&net, &dir, token, "wobinich", 400).unwrap());
+        let s = stored(&dir, "wobinich").unwrap();
+        assert_eq!((s.version_code, s.version_name.as_str(), s.notes.as_str(), s.size), (67, "0.1.67", "Signed", 11));
+        assert!(!fetch_app(&net, &dir, token, "wobinich", 500).unwrap());
         let _ = fs::remove_dir_all(&dir);
     }
 }

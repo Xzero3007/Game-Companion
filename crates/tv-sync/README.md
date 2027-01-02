@@ -19,11 +19,21 @@ objects.githubusercontent.com or release-assets.githubusercontent.com,
 without the token; at most 200 MB), and keeps it in `apps/<app>/` with
 its size and SHA-256. Devices ask `GET /v1/apps/<app>/update` and
 `GET /v1/apps/<app>/apk` (Range allowed) with their sync key. Without a
-token the server connects nowhere at all.
+token the server connects nowhere at all. "Wo bin ich?" (0.4.0) comes from
+the newest release of its own public repo (`Xzero3007/wo-bin-ich-`, `v0.1.N`
+with `wo-bin-ich-0.1.N.apk`, N is the version code), asked without the token.
+
+**Maps** (0.4.0): the offline maps of "Wo bin ich?". Mount the packager's
+`public` folder read-only as `/karten` (or set `GC_TV_SYNC_MAPS`).
+`GET /v1/maps` is its `manifest.json` as it is, `GET
+/v1/maps/<region>/<file>` one of `map.pmtiles`, `routing.tar` and
+`search.sqlite` (Range allowed); nothing else of the folder comes out. Any
+sync or update key may read them, without one nobody. Without the folder both
+answer 404.
 
 **Update keys** (0.3.0): a key that reads the phone apps' updates and nothing
 else, for the phone's update hub. It may only `GET /v1/apps` (which updates
-are here) and `/v1/apps/<app>/update|apk`; the sync lists, `/v1/me`, the admin
+are here), `/v1/apps/<app>/update|apk` and `/v1/maps`; the sync lists, `/v1/me`, the admin
 calls and the Gadgetbridge upload answer it 403. Made and removed one by one
 on the admin page ("Update keys") or with `add-update-key` /
 `remove-update-key`; shown once, with the link
@@ -31,8 +41,8 @@ on the admin page ("Update keys") or with `add-update-key` /
 (`update_keys` in `devices.json`), so an older server doesn't know them at all.
 The hub never sends its key (0.3.1): it asks `GET /v1/hello?n=<nonce>&c=1`,
 gets a `challenge` (good once, for a minute) and sends `Authorization: Proof
-<challenge>.<nonce>.<proof>`, an HMAC over both and the path; `/v1/apps` then
-answers with its own proof over the list in `X-Proof`. So plain http at home is
+<challenge>.<nonce>.<proof>`, an HMAC over both and the path; `/v1/apps` and `/v1/maps` then
+answer with its own proof over the list in `X-Proof`. So plain http at home is
 enough: who reads along in the Wi-Fi learns no key, and can't change the list.
 
 **Gadgetbridge data** (MN's own Gadgetbridge, built by the hub): the phone

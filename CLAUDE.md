@@ -161,7 +161,8 @@ index; the details of each part are in `docs/notes/` (see "Where things are").
   except (MN, 2026-11-29, Android-Handy-APP-Hub#26) api.github.com for the
   private phone apps' releases (repo Xzero3007/Android-Handy-APP-Hub, tags
   tv-latest, micik-latest, kartal-latest, MN 2026-12-07, and
-  gadgetbridge-latest, MN 2026-12-08) and their files from
+  gadgetbridge-latest, MN 2026-12-08; also the newest release of the public
+  repo Xzero3007/wo-bin-ich-, MN 2027-01-01) and their files from
   objects.githubusercontent.com or release-assets.githubusercontent.com,
   only with MN's read-only token set (`crates/tv-sync/src/apps.rs`).
   The PoE 2 planner stands alone and replaces Path of Building (MN,
