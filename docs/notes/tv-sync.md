@@ -152,3 +152,15 @@ small sync service, no Invidious, no downloads.
   states in all). Admin page "Gadgetbridge data" (`/v1/admin/gadgetbridge`).
 - Nothing reads the data yet; the analysis on Unraid comes later.
 
+
+## Gadgetbridge's sealed package (0.5.0; MN, 2027-01-02)
+
+- The phone's hub must not be able to read the health data. Gadgetbridge (no
+  internet) seals its database to this server's public key, the hub app passes
+  it on (`PUT /v1/gadgetbridge/sealed`), only this server opens it.
+- HPKE, RFC 9180, from the `hpke` crate (`src/seal.rs`). `seal_test.hex` is the
+  same package as in Gadgetbridge's own SealTest: change both or neither.
+- `gadgetbridge.key` in the data folder is the private key. Lost or damaged it
+  is never replaced in silence; a new one means a new line in Gadgetbridge.
+- An update key may drop a package off only with the permission from the admin
+  page (`health` = the profile in devices.json).
