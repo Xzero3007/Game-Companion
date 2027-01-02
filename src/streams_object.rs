@@ -116,6 +116,9 @@ pub mod qobject {
         #[qproperty(bool, youtube_has_more)]
         #[qproperty(bool, youtube_loading_more)]
         #[qproperty(QString, youtube_more_note)]
+        /// The channel the YouTube search means: JSON `{"id", "name",
+        /// "picture", "followers"}`, "" when none fits.
+        #[qproperty(QString, search_channel)]
         /// Twitch chat beside the Twitch video, and writing in it.
         #[qproperty(bool, chat_open)]
         #[qproperty(bool, chat_write)]
@@ -299,6 +302,11 @@ pub mod qobject {
         /// The search's filter: one of "sort", "date", "length" and its value.
         #[qinvokable]
         fn change_search_filter(self: Pin<&mut Streams>, key: &QString, value: &QString);
+
+        /// The search leaves nothing out by date or length any more (the
+        /// order stays).
+        #[qinvokable]
+        fn clear_search_limits(self: Pin<&mut Streams>);
         /// A Trending part's search words, separated by commas ("" = the default).
         #[qinvokable]
         fn change_trend_words(self: Pin<&mut Streams>, section: &QString, text: &QString);
@@ -458,6 +466,9 @@ pub struct StreamsRust {
     youtube_has_more: bool,
     youtube_loading_more: bool,
     youtube_more_note: QString,
+    search_channel: QString,
+    /// The search words `search_channel` belongs to (asked once for them).
+    search_channel_for: String,
     /// The YouTube list shown and how many pages of it came.
     youtube_more: Option<(String, String, usize)>,
 }
@@ -1539,6 +1550,8 @@ impl Default for StreamsRust {
             youtube_has_more: false,
             youtube_loading_more: false,
             youtube_more_note: QString::default(),
+            search_channel: QString::default(),
+            search_channel_for: String::new(),
             youtube_more: None,
             youtube_request: 0,
         };
@@ -1580,6 +1593,12 @@ impl StreamsRust {
                 self.youtube_view = q(v);
                 if v == "trending" {
                     self.trend_section = q("tr");
+                }
+                // A search with limits at its end, and the channel it means.
+                if v == "search" {
+                    self.search_filter = q(&json!({ "sort": "date", "date": "week", "length": "medium" }).to_string());
+                    self.youtube_more_note = q("Nothing more came.");
+                    self.search_channel = q(&json!({ "id": format!("UC{:a>22}", ""), "name": "channel_name", "picture": "", "followers": 1_234_000 }).to_string());
                 }
             }
             if let Some(v) = part.strip_prefix("tw-") {
@@ -1908,6 +1927,32 @@ impl qobject::Streams {
         });
     }
 
+    /// Looks once for the channel the search words mean, after the videos
+    /// came (never two searches at YouTube at the same time); another filter
+    /// for the same words asks nothing again.
+    fn find_search_channel(mut self: Pin<&mut Self>, text: &str) {
+        let text = text.trim().to_string();
+        // YouTube's bot check: only what was asked for, the videos.
+        if self.rust().search_channel_for == text || streams::youtube_paused() {
+            return;
+        }
+        self.as_mut().rust_mut().search_channel_for = text.clone();
+        let thread = self.qt_thread();
+        std::thread::spawn(move || {
+            let found = streams::youtube_search_channel(&text);
+            let _ = thread.queue(move |mut obj: Pin<&mut qobject::Streams>| {
+                if obj.rust().search_channel_for != text {
+                    return;
+                }
+                match found {
+                    Ok(c) => obj.set_search_channel(q(&c.map(|c| c.to_string()).unwrap_or_default())),
+                    // No answer: the next search asks again.
+                    Err(_) => obj.as_mut().rust_mut().search_channel_for = String::new(),
+                }
+            });
+        });
+    }
+
     fn load_youtube(mut self: Pin<&mut Self>, view: &QString, text: &QString) {
         let view = view.to_string();
         let text = text.to_string();
@@ -1977,6 +2022,10 @@ impl qobject::Streams {
         };
         self.as_mut().set_youtube_state(q("loading"));
         self.as_mut().set_youtube_message(QString::default());
+        if view == "search" && self.rust().search_channel_for != text.trim() {
+            self.as_mut().set_search_channel(QString::default());
+            self.as_mut().rust_mut().search_channel_for = String::new();
+        }
         let thread = self.qt_thread();
         std::thread::spawn(move || {
             // Searches ask in the first chosen language.
@@ -2141,7 +2190,10 @@ impl qobject::Streams {
                         obj.as_mut().set_youtube(q(&Value::Array(videos).to_string()));
                         obj.as_mut().set_youtube_state(q("ready"));
                         obj.as_mut().set_youtube_as_of(as_of);
-                        obj.set_youtube_message(q(&message));
+                        obj.as_mut().set_youtube_message(q(&message));
+                        if view == "search" {
+                            obj.find_search_channel(&text);
+                        }
                     }
                     Err(why) => {
                         obj.as_mut().set_youtube(q("[]"));
@@ -2702,6 +2754,15 @@ impl qobject::Streams {
                 "date" => s.streams.search.date = value,
                 _ => s.streams.search.length = value,
             }
+            serde_json::to_string(&s.streams.search).unwrap_or_default()
+        });
+        self.set_search_filter(q(&j));
+    }
+
+    fn clear_search_limits(self: Pin<&mut Self>) {
+        let j = settings::change(|s| {
+            s.streams.search.date = "any".into();
+            s.streams.search.length = "any".into();
             serde_json::to_string(&s.streams.search).unwrap_or_default()
         });
         self.set_search_filter(q(&j));
