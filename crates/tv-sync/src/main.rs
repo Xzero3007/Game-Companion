@@ -29,10 +29,12 @@
 //! Everything lives in `GC_TV_SYNC_DATA` (default `./data`): `devices.json`
 //! (profiles, device names and their keys' SHA-256), `profiles/<profile>.json`
 //! `exports/` (a removed profile's records) and `gadgetbridge/<profile>/`
-//! (the Gadgetbridge databases phones send, `gadgetbridge.rs`).
+//! (the Gadgetbridge databases phones send, `gadgetbridge.rs`), and
+//! `gadgetbridge.key`, which opens the sealed ones (`seal.rs`).
 
 mod apps;
 mod gadgetbridge;
+mod seal;
 
 use std::collections::HashMap;
 use std::fs;
@@ -94,6 +96,10 @@ struct UpdateKey {
     key_sha256: String,
     /// Unix seconds.
     added: u64,
+    /// The profile whose sealed health data this key may drop off here
+    /// (seal.rs); empty: none. Off until an admin allows it. It can read none back.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    health: String,
 }
 
 /// What a request's key may do.
@@ -199,8 +205,18 @@ impl Devices {
             return Err(format!("there is an update key {name:?} already: remove it first"));
         }
         let key = new_key().map_err(|e| e.to_string())?;
-        self.update_keys.push(UpdateKey { name: name.into(), key_sha256: key_hash(&key), added: now });
+        self.update_keys.push(UpdateKey { name: name.into(), key_sha256: key_hash(&key), added: now, health: String::new() });
         Ok(key)
+    }
+
+    /// Lets an update key drop off `profile`'s sealed health data (empty: no longer).
+    fn set_health(&mut self, name: &str, profile: &str) -> Result<(), String> {
+        if !profile.is_empty() && self.profile(profile).is_none() {
+            return Err("no such profile".into());
+        }
+        let k = self.update_keys.iter_mut().find(|x| x.name == name).ok_or("no such update key")?;
+        k.health = profile.into();
+        Ok(())
     }
 
     fn remove_update_key(&mut self, name: &str) -> Result<(), String> {
@@ -440,7 +456,10 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
     if !path.starts_with("/v1/") {
         return error(req, 404, "not found", cors);
     }
-    let Some(caller) = who(&req, &path, dir) else {
+    // The proof for a sealed package covers its size and hash too, so nobody in the Wi-Fi can swap it.
+    let sealed = method == Method::Put && path == SEALED;
+    let scope = if sealed { format!("PUT {SEALED}|{}|{}", req.body_length().unwrap_or(0), header_value(&req, "X-Content-SHA256")) } else { path.clone() };
+    let Some(caller) = who(&req, &scope, dir) else {
         // A wrong key waits a little: guessing keys takes for ever.
         std::thread::sleep(Duration::from_millis(400));
         return error(req, 401, "unknown device key", cors);
@@ -452,6 +471,9 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
     // The map files of "Wo bin ich?" (MN, 2027-01-01): for the same keys, and only read.
     if method == Method::Get && (path == "/v1/maps" || path.starts_with("/v1/maps/")) {
         return map_files(req, &path, &maps_dir(), &caller, cors);
+    }
+    if sealed {
+        return take_sealed(req, dir, &caller, cors);
     }
     let device = match caller {
         Caller::Device(d) => d,
@@ -508,7 +530,7 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
             if req.body_length().is_some_and(|n| n as u64 > gadgetbridge::MAX_DB) {
                 return error(req, 413, "the database is over 1 GB", cors);
             }
-            let sha = req.headers().iter().find(|h| h.field.equiv("X-Content-SHA256")).map(|h| h.value.as_str().trim().to_string()).unwrap_or_default();
+            let sha = header_value(&req, "X-Content-SHA256");
             let version = req.headers().iter().find(|h| h.field.equiv("X-App-Version")).map(|h| h.value.as_str().chars().filter(char::is_ascii_digit).take(12).collect::<String>()).unwrap_or_default();
             let now = (now_ms() / 1000) as u64;
             match gadgetbridge::receive(dir, &device.profile, &device.name, req.as_reader(), &sha, now) {
@@ -550,6 +572,37 @@ fn handle(mut req: Request, state: &Mutex<State>, dir: &Path, cors: &Option<Stri
             answer(req, 200, &serde_json::to_value(s.pull(0)).unwrap_or(Value::Null), cors);
         }
         _ => error(req, 404, "not found", cors),
+    }
+}
+
+/// Where the hub drops off Gadgetbridge's sealed package.
+const SEALED: &str = "/v1/gadgetbridge/sealed";
+
+fn header_value(req: &Request, name: &'static str) -> String {
+    req.headers().iter().find(|h| h.field.equiv(name)).map(|h| h.value.as_str().trim().to_string()).unwrap_or_default()
+}
+
+/// `PUT /v1/gadgetbridge/sealed`: only an update key that an admin allowed it, and only with a
+/// proof. The answer carries the server's own proof, so the phone knows it really is kept.
+fn take_sealed(mut req: Request, dir: &Path, caller: &Caller, cors: &Option<String>) {
+    let k = match caller {
+        Caller::Updates(k) if !k.health.is_empty() && proof_of(&req).is_some() => k,
+        _ => return error(req, 403, "this key may not drop off health data", cors),
+    };
+    // The package is a little bigger than what is in it.
+    if req.body_length().is_none_or(|n| n as u64 > gadgetbridge::MAX_DB + 1024 * 1024) {
+        return error(req, 413, "the package is too big", cors);
+    }
+    let sha = header_value(&req, "X-Content-SHA256");
+    match gadgetbridge::receive_sealed(dir, &k.health, &k.name, req.as_reader(), &sha, (now_ms() / 1000) as u64) {
+        Ok(size) => {
+            println!("{} / {}: sealed Gadgetbridge database kept ({size} bytes)", k.health, k.name);
+            proven(req, caller, json!({ "kept": sha }).to_string().into_bytes(), cors)
+        }
+        Err((status, why)) => {
+            println!("{} / {}: sealed Gadgetbridge database refused: {why}", k.health, k.name);
+            error(req, status, &why, cors)
+        }
     }
 }
 
@@ -719,7 +772,7 @@ fn admin(st: &mut State, me: &Device, method: &Method, path: &str, url: &str, bo
                     .collect();
                 list.push(json!({ "id": p.id, "name": p.name, "created": p.created, "records": records, "devices": devices }));
             }
-            let keys: Vec<Value> = d.update_keys.iter().map(|k| json!({ "name": k.name, "added": k.added })).collect();
+            let keys: Vec<Value> = d.update_keys.iter().map(|k| json!({ "name": k.name, "added": k.added, "health": k.health })).collect();
             Ok(json!({ "profiles": list, "updateKeys": keys }))
         }
         (Method::Get, "/v1/admin/apps") => {
@@ -727,7 +780,16 @@ fn admin(st: &mut State, me: &Device, method: &Method, path: &str, url: &str, bo
             all["maps"] = json!(map_regions(&maps_dir()));
             Ok(all)
         }
-        (Method::Get, "/v1/admin/gadgetbridge") => Ok(gadgetbridge::overview(&dir)),
+        (Method::Get, "/v1/admin/gadgetbridge") => {
+            let mut all = gadgetbridge::overview(&dir);
+            all["line"] = json!(seal::line(&seal::own_key(&dir).map_err(|e| (500, format!("gadgetbridge.key: {e}")))?));
+            Ok(all)
+        }
+        (Method::Post, "/v1/admin/update-key/health") => {
+            d.set_health(field(body, "name"), field(body, "profile")).map_err(bad)?;
+            save(&d)?;
+            Ok(json!({ "ok": true }))
+        }
         (Method::Post, "/v1/admin/apps/fetch") => {
             if apps::token().is_none() {
                 return Err(bad("no GitHub token set (GC_TV_SYNC_GITHUB_TOKEN)".into()));
@@ -1090,6 +1152,16 @@ mod tests {
             self.ask_as(method, path, &format!("Bearer {key}"), body)
         }
 
+        fn put(&self, path: &str, auth: &str, sha: &str, body: &[u8]) -> (u16, String) {
+            let mut c = std::net::TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+            write!(c, "PUT {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nAuthorization: {auth}\r\nX-Content-SHA256: {sha}\r\nContent-Length: {}\r\n\r\n", body.len()).unwrap();
+            // A refusal may come before all of it is sent.
+            let _ = c.write_all(body);
+            let mut text = String::new();
+            c.read_to_string(&mut text).unwrap();
+            (text.split(' ').nth(1).unwrap().parse().unwrap(), text)
+        }
+
         fn ask_as(&self, method: &str, path: &str, auth: &str, body: &str) -> (u16, String) {
             let mut c = std::net::TcpStream::connect(("127.0.0.1", self.port)).unwrap();
             write!(c, "{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nAuthorization: {auth}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
@@ -1169,6 +1241,50 @@ mod tests {
         assert!(live.ask("GET", "/v1/admin/profiles", &admin, "").1.contains("Second"));
         assert_eq!(live.ask("POST", "/v1/admin/update-key/remove", &admin, r#"{"name":"Hub"}"#).0, 200);
         assert_eq!(live.ask("GET", "/v1/apps", &hub, "").0, 401, "a removed key is out at once");
+    }
+
+    #[test]
+    fn a_sealed_database_comes_in_only_with_permission_and_proof() {
+        let dir = std::env::temp_dir().join(format!("gc-tv-sync-sealed-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut d = Devices::default();
+        let admin = d.add_device("mn", "pc", true, 1).unwrap();
+        let hub = d.add_update_key("Hub", 1).unwrap();
+        save_devices(&dir, &d).unwrap();
+        let live = Live::new(dir.clone());
+                let line = seal::line(&seal::own_key(&dir).unwrap());
+        assert!(live.ask("GET", "/v1/admin/gadgetbridge", &admin, "").1.contains(&line));
+        let db = [b"SQLite format 3\0".to_vec(), vec![5; 3000]].concat();
+        let package = seal::seal_for(&line, &db);
+        let sha = |b: &[u8]| <sha2::Sha256 as sha2::Digest>::digest(b).iter().map(|x| format!("{x:02x}")).collect::<String>();
+        let n = "0123456789abcdef0123456789abcdef";
+        let send = |proved: &str, body: &[u8]| {
+            let text = live.ask_as("GET", &format!("/v1/hello?n={n}&c=1"), "", "").1;
+            let c = serde_json::from_str::<Value>(text.split_once("\r\n\r\n").unwrap().1).unwrap()["challenge"].as_str().unwrap().to_string();
+            let p = update_proof(&key_hash(&hub), &c, n, &format!("PUT {SEALED}|{}|{proved}", body.len()));
+            (c.clone(), live.put(SEALED, &format!("Proof {c}.{n}.{p}"), &sha(body), body))
+        };
+        let good = sha(&package);
+        assert_eq!(send(&good, &package).1 .0, 403, "not allowed yet");
+        assert_eq!(live.ask("POST", "/v1/admin/update-key/health", &admin, r#"{"name":"Hub","profile":"nobody"}"#).0, 400);
+        assert_eq!(live.ask("POST", "/v1/admin/update-key/health", &admin, r#"{"name":"Hub","profile":"mn"}"#).0, 200);
+        let (c, (code, text)) = send(&good, &package);
+        assert_eq!(code, 200, "{text}");
+        let body = format!("{{\"kept\":\"{good}\"}}");
+        assert!(text.contains(&body) && text.contains(&answer_proof(&key_hash(&hub), &c, n, body.as_bytes())), "{text}");
+        let kept = dir.join("gadgetbridge/mn/Hub.db");
+        assert_eq!(fs::read(&kept).unwrap(), db, "opened");
+        // Another package under the same proof, an unsealed one, the key itself instead of a proof.
+        assert_eq!(send(&good, &package[..package.len() - 1]).1 .0, 401);
+        assert_eq!(send(&sha(&db), &db).1 .0, 400);
+        assert_eq!(live.put(SEALED, &format!("Bearer {hub}"), &good, &package).0, 403);
+        assert_eq!(live.put(SEALED, &format!("Bearer {admin}"), &good, &package).0, 403);
+        assert_eq!(live.put("/v1/gadgetbridge/db", &format!("Bearer {hub}"), &sha(&db), &db).0, 403);
+        assert_eq!(fs::read_dir(kept.parent().unwrap()).unwrap().count(), 1, "nothing else kept");
+        // It still reads nothing back.
+        assert_eq!(live.ask("GET", "/v1/admin/gadgetbridge", &hub, "").0, 403);
+        assert_eq!(live.ask("POST", "/v1/admin/update-key/health", &admin, r#"{"name":"Hub","profile":""}"#).0, 200);
+        assert_eq!(send(&good, &package).1 .0, 403, "taken away again");
     }
 
     #[test]

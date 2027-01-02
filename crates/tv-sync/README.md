@@ -34,7 +34,8 @@ answer 404.
 **Update keys** (0.3.0): a key that reads the phone apps' updates and nothing
 else, for the phone's update hub. It may only `GET /v1/apps` (which updates
 are here), `/v1/apps/<app>/update|apk` and `/v1/maps`; the sync lists, `/v1/me`, the admin
-calls and the Gadgetbridge upload answer it 403. Made and removed one by one
+calls and the Gadgetbridge upload answer it 403 (but see the sealed
+package below). Made and removed one by one
 on the admin page ("Update keys") or with `add-update-key` /
 `remove-update-key`; shown once, with the link
 `gcupdates://add?url=…&key=…`. They are kept apart from the devices
@@ -52,6 +53,15 @@ for the log; at most 1 GB, else 413; wrong hash or not SQLite: 400;
 `204` when kept). It lands in `gadgetbridge/<profile>/<device>.db`; the 6
 states before it stay as `<device>-<YYYY-MM-DD-HHMMSS>.db` (UTC), older
 ones are deleted. The admin page lists each device's newest state.
+
+**Sealed** (0.5.0; MN, 2027-01-02: the hub must not be able to read it): the
+phone's Gadgetbridge has no internet and seals the database to this server's
+public key with HPKE (RFC 9180; `src/seal.rs`), a new one-time key for every package; the hub app passes it on with `PUT
+/v1/gadgetbridge/sealed`, as a proof over `PUT <path>|<size>|<SHA-256 of the
+package>`. Only an update key that the admin page allows it for a profile may;
+it lands in `gadgetbridge/<profile>/<update key's name>.db`. The private key is
+`gadgetbridge.key` in the data folder, made on first use. The line for
+Gadgetbridge is on the admin page.
 
 The protocol and record kinds are in `src/lib.rs` and in the shared spec
 (`docs/tv-sync-spec.md` in Xzero3007/Android-Handy-APP-Hub).

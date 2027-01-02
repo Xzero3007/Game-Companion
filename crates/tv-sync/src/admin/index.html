@@ -40,7 +40,7 @@
     <div id="profiles"></div>
     <section class="panel">
       <div class="head"><h3>Update keys</h3></div>
-      <p class="hint">A key that only reads the phone apps' updates and the maps: no lists, no health data, no admin page.</p>
+      <p class="hint">A key that only reads the phone apps' updates and the maps: no lists, no admin page. It reads no health data either; you can allow it to drop off Gadgetbridge's sealed package.</p>
       <ul id="update-keys" class="devices"></ul>
       <form id="new-update-key" class="row">
         <input name="name" placeholder="Name, e.g. Hub" maxlength="64" aria-label="Update key name">
@@ -58,6 +58,8 @@
       <div class="head"><h3>Gadgetbridge data</h3></div>
       <p id="gb-note" class="hint"></p>
       <ul id="gb" class="devices"></ul>
+      <p class="hint">Needed once: this line is the lock Gadgetbridge closes every copy with, and only this server has the key to it. The hub app passes the copy on and cannot open it. Copy the line into Gadgetbridge (Settings → Heimserver); it is not secret. Then allow it for the hub's key under "Update keys".</p>
+      <form id="gb-line" class="row"><input id="gb-key" readonly aria-label="Line for Gadgetbridge"><button type="submit">Copy</button></form>
     </section>
   </div>
 </main>
