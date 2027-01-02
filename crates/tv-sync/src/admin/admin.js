@@ -68,7 +68,7 @@ async function load() {
     const data = await call("GET", "/v1/admin/profiles");
     showError("");
     $("profiles").replaceChildren(...data.profiles.map(profilePanel));
-    showUpdateKeys(data.updateKeys || []);
+    showUpdateKeys(data.updateKeys || [], data.profiles);
     loadApps();
     loadGadgetbridge();
   } catch (e) {
@@ -101,10 +101,18 @@ async function loadApps() {
 }
 
 // Keys that read the apps' updates and the maps, nothing else.
-function showUpdateKeys(keys) {
+function showUpdateKeys(keys, profiles) {
+  const may = (k) => {
+    const s = el("select", { "aria-label": "Health data from " + k.name, on: { change: () => act("POST", "/v1/admin/update-key/health", { name: k.name, profile: s.value }) } },
+      el("option", { value: "" }, "No health data"),
+      ...profiles.map((p) => el("option", { value: p.id }, "Drops off health data for " + p.name)));
+    s.value = k.health || "";
+    return s;
+  };
   $("update-keys").replaceChildren(...keys.map((k) => el("li", {},
     el("span", { class: "name" }, k.name),
-    el("span", { class: "tag" }, "UPDATES ONLY"),
+    el("span", { class: "tag" }, k.health ? "UPDATES + HEALTH DATA" : "UPDATES ONLY"),
+    may(k),
     el("span", { class: "small" }, date(k.added)),
     el("span", { class: "actions" },
       el("button", { type: "button", class: "danger", on: { click: () => act("POST", "/v1/admin/update-key/remove", { name: k.name }) } }, "Remove")),
@@ -120,6 +128,7 @@ function megabytes(bytes) {
 async function loadGadgetbridge() {
   try {
     const data = await call("GET", "/v1/admin/gadgetbridge");
+    $("gb-key").value = data.line;
     $("gb-note").textContent = data.devices.length
       ? "The newest database per device; the 6 before it are kept too."
       : "No phone has sent Gadgetbridge data yet.";
@@ -133,6 +142,17 @@ async function loadGadgetbridge() {
     $("gb-note").textContent = e.message;
   }
 }
+
+// Plain http has no navigator.clipboard, so the old way is the fallback.
+$("gb-line").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("gb-key").select();
+  try {
+    await navigator.clipboard.writeText($("gb-key").value);
+  } catch {
+    document.execCommand("copy");
+  }
+});
 
 $("apps-fetch").addEventListener("click", async () => {
   try {

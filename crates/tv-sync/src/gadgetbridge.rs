@@ -62,24 +62,63 @@ fn modified(path: &Path) -> u64 {
     fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+/// Passes bytes on and keeps count of their hash.
+struct Hashing<'a> {
+    from: &'a mut dyn Read,
+    hash: Sha256,
+}
+
+impl Read for Hashing<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.from.read(buf)?;
+        self.hash.update(&buf[..n]);
+        Ok(n)
+    }
+}
+
+fn hash_fits(hash: Sha256, sha256: &str) -> Result<(), (u16, String)> {
+    let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if got.eq_ignore_ascii_case(sha256) {
+        Ok(())
+    } else {
+        Err((400, "the SHA-256 does not match (upload broken?)".into()))
+    }
+}
+
 /// Takes one upload: reads at most `MAX_DB` bytes, checks the hash and that
 /// it is SQLite, then puts it in place and moves the one before aside.
 /// An error is (HTTP status, why).
 pub fn receive(dir: &Path, profile: &str, device: &str, body: &mut dyn Read, sha256: &str, now: u64) -> Result<u64, (u16, String)> {
-    use std::os::unix::fs::OpenOptionsExt;
     if !sha_ok(sha256) {
         return Err((400, "X-Content-SHA256 (hex) is missing".into()));
     }
+    let mut body = Hashing { from: body, hash: Sha256::new() };
+    keep(dir, profile, device, now, &mut body, |b| hash_fits(std::mem::take(&mut b.hash), sha256))
+}
+
+/// The same for a sealed package (seal.rs): `sha256` is the package's, and it
+/// is kept only when all of it opened with this server's key.
+pub fn receive_sealed(dir: &Path, profile: &str, device: &str, body: &mut dyn Read, sha256: &str, now: u64) -> Result<u64, (u16, String)> {
+    if !sha_ok(sha256) {
+        return Err((400, "X-Content-SHA256 (hex) is missing".into()));
+    }
+    let key = crate::seal::own_key(dir).map_err(|e| (500, format!("no key to open it with: {e}")))?;
+    let mut open = crate::seal::Opener::new(&key, Hashing { from: body, hash: Sha256::new() }).map_err(|e| (400, e.to_string()))?;
+    // When the opener is at its end, it has read the package to its end.
+    keep(dir, profile, device, now, &mut open, |o| hash_fits(std::mem::take(&mut o.from.hash), sha256))
+}
+
+/// Writes what `body` gives beside the kept states, asks `check`, then puts it in place.
+fn keep<R: Read>(dir: &Path, profile: &str, device: &str, now: u64, body: &mut R, check: impl FnOnce(&mut R) -> Result<(), (u16, String)>) -> Result<u64, (u16, String)> {
+    use std::os::unix::fs::OpenOptionsExt;
     let folder = folder(dir, profile);
     fs::create_dir_all(&folder).map_err(|e| (500, format!("could not make the folder: {e}")))?;
     let part = folder.join(format!(".upload-{}-{}.part", std::process::id(), PART.fetch_add(1, Ordering::SeqCst)));
     let result = (|| {
         let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&part).map_err(|e| (500, format!("could not write: {e}")))?;
-        let mut h = Sha256::new();
         let mut buf = vec![0u8; 256 * 1024];
         let mut size = 0u64;
         let mut head = Vec::with_capacity(16);
-        let mut body = body.take(MAX_DB + 1);
         loop {
             let n = body.read(&mut buf).map_err(|e| (400, format!("the upload broke off: {e}")))?;
             if n == 0 {
@@ -92,16 +131,12 @@ pub fn receive(dir: &Path, profile: &str, device: &str, body: &mut dyn Read, sha
             if head.len() < 16 {
                 head.extend_from_slice(&buf[..n.min(16 - head.len())]);
             }
-            h.update(&buf[..n]);
             f.write_all(&buf[..n]).map_err(|e| (500, format!("could not write: {e}")))?;
         }
         if size == 0 {
             return Err((400, "the upload is empty".into()));
         }
-        let got: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
-        if !got.eq_ignore_ascii_case(sha256) {
-            return Err((400, "the SHA-256 does not match (upload broken?)".into()));
-        }
+        check(body)?;
         if head.as_slice() != SQLITE_MAGIC {
             return Err((400, "this is not an SQLite database".into()));
         }
