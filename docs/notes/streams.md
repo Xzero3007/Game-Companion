@@ -256,7 +256,16 @@ Moved word for word from CLAUDE.md (2026-11-16); read it before working on this 
   default (`hide_shorts`), watched, channels and words left out, and
   titles or channel names in an Indian script (`hide_indian`, default on,
   `streams::indian_script`; MN, 2026-11-13); search
-  filters as YouTube's `sp` (protobuf, `search_param`); Trending is yt-dlp
+  filters as YouTube's `sp` (protobuf, `search_param`). The filters stay
+  set, so the list's end names what they leave out with "Show all videos"
+  (`StreamsPanel.searchLimits`, `clearSearchLimits`: date and length, not
+  the order; MN, 2027-01-02: "this week" hid an artist's songs behind
+  "Nothing more came."). The channel the words mean stands above the videos
+  (`searchChannel`, `find_search_channel`: one channel search per words,
+  only after the videos came: several at once got YouTube's 403 on the
+  bench; names compared without accents, "ı" as "i", `plain_name`, real
+  search "ender balkir" → Ender Balkır; picture `GC_DEMO=streams,yt-search`).
+  Trending is yt-dlp
   searches per part (`TREND_SECTIONS`, words changeable in Settings), as
   YouTube's own trending page is gone. Beşiktaş is a fixed part (`bjk`;
   MN, 2026-11-26); the person's own searches (`streams.trend_custom`, ids

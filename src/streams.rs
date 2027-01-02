@@ -723,6 +723,14 @@ pub fn youtube_search_range(text: &str, sp: &str, first: usize, last: usize, lan
     if first > last {
         return Ok(Vec::new());
     }
+    let list = search_entries(&youtube_results(text, sp, first, last, lang)?);
+    // Their lengths (and streams' states) are kept for good.
+    crate::yt_lengths::learn(&list);
+    Ok(list)
+}
+
+/// yt-dlp's whole answer for a search's results `first` to `last`.
+fn youtube_results(text: &str, sp: &str, first: usize, last: usize, lang: &str) -> Result<Value, String> {
     let count = last;
     let text = text.trim().replace(['\n', '\r'], " ");
     if text.is_empty() || text.len() > 100 {
@@ -751,11 +759,93 @@ pub fn youtube_search_range(text: &str, sp: &str, first: usize, last: usize, lan
         let err = String::from_utf8_lossy(&out.stderr);
         return Err(err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("yt-dlp failed").chars().take(300).collect());
     }
-    let all: Value = serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())?;
-    let list = search_entries(&all);
-    // Their lengths (and streams' states) are kept for good.
-    crate::yt_lengths::learn(&list);
-    Ok(list)
+    serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())
+}
+
+/// A name for comparing: lower case, without accents, marks and signs, and
+/// Turkish "ı" as "i", so "ender balkir" is "Ender Balkır" (MN, 2027-01-02:
+/// no Turkish keyboard). Words stay apart by one space.
+pub fn plain_name(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.to_lowercase().chars() {
+        let plain = match c {
+            'à'..='å' | 'ā' | 'ă' | 'ą' => "a",
+            'æ' => "ae",
+            'ç' | 'ć' | 'č' => "c",
+            'ď' | 'đ' => "d",
+            'è'..='ë' | 'ē' | 'ė' | 'ę' | 'ě' => "e",
+            'ğ' => "g",
+            'ì'..='ï' | 'ī' | 'ı' => "i",
+            'ł' => "l",
+            'ñ' | 'ń' | 'ň' => "n",
+            'ò'..='ö' | 'ø' | 'ō' | 'ő' => "o",
+            'œ' => "oe",
+            'ř' => "r",
+            'ś' | 'ş' | 'š' | 'ș' => "s",
+            'ß' => "ss",
+            'ť' | 'ţ' | 'ț' => "t",
+            'ù'..='ü' | 'ū' | 'ů' | 'ű' => "u",
+            'ý' | 'ÿ' => "y",
+            'ź' | 'ż' | 'ž' => "z",
+            // Marks written on their own ("İ" in lower case is i and a dot),
+            // and apostrophes inside a word.
+            '\u{0300}'..='\u{036f}' | '\'' | '’' => "",
+            c if c.is_alphanumeric() => {
+                out.push(c);
+                continue;
+            }
+            _ => " ",
+        };
+        out.push_str(plain);
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// How well a channel's name fits the search words (0 best; None not):
+/// the same name, a name beginning with them, one with all of them, or a
+/// name of several words inside a longer search ("ender balkir halay").
+fn channel_fit(search: &str, name: &str) -> Option<u8> {
+    let (s, n) = (plain_name(search), plain_name(name));
+    if s.is_empty() || n.is_empty() {
+        return None;
+    }
+    if s.replace(' ', "") == n.replace(' ', "") {
+        return Some(0);
+    }
+    if format!("{n} ").starts_with(&format!("{s} ")) {
+        return Some(1);
+    }
+    if s.split(' ').all(|w| n.split(' ').any(|x| x == w)) {
+        return Some(2);
+    }
+    (n.contains(' ') && format!(" {s} ").contains(&format!(" {n} "))).then_some(3)
+}
+
+/// The channel of yt-dlp's channel search that fits the words best (among
+/// equals the one with the most subscribers), as `{id, name, picture,
+/// followers}`; none when no name fits.
+pub fn fitting_channel(search: &str, all: &Value) -> Option<Value> {
+    all.get("entries")?
+        .as_array()?
+        .iter()
+        .filter_map(|e| {
+            let id = e.get("channel_id")?.as_str().filter(|i| valid_channel_id(i))?;
+            let name = e.get("channel").or_else(|| e.get("title"))?.as_str()?;
+            let fit = channel_fit(search, name)?;
+            let followers = e.get("channel_follower_count").and_then(Value::as_u64).unwrap_or(0);
+            Some((fit, followers, json!({ "id": id, "name": name, "picture": pick_avatar(e).unwrap_or_default(), "followers": followers })))
+        })
+        .min_by_key(|(fit, followers, _)| (*fit, std::cmp::Reverse(*followers)))
+        .map(|(_, _, c)| c)
+}
+
+/// YouTube's results page for channels only (`sp`).
+const CHANNELS_ONLY: &str = "EgIQAg%3D%3D";
+
+/// The channel a search means, if YouTube finds one whose name fits. Asked
+/// in English: yt-dlp reads subscriber counts only in English.
+pub fn youtube_search_channel(text: &str) -> Result<Option<Value>, String> {
+    Ok(fitting_channel(text, &youtube_results(text, CHANNELS_ONLY, 1, 10, "")?))
 }
 
 /// The Trending tab's parts: Gaming, and Football by competition.
@@ -1773,6 +1863,33 @@ mod tests {
     }
 
     #[test]
+    fn channel_of_a_search() {
+        assert_eq!(super::plain_name("Ender BALKIR"), "ender balkir");
+        assert_eq!(super::plain_name("Ender Balkır"), "ender balkir");
+        assert_eq!(super::plain_name("ENDER BALKİR  |  Şarkı"), "ender balkir sarki");
+        let id = |c: char| format!("UC{}", c.to_string().repeat(22));
+        let all = serde_json::json!({ "entries": [
+            { "channel_id": id('a'), "channel": "Ender Balkır Fan", "channel_follower_count": 900_000u64 },
+            { "channel_id": id('b'), "channel": "Ender Balkır", "channel_follower_count": 12u64 },
+            { "channel_id": id('c'), "channel": "Ender Balkır", "channel_follower_count": 250_000u64,
+              "thumbnails": [{ "url": "//yt3.ggpht.com/abc=s88-c-k", "width": 88, "height": 88 }] },
+            { "channel_id": id('d'), "channel": "Kalan Müzik", "channel_follower_count": 9_000_000u64 },
+            { "channel_id": "bad", "channel": "Ender Balkır" }
+        ] });
+        let hit = super::fitting_channel("ender balkir", &all).unwrap();
+        assert_eq!(hit["id"], id('c'));
+        assert_eq!(hit["name"], "Ender Balkır");
+        assert_eq!(hit["followers"], 250_000);
+        assert!(hit["picture"].as_str().unwrap().starts_with("https://yt3.ggpht.com/abc="));
+        assert_eq!(super::fitting_channel("enderbalkır", &all).unwrap()["id"], id('c'));
+        // More words than the name; a part of a word or another name is none.
+        assert_eq!(super::fitting_channel("kalan muzik ruhumda", &all).unwrap()["id"], id('d'));
+        assert!(super::fitting_channel("bal", &all).is_none());
+        assert!(super::fitting_channel("sinasi soysuren", &all).is_none());
+        assert!(super::fitting_channel("", &all).is_none());
+    }
+
+    #[test]
     fn finds_indian_scripts() {
         assert!(super::indian_script("Minecraft लाइव स्ट्रीम"));
         assert!(super::indian_script("தமிழ் gaming"));
@@ -1982,6 +2099,8 @@ mod tests {
         let cards = twitch_cards(&twitch(&twitch_query("live", &json!("Just Chatting")).unwrap(), None).unwrap());
         assert!(!cards.is_empty(), "no live streams");
         assert!(cards[0]["live"].as_bool().unwrap());
+        let c = youtube_search_channel("ender balkir").unwrap().unwrap();
+        assert_eq!(c["id"], "UCLeX1hnCupIWxPtLIoq-4xQ");
         let found = youtube_search_with("aion 2", "CAI%3D", 20, "").unwrap();
         assert!(!found.is_empty());
         let channel = found.iter().find_map(|v| v["channelId"].as_str().filter(|c| valid_channel_id(c))).unwrap().to_string();
